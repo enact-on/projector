@@ -1,4 +1,5 @@
 import type { CreateInput } from "../../src";
+import { GENERATE_APP_BUNDLES, type GenerateAppSpec } from "../generate-app-bundles";
 
 export type PackageManager = NonNullable<CreateInput["packageManager"]>;
 
@@ -23,13 +24,20 @@ export type SampleCheck =
   /** Typecheck the scaffold as generated, without the oRPC inference fixtures. */
   | "scaffold-types-only"
   /** Resolve explicit and platform-provided auth origins in a generated Vercel server. */
-  | "vercel-server-env";
+  | "vercel-server-env"
+  /**
+   * Run `generate app` for a second web app before install, so the workspace
+   * typecheck and build cover it, and check it gets its own port and API origin.
+   */
+  | "generate-app";
 
 type BuildSample = {
   name: string;
   packageManagers?: readonly PackageManager[];
   checks?: readonly SampleCheck[];
   config: Omit<CreateInput, "packageManager" | "projectName">;
+  /** Apps added with `generate app` before install, so typecheck and build cover them. */
+  generateApps?: readonly GenerateAppSpec[];
 };
 
 export type SelectedBuildSample = {
@@ -37,6 +45,7 @@ export type SelectedBuildSample = {
   packageManager: PackageManager;
   checks: readonly SampleCheck[];
   config: Omit<CreateInput, "projectName">;
+  generateApps: readonly GenerateAppSpec[];
 };
 
 const baseConfig = {
@@ -1059,6 +1068,23 @@ const buildSamples: BuildSample[] = [
     },
   },
   {
+    name: "generate-app-next-admin",
+    checks: ["generate-app"],
+    config: {
+      ...baseConfig,
+      frontend: ["tanstack-router"],
+      backend: "hono",
+      runtime: "bun",
+      database: "sqlite",
+      orm: "drizzle",
+      api: "trpc",
+      auth: "better-auth",
+      payments: "none",
+      addons: ["turborepo"],
+      examples: ["todo"],
+    },
+  },
+  {
     name: "mcp-addon-next",
     config: {
       ...baseConfig,
@@ -1086,6 +1112,7 @@ function expandBuildSample(sample: BuildSample): SelectedBuildSample[] {
       ...sample.config,
       packageManager,
     },
+    generateApps: sample.generateApps ?? [],
   }));
 }
 
@@ -1104,7 +1131,15 @@ const varlockSamples = new Set([
 
 export function getSelectedBuildSamples() {
   const sampleFilter = process.env.BTS_BUILD_SAMPLE_FILTER;
-  const defaultSamples = buildSamples.flatMap(expandBuildSample);
+  const defaultSamples = [
+    ...buildSamples,
+    // Every addon, with each i18n library, plus the apps `generate app` adds.
+    ...GENERATE_APP_BUNDLES.map((bundle): BuildSample => ({
+      name: bundle.name,
+      config: bundle.config,
+      generateApps: bundle.apps,
+    })),
+  ].flatMap(expandBuildSample);
   const samples = [
     ...defaultSamples,
     ...defaultSamples

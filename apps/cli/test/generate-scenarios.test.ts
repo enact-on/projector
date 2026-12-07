@@ -9,7 +9,7 @@
  * Run `bun run build:cli` before this file; `dist` is required.
  */
 
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { join } from "node:path";
 
 import { execa } from "execa";
@@ -18,6 +18,9 @@ import fs from "fs-extra";
 import { SMOKE_DIR } from "./setup";
 import { expectSuccess, runCreateTest, type TestConfig } from "./test-utils";
 import { assertWorkspaceGraph } from "./workspace-graph";
+
+// These tests spawn the built CLI (one or more ~2s cold starts on Windows).
+setDefaultTimeout(30_000);
 
 const cliDir = join(import.meta.dir, "..");
 const cliEntry = "dist/cli.mjs";

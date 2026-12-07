@@ -7,6 +7,7 @@ import { execa } from "execa";
 import fs from "fs-extra";
 import { z } from "zod";
 
+import { generateApp } from "../../src";
 import {
   commandTimeoutMs,
   fetchWhenReady,
@@ -15,6 +16,58 @@ import {
   runCommand,
 } from "./harness";
 import type { SelectedBuildSample } from "./samples";
+
+/**
+ * Adds the sample's `generateApps` with `generate app`, before install, so the
+ * workspace install, typecheck and build cover them like scaffolded apps.
+ */
+export async function generateWorkspaceApps(sample: SelectedBuildSample, projectDir: string) {
+  for (const app of sample.generateApps) {
+    const result = await generateApp({
+      projectDir,
+      install: false,
+      disableAnalytics: true,
+      ...app,
+    });
+    expect(result.error, `generate app ${app.name}`).toBeUndefined();
+    expect(result.success, `generate app ${app.name}`).toBe(true);
+  }
+}
+
+/**
+ * Adds a Next.js `admin` app with `generate app`. Runs before install, so the
+ * sample's workspace typecheck and build exercise it like any scaffolded app.
+ */
+export async function generateAdditionalWebApp(sample: SelectedBuildSample, projectDir: string) {
+  if (!sample.checks.includes("generate-app")) return;
+
+  const result = await generateApp({
+    projectDir,
+    kind: "frontend",
+    name: "admin",
+    frontend: "next",
+    install: false,
+    disableAnalytics: true,
+  });
+  expect(result.error).toBeUndefined();
+  expect(result.success).toBe(true);
+
+  const admin = await fs.readJson(path.join(projectDir, "apps/admin/package.json"));
+  const devPort = /--port (\d+)/.exec(admin.scripts.dev)?.[1];
+  expect(devPort).toBe(String(result.port));
+  expect([3000, 3001]).not.toContain(result.port);
+
+  // Uses the project's shared packages rather than copies of them.
+  const scope = (await fs.readJson(path.join(projectDir, "packages/api/package.json"))).name.split(
+    "/",
+  )[0];
+  expect(admin.dependencies[`${scope}/api`]).toBe("workspace:*");
+  expect(admin.dependencies[`${scope}/ui`]).toBe("workspace:*");
+
+  // The API server accepts the new app's origin.
+  const serverEnv = parseEnv(await fs.readFile(path.join(projectDir, "apps/server/.env"), "utf8"));
+  expect(serverEnv.ADDITIONAL_CORS_ORIGINS).toBe(`http://localhost:${result.port}`);
+}
 
 export async function validateSolidBuildArtifacts(sample: SelectedBuildSample, projectDir: string) {
   if (!sample.config.frontend?.includes("solid")) return;
@@ -322,6 +375,9 @@ export async function bootAndValidateNuxtAuthRuntime(
 
 export async function bootAndValidateAxiomRuntime(sample: SelectedBuildSample, projectDir: string) {
   if (!sample.config.addons?.includes("axiom")) return;
+  // Boots apps/web's Nitro server output; other web frameworks have none.
+  const nitroWeb = sample.config.frontend?.some((f) => f === "nuxt" || f === "tanstack-start");
+  if (!nitroWeb) return;
   const received: Array<{ path?: string; status?: number }> = [];
   const collector = Bun.serve({
     port: 0,
@@ -776,16 +832,21 @@ export type TypeBoundaryProbeClient = RouterClient<typeof typeBoundaryProbe>;\n`
     const authFile = path.join(projectDir, "packages/auth/src/index.ts");
     const authSource = await fs.readFile(authFile, "utf8");
     originals.set(authFile, authSource);
-    await fs.writeFile(
-      authFile,
-      authSource.replace(
-        "emailAndPassword:",
-        `user: {
-      additionalFields: { role: { type: "string", required: true, defaultValue: "member", input: false } },
+    const role = `role: { type: "string", required: true, defaultValue: "member", input: false }`;
+    // i18n already declares `user.additionalFields` (the locale field); extend it.
+    const withRole = authSource.includes("    user: {\n      additionalFields: {")
+      ? authSource.replace(
+          "    user: {\n      additionalFields: {",
+          `    user: {\n      additionalFields: {\n        ${role},`,
+        )
+      : authSource.replace(
+          "emailAndPassword:",
+          `user: {
+      additionalFields: { ${role} },
     },
     emailAndPassword:`,
-      ),
-    );
+        );
+    await fs.writeFile(authFile, withRole);
     checks.push(
       "  const privateData = await client.privateData();",
       "  const email: string = privateData.user!.email;",
