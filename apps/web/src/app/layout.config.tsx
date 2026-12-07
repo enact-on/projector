@@ -1,15 +1,16 @@
 import type { BaseLayoutProps, LinkItemType } from "fumadocs-ui/layouts/shared";
+import Image from "next/image";
 
-const discordLogo = "/icon/discord.svg";
-const npmLogo = "/icon/npm.svg";
-const xLogo = "/icon/x.svg";
-const mainLogoDark = "/logo-dark.svg";
-const mainLogoLight = "/logo-light.svg";
+import discordLogo from "@/public/icon/discord.svg";
+import npmLogo from "@/public/icon/npm.svg";
+import xLogo from "@/public/icon/x.svg";
+import mainLogoDark from "@/public/logo-dark.svg";
+import mainLogoLight from "@/public/logo-light.svg";
 
 export const logo = (
   <>
-    <img alt="better-t-stack" src={mainLogoLight} className="w-8 dark:hidden" />
-    <img alt="better-t-stack" src={mainLogoDark} className="hidden w-8 dark:block" />
+    <Image alt="better-t-stack" src={mainLogoLight} className="w-8 dark:hidden" />
+    <Image alt="better-t-stack" src={mainLogoDark} className="hidden w-8 dark:block" />
   </>
 );
 
@@ -42,7 +43,7 @@ export const links: LinkItemType[] = [
   },
   {
     text: "NPM",
-    icon: <img src={npmLogo} alt="npm" className="size-4 invert-0 dark:invert" />,
+    icon: <Image src={npmLogo} alt="npm" className="size-4 invert-0 dark:invert" />,
     label: "NPM",
     type: "icon",
     url: "https://www.npmjs.com/package/create-better-t-stack",
@@ -51,7 +52,7 @@ export const links: LinkItemType[] = [
   },
   {
     text: "X",
-    icon: <img src={xLogo} alt="x" className="size-4 invert dark:invert-0" />,
+    icon: <Image src={xLogo} alt="x" className="size-4 invert dark:invert-0" />,
     label: "X",
     type: "icon",
     url: "https://x.com/amanvarshney01",
@@ -60,7 +61,7 @@ export const links: LinkItemType[] = [
   },
   {
     text: "Discord",
-    icon: <img src={discordLogo} alt="discord" className="size-5 invert-0 dark:invert" />,
+    icon: <Image src={discordLogo} alt="discord" className="size-5 invert-0 dark:invert" />,
     label: "Discord",
     type: "icon",
     url: "https://discord.gg/ZYsbjpDaM5",
@@ -82,4 +83,5 @@ export const baseOptions: BaseLayoutProps = {
   },
   links: links,
   githubUrl: "https://github.com/AmanVarshney01/create-better-t-stack",
+  themeSwitch: { enabled: false },
 };

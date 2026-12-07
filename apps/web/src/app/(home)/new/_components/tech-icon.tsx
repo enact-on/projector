@@ -1,5 +1,6 @@
-import { useTheme } from "next-themes";
+import Image from "next/image";
 
+import { hasLightVariant, isRenderableIconPath, lightVariantSrc } from "@/lib/tech-icon-src";
 import { cn } from "@/lib/utils";
 
 export function TechIcon({
@@ -11,38 +12,46 @@ export function TechIcon({
   name: string;
   className?: string;
 }) {
-  const { theme } = useTheme();
-
   if (!icon) return null;
 
-  if (!icon.startsWith("https://")) {
+  if (!isRenderableIconPath(icon)) {
     return <span className={cn("inline-flex items-center text-lg", className)}>{icon}</span>;
   }
 
-  let iconSrc = icon;
-  if (
-    theme === "light" &&
-    (icon.includes("drizzle") ||
-      icon.includes("prisma") ||
-      icon.includes("express") ||
-      icon.includes("clerk") ||
-      icon.includes("planetscale") ||
-      icon.includes("nx") ||
-      icon.includes("polar") ||
-      icon.includes("astro") ||
-      icon.includes("vercel"))
-  ) {
-    iconSrc = icon.replace(".svg", "-light.svg");
+  if (hasLightVariant(icon)) {
+    return (
+      <>
+        <Image
+          suppressHydrationWarning
+          src={icon}
+          alt={`${name} icon`}
+          width={20}
+          height={20}
+          className={cn("hidden dark:inline-block", className)}
+          unoptimized
+        />
+        <Image
+          suppressHydrationWarning
+          src={lightVariantSrc(icon)}
+          alt={`${name} icon`}
+          width={20}
+          height={20}
+          className={cn("inline-block dark:hidden", className)}
+          unoptimized
+        />
+      </>
+    );
   }
 
   return (
-    <img
+    <Image
       suppressHydrationWarning
-      src={iconSrc}
+      src={icon}
       alt={`${name} icon`}
       width={20}
       height={20}
       className={cn("inline-block", className)}
+      unoptimized
     />
   );
 }

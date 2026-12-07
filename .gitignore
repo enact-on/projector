@@ -49,3 +49,6 @@ packages/template-generator/src/templates-precompiled.generated.ts
 opensrc/
 .scratch-docker-smoke/
 .scratch-vercel-smoke/
+
+# Local agent run state
+.omo/

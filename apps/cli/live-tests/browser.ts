@@ -156,6 +156,9 @@ export async function verifyBrowser(
           .toBe(200);
       }
     } else {
+      if ([config.webDeploy, config.serverDeploy].includes("cloudflare")) {
+        await waitForDeployment(context.request, webUrl);
+      }
       homeStatus = (await page.goto(webUrl))?.status();
     }
     expect(homeStatus, "Deployed home page").toBe(200);

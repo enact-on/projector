@@ -1,5 +1,5 @@
 const getServerUrlSource = `{{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
-function getServerUrl(url: string) {
+function getServerUrl(url: string | undefined) {
 	const processEnv = typeof process === "undefined" ? undefined : process.env;
 	if (typeof window === "undefined" && processEnv?.SERVER_URL) {
 {{#if (eq webDeploy "vercel")}}
@@ -9,6 +9,21 @@ function getServerUrl(url: string) {
 			? processEnv.SERVER_URL.slice(0, -1)
 			: processEnv.SERVER_URL;
 {{/if}}
+	}
+
+{{#if (eq webDeploy "vercel")}}
+	// Combined Vercel deploys serve the server under the web app's own /api path,
+	// so a missing public server URL resolves to that same-origin prefix instead
+	// of failing. Docker deploys still require an explicit URL (guarded below).
+	if (!url) {
+		url = "/api";
+	}
+{{/if}}
+
+	if (url === undefined) {
+		throw new Error(
+			"getServerUrl: server URL is not set. Set NEXT_PUBLIC_SERVER_URL (or the frontend-specific public server URL variable) for web deployments, or SERVER_URL on the server.",
+		);
 	}
 
 {{#if (eq webDeploy "vercel")}}
@@ -38,7 +53,22 @@ function getServerUrl(url: string) {
 }
 {{/if}}`;
 
+const databaseEnvLoader = `{{#if (includes addons "varlock")}}
+import "varlock/auto-load";
+{{else}}
+import { config } from "dotenv";
+
+config({
+  path: [
+    "../../apps/{{#if (eq backend "self")}}web{{else}}server{{/if}}/.env.local",
+    "../../apps/{{#if (eq backend "self")}}web{{else}}server{{/if}}/.env",
+  ],
+  quiet: true,
+});
+{{/if}}`;
+
 export const templatePartials = {
+  databaseEnvLoader,
   getServerUrl: getServerUrlSource,
   getServerUrlSpaces: getServerUrlSource.replaceAll("\t", "  "),
 };

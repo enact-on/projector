@@ -1,12 +1,27 @@
 import type { ProjectConfig } from "@better-t-stack/types";
+import { getPaymentProvider, isPaymentProvider } from "@better-t-stack/types";
 
+import { activeAddons, addonBindings, addonEnv } from "./addons";
 import type { AlchemyDeploymentPlan, DeployedWebFramework } from "./plan";
+
+function providerEnvEntries(payments: ProjectConfig["payments"]): string[] {
+  if (!isPaymentProvider(payments) || payments === "polar") return [];
+  return getPaymentProvider(payments).env.map((entry) => {
+    const accessor = /(SECRET|TOKEN|PASSWORD|API_KEY)/i.test(entry.key) ? "Redacted" : "String";
+    return `${entry.key}: Config.${accessor}("${entry.key}"),`;
+  });
+}
 
 function hasExample(
   plan: AlchemyDeploymentPlan,
   example: ProjectConfig["examples"][number],
 ): boolean {
   return plan.config.examples.includes(example);
+}
+
+function addonRuntimeEntries(plan: AlchemyDeploymentPlan): string[] {
+  if (activeAddons(plan).length === 0) return [];
+  return [...addonBindings(plan), ...addonEnv(plan)];
 }
 
 export function databaseBindingEntries(plan: AlchemyDeploymentPlan): string[] {
@@ -27,7 +42,7 @@ export function databaseBindingEntries(plan: AlchemyDeploymentPlan): string[] {
 
 function commonRuntimeEntries(plan: AlchemyDeploymentPlan, includeCorsOrigin = true): string[] {
   const { auth, dbSetup, payments } = plan.config;
-  const entries = [...databaseBindingEntries(plan)];
+  const entries = [...databaseBindingEntries(plan), ...addonRuntimeEntries(plan)];
 
   if (includeCorsOrigin) {
     entries.push('CORS_ORIGIN: Config.String("CORS_ORIGIN"),');
@@ -48,11 +63,15 @@ function commonRuntimeEntries(plan: AlchemyDeploymentPlan, includeCorsOrigin = t
       'POLAR_SUCCESS_URL: Config.String("POLAR_SUCCESS_URL"),',
     );
   }
+  entries.push(...providerEnvEntries(payments));
   if (dbSetup === "turso") {
     entries.push('DATABASE_AUTH_TOKEN: Config.Redacted("DATABASE_AUTH_TOKEN"),');
   }
   if (plan.hasAxiomServerRuntime) {
     entries.push("...observabilityBindings,");
+  }
+  if (plan.hasTurnstileServerRuntime) {
+    entries.push("...turnstileSecretBindings,");
   }
 
   return entries;
@@ -62,12 +81,16 @@ export function cloudflareServerEnvEntries(plan: AlchemyDeploymentPlan): string[
   const { api, auth, backend } = plan.config;
   const entries = commonRuntimeEntries(plan);
 
+  if (plan.emailCloudflare && backend !== "self") {
+    entries.push("EMAIL: emailBinding,");
+  }
+
   if (auth === "clerk") {
     const insertAt = entries.findIndex(
       (entry) => entry.startsWith("GOOGLE_") || entry.startsWith("POLAR_"),
     );
     const clerkEntries = ['CLERK_SECRET_KEY: Config.Redacted("CLERK_SECRET_KEY"),'];
-    if (api !== "none" && ["self", "hono", "elysia"].includes(backend)) {
+    if (api !== "none" && ["self", "hono", "elysia", "nitro"].includes(backend)) {
       clerkEntries.push('CLERK_PUBLISHABLE_KEY: Config.String("CLERK_PUBLISHABLE_KEY"),');
     }
     entries.splice(insertAt === -1 ? entries.length : insertAt, 0, ...clerkEntries);
@@ -79,6 +102,57 @@ export function cloudflareServerEnvEntries(plan: AlchemyDeploymentPlan): string[
 export function prismaServerEnvEntries(plan: AlchemyDeploymentPlan): string[] {
   const { api, auth, backend, dbSetup, payments } = plan.config;
   const entries = ["...resolvedDatabaseEnv,", 'CORS_ORIGIN: Config.String("CORS_ORIGIN"),'];
+  entries.push(...addonRuntimeEntries(plan));
+
+  if (auth === "better-auth") {
+    entries.push(
+      'BETTER_AUTH_SECRET: Config.Redacted("BETTER_AUTH_SECRET"),',
+      'BETTER_AUTH_URL: Config.String("BETTER_AUTH_URL"),',
+    );
+  }
+  if (auth === "clerk") {
+    entries.push('CLERK_SECRET_KEY: Config.Redacted("CLERK_SECRET_KEY"),');
+    if (
+      ["express", "fastify"].includes(backend) ||
+      (api !== "none" && ["hono", "elysia", "nitro"].includes(backend))
+    ) {
+      entries.push('CLERK_PUBLISHABLE_KEY: Config.String("CLERK_PUBLISHABLE_KEY"),');
+    }
+  }
+  if (hasExample(plan, "ai")) {
+    entries.push('GOOGLE_GENERATIVE_AI_API_KEY: Config.Redacted("GOOGLE_GENERATIVE_AI_API_KEY"),');
+  }
+  if (payments === "polar") {
+    entries.push(
+      'POLAR_ACCESS_TOKEN: Config.Redacted("POLAR_ACCESS_TOKEN"),',
+      'POLAR_SUCCESS_URL: Config.String("POLAR_SUCCESS_URL"),',
+    );
+  }
+  entries.push(...providerEnvEntries(payments));
+  if (dbSetup === "turso") {
+    entries.push('DATABASE_AUTH_TOKEN: Config.Redacted("DATABASE_AUTH_TOKEN"),');
+  }
+  if (plan.hasAxiomServerRuntime) {
+    entries.push("...resolvedObservabilityEnv,");
+  }
+
+  return entries;
+}
+
+function neonDatabaseEntries(plan: AlchemyDeploymentPlan): string[] {
+  const database = plan.managedDatabase;
+  if (database.kind === "planetscale-mysql" && database.orm === "drizzle") {
+    return databaseBindingEntries(plan);
+  }
+  // Neon injects DATABASE_URL for same-branch databases; Functions reject overriding it.
+  return [];
+}
+
+export function neonServerEnvEntries(plan: AlchemyDeploymentPlan): string[] {
+  const { api, auth, backend, dbSetup, payments } = plan.config;
+  const entries = [...neonDatabaseEntries(plan), ...addonRuntimeEntries(plan)];
+
+  entries.push('CORS_ORIGIN: Config.String("CORS_ORIGIN"),');
 
   if (auth === "better-auth") {
     entries.push(
@@ -130,8 +204,14 @@ export function selfCloudflareWebEnvEntries(
   }
 
   entries.push(...commonRuntimeEntries(plan, false));
+  if (plan.emailCloudflare) {
+    entries.push("EMAIL: emailBinding,");
+  }
   if (plan.hasAxiomWebRuntime) {
     entries.push("...observabilityBindings,");
+  }
+  if (plan.hasTurnstileWebRuntime) {
+    entries.push("...turnstileSitekeyBindings,");
   }
 
   if (auth === "clerk" && ["next", "solid", "tanstack-start"].includes(framework)) {
@@ -223,12 +303,14 @@ export function prismaWebEnvEntries(
   framework: DeployedWebFramework,
 ): string[] {
   const { api, auth, dbSetup, payments } = plan.config;
-  const entries: string[] = [
-    // Next.js builds freeze the env, encrypted with this key; Alchemy keeps the generated key in state.
-    framework === "next"
-      ? '_VARLOCK_ENV_KEY: yield* Alchemy.makeRandom("varlock-env-key"),'
-      : "...(process.env._VARLOCK_ENV_KEY ? { _VARLOCK_ENV_KEY: Redacted.make(process.env._VARLOCK_ENV_KEY) } : {}),",
-  ];
+  const entries: string[] = plan.config.addons.includes("varlock")
+    ? [
+        // Next.js builds freeze the env, encrypted with this key; Alchemy keeps the generated key in state.
+        framework === "next"
+          ? '_VARLOCK_ENV_KEY: yield* Alchemy.makeRandom("varlock-env-key"),'
+          : "...(process.env._VARLOCK_ENV_KEY ? { _VARLOCK_ENV_KEY: Redacted.make(process.env._VARLOCK_ENV_KEY) } : {}),",
+      ]
+    : [];
 
   if (plan.web.target !== "none" && plan.web.topology === "self") {
     entries.push("...resolvedDatabaseEnv,");
@@ -255,6 +337,7 @@ export function prismaWebEnvEntries(
         'POLAR_SUCCESS_URL: Config.String("POLAR_SUCCESS_URL"),',
       );
     }
+    entries.push(...providerEnvEntries(payments));
     if (dbSetup === "turso") {
       entries.push('DATABASE_AUTH_TOKEN: Config.Redacted("DATABASE_AUTH_TOKEN"),');
     }
@@ -263,7 +346,142 @@ export function prismaWebEnvEntries(
     }
   }
 
+  entries.push(...addonRuntimeEntries(plan));
   entries.push(...prismaPublicEnvEntries(plan, framework));
+  return entries;
+}
+
+function awsRuntimeEntries(plan: AlchemyDeploymentPlan, includeCorsOrigin: boolean): string[] {
+  const { auth, dbSetup, payments } = plan.config;
+  const entries: string[] = [];
+
+  if (includeCorsOrigin) {
+    entries.push("CORS_ORIGIN: process.env.CORS_ORIGIN!,");
+  }
+  if (auth === "better-auth") {
+    entries.push(
+      "BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET!,",
+      "BETTER_AUTH_URL: process.env.BETTER_AUTH_URL!,",
+    );
+  }
+  if (hasExample(plan, "ai")) {
+    entries.push("GOOGLE_GENERATIVE_AI_API_KEY: process.env.GOOGLE_GENERATIVE_AI_API_KEY!,");
+  }
+  if (payments === "polar") {
+    entries.push(
+      "POLAR_ACCESS_TOKEN: process.env.POLAR_ACCESS_TOKEN!,",
+      "POLAR_SUCCESS_URL: process.env.POLAR_SUCCESS_URL!,",
+    );
+  }
+  if (dbSetup === "turso") {
+    entries.push("DATABASE_AUTH_TOKEN: process.env.DATABASE_AUTH_TOKEN!,");
+  }
+  entries.push(...addonRuntimeEntries(plan));
+
+  return entries;
+}
+
+export function awsServerEnvEntries(plan: AlchemyDeploymentPlan): string[] {
+  const { api, auth, backend } = plan.config;
+  const entries = awsRuntimeEntries(plan, true);
+
+  if (auth === "clerk") {
+    entries.push("CLERK_SECRET_KEY: process.env.CLERK_SECRET_KEY!,");
+    if (
+      ["express", "fastify"].includes(backend) ||
+      (api !== "none" && ["hono", "elysia"].includes(backend))
+    ) {
+      entries.push("CLERK_PUBLISHABLE_KEY: process.env.CLERK_PUBLISHABLE_KEY!,");
+    }
+  }
+  if (plan.hasAxiomServerRuntime) {
+    entries.push("...resolvedObservabilityEnv,");
+  }
+
+  return entries;
+}
+
+function awsServerUrlExpression(plan: AlchemyDeploymentPlan): string | undefined {
+  if (plan.server.target === "none") return undefined;
+  if (plan.server.target === "aws" && plan.server.compute === "lambda") {
+    return "serverWorker.functionUrl.as<string>()";
+  }
+  return "serverWorker.url.as<string>()";
+}
+
+export function awsWebEnvEntries(
+  plan: AlchemyDeploymentPlan,
+  framework: DeployedWebFramework,
+): string[] {
+  const { auth, backend } = plan.config;
+  const serverValue = awsServerUrlExpression(plan);
+  const entries: string[] = [];
+
+  if (plan.hasAxiomWebRuntime) {
+    entries.push("...resolvedObservabilityEnv,");
+  }
+
+  if (framework === "astro") {
+    if (backend !== "none") {
+      entries.push(`PUBLIC_SERVER_URL: ${serverValue ?? "process.env.PUBLIC_SERVER_URL!"},`);
+    }
+    return entries;
+  }
+
+  const prefix =
+    framework === "next"
+      ? "NEXT_PUBLIC"
+      : framework === "nuxt"
+        ? "NUXT_PUBLIC"
+        : framework === "svelte"
+          ? "PUBLIC"
+          : "VITE";
+  if (backend === "convex") {
+    entries.push(`${prefix}_CONVEX_URL: process.env.${prefix}_CONVEX_URL!,`);
+    if (auth === "better-auth") {
+      entries.push(`${prefix}_CONVEX_SITE_URL: process.env.${prefix}_CONVEX_SITE_URL!,`);
+    }
+  } else if (backend !== "none") {
+    entries.push(`${prefix}_SERVER_URL: ${serverValue ?? `process.env.${prefix}_SERVER_URL!`},`);
+  }
+
+  if (auth === "clerk" && ["next", "tanstack-start", "react-router"].includes(framework)) {
+    entries.push("CLERK_SECRET_KEY: process.env.CLERK_SECRET_KEY!,");
+    entries.push(
+      framework === "next"
+        ? "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY!,"
+        : "VITE_CLERK_PUBLISHABLE_KEY: process.env.VITE_CLERK_PUBLISHABLE_KEY!,",
+    );
+  }
+
+  return entries;
+}
+
+export function selfAwsWebEnvEntries(
+  plan: AlchemyDeploymentPlan,
+  framework: DeployedWebFramework,
+): string[] {
+  const { api, auth } = plan.config;
+  const entries = awsRuntimeEntries(plan, false);
+
+  if (auth === "clerk" && ["next", "solid", "tanstack-start"].includes(framework)) {
+    entries.push(
+      "CLERK_SECRET_KEY: process.env.CLERK_SECRET_KEY!,",
+      "CORS_ORIGIN: process.env.CORS_ORIGIN!,",
+    );
+    if (api !== "none") {
+      entries.push("CLERK_PUBLISHABLE_KEY: process.env.CLERK_PUBLISHABLE_KEY!,");
+    }
+    entries.push(
+      framework === "next"
+        ? "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY!,"
+        : "VITE_CLERK_PUBLISHABLE_KEY: process.env.VITE_CLERK_PUBLISHABLE_KEY!,",
+    );
+  }
+  if (plan.hasAxiomWebRuntime) {
+    entries.push("...resolvedObservabilityEnv,");
+  }
+
   return entries;
 }
 
@@ -277,6 +495,9 @@ export function splitCloudflareWebEnvEntries(
 
   if (plan.hasAxiomWebRuntime) {
     entries.push("...observabilityBindings,");
+  }
+  if (plan.hasTurnstileWebRuntime) {
+    entries.push("...turnstileSitekeyBindings,");
   }
 
   if (framework === "next") entries.push("IMAGES: Cloudflare.Images.Images(),");

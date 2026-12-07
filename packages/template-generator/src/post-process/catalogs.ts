@@ -3,11 +3,12 @@
  * Deduplicates dependencies across packages using pnpm/bun catalogs
  */
 
-import type { ProjectConfig } from "@better-t-stack/types";
+import type { PackageManager } from "@better-t-stack/types";
 import yaml from "yaml";
 
 import type { JsonValue } from "../core/json-types";
 import type { VirtualFileSystem } from "../core/virtual-fs";
+import { CATALOG_PACKAGE_PATHS } from "../generators/workspace-paths";
 
 type PackageJson = {
   name?: string;
@@ -32,32 +33,36 @@ type PackageInfo = {
   devDependencies: Record<string, string>;
 };
 
-const PACKAGE_PATHS = [
-  ".",
-  "apps/server",
-  "apps/web",
-  "apps/native",
-  "apps/desktop",
-  "apps/fumadocs",
-  "apps/docs",
-  "packages/api",
-  "packages/db",
-  "packages/auth",
-  "packages/backend",
-  "packages/config",
-  "packages/infra",
-  "packages/ui",
-];
+type PnpmWorkspaceYaml = {
+  catalog?: Record<string, string>;
+};
+
+type NotNpmPackageManager = Exclude<PackageManager, "npm">;
+
+export interface CatalogConfig {
+  packageManager: PackageManager;
+  projectName: string;
+}
 
 /**
  * Process dependency catalogs for pnpm/bun
  */
-export function processCatalogs(vfs: VirtualFileSystem, config: ProjectConfig): void {
+export function processCatalogs(
+  vfs: VirtualFileSystem,
+  config: CatalogConfig,
+  extraPackageDirs: readonly string[] = [],
+  reuseExistingCatalog = false,
+): void {
   if (config.packageManager === "npm") return;
 
+  // Bun catalogs live in the root package.json; without one, rewriting refs to
+  // `catalog:` would create dangling references.
+  if (config.packageManager === "bun" && !vfs.exists("package.json")) return;
+
+  const packagePaths = [...new Set<string>([...CATALOG_PACKAGE_PATHS, ...extraPackageDirs])];
   const packagesInfo: PackageInfo[] = [];
 
-  for (const pkgPath of PACKAGE_PATHS) {
+  for (const pkgPath of packagePaths) {
     const jsonPath = pkgPath === "." ? "package.json" : `${pkgPath}/package.json`;
     const pkgJson = vfs.readJson<PackageJson>(jsonPath);
 
@@ -70,22 +75,62 @@ export function processCatalogs(vfs: VirtualFileSystem, config: ProjectConfig): 
     }
   }
 
-  const catalog = findDuplicateDependencies(packagesInfo, config.projectName);
+  const existingCatalog = readExistingCatalog(vfs, config.packageManager);
+  const adoptedPackagePaths = reuseExistingCatalog ? new Set(extraPackageDirs) : new Set<string>();
+  const catalog = reuseExistingCatalog
+    ? findReuseCatalog(packagesInfo, adoptedPackagePaths, config.projectName, existingCatalog)
+    : findDuplicateDependencies(packagesInfo, config.projectName, existingCatalog);
+  // The existing catalog is authoritative when reusing: newly-generated apps
+  // adopt its pinned versions instead of overwriting them.
+  const mergedCatalog: DependencyCatalog = reuseExistingCatalog
+    ? { ...catalog, ...existingCatalog }
+    : { ...existingCatalog, ...catalog };
 
-  if (Object.keys(catalog).length === 0) return;
+  if (Object.keys(mergedCatalog).length === 0) return;
 
   if (config.packageManager === "bun") {
-    setupBunCatalogs(vfs, catalog);
+    setupBunCatalogs(vfs, mergedCatalog);
   } else if (config.packageManager === "pnpm") {
-    setupPnpmCatalogs(vfs, catalog);
+    setupPnpmCatalogs(vfs, mergedCatalog);
   }
 
-  updatePackageJsonsWithCatalogs(vfs, packagesInfo, catalog);
+  updatePackageJsonsWithCatalogs(vfs, packagesInfo, mergedCatalog, adoptedPackagePaths);
+}
+
+function readExistingCatalog(
+  vfs: VirtualFileSystem,
+  packageManager: NotNpmPackageManager,
+): DependencyCatalog {
+  switch (packageManager) {
+    case "pnpm":
+      return readPnpmCatalog(vfs);
+    case "bun":
+      return readBunCatalog(vfs);
+  }
+}
+
+function readPnpmCatalog(vfs: VirtualFileSystem): DependencyCatalog {
+  const content = vfs.readFile("pnpm-workspace.yaml");
+  if (!content) return {};
+
+  const workspaceYaml: PnpmWorkspaceYaml = yaml.parse(content);
+  return workspaceYaml.catalog ?? {};
+}
+
+function readBunCatalog(vfs: VirtualFileSystem): DependencyCatalog {
+  const pkgJson = vfs.readJson<PackageJson>("package.json");
+  if (!pkgJson) return {};
+
+  const workspaces = pkgJson.workspaces;
+  if (!workspaces || Array.isArray(workspaces)) return {};
+
+  return workspaces.catalog ?? {};
 }
 
 function findDuplicateDependencies(
   packagesInfo: PackageInfo[],
   projectName: string,
+  existingCatalog: Record<string, string>,
 ): DependencyCatalog {
   const depCount = new Map<string, CatalogEntry>();
   const projectScope = `@${projectName}/`;
@@ -96,14 +141,20 @@ function findDuplicateDependencies(
     for (const [depName, version] of Object.entries(allDeps)) {
       if (depName.startsWith(projectScope)) continue;
       if (version.startsWith("workspace:")) continue;
+      // Named catalog refs (`catalog:foo`) resolve through their own catalog,
+      // so they must never be folded into the default catalog.
+      if (version.startsWith("catalog:") && version !== "catalog:") continue;
+
+      const resolvedVersion = version === "catalog:" ? existingCatalog[depName] : version;
+      if (resolvedVersion === undefined) continue;
 
       const existing = depCount.get(depName);
       if (existing) {
-        existing.versions.add(version);
+        existing.versions.add(resolvedVersion);
         existing.packages.push(pkg.path);
       } else {
         depCount.set(depName, {
-          versions: new Set([version]),
+          versions: new Set([resolvedVersion]),
           packages: [pkg.path],
         });
       }
@@ -117,6 +168,56 @@ function findDuplicateDependencies(
       if (version) {
         catalog[depName] = version;
       }
+    }
+  }
+
+  return catalog;
+}
+
+function findReuseCatalog(
+  packagesInfo: PackageInfo[],
+  adoptedPackagePaths: ReadonlySet<string>,
+  projectName: string,
+  existingCatalog: Record<string, string>,
+): DependencyCatalog {
+  const depVersions = new Map<string, CatalogEntry>();
+  const projectScope = `@${projectName}/`;
+  const existingPackages = packagesInfo.filter((pkg) => !adoptedPackagePaths.has(pkg.path));
+
+  for (const pkg of existingPackages) {
+    const allDeps = { ...pkg.dependencies, ...pkg.devDependencies };
+
+    for (const [depName, version] of Object.entries(allDeps)) {
+      if (depName.startsWith(projectScope)) continue;
+      if (version.startsWith("workspace:")) continue;
+      if (version.startsWith("catalog:") && version !== "catalog:") continue;
+
+      const resolvedVersion = version === "catalog:" ? existingCatalog[depName] : version;
+      if (resolvedVersion === undefined) continue;
+
+      const entry = depVersions.get(depName) ?? { versions: new Set<string>(), packages: [] };
+      entry.versions.add(resolvedVersion);
+      entry.packages.push(pkg.path);
+      depVersions.set(depName, entry);
+    }
+  }
+
+  const newDeps = new Set<string>();
+  for (const pkg of packagesInfo) {
+    if (!adoptedPackagePaths.has(pkg.path)) continue;
+    for (const depName of [...Object.keys(pkg.dependencies), ...Object.keys(pkg.devDependencies)]) {
+      newDeps.add(depName);
+    }
+  }
+
+  const catalog: DependencyCatalog = {};
+  for (const [depName, info] of depVersions.entries()) {
+    if (existingCatalog[depName] !== undefined) continue;
+    if (info.versions.size !== 1) continue;
+    if (info.packages.length < 2 && !newDeps.has(depName)) continue;
+    const version = Array.from(info.versions)[0];
+    if (version !== undefined) {
+      catalog[depName] = version;
     }
   }
 
@@ -179,34 +280,65 @@ function updatePackageJsonsWithCatalogs(
   vfs: VirtualFileSystem,
   packagesInfo: PackageInfo[],
   catalog: Record<string, string>,
+  adoptedPackagePaths: ReadonlySet<string>,
 ): void {
   for (const pkg of packagesInfo) {
     const jsonPath = pkg.path === "." ? "package.json" : `${pkg.path}/package.json`;
     const pkgJson = vfs.readJson<PackageJson>(jsonPath);
     if (!pkgJson) continue;
 
-    let updated = false;
+    const adoptCatalog = adoptedPackagePaths.has(pkg.path);
+    const dependenciesUpdated = pkgJson.dependencies
+      ? setMatchingCatalogReferences(pkgJson.dependencies, catalog, adoptCatalog)
+      : false;
+    const devDependenciesUpdated = pkgJson.devDependencies
+      ? setMatchingCatalogReferences(pkgJson.devDependencies, catalog, adoptCatalog)
+      : false;
 
-    if (pkgJson.dependencies) {
-      for (const depName of Object.keys(pkgJson.dependencies)) {
-        if (catalog[depName]) {
-          (pkgJson.dependencies as Record<string, string>)[depName] = "catalog:";
-          updated = true;
-        }
-      }
-    }
-
-    if (pkgJson.devDependencies) {
-      for (const depName of Object.keys(pkgJson.devDependencies)) {
-        if (catalog[depName]) {
-          (pkgJson.devDependencies as Record<string, string>)[depName] = "catalog:";
-          updated = true;
-        }
-      }
-    }
-
-    if (updated) {
+    if (dependenciesUpdated || devDependenciesUpdated) {
       vfs.writeJson(jsonPath, pkgJson);
     }
   }
+}
+
+function setMatchingCatalogReferences(
+  dependencies: Record<string, string>,
+  catalog: Record<string, string>,
+  adoptCatalog: boolean,
+): boolean {
+  let updated = false;
+
+  for (const [depName, version] of Object.entries(dependencies)) {
+    if (version === "catalog:") continue;
+    if (version.startsWith("workspace:")) continue;
+    if (version.startsWith("catalog:") && version !== "catalog:") continue;
+
+    const catalogVersion = catalog[depName];
+    if (catalogVersion === undefined) continue;
+    // A newly-generated app adopts the existing catalog version when the two
+    // share a major range (`^16.4.6` folds into `^16.4.2`); a breaking major
+    // bump keeps its explicit version. Existing packages only fold on an exact
+    // pin match.
+    const compatible = adoptCatalog
+      ? isMajorCompatible(catalogVersion, version)
+      : catalogVersion === version;
+    if (!compatible) continue;
+
+    dependencies[depName] = "catalog:";
+    updated = true;
+  }
+
+  return updated;
+}
+
+function isMajorCompatible(catalogVersion: string, version: string): boolean {
+  if (catalogVersion === version) return true;
+  const catalogMajor = leadingMajor(catalogVersion);
+  const versionMajor = leadingMajor(version);
+  return catalogMajor !== undefined && catalogMajor === versionMajor;
+}
+
+function leadingMajor(version: string): number | undefined {
+  const match = /^[\^~]?v?(\d+)\./.exec(version.trim());
+  return match?.[1] === undefined ? undefined : Number(match[1]);
 }

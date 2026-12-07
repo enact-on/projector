@@ -1,6 +1,7 @@
 "use client";
 
 import NumberFlow, { continuous } from "@number-flow/react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { useProjectStats } from "../_hooks/use-project-stats";
@@ -22,14 +23,14 @@ function StatColumn({
   const external = href.startsWith("http");
   return (
     <div className="min-w-0">
-      <a
+      <Link
         href={href}
         target={external ? "_blank" : undefined}
         rel={external ? "noopener noreferrer" : undefined}
         className="builder-focus-ring font-mono text-[10px] text-fd-muted-foreground/70 uppercase tracking-[0.10em] transition-colors duration-150 hover:text-fd-foreground"
       >
         {label}
-      </a>
+      </Link>
       <div className="mt-1.5 font-medium font-mono text-[20px] leading-none tracking-[-0.02em] tabular-nums">
         {value}
       </div>

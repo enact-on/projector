@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import path from "node:path";
 
 import { execa } from "execa";
@@ -6,6 +6,9 @@ import fs from "fs-extra";
 
 import type { CreateInput } from "../src/types";
 import { SMOKE_DIR } from "./setup";
+
+// These tests spawn the built CLI (one or more ~2s cold starts on Windows).
+setDefaultTimeout(30_000);
 
 const CLI_INDEX_PATH = path.join(import.meta.dir, "..", "src", "index.ts");
 

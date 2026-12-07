@@ -1,6 +1,7 @@
-import { CustomFont, ImageResponse } from "cf-workers-og";
+import { ImageResponse } from "next/og";
+import type { NextRequest } from "next/server";
 
-import type { StackState } from "@/lib/constant";
+import { getStackCommandBase } from "@/lib/cli-commands";
 import { OG_SIZE, OgShell, ogColors, ogFonts } from "@/lib/og";
 import { loadStackParams } from "@/lib/stack-url-state";
 import { getSelectedTechs } from "@/lib/stack-utils";
@@ -18,6 +19,9 @@ const categoryChipColors = {
   dbSetup: "#f5c2e7",
   auth: "#a6e3a1",
   payments: "#eba0ac",
+  emailRenderer: "#cba6f7",
+  emailDeploy: "#f5c2e7",
+  i18n: "#f5c2e7",
   packageManager: "#f9e2af",
   addons: "#cba6f7",
   examples: "#94e2d5",
@@ -27,26 +31,20 @@ function hasCategoryColor(category: string): category is keyof typeof categoryCh
   return Object.hasOwn(categoryChipColors, category);
 }
 
-function commandBase(packageManager: StackState["packageManager"]) {
-  if (packageManager === "npm") return "npx create-better-t-stack@latest";
-  if (packageManager === "pnpm") return "pnpm create better-t-stack@latest";
-  return "bun create better-t-stack@latest";
-}
-
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
   const stack = await loadStackParams(
-    Promise.resolve(Object.fromEntries(new URL(req.url).searchParams)),
+    Promise.resolve(Object.fromEntries(req.nextUrl.searchParams)),
   );
   const projectName = (stack.projectName || "my-better-t-app").slice(0, 40);
   const techs = getSelectedTechs(stack);
   const visible = techs.slice(0, MAX_CHIPS);
   const overflow = techs.length - visible.length;
 
-  return ImageResponse.create(
+  return new ImageResponse(
     <OgShell
       path={`~/stack/${projectName}`}
       section="stack"
-      footerRight={`${techs.length} techs · better-t-stack.dev`}
+      footerRight={`${techs.length} techs · create.1d.gg`}
     >
       <div
         style={{
@@ -68,7 +66,7 @@ export async function GET(req: Request) {
         >
           <span style={{ color: ogColors.accent, display: "flex" }}>$</span>
           <span style={{ color: ogColors.subtext, display: "flex" }}>
-            {commandBase(stack.packageManager)} {projectName}
+            {getStackCommandBase(stack.packageManager)} {projectName}
           </span>
         </div>
 
@@ -127,11 +125,6 @@ export async function GET(req: Request) {
         </div>
       </div>
     </OgShell>,
-    {
-      ...OG_SIZE,
-      fonts: (await ogFonts()).map(
-        ({ name, data, weight }) => new CustomFont(name, data, { weight }),
-      ),
-    },
+    { ...OG_SIZE, fonts: await ogFonts() },
   );
 }

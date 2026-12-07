@@ -9,15 +9,59 @@ import type {
   CLIInput,
   Database,
   DatabaseSetup,
+  EmailDeploy,
+  EmailRenderer,
   ORM,
   PackageManager,
   Payments,
   ProjectConfig,
   Runtime,
   ServerDeploy,
+  ShadcnBase,
+  ShadcnConfig,
   WebDeploy,
 } from "../types";
 import { ValidationError } from "./errors";
+
+export type ShadcnFlagFields = {
+  shadcnPreset?: string;
+  shadcnBase?: ShadcnBase;
+  shadcnRtl?: boolean;
+  shadcnPointer?: boolean;
+};
+
+export type ShadcnFlaggedInput = CLIInput & ShadcnFlagFields;
+
+function resolveShadcnConfig(options: ShadcnFlaggedInput): ShadcnConfig | undefined {
+  if (options.shadcn !== undefined) {
+    return options.shadcn;
+  }
+
+  const { shadcnPreset, shadcnBase, shadcnRtl, shadcnPointer } = options;
+  if (
+    shadcnPreset === undefined &&
+    shadcnBase === undefined &&
+    shadcnRtl === undefined &&
+    shadcnPointer === undefined
+  ) {
+    return undefined;
+  }
+
+  const config: ShadcnConfig = {};
+  if (shadcnPreset !== undefined) {
+    config.preset = shadcnPreset;
+  }
+  if (shadcnBase !== undefined) {
+    config.base = shadcnBase;
+  }
+  if (shadcnRtl !== undefined) {
+    config.rtl = shadcnRtl;
+  }
+  if (shadcnPointer !== undefined) {
+    config.pointer = shadcnPointer;
+  }
+  return config;
+}
 
 export function processArrayOption<T>(options: (T | "none")[] | undefined) {
   if (!options || options.length === 0) return [];
@@ -35,8 +79,13 @@ export function deriveProjectName(projectName?: string, projectDirectory?: strin
   return "";
 }
 
-export function processFlags(options: CLIInput, projectName?: string) {
+export function processFlags(options: ShadcnFlaggedInput, projectName?: string) {
   const config: Partial<ProjectConfig> = {};
+
+  const shadcn = resolveShadcnConfig(options);
+  if (shadcn) {
+    config.shadcn = shadcn;
+  }
 
   if (options.api) {
     config.api = options.api as API;
@@ -70,12 +119,32 @@ export function processFlags(options: CLIInput, projectName?: string) {
     config.payments = options.payments as Payments;
   }
 
+  if (options.i18n !== undefined) {
+    config.i18n = options.i18n;
+  }
+
+  if (options.i18nOptions !== undefined) {
+    config.i18nOptions = options.i18nOptions;
+  }
+
+  if (options.emailRenderer !== undefined) {
+    config.emailRenderer = options.emailRenderer as EmailRenderer;
+  }
+
+  if (options.emailDeploy !== undefined) {
+    config.emailDeploy = options.emailDeploy as EmailDeploy;
+  }
+
   if (options.git !== undefined) {
     config.git = options.git;
   }
 
   if (options.install !== undefined) {
     config.install = options.install;
+  }
+
+  if (options.portless !== undefined) {
+    config.portless = options.portless;
   }
 
   if (options.runtime) {

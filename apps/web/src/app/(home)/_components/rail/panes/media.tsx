@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { TwitterComponents } from "react-tweet";
 
@@ -10,13 +11,13 @@ export const components: TwitterComponents = {
     if (!props.src) {
       return <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted" />;
     }
-    return <img {...props} alt={props.alt || "User avatar"} />;
+    return <Image {...props} alt={props.alt || "User avatar"} unoptimized />;
   },
   MediaImg: (props) => {
     if (!props.src) {
       return <div className="flex h-32 w-full items-center justify-center bg-muted" />;
     }
-    return <img {...props} alt={props.alt || "Media content"} />;
+    return <Image {...props} alt={props.alt || "Media content"} fill unoptimized />;
   },
 };
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { FileX, Home, Terminal } from "lucide-react";
+import Link from "next/link";
 
 export default function NotFound() {
   return (
@@ -40,7 +41,7 @@ export default function NotFound() {
             </div>
           </div>
 
-          <a href="/">
+          <Link href="/">
             <div className="group flex h-full cursor-pointer flex-col justify-between rounded border border-border bg-fd-background p-4 transition-colors hover:bg-muted/10">
               <div className="mb-4 flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -64,7 +65,7 @@ export default function NotFound() {
                 </div>
               </div>
             </div>
-          </a>
+          </Link>
         </div>
 
         <nav aria-label="Recovery links" className="rounded border border-border p-4">
@@ -72,15 +73,15 @@ export default function NotFound() {
             Try a project index instead:
           </p>
           <div className="flex flex-wrap gap-x-6 gap-y-2 font-mono text-sm">
-            <a href="/docs" className="underline decoration-fd-border underline-offset-4">
+            <Link href="/docs" className="underline decoration-fd-border underline-offset-4">
               Documentation
-            </a>
-            <a href="/llms.txt" className="underline decoration-fd-border underline-offset-4">
+            </Link>
+            <Link href="/llms.txt" className="underline decoration-fd-border underline-offset-4">
               Agent instructions
-            </a>
-            <a href="/sitemap.xml" className="underline decoration-fd-border underline-offset-4">
+            </Link>
+            <Link href="/sitemap.xml" className="underline decoration-fd-border underline-offset-4">
               Sitemap
-            </a>
+            </Link>
           </div>
         </nav>
       </main>

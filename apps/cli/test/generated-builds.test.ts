@@ -7,6 +7,7 @@ import { create } from "../src";
 import {
   getPackageManagerCommand,
   runCommand,
+  runInstall,
   runWorkspaceTypeChecks,
   sampleTimeoutMs,
 } from "./generated-builds/harness";
@@ -20,9 +21,12 @@ import {
   bootAndValidateSolidRuntime,
   bootAndValidateStartAuthRuntime,
   bootAndValidateStartCsrf,
+  generateAdditionalWebApp,
+  generateWorkspaceApps,
   validateBiomeConfig,
   validatePwaBuildArtifacts,
   validateSolidBuildArtifacts,
+  validateVercelServerEnv,
   writeNuxtSsrAuthProbe,
   writeOrpcInferenceChecks,
   writeStartCsrfProbe,
@@ -54,11 +58,14 @@ describe.skipIf(!shouldRunBuildSamples)("Generated project install/build samples
           const createResult = await create(projectDir, sample.config);
           expect(createResult.isOk()).toBe(true);
           await writeSyntheticBuildConfig(projectDir);
+          await generateAdditionalWebApp(sample, projectDir);
+          await generateWorkspaceApps(sample, projectDir);
           await writeStartCsrfProbe(sample, projectDir);
 
           const install = getPackageManagerCommand(sample.packageManager, "install");
-          await runCommand(sample.name, projectDir, install.command, install.args);
+          await runInstall(sample.name, projectDir, install.command, install.args);
           await validateBiomeConfig(sample, projectDir);
+          await validateVercelServerEnv(sample, projectDir);
           if (await fs.pathExists(path.join(projectDir, "packages/infra/alchemy.run.ts"))) {
             await runCommand(
               sample.name,

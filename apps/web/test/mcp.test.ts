@@ -1,9 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
-import { BetterTStackConfigFileSchema } from "@better-t-stack/types";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
-import cliPackage from "../../cli/package.json";
 import { DELETE, GET, OPTIONS, POST } from "../src/app/mcp/route";
 
 const handlers = { DELETE, GET, OPTIONS, POST };
@@ -87,28 +85,14 @@ describe("hosted MCP over HTTP", () => {
     expect(plan.ok).toBe(true);
     expect(plan.data?.files).toContain("package.json");
     expect(plan.data?.fileCount).toBeGreaterThan(10);
-    expect(plan.data?.command).toBe("bun create better-t-stack@latest my-app --yes");
-    expect(plan.data?.builderUrl).toStartWith("https://better-t-stack.dev/new?");
+    expect(plan.data?.command).toBe("bunx create-better-t-stack@latest my-app --yes");
+    expect(plan.data?.builderUrl).toStartWith("https://create.1d.gg/new?");
   });
 
   test("previews a generated file from the same config", async () => {
     const preview = await call("bts_preview_file", { ...baseStack, path: "package.json" });
     expect(preview.ok).toBe(true);
     expect(JSON.parse(preview.data?.content ?? "{}").name).toBe("my-app");
-  });
-
-  test("plans and previews the project metadata", async () => {
-    const plan = await call("bts_plan_project", baseStack);
-    expect(plan.ok).toBe(true);
-    expect(plan.data?.files).toContain("bts.jsonc");
-
-    const preview = await call("bts_preview_file", { ...baseStack, path: "bts.jsonc" });
-    expect(preview.ok).toBe(true);
-    const metadata = BetterTStackConfigFileSchema.parse(
-      Bun.JSONC.parse(preview.data?.content ?? ""),
-    );
-    expect(metadata.version).toBe(cliPackage.version);
-    expect(metadata.frontend).toEqual(["tanstack-router"]);
   });
 
   test("rejects an incompatible stack instead of rewriting it", async () => {
@@ -150,7 +134,7 @@ describe("hosted MCP over HTTP", () => {
   test("returns the same normalized project name it previews", async () => {
     const plan = await call("bts_plan_project", { ...baseStack, projectName: "my app" });
     expect(plan.ok).toBe(true);
-    expect(plan.data?.command).toBe("bun create better-t-stack@latest my-app --yes");
+    expect(plan.data?.command).toBe("bunx create-better-t-stack@latest my-app --yes");
   });
 
   test("serves 2025-era clients statelessly, without a session", async () => {

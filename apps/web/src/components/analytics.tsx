@@ -1,6 +1,7 @@
 "use client";
 
 import { useSearchContext } from "fumadocs-ui/contexts/search";
+import Script from "next/script";
 import { useEffect, useRef } from "react";
 
 import {
@@ -53,19 +54,23 @@ export function Analytics() {
   useEffect(() => {
     window.btsBeforeSend = beforeSend;
     document.addEventListener("click", handleDocumentClick);
-    const script = document.createElement("script");
-    script.src = UMAMI_SCRIPT_URL;
-    script.dataset.websiteId = UMAMI_WEBSITE_ID;
-    script.dataset.domains = TRACKED_DOMAINS;
-    script.dataset.beforeSend = "btsBeforeSend";
-    script.onload = flushPendingEvents;
-    document.head.append(script);
     return () => {
-      script.remove();
       document.removeEventListener("click", handleDocumentClick);
       delete window.btsBeforeSend;
     };
   }, []);
 
-  return <SearchOpenTracker />;
+  return (
+    <>
+      <Script
+        src={UMAMI_SCRIPT_URL}
+        data-website-id={UMAMI_WEBSITE_ID}
+        data-domains={TRACKED_DOMAINS}
+        data-before-send="btsBeforeSend"
+        strategy="afterInteractive"
+        onLoad={flushPendingEvents}
+      />
+      <SearchOpenTracker />
+    </>
+  );
 }

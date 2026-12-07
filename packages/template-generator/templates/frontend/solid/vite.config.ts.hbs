@@ -1,6 +1,6 @@
-{{#unless (eq webDeploy "cloudflare")}}
+{{#if (and (includes addons "varlock") (ne webDeploy "cloudflare"))}}
 import { varlockVitePlugin } from "@varlock/vite-integration";
-{{/unless}}
+{{/if}}
 import tailwindcss from "@tailwindcss/vite";
 import solid from "@solidjs/vite-plugin";
 import { fileRoutes } from "filesystem-routing/vite";
@@ -41,9 +41,9 @@ export default defineConfig({
     entries: ["src/**/*.tsx"],
   },
   plugins: [
-{{#unless (eq webDeploy "cloudflare")}}
+{{#if (and (includes addons "varlock") (ne webDeploy "cloudflare"))}}
     varlockVitePlugin({ ssrInjectMode: "{{#if (or (eq webDeploy "vercel") (eq webDeploy "prisma"))}}resolved-env{{else}}auto-load{{/if}}" }),
-{{/unless}}
+{{/if}}
 {{#if (and (eq webDeploy "cloudflare") (eq backend "self") (eq orm "prisma"))}}
     prismaWasm,
 {{/if}}
@@ -53,13 +53,18 @@ export default defineConfig({
       extensions: [".jsx", ".tsx"],
     }),
 {{#unless (eq webDeploy "cloudflare")}}
-    nitro({ serverEntry: false }),
+    // Rolldown's dynamic-entry chunking (Vite 8.2+/rolldown 1.2.x) duplicates the
+    // server-functions namespace during Nitro's SSR re-bundle. Inline the SSR service
+    // until the upstream chunking fix lands. https://github.com/rolldown/rolldown/issues/10734
+    nitro({ serverEntry: false, inlineDynamicImports: true{{#if (eq webDeploy "aws")}}, preset: "aws-lambda", awsLambda: { streaming: true }{{/if}} }),
 {{/unless}}
     fileRoutes({ httpMethods: true }),
     tailwindcss(),
   ],
   server: {
+{{#unless portless}}
     port: 3001,
+{{/unless}}
   },
 {{#if (or (eq webDeploy "cloudflare") (and (eq payments "polar") (eq backend "self")))}}
   build: {

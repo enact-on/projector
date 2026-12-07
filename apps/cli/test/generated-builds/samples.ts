@@ -1,4 +1,5 @@
 import type { CreateInput } from "../../src";
+import { GENERATE_APP_BUNDLES, type GenerateAppSpec } from "../generate-app-bundles";
 
 export type PackageManager = NonNullable<CreateInput["packageManager"]>;
 
@@ -21,13 +22,22 @@ export type SampleCheck =
   /** Boot the Solid dev server and check it serves the app. */
   | "solid-dev-runtime"
   /** Typecheck the scaffold as generated, without the oRPC inference fixtures. */
-  | "scaffold-types-only";
+  | "scaffold-types-only"
+  /** Resolve explicit and platform-provided auth origins in a generated Vercel server. */
+  | "vercel-server-env"
+  /**
+   * Run `generate app` for a second web app before install, so the workspace
+   * typecheck and build cover it, and check it gets its own port and API origin.
+   */
+  | "generate-app";
 
 type BuildSample = {
   name: string;
   packageManagers?: readonly PackageManager[];
   checks?: readonly SampleCheck[];
   config: Omit<CreateInput, "packageManager" | "projectName">;
+  /** Apps added with `generate app` before install, so typecheck and build cover them. */
+  generateApps?: readonly GenerateAppSpec[];
 };
 
 export type SelectedBuildSample = {
@@ -35,6 +45,7 @@ export type SelectedBuildSample = {
   packageManager: PackageManager;
   checks: readonly SampleCheck[];
   config: Omit<CreateInput, "projectName">;
+  generateApps: readonly GenerateAppSpec[];
 };
 
 const baseConfig = {
@@ -48,6 +59,28 @@ const baseConfig = {
 } satisfies Partial<CreateInput>;
 
 const buildSamples: BuildSample[] = [
+  ...(["none", "vercel"] as const).map(
+    (webDeploy) =>
+      ({
+        name: webDeploy === "none" ? "vercel-server-only-env" : "vercel-combined-env",
+        checks: ["vercel-server-env"],
+        config: {
+          ...baseConfig,
+          frontend: ["tanstack-router"],
+          backend: "hono",
+          runtime: "node",
+          database: "sqlite",
+          orm: "drizzle",
+          api: "orpc",
+          auth: "better-auth",
+          payments: "none",
+          addons: [],
+          examples: [],
+          webDeploy,
+          serverDeploy: "vercel",
+        },
+      }) satisfies BuildSample,
+  ),
   ...(["tanstack-router", "svelte"] as const).map(
     (frontend) =>
       ({
@@ -1035,6 +1068,45 @@ const buildSamples: BuildSample[] = [
     },
   },
   {
+    name: "generate-app-next-admin",
+    checks: ["generate-app"],
+    config: {
+      ...baseConfig,
+      frontend: ["tanstack-router"],
+      backend: "hono",
+      runtime: "bun",
+      database: "sqlite",
+      orm: "drizzle",
+      api: "trpc",
+      auth: "better-auth",
+      payments: "none",
+      addons: ["turborepo"],
+      examples: ["todo"],
+    },
+  },
+  {
+    // Astro builds only through Alchemy, so `generate app` adds it to the stack;
+    // the infra typecheck covers the resource it inserts.
+    name: "generate-app-cloudflare-astro",
+    config: {
+      ...baseConfig,
+      frontend: ["tanstack-router"],
+      backend: "hono",
+      runtime: "workers",
+      database: "sqlite",
+      orm: "drizzle",
+      api: "orpc",
+      auth: "better-auth",
+      payments: "none",
+      addons: ["turborepo"],
+      examples: [],
+      dbSetup: "d1",
+      webDeploy: "cloudflare",
+      serverDeploy: "cloudflare",
+    },
+    generateApps: [{ kind: "frontend", name: "site", frontend: "astro" }],
+  },
+  {
     name: "mcp-addon-next",
     config: {
       ...baseConfig,
@@ -1062,12 +1134,50 @@ function expandBuildSample(sample: BuildSample): SelectedBuildSample[] {
       ...sample.config,
       packageManager,
     },
+    generateApps: sample.generateApps ?? [],
   }));
 }
 
+const varlockSamples = new Set([
+  "tanstack-start-self-auth-todo",
+  "nuxt-auth-todo-ai",
+  "next-prisma-compute-artifact",
+  "sveltekit-default-pnpm",
+  "prisma-sveltekit-web",
+  "solid-v2-self-docker-pnpm",
+  "solid-v2-self-vercel-npm",
+  "workers-d1",
+  "expo-orpc-auth-todo",
+  "astro-prisma-compute-artifact",
+]);
+
 export function getSelectedBuildSamples() {
   const sampleFilter = process.env.BTS_BUILD_SAMPLE_FILTER;
-  const samples = buildSamples.flatMap(expandBuildSample);
+  const defaultSamples = [
+    ...buildSamples,
+    // Every addon, with each i18n library, plus the apps `generate app` adds.
+    ...GENERATE_APP_BUNDLES.map((bundle): BuildSample => ({
+      name: bundle.name,
+      config: bundle.config,
+      generateApps: bundle.apps,
+    })),
+  ].flatMap(expandBuildSample);
+  const samples = [
+    ...defaultSamples,
+    ...defaultSamples
+      .filter((sample) => varlockSamples.has(sample.name))
+      .map((sample) => ({
+        ...sample,
+        name: `${sample.name}-varlock`,
+        config: {
+          ...sample.config,
+          addons: [
+            ...(sample.config.addons ?? []).filter((addon) => addon !== "none"),
+            "varlock" as const,
+          ],
+        },
+      })),
+  ];
   let selected = sampleFilter
     ? samples.filter((sample) => sample.name.includes(sampleFilter))
     : samples;

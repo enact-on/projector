@@ -8,14 +8,12 @@
 public/analytics-minimal.json
 
 # test & build
-/dist/
-/.next/
-/.open-next/
-/.tanstack/
 /coverage
+/.next/
 /out/
 /build
 *.tsbuildinfo
+/.open-next/
 /.wrangler/
 .alchemy
 
@@ -30,5 +28,7 @@ yarn-error.log*
 
 # others
 .env*.local
+.vercel
+next-env.d.ts
 .dev.vars
 .dev.vars.prod

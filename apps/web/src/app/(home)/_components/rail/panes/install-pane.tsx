@@ -1,18 +1,20 @@
 "use client";
 
 import { Check, Copy } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 
 import { track } from "@/lib/analytics";
+import { getInstallCommand } from "@/lib/cli-commands";
 import { cn } from "@/lib/utils";
 
 import PackageIcon from "../../icons";
 import { GroupHeader } from "../chrome";
 
 const COMMANDS = {
-  bun: "bun create better-t-stack@latest",
-  pnpm: "pnpm create better-t-stack@latest",
-  npm: "npx create-better-t-stack@latest",
+  bun: getInstallCommand("bun"),
+  pnpm: getInstallCommand("pnpm"),
+  npm: getInstallCommand("npm"),
 } as const;
 
 type PackageManager = keyof typeof COMMANDS;
@@ -88,20 +90,20 @@ export default function InstallPane() {
           Configure every option in the browser, then copy the generated command.
         </p>
         <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-          <a
+          <Link
             href="/new"
             onClick={() => track("home_cta", { target: "builder" })}
             className="builder-focus-ring font-mono text-[13px] text-primary transition-colors duration-150 hover:text-primary/70"
           >
             open builder -&gt;
-          </a>
-          <a
+          </Link>
+          <Link
             href="/docs/cli/agent-workflows#mcp"
             onClick={() => track("home_cta", { target: "mcp-docs" })}
             className="builder-focus-ring font-mono text-[13px] text-fd-muted-foreground transition-colors duration-150 hover:text-primary"
           >
             or run it as an MCP server -&gt;
-          </a>
+          </Link>
         </div>
       </div>
     </>

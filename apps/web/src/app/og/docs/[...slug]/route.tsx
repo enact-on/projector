@@ -1,14 +1,17 @@
-import { CustomFont, ImageResponse } from "cf-workers-og";
+import { notFound } from "next/navigation";
+import { ImageResponse } from "next/og";
 
 import { OG_SIZE, OgShell, ogColors, ogFonts } from "@/lib/og";
-import { source } from "@/lib/source";
+import { getPageImage, source } from "@/lib/source";
 
-export async function GET(_req: Request, { params }: { params: { slug: string[] } }) {
-  const { slug } = params;
+export const revalidate = false;
+
+export async function GET(_req: Request, { params }: RouteContext<"/og/docs/[...slug]">) {
+  const { slug } = await params;
   const page = source.getPage(slug.slice(0, -1));
-  if (!page) return new Response("Not found", { status: 404 });
+  if (!page) notFound();
 
-  return ImageResponse.create(
+  return new ImageResponse(
     <OgShell path={`~/docs/${page.slugs.join("/")}`} section="docs">
       <div
         style={{
@@ -49,11 +52,12 @@ export async function GET(_req: Request, { params }: { params: { slug: string[] 
         )}
       </div>
     </OgShell>,
-    {
-      ...OG_SIZE,
-      fonts: (await ogFonts()).map(
-        ({ name, data, weight }) => new CustomFont(name, data, { weight }),
-      ),
-    },
+    { ...OG_SIZE, fonts: await ogFonts() },
   );
+}
+
+export function generateStaticParams() {
+  return source.getPages().map((page) => ({
+    slug: getPageImage(page).segments,
+  }));
 }

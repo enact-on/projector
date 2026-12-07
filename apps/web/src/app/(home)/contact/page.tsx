@@ -1,6 +1,9 @@
-import { Mail } from "lucide-react";
+export const dynamic = "force-static";
 
-import type { Metadata } from "@/lib/metadata";
+import { Mail } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+
 import { REPOSITORY_URL, SITE_URL, SUPPORT_EMAIL } from "@/lib/site";
 
 import { TrustPage, TrustSection, trustPageLinkClass } from "../_components/trust-page";
@@ -32,9 +35,9 @@ export default function ContactPage() {
           the smallest reproduction that demonstrates the problem.
         </p>
         <p>
-          <a href={`${REPOSITORY_URL}/issues/new/choose`} className={trustPageLinkClass}>
+          <Link href={`${REPOSITORY_URL}/issues/new/choose`} className={trustPageLinkClass}>
             Open a GitHub issue
-          </a>
+          </Link>
         </p>
       </TrustSection>
 
@@ -53,9 +56,9 @@ export default function ContactPage() {
       <TrustSection title="GENERAL_CONTACT">
         <p>
           For project questions that do not belong in a public issue, email{" "}
-          <a href={`mailto:${SUPPORT_EMAIL}`} className={trustPageLinkClass}>
+          <Link href={`mailto:${SUPPORT_EMAIL}`} className={trustPageLinkClass}>
             {SUPPORT_EMAIL}
-          </a>
+          </Link>
           . Please use a descriptive subject and avoid sending secrets, access tokens, private
           project files, or unnecessary personal information.
         </p>

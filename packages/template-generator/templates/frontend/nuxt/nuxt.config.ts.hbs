@@ -51,9 +51,9 @@ export default defineNuxtConfig({
     payloadExtraction: 'client',
   },
   modules: [
-    {{#unless (eq webDeploy "cloudflare")}}
+    {{#if (and (includes addons "varlock") (ne webDeploy "cloudflare"))}}
     "@varlock/nuxt-integration",
-    {{/unless}}
+    {{/if}}
     {{#if (and (eq webDeploy "cloudflare") (eq backend "self") (eq orm "prisma"))}}
     prismaWasm,
     {{/if}}
@@ -62,11 +62,11 @@ export default defineNuxtConfig({
     'convex-nuxt'
     {{/if}}
   ],
-  {{#unless (eq webDeploy "cloudflare")}}
+  {{#if (and (includes addons "varlock") (ne webDeploy "cloudflare"))}}
   varlock: {
     ssrInjectMode: "{{#if (or (eq webDeploy "vercel") (eq webDeploy "prisma"))}}resolved-env{{else}}auto-load{{/if}}",
   },
-  {{/unless}}
+  {{/if}}
   css: ['~/assets/css/main.css'],
   {{#if (and (eq webDeploy "vercel") (eq serverDeploy "vercel"))}}
   icon: {
@@ -110,7 +110,9 @@ export default defineNuxtConfig({
   },
 {{/if}}
   devServer: {
+{{#unless portless}}
     port: 3001
+{{/unless}}
   },
   {{#if (or (and (eq api "orpc") (ne backend "convex") (ne backend "none")) (and (eq webDeploy "cloudflare") (eq backend "self") (eq orm "prisma")) (and (eq backend "self") (eq database "sqlite") (ne dbSetup "d1") (ne webDeploy "cloudflare") (or (eq orm "drizzle") (eq orm "prisma"))))}}
   nitro: {
@@ -148,6 +150,16 @@ export default defineNuxtConfig({
     serverUrl: "",
     public: {
       serverUrl: process.env.NUXT_PUBLIC_SERVER_URL ?? "",
+      {{#if (includes addons "turnstile")}}
+      turnstileSiteKey: process.env.NUXT_PUBLIC_TURNSTILE_SITE_KEY ?? "",
+      {{/if}}
+    }
+  },
+  {{/if}}
+  {{#if (and (includes addons "turnstile") (eq backend "self"))}}
+  runtimeConfig: {
+    public: {
+      turnstileSiteKey: process.env.NUXT_PUBLIC_TURNSTILE_SITE_KEY ?? "",
     }
   },
   {{/if}}

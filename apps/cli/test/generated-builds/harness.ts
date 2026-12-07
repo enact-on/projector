@@ -37,11 +37,40 @@ export function formatOutput(output: string | undefined) {
   return `${head}\n\n... [${output.length - 7_000} chars omitted] ...\n\n${tail}`;
 }
 
+export const installTimeoutMs = readPositiveIntEnv("BTS_BUILD_SAMPLE_INSTALL_TIMEOUT_MS", 300_000);
+const installAttempts = 3;
+
+/**
+ * Installs dependencies, retrying a stalled install. Bun on Windows can stop
+ * resolving with every registry response received ("waiting for 1 tasks"); a
+ * fresh run with the warm manifest cache completes, so each attempt is bounded.
+ */
+export async function runInstall(
+  sampleName: string,
+  projectDir: string,
+  command: string,
+  args: string[],
+) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await runCommand(sampleName, projectDir, command, args, installTimeoutMs);
+      return;
+    } catch (error) {
+      const timedOut = error instanceof Error && error.message.includes("Timed out");
+      if (!timedOut || attempt === installAttempts) throw error;
+      console.info(
+        JSON.stringify({ event: "generated-build:install:retry", sample: sampleName, attempt }),
+      );
+    }
+  }
+}
+
 export async function runCommand(
   sampleName: string,
   projectDir: string,
   command: string,
   args: string[],
+  timeoutMs = commandTimeoutMs,
 ) {
   const commandLabel = [command, ...args].join(" ");
   const startedAt = Date.now();
@@ -71,7 +100,7 @@ export async function runCommand(
       cwd: projectDir,
       all: true,
       reject: false,
-      timeout: commandTimeoutMs,
+      timeout: timeoutMs,
       env: {
         ...process.env,
         CI: "1",
@@ -88,6 +117,7 @@ export async function runCommand(
       throw new Error(
         [
           `Command failed in ${projectDir}: ${commandLabel}`,
+          result.timedOut ? `Timed out after ${timeoutMs}ms` : "",
           `Exit code: ${result.exitCode ?? "unknown"}`,
           formatOutput(result.all),
         ]

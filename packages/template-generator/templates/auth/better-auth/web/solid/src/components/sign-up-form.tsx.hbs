@@ -1,5 +1,6 @@
 import { useNavigate } from "@solidjs/router";
-import { createSignal, onSettled, Show } from "solid-js";
+import { createSignal, onSettled, Show } from "solid-js";{{#if (includes addons "turnstile")}}
+import Turnstile from "./Turnstile";{{/if}}
 import { authClient } from "~/lib/auth-client";
 import z from "zod";
 
@@ -16,7 +17,10 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
   const [hydrated, setHydrated] = createSignal(false);
   onSettled(() => {
     setHydrated(true);
-  });
+  });{{#if (includes addons "turnstile")}}
+
+  const [turnstileToken, setTurnstileToken] = createSignal<string | null>(null);
+  const [turnstileResetKey, setTurnstileResetKey] = createSignal(0);{{/if}}
 
   const submit = async (event: SubmitEvent & { currentTarget: HTMLFormElement }) => {
     event.preventDefault();
@@ -27,9 +31,13 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
     }
 
     setIsSubmitting(true);
-    setError();
+    setError();{{#if (includes addons "turnstile")}}
+    const captchaToken = turnstileToken();{{/if}}
     try {
       await authClient.signUp.email(result.data, {
+{{#if (includes addons "turnstile")}}
+        headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
+{{/if}}
         onSuccess: async () => {
           await authClient.useSession.get().refetch();
           const session = authClient.useSession.get();
@@ -40,7 +48,9 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
           navigate("/dashboard");
         },
         onError: ({ error }) => {
-          setError(error.message);
+          setError(error.message);{{#if (includes addons "turnstile")}}
+          setTurnstileToken(null);
+          setTurnstileResetKey((key) => key + 1);{{/if}}
         },
       });
     } finally {
@@ -71,11 +81,17 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
             class="w-full rounded border p-2"
           />
         </div>
-        <Show when={error()}>{(message) => <p class="text-sm text-red-600">{message()}</p>}</Show>
+        <Show when={error()}>{(message) => <p class="text-sm text-red-600">{message()}</p>}</Show>{{#if (includes addons "turnstile")}}
+        <Turnstile
+          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+          action="sign-up"
+          onToken={setTurnstileToken}
+          resetKey={turnstileResetKey()}
+        />{{/if}}
         <button
           type="submit"
           class="w-full rounded bg-indigo-600 p-2 text-white hover:bg-indigo-700 disabled:opacity-50"
-          disabled={!hydrated() || isSubmitting()}
+          disabled={{#if (includes addons "turnstile")}}{!hydrated() || isSubmitting() || !turnstileToken()}{{else}}{!hydrated() || isSubmitting()}{{/if}}
         >
           {isSubmitting() ? "Submitting..." : "Sign Up"}
         </button>

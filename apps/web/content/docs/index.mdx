@@ -21,7 +21,7 @@ description: Create your first Better-T-Stack project in minutes
 ### CLI (prompts)
 
 ```npm
-npm create better-t-stack@latest
+npx create-better-t-stack@latest
 ```
 
 Follow the interactive prompts to choose your frontend, backend, database, ORM, API layer, and addons.
@@ -29,16 +29,17 @@ Follow the interactive prompts to choose your frontend, backend, database, ORM, 
 Skip prompts and use the default stack:
 
 ```npm
-npm create better-t-stack@latest --yes
+npx create-better-t-stack@latest --yes
 ```
 
 ### Stack Builder (UI)
 
 - Visit [/new](/new) to pick your stack and copy the generated command
+- Use the theme editor to configure a shadcn/ui theme, including preset, headless base, and RTL and pointer options, for React frontends
 - Or open it via:
 
 ```npm
-npm create better-t-stack@latest builder
+npx create-better-t-stack@latest builder
 ```
 
 ### AI agent (plugin)
@@ -58,7 +59,7 @@ Then ask: _"create a fullstack app with Next, Hono, Postgres and Better Auth"_. 
 ### Default Stack
 
 ```npm
-npm create better-t-stack@latest my-webapp \
+npx create-better-t-stack@latest my-webapp \
   --frontend tanstack-router \
   --backend hono \
   --database sqlite \
@@ -70,7 +71,7 @@ npm create better-t-stack@latest my-webapp \
 ### Convex + React + Clerk
 
 ```npm
-npm create better-t-stack@latest my-api \
+npx create-better-t-stack@latest my-api \
   --frontend tanstack-router \
   --backend convex \
   --auth clerk
@@ -79,7 +80,7 @@ npm create better-t-stack@latest my-api \
 ### Mobile App (Expo)
 
 ```npm
-npm create better-t-stack@latest my-native \
+npx create-better-t-stack@latest my-native \
   --frontend native-uniwind \
   --backend hono \
   --database sqlite \
@@ -90,7 +91,7 @@ npm create better-t-stack@latest my-native \
 ### Empty Monorepo
 
 ```npm
-npm create better-t-stack@latest my-workspace \
+npx create-better-t-stack@latest my-workspace \
   --frontend none \
   --backend none
 ```
@@ -100,14 +101,14 @@ npm create better-t-stack@latest my-workspace \
 See the full list in the [CLI Reference](/docs/cli). Key flags:
 
 - `--frontend`: tanstack-router, react-router, tanstack-start, next, nuxt, svelte, solid, astro, native-bare, native-uniwind, native-unistyles, none
-- `--backend`: hono, express, fastify, elysia, convex, self, none
+- `--backend`: hono, express, fastify, elysia, nitro, convex, self, none
 - `--runtime`: bun, node, workers, none
 - `--database`: sqlite, postgres, mysql, mongodb, none
 - `--orm`: drizzle, prisma, mongoose, none
 - `--api`: trpc, orpc, none
 - `--auth`: better-auth, clerk, none
-- `--payments`: polar, none
-- `--addons`: turborepo, nx, vite-plus, pwa, tauri, electrobun, biome, lefthook, husky, starlight, fumadocs, ultracite, oxlint, mcp, opentui, wxt, skills, evlog, axiom, none
+- `--payments`: polar, stripe, autumn, dodo, creem, chargebee, commet, none
+- `--addons`: turborepo, nx, vite-plus, pwa, tauri, electrobun, biome, lefthook, husky, starlight, fumadocs, ultracite, oxlint, eslint, mcp, opentui, wxt, skills, evlog, axiom, turnstile, varlock, none
 - `--examples`: todo, ai, none
 
 ## Next Steps

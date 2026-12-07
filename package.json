@@ -35,7 +35,7 @@
     "test": "bun run check && cd apps/cli && bun run test",
     "test:complete": "bun run check && bun run build && cd apps/cli && BTS_BUILD_SAMPLES=1 bun run test --bail=5",
     "lint": "turbo run lint",
-    "check": "oxfmt . && oxlint .",
+    "check": "oxfmt . && bunx --bun oxlint .",
     "prepare": "lefthook install",
     "release": "bun run scripts/release.ts",
     "bump": "bun run scripts/bump-version.ts",
@@ -61,6 +61,9 @@
     "oxlint": "1.87.0",
     "turbo": "^2.11.7",
     "typescript": "catalog:"
+  },
+  "overrides": {
+    "mdast-util-to-markdown": "2.1.2"
   },
   "lint-staged": {
     "*": [

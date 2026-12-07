@@ -126,8 +126,14 @@ function insertBeforeOnce(
   alreadyPresent: string,
 ) {
   if (content.includes(alreadyPresent)) return content;
-  if (!content.includes(marker)) return content;
-  return content.replace(marker, `${snippet}${marker}`);
+  const index = content.indexOf(marker);
+  if (index === -1) return content;
+  // Insert before a leading `export` / `export default` (for example the i18n
+  // server exports its app), so the snippet stays a statement of its own.
+  const lineStart = content.lastIndexOf("\n", index) + 1;
+  const prefix = /^(\s*)export(?:\s+default)?\s+$/.exec(content.slice(lineStart, index));
+  const at = prefix ? lineStart + (prefix[1]?.length ?? 0) : index;
+  return `${content.slice(0, at)}${snippet}${content.slice(at)}`;
 }
 
 function insertAfterOnce(content: string, marker: string, snippet: string, alreadyPresent: string) {
@@ -1063,8 +1069,7 @@ declare global {
 `;
 }
 
-async function setupNextEvlog(config: ProjectConfig, serviceName: string) {
-  const webDir = path.join(config.projectDir, "apps/web");
+async function setupNextEvlog(config: ProjectConfig, serviceName: string, webDir: string) {
   const fsDrain = shouldWireEvlogWebFsDrain(config);
   const axiom = usesAxiom(config);
 
@@ -1121,8 +1126,7 @@ async function setupNextEvlog(config: ProjectConfig, serviceName: string) {
   }
 }
 
-async function setupNuxtEvlog(config: ProjectConfig, serviceName: string) {
-  const webDir = path.join(config.projectDir, "apps/web");
+async function setupNuxtEvlog(config: ProjectConfig, serviceName: string, webDir: string) {
   const fsDrain = shouldWireEvlogWebFsDrain(config);
   await updateFileIfExists(path.join(webDir, "nuxt.config.ts"), (content) =>
     addNuxtEvlogSetup(content, serviceName),
@@ -1150,8 +1154,7 @@ async function setupNuxtEvlog(config: ProjectConfig, serviceName: string) {
   }
 }
 
-async function setupSvelteEvlog(config: ProjectConfig, serviceName: string) {
-  const webDir = path.join(config.projectDir, "apps/web");
+async function setupSvelteEvlog(config: ProjectConfig, serviceName: string, webDir: string) {
   const fsDrain = shouldWireEvlogWebFsDrain(config);
   const axiom = usesAxiom(config);
   await updateFileIfExists(path.join(webDir, "vite.config.ts"), (content) =>
@@ -1215,8 +1218,7 @@ ${
 `;
 }
 
-async function setupTanstackStartEvlog(config: ProjectConfig, serviceName: string) {
-  const webDir = path.join(config.projectDir, "apps/web");
+async function setupTanstackStartEvlog(config: ProjectConfig, serviceName: string, webDir: string) {
   const fsDrain = shouldWireEvlogWebFsDrain(config);
   if (usesAxiom(config) && config.webDeploy === "cloudflare") {
     await writeFileIfChanged(
@@ -1264,8 +1266,7 @@ async function setupTanstackStartEvlog(config: ProjectConfig, serviceName: strin
   }
 }
 
-async function setupAstroEvlog(config: ProjectConfig, serviceName: string) {
-  const webDir = path.join(config.projectDir, "apps/web");
+async function setupAstroEvlog(config: ProjectConfig, serviceName: string, webDir: string) {
   const fsDrain = shouldWireEvlogWebFsDrain(config);
   const axiom = usesAxiom(config);
   const middlewarePath = path.join(webDir, "src/middleware.ts");
@@ -1307,36 +1308,61 @@ async function setupAstroEvlog(config: ProjectConfig, serviceName: string) {
   }
 }
 
-async function setupEvlogWeb(config: ProjectConfig) {
+async function setupEvlogWeb(config: ProjectConfig, target: EvlogAppTarget) {
   const frontend = getEvlogWebFrontend(config.frontend);
   if (!frontend) return;
 
-  const serviceName = `${config.projectName}-web`;
+  const webDir = path.join(config.projectDir, target.dir);
+  const serviceName = `${config.projectName}-${target.service}`;
 
   if (frontend === "next") {
-    await setupNextEvlog(config, serviceName);
+    await setupNextEvlog(config, serviceName, webDir);
   } else if (frontend === "nuxt") {
-    await setupNuxtEvlog(config, serviceName);
+    await setupNuxtEvlog(config, serviceName, webDir);
   } else if (frontend === "svelte") {
-    await setupSvelteEvlog(config, serviceName);
+    await setupSvelteEvlog(config, serviceName, webDir);
   } else if (frontend === "tanstack-start") {
-    await setupTanstackStartEvlog(config, serviceName);
+    await setupTanstackStartEvlog(config, serviceName, webDir);
   } else if (frontend === "astro") {
-    await setupAstroEvlog(config, serviceName);
+    await setupAstroEvlog(config, serviceName, webDir);
   }
 }
 
-export async function setupEvlog(config: ProjectConfig): Promise<Result<void, AddonSetupError>> {
+/** An app evlog wires: its directory and the suffix of its evlog service name. */
+export interface EvlogAppTarget {
+  dir: string;
+  service: string;
+}
+
+/**
+ * Which apps to wire. `create` wires apps/web and apps/server; `generate app`
+ * wires only the app it adds.
+ */
+export interface EvlogTargets {
+  web?: EvlogAppTarget;
+  server?: EvlogAppTarget;
+}
+
+const DEFAULT_EVLOG_TARGETS: EvlogTargets = {
+  web: { dir: "apps/web", service: "web" },
+  server: { dir: "apps/server", service: "server" },
+};
+
+export async function setupEvlog(
+  config: ProjectConfig,
+  targets: EvlogTargets = DEFAULT_EVLOG_TARGETS,
+): Promise<Result<void, AddonSetupError>> {
   return Result.tryPromise({
     try: async () => {
-      if (isEvlogBackend(config.backend)) {
-        const serverIndexPath = path.join(config.projectDir, "apps/server/src/index.ts");
+      const server = targets.server;
+      if (server && isEvlogBackend(config.backend)) {
+        const serverIndexPath = path.join(config.projectDir, server.dir, "src/index.ts");
         if (await fs.pathExists(serverIndexPath)) {
           const content = await fs.readFile(serverIndexPath, "utf-8");
           let nextContent = addEvlogServerSetup(
             content,
             config.backend,
-            `${config.projectName}-server`,
+            `${config.projectName}-${server.service}`,
             shouldWireEvlogServerFsDrain(config),
             usesAxiom(config),
           );
@@ -1359,7 +1385,7 @@ export async function setupEvlog(config: ProjectConfig): Promise<Result<void, Ad
         }
       }
 
-      await setupEvlogWeb(config);
+      if (targets.web) await setupEvlogWeb(config, targets.web);
     },
     catch: (error) =>
       new AddonSetupError({

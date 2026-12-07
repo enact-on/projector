@@ -1,10 +1,13 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 
 import { execa } from "execa";
 import fs from "fs-extra";
 
 import { SMOKE_DIR } from "./setup";
+
+// These tests spawn the built CLI (one or more ~2s cold starts on Windows).
+setDefaultTimeout(30_000);
 
 const cliPath = join(import.meta.dir, "../dist/cli.mjs");
 

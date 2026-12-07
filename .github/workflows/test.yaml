@@ -58,7 +58,11 @@ jobs:
           bun run --filter create-better-t-stack check-types
           bun run --filter create-better-t-stack check-test-types
           bunx tsc --noEmit -p packages/template-generator/tsconfig.json
-          bunx tsc --noEmit -p packages/backend/convex/tsconfig.json
+          if [ -f packages/backend/convex/tsconfig.json ]; then
+            bunx tsc --noEmit -p packages/backend/convex/tsconfig.json
+          elif [ -f packages/backend/tsconfig.json ]; then
+            bunx tsc --noEmit -p packages/backend/tsconfig.json
+          fi
           bun run --filter web check-types
 
       - name: Test Website Integrations

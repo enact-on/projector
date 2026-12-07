@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+import Link from "next/link";
 import { useState } from "react";
 
 import { track, trackAttrs } from "@/lib/analytics";
@@ -37,12 +39,13 @@ function SponsorTile({
       )}
     >
       <div className="flex min-w-0 items-center gap-3">
-        <img
+        <Image
           src={entry.avatarUrl}
           alt=""
           width={large ? 48 : 36}
           height={large ? 48 : 36}
           className={cn("shrink-0 rounded-[4px] border", large ? "size-12" : "size-9")}
+          unoptimized
         />
         <div className="min-w-0 flex-1">
           <a
@@ -181,12 +184,12 @@ export function SponsorsPaneFooter() {
       >
         become a sponsor -&gt;
       </a>
-      <a
+      <Link
         href="/sponsors"
         className="builder-focus-ring font-mono text-[11px] text-fd-muted-foreground uppercase tracking-[0.08em] transition-colors duration-150 hover:text-fd-foreground"
       >
         view all
-      </a>
+      </Link>
     </div>
   );
 }

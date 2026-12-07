@@ -1,4 +1,8 @@
-import { type ProjectConfig, usesAlchemyManagedDatabase } from "@better-t-stack/types";
+import {
+  type ProjectConfig,
+  usesAlchemyManagedDatabase,
+  usesShadcnLocaleDirection,
+} from "@better-t-stack/types";
 import Handlebars from "handlebars";
 import isBinaryPath from "is-binary-path";
 
@@ -11,6 +15,9 @@ Handlebars.registerHelper("and", (...args) => args.slice(0, -1).every(Boolean));
 Handlebars.registerHelper("or", (...args) => args.slice(0, -1).some(Boolean));
 Handlebars.registerHelper("not", (a) => !a);
 Handlebars.registerHelper("includes", (arr, val) => Array.isArray(arr) && arr.includes(val));
+Handlebars.registerHelper("usesShadcnDirection", (shadcn, i18n, i18nOptions) =>
+  usesShadcnLocaleDirection({ shadcn, i18n, i18nOptions }),
+);
 // Mirrors the sanitizers expo prebuild applies when it suggests identifiers.
 const reservedAndroidSegments = new Set([
   "abstract",
@@ -112,6 +119,68 @@ Handlebars.registerHelper(
 for (const [name, spec] of Object.entries(PRECOMPILED_PARTIALS)) {
   Handlebars.registerPartial(name, Handlebars.template(spec));
 }
+
+// Docker build partials (turbo prune + production-only runtime) used by generated Dockerfiles.
+const dockerEnvSecrets =
+  "--mount=type=secret,id=web_env,target=/app/apps/web/.env.local --mount=type=secret,id=server_env,target=/app/apps/server/.env.local";
+
+// `{{> dockerPrune target="web"}}`: a stage holding `out/json` (manifests and the pruned
+// lockfile) and `out/full` (sources) for one app and the workspace packages it uses.
+Handlebars.registerPartial(
+  "dockerPrune",
+  `# Keep only {{target}} and the workspace packages it uses, so dependency installs stay
+# cached until one of their package.json files or the lockfile changes.
+FROM node:26-slim AS prune
+WORKDIR /app
+COPY . .
+# Installing runs \`varlock codegen\`, which reads the app schemas, so they ship with the manifests.
+RUN --mount=type=cache,target=/root/.npm npx --yes turbo@2 prune {{target}} --docker \\
+  && find . -mindepth 3 -maxdepth 3 -name .env.schema -not -path "./out/*" -exec cp --parents {} out/json/ \\;
+`,
+);
+
+Handlebars.registerPartial(
+  "dockerInstall",
+  `{{#if (eq packageManager "bun")}}
+RUN ${dockerEnvSecrets} --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile
+{{else if (eq packageManager "pnpm")}}
+RUN ${dockerEnvSecrets} --mount=type=cache,target=/pnpm-store pnpm install --frozen-lockfile --store-dir /pnpm-store
+{{else}}
+RUN ${dockerEnvSecrets} --mount=type=cache,target=/root/.npm npm ci
+{{/if}}
+`,
+);
+
+Handlebars.registerPartial(
+  "dockerProdInstall",
+  `{{#if (eq packageManager "bun")}}
+RUN --mount=type=cache,target=/root/.bun/install/cache bun install --production --frozen-lockfile --ignore-scripts
+{{else if (eq packageManager "pnpm")}}
+RUN --mount=type=cache,target=/pnpm-store pnpm install --prod --frozen-lockfile --ignore-scripts --store-dir /pnpm-store
+{{else}}
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --ignore-scripts
+{{/if}}
+`,
+);
+
+// For bundled server output (Next standalone, Nitro): the runtime only needs the Varlock CLI,
+// installed alone at the version the lockfile resolved for the web app.
+Handlebars.registerPartial(
+  "dockerVarlockCli",
+  `# The server bundle carries its own dependencies; startup only needs the Varlock CLI
+RUN --mount=type=cache,target=/root/.npm cd apps/web && npm install --prefix /varlock --omit=dev --no-save --no-package-lock \\
+  "varlock@$(node -p 'require(require("fs").existsSync("node_modules/varlock") ? "./node_modules/varlock/package.json" : "../../node_modules/varlock/package.json").version')"
+`,
+);
+
+// The Prisma client is gitignored, so the pruned sources never include it.
+Handlebars.registerPartial(
+  "dockerPrismaGenerate",
+  `{{#if (eq orm "prisma")}}
+RUN ${dockerEnvSecrets} if [ -d packages/db ]; then cd packages/db && {{packageManager}} run db:generate; fi
+{{/if}}
+`,
+);
 
 export function processTemplateString(
   content: string,

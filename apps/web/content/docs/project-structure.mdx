@@ -36,11 +36,11 @@ Notes:
 - `turbo.json` exists only if you picked the Turborepo addon.
 - `nx.json` exists only if you picked the Nx addon.
 - `pnpm-workspace.yaml`, `bunfig.toml`, and `.npmrc` are added based on the package manager you choose.
-- `packages/infra` is created when a Cloudflare or Prisma deployment is enabled.
+- `packages/infra` is created when a Cloudflare, Prisma, or AWS deployment is enabled.
 
 ## Monorepo structure by backend
 
-### Server backends (hono, express, fastify, elysia)
+### Server backends (hono, express, fastify, elysia, nitro)
 
 <Files>
   <Folder name="my-app" defaultOpen>
@@ -292,9 +292,41 @@ The server structure depends on your backend choice:
   </Folder>
 </Files>
 
+### Nitro
+
+Nitro uses its native file-based server layout rather than a generated framework wrapper:
+
+<Files>
+  <Folder name="apps/server" defaultOpen>
+    <Folder name="server" defaultOpen>
+      <Folder name="middleware">
+        <File name="cors.ts" />
+      </Folder>
+      <Folder name="routes" defaultOpen>
+        <File name="index.get.ts" />
+        <Folder name="rpc">
+          <File name="[...].ts" />
+        </Folder>
+        <Folder name="api">
+          <Folder name="auth">
+            <File name="[...all].ts" />
+          </Folder>
+        </Folder>
+      </Folder>
+    </Folder>
+    <File name="nitro.config.ts" />
+    <File name="package.json" />
+    <File name="tsconfig.json" />
+  </Folder>
+</Files>
+
+The selected features control which route files are present. Node/Bun production builds are emitted to `apps/server/.output` and run from `.output/server/index.mjs`. Vercel deployments use Nitro's detected Vercel output.
+
 ### Workers runtime (optional)
 
 When `runtime=workers`, the server targets Cloudflare Workers. If you also choose Cloudflare deployment, you'll get `packages/infra/alchemy.run.ts` and related infra files.
+
+When `runtime=lambda`, the server targets AWS Lambda and is packaged from `apps/server/src/lambda.ts`. An AWS server or web deployment generates the matching ECS, Lambda, VPC, and Aurora resources in `packages/infra/alchemy.run.ts`.
 
 API and auth scaffolding (conditional):
 
@@ -433,17 +465,17 @@ Electrobun adds an `apps/desktop` workspace with its own `package.json`, `electr
   "createdAt": "<timestamp>",
   "database": "<none|sqlite|postgres|mysql|mongodb>",
   "orm": "<none|drizzle|prisma|mongoose>",
-  "backend": "<none|hono|express|fastify|elysia|convex|self>",
-  "runtime": "<bun|node|workers|none>",
+  "backend": "<none|hono|express|fastify|elysia|nitro|convex|self>",
+  "runtime": "<bun|node|workers|lambda|none>",
   "frontend": ["<tanstack-router|react-router|tanstack-start|next|nuxt|svelte|solid|astro|native-bare|native-uniwind|native-unistyles|none>"] ,
-  "addons": ["<pwa|tauri|electrobun|starlight|fumadocs|biome|lefthook|husky|mcp|turborepo|nx|vite-plus|ultracite|oxlint|opentui|wxt|skills|evlog|axiom|none>"] ,
+  "addons": ["<pwa|tauri|electrobun|starlight|fumadocs|biome|lefthook|husky|mcp|turborepo|nx|vite-plus|ultracite|oxlint|eslint|opentui|wxt|skills|evlog|axiom|turnstile|none>"] ,
   "examples": ["<ai|todo|none>"] ,
   "auth": <"better-auth"|"clerk"|"none">,
   "packageManager": "<bun|pnpm|npm>",
-  "dbSetup": "<turso|neon|prisma-postgres|planetscale|mongodb-atlas|supabase|d1|docker|none>",
+  "dbSetup": "<turso|neon|prisma-postgres|planetscale|aurora|mongodb-atlas|supabase|d1|docker|none>",
   "api": "<none|trpc|orpc>",
-  "webDeploy": "<cloudflare|docker|vercel|none>",
-  "serverDeploy": "<cloudflare|docker|vercel|none>"
+  "webDeploy": "<cloudflare|prisma|aws|docker|vercel|none>",
+  "serverDeploy": "<cloudflare|prisma|aws|docker|vercel|none>"
 }
 ```
 
@@ -504,13 +536,13 @@ Better-T-Stack always creates `packages/config`. Other packages are added based 
 - `packages/auth`: when `--auth` is not `none` (non-Convex)
 - `packages/db`: when both `--database` and `--orm` are selected (non-Convex)
 - `packages/backend`: Convex backend only
-- `packages/infra`: Alchemy infrastructure for Cloudflare and/or Prisma deployments
+- `packages/infra`: Alchemy infrastructure for Cloudflare, Prisma, and/or AWS deployments
 
 ## Environment configuration
 
-Each application owns an `.env.schema` and a generated `src/env.ts`. Varlock generates the local `ENV` accessor during installation. Run the root `env:generate` script after changing a schema; do not edit generated types. This uses `@generateTsTypes(path=./src/env.ts, exposeEnv=local)`, as recommended for separate application schemas in [Varlock's monorepo guide](https://varlock.dev/guides/monorepos/).
+Each application owns its environment variables. Use its `.env.example` as a reference and put local values in the ignored `.env` file. Public values use the framework's env API. Shared database and authentication packages receive configuration from the owning app, and database CLI commands load that app's env files.
 
-Shared database and authentication packages accept configuration and database clients from their owning app. Database command-line tools import the app's database settings through `packages/db/.env.schema`.
+Select `--addons varlock` during project creation to use app-owned `.env.schema` files and Varlock validation. Varlock generates the local `ENV` accessor during installation. Run `env:generate` after editing a schema. See [Varlock's monorepo guide](https://varlock.dev/guides/monorepos/).
 
 ## Development Scripts
 
@@ -593,6 +625,6 @@ Notes:
   - `clerk`: Clerk provider setup and authentication components
 - **ORM/DB**: Drizzle/Prisma/Mongoose files added only when selected
 - **Extras**: `pnpm-workspace.yaml`, `bunfig.toml`, or `.npmrc` added based on package manager and choices
-- **Deploy**: Cloudflare or Prisma deployment adds one `packages/infra/alchemy.run.ts` containing the selected application and database resources
+- **Deploy**: Cloudflare, Prisma, or AWS deployment adds one `packages/infra/alchemy.run.ts` containing the selected application and database resources
 
 This reflects the actual files written by the CLI so new projects match what's documented here.

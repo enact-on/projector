@@ -31,6 +31,7 @@ export async function detectProjectConfig(projectDir: string) {
           projectName: scope || rootPackage?.name || path.basename(projectDir),
           addonOptions: btsConfig.addonOptions,
           dbSetupOptions: btsConfig.dbSetupOptions,
+          shadcn: btsConfig.shadcn,
           database: btsConfig.database,
           orm: btsConfig.orm,
           backend: btsConfig.backend,
@@ -40,11 +41,16 @@ export async function detectProjectConfig(projectDir: string) {
           examples: btsConfig.examples,
           auth: btsConfig.auth,
           payments: btsConfig.payments,
+          emailRenderer: btsConfig.emailRenderer ?? "none",
+          emailDeploy: btsConfig.emailDeploy ?? "none",
+          i18n: btsConfig.i18n,
+          i18nOptions: btsConfig.i18nOptions,
           packageManager: btsConfig.packageManager,
           dbSetup: btsConfig.dbSetup,
           api: btsConfig.api,
           webDeploy: btsConfig.webDeploy,
           serverDeploy: btsConfig.serverDeploy,
+          portless: btsConfig.portless,
         };
       }
 

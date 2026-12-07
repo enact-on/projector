@@ -8,6 +8,11 @@ const emit = defineEmits(['switchToSignIn'])
 
 const toast = useToast()
 const loading = ref(false)
+{{#if (includes addons "turnstile")}}
+const turnstileToken = ref<string | null>(null)
+const turnstileResetKey = ref(0)
+const turnstileSiteKey = useRuntimeConfig().public.turnstileSiteKey
+{{/if}}
 
 const fields: AuthFormField[] = [
   {
@@ -54,12 +59,19 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
         password: event.data.password,
       },
       {
+{{#if (includes addons "turnstile")}}
+        headers: turnstileToken.value ? { "x-captcha-response": turnstileToken.value } : {},
+{{/if}}
         onSuccess: () => {
           toast.add({ title: 'Sign up successful' })
           navigateTo('/dashboard', { replace: true })
         },
         onError: (error) => {
           toast.add({ title: 'Sign up failed', description: error.error.message })
+{{#if (includes addons "turnstile")}}
+          turnstileToken.value = null
+          turnstileResetKey.value += 1
+{{/if}}
         },
       },
     )
@@ -79,7 +91,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
         :fields="fields"
         title="Create Account"
         icon="i-lucide-user-plus"
-        :submit="{ label: 'Sign Up', loading }"
+        :submit="{ label: 'Sign Up', loading{{#if (includes addons "turnstile")}}, disabled: !turnstileToken{{/if}} }"
         @submit="onSubmit"
       >
         <template #description>
@@ -88,6 +100,16 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
             Sign In
           </ULink>
         </template>
+{{#if (includes addons "turnstile")}}
+        <template #footer>
+          <Turnstile
+            :site-key="turnstileSiteKey"
+            action="sign-up"
+            @update:token="(t) => (turnstileToken = t)"
+            :reset-key="turnstileResetKey"
+          />
+        </template>
+{{/if}}
       </UAuthForm>
     </UPageCard>
   </div>

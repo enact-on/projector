@@ -1,6 +1,9 @@
-import { ShieldCheck } from "lucide-react";
+export const dynamic = "force-static";
 
-import type { Metadata } from "@/lib/metadata";
+import { ShieldCheck } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+
 import { SITE_URL, SUPPORT_EMAIL } from "@/lib/site";
 
 import { TrustPage, TrustSection, trustPageLinkClass } from "../_components/trust-page";
@@ -76,9 +79,9 @@ export default function PrivacyPage() {
         </p>
         <p>
           See the{" "}
-          <a href="/docs/analytics" className={trustPageLinkClass}>
+          <Link href="/docs/analytics" className={trustPageLinkClass}>
             analytics and telemetry documentation
-          </a>{" "}
+          </Link>{" "}
           for the exact payload, public aggregates, and source-code links.
         </p>
       </TrustSection>
@@ -92,9 +95,9 @@ export default function PrivacyPage() {
         </p>
         <p>
           Questions about this notice can be sent to{" "}
-          <a href={`mailto:${SUPPORT_EMAIL}`} className={trustPageLinkClass}>
+          <Link href={`mailto:${SUPPORT_EMAIL}`} className={trustPageLinkClass}>
             {SUPPORT_EMAIL}
-          </a>
+          </Link>
           . This notice will be revised when collection or processing materially changes.
         </p>
       </TrustSection>

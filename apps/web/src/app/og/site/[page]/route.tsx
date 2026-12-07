@@ -1,6 +1,10 @@
-import { CustomFont, ImageResponse } from "cf-workers-og";
+import { notFound } from "next/navigation";
+import { ImageResponse } from "next/og";
 
+import { CLI_PACKAGE_SPEC } from "@/lib/cli-commands";
 import { OG_SIZE, OgShell, ogColors, ogFonts } from "@/lib/og";
+
+export const revalidate = false;
 
 const PAGES = {
   home: {
@@ -8,14 +12,14 @@ const PAGES = {
     section: "home",
     title: "Roll Your Own Stack",
     description: "Modern CLI for scaffolding end-to-end type-safe TypeScript projects",
-    command: "bun create better-t-stack@latest",
+    command: `bunx ${CLI_PACKAGE_SPEC}`,
   },
   new: {
     path: "~/new",
     section: "stack builder",
     title: "Stack Builder",
     description: "Pick your stack, get a ready-to-run command",
-    command: "bun create better-t-stack@latest my-app --yes",
+    command: `bunx ${CLI_PACKAGE_SPEC} my-app --yes`,
   },
   showcase: {
     path: "~/showcase",
@@ -44,13 +48,13 @@ function isPageKey(page: string): page is keyof typeof PAGES {
   return Object.hasOwn(PAGES, page);
 }
 
-export async function GET(_req: Request, { params }: { params: { page: string } }) {
-  const { page: pageParam } = params;
+export async function GET(_req: Request, { params }: RouteContext<"/og/site/[page]">) {
+  const { page: pageParam } = await params;
   const pageKey = pageParam.replace(/\.png$/, "");
-  if (!isPageKey(pageKey)) return new Response("Not found", { status: 404 });
+  if (!isPageKey(pageKey)) notFound();
   const page = PAGES[pageKey];
 
-  return ImageResponse.create(
+  return new ImageResponse(
     <OgShell path={page.path} section={page.section}>
       <div
         style={{
@@ -113,11 +117,10 @@ export async function GET(_req: Request, { params }: { params: { page: string } 
         </div>
       </div>
     </OgShell>,
-    {
-      ...OG_SIZE,
-      fonts: (await ogFonts()).map(
-        ({ name, data, weight }) => new CustomFont(name, data, { weight }),
-      ),
-    },
+    { ...OG_SIZE, fonts: await ogFonts() },
   );
+}
+
+export function generateStaticParams() {
+  return Object.keys(PAGES).map((page) => ({ page: `${page}.png` }));
 }

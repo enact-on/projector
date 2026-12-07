@@ -1,0 +1,14 @@
+import { isLocale, sourceLocale } from "@{{projectName}}/i18n/config";
+import { runWithLocale } from "@{{projectName}}/i18n/server";
+import type { Handle } from "@sveltejs/kit/hooks";
+
+import { paraglideMiddleware } from "./paraglide/server.js";
+
+/** Resolves the Paraglide locale inside `runWithLocale` for SSR. */
+export const handle: Handle = ({ event, resolve }) =>
+  paraglideMiddleware(event.request, ({ request: localizedRequest, locale }) =>
+    // `event.request` is read-only; resolve a copy carrying the localized request.
+    runWithLocale(isLocale(locale) ? locale : sourceLocale, () =>
+      resolve({ ...event, request: localizedRequest }),
+    ),
+  );

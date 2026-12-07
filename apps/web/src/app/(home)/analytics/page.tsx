@@ -1,11 +1,17 @@
-import { api } from "@better-t-stack/backend/convex/_generated/api";
-import { createServerFn } from "@tanstack/react-start";
+import type { Metadata } from "next";
 
-import { fetchQuery } from "@/lib/convex";
-import type { Metadata } from "@/lib/metadata";
+import {
+  fetchAnalyticsStats,
+  fetchDailyStats,
+  fetchMonthlyStats,
+  fetchWithFallback,
+  type MonthlyStats,
+} from "@/lib/api-client";
 import { SITE_URL } from "@/lib/site";
 
 import { AnalyticsClient } from "./analytics-client";
+
+const EMPTY_MONTHLY_STATS: MonthlyStats = { monthly: [], firstDate: null, lastDate: null };
 
 export const metadata: Metadata = {
   title: "Analytics - Better-T-Stack",
@@ -34,21 +40,13 @@ export const metadata: Metadata = {
   },
 };
 
-export const loadPage = createServerFn().handler(async () => {
+export default async function Analytics() {
   const [initialStats, initialDailyStats, initialMonthlyStats] = await Promise.all([
-    fetchQuery(api.analytics.getStats, {}),
-    fetchQuery(api.analytics.getDailyStats, { days: 30 }),
-    fetchQuery(api.analytics.getMonthlyStats, {}),
+    fetchWithFallback(() => fetchAnalyticsStats({ cache: "no-store" }), null),
+    fetchWithFallback(() => fetchDailyStats(30, { cache: "no-store" }), []),
+    fetchWithFallback(() => fetchMonthlyStats({ cache: "no-store" }), EMPTY_MONTHLY_STATS),
   ]);
 
-  return { initialStats, initialDailyStats, initialMonthlyStats };
-});
-
-export default function Analytics({
-  initialStats,
-  initialDailyStats,
-  initialMonthlyStats,
-}: Awaited<ReturnType<typeof loadPage>>) {
   return (
     <AnalyticsClient
       initialStats={initialStats}

@@ -57,6 +57,23 @@ create-better-t-stack --runtime workers --backend hono --database sqlite --orm d
 create-better-t-stack --runtime workers --backend hono --database sqlite --orm prisma --db-setup d1
 ```
 
+### AWS Lambda Restrictions
+
+The `lambda` runtime runs your server as an AWS Lambda function with a function URL:
+
+| Component     | Requirement    | Reason                                               |
+| ------------- | -------------- | ---------------------------------------------------- |
+| Backend       | Must be `hono` | Only Hono supports the function runtime entrypoint   |
+| Server deploy | Must be `aws`  | Lambda is provisioned through Alchemy's AWS provider |
+
+```bash
+# ❌ Invalid - Lambda with Express
+create-better-t-stack --runtime lambda --backend express --server-deploy aws
+
+# ✅ Valid - Lambda with Hono and an AWS server deployment
+create-better-t-stack --runtime lambda --backend hono --server-deploy aws
+```
+
 ### Backend Presets
 
 #### Convex Backend
@@ -125,6 +142,78 @@ create-better-t-stack --frontend next tanstack-router
 create-better-t-stack --frontend next native-uniwind
 ```
 
+## Internationalization (i18n)
+
+`--i18n` accepts `lingui`, `paraglide`, `i18next`, `wuchale`, or `none` (default). The selected
+library must support every surface the rest of the stack contains; the CLI, the stack builder,
+and the MCP server all reject an incompatible combination with the same reason string.
+
+### Library and Surface Support
+
+`native` is a first-party integration, `adapter` is generated glue or a plugin, `partial` works
+with a documented limitation, and `unsupported` is rejected.
+
+| surface           | lingui      | paraglide | i18next | wuchale     |
+| ----------------- | ----------- | --------- | ------- | ----------- |
+| `next`            | native      | native    | adapter | adapter     |
+| `tanstack-start`  | adapter     | native    | adapter | partial     |
+| `tanstack-router` | adapter     | native    | adapter | partial     |
+| `react-router`    | adapter     | native    | adapter | partial     |
+| `nuxt`            | adapter     | adapter   | adapter | unsupported |
+| `svelte`          | unsupported | native    | adapter | partial     |
+| `solid`           | native      | native    | adapter | partial     |
+| `astro`           | partial     | native    | adapter | native      |
+| `native`          | native      | adapter   | native  | unsupported |
+| `server`          | adapter     | native    | native  | adapter     |
+| `email`           | native      | native    | native  | partial     |
+| `electrobun-host` | adapter     | native    | native  | adapter     |
+| `opentui-core`    | adapter     | native    | native  | adapter     |
+| `opentui-react`   | adapter     | native    | native  | partial     |
+| `opentui-solid`   | adapter     | native    | adapter | partial     |
+| `wxt-vanilla`     | adapter     | native    | native  | adapter     |
+| `wxt-react`       | native      | native    | native  | adapter     |
+| `wxt-solid`       | native      | native    | adapter | adapter     |
+| `wxt-vue`         | adapter     | adapter   | adapter | unsupported |
+| `wxt-svelte`      | unsupported | native    | adapter | adapter     |
+
+Notable limitations:
+
+- **Lingui** has no Svelte template support, so `svelte` and `wxt-svelte` are rejected.
+- **Lingui on Astro** works only in frontmatter and islands, not in `.astro` markup.
+- **wuchale** has no Vue adapter (`nuxt`, `wxt-vue`) and no Metro integration (`native`);
+  its email and OpenTUI reconciler paths are unverified.
+- **wuchale on the Vite surfaces** (`tanstack-start`, `tanstack-router`, `react-router`,
+  `svelte`, `solid`) is `partial`: its Vite plugin crashes under Vite 8 (wuchale#484, no
+  released fix), so those apps build through the wuchale CLI instead. `next` and the `wxt-*`
+  surfaces have no bundler plugin and also use the CLI.
+- `server` covers every backend framework and runtime; `native` covers all native Expo
+  frontends.
+
+### Routing
+
+- `cookie`: supported on every surface.
+- `prefix`: supported on `next`, `tanstack-start`, `react-router`, `nuxt`, and `astro` for every
+  library; `svelte` and `tanstack-router` only with `paraglide`.
+- `domain`: only on surfaces that support `prefix` and are server-rendered. Static/SPA builds
+  (`tanstack-router`, `react-router`, `astro`) are rejected with that reason.
+
+```bash
+# ❌ Invalid - Lingui has no Svelte template support
+create-better-t-stack --frontend svelte --api orpc --i18n lingui
+
+# ❌ Invalid - domain routing needs a server-rendered surface
+create-better-t-stack --frontend react-router --api orpc --i18n i18next --i18n-routing domain
+
+# ✅ Valid - Nuxt with i18next across domains
+create-better-t-stack --frontend nuxt --api orpc --i18n i18next \
+  --i18n-routing domain --i18n-domain en=example.com --i18n-domain fr=fr.example.com
+```
+
+### Options
+
+`i18nOptions` validates canonical BCP-47 tags, requires `sourceLocale` to be part of `locales`,
+rejects duplicates, and requires domain keys to be configured locales with unique hosts.
+
 ## Database Setup Compatibility
 
 ### Provider Requirements
@@ -137,6 +226,7 @@ create-better-t-stack --frontend next native-uniwind
 | `supabase`        | `postgres`                     | PostgreSQL with additional features                                                                              |
 | `prisma-postgres` | `postgres`                     | Managed PostgreSQL via Prisma                                                                                    |
 | `planetscale`     | `mysql`, `postgres`            | PlanetScale serverless database                                                                                  |
+| `aurora`          | `postgres`, `mysql`            | AWS Aurora Serverless V2 provisioned through Alchemy on an AWS deployment                                        |
 | `mongodb-atlas`   | `mongodb`                      | Managed MongoDB                                                                                                  |
 | `docker`          | `postgres`, `mysql`, `mongodb` | Not compatible with `sqlite` or Workers                                                                          |
 
@@ -155,6 +245,13 @@ create-better-t-stack --frontend next native-uniwind
 
 - Cannot be used with `sqlite` (file-based database)
 - Cannot be used with `workers` runtime (serverless environment)
+
+#### AWS Aurora
+
+- Requires `--database postgres` or `--database mysql`
+- Requires an AWS deployment target for the database-owning app: `--server-deploy aws`, or `--web-deploy aws` with `--backend self`
+- Cannot be used with `workers` or `lambda` runtime (the cluster is only reachable from its private VPC network)
+- Alchemy does not run migrations for Aurora; apply them from inside the VPC with `db:migrate:deploy`
 
 ## Addon Compatibility
 
@@ -198,15 +295,32 @@ create-better-t-stack --addons turborepo nx
 create-better-t-stack --addons turborepo
 ```
 
+### Linting and Formatting
+
+- `eslint` (ESLint + Prettier) and `vite-plus` are mutually exclusive — Vite+ already provides linting and formatting
+- `oxlint`, `vite-plus`, and `biome` are the preferred linting/formatting choices; `eslint` exists for compatibility
+
+```bash
+# ❌ Invalid - Vite+ already lints and formats
+create-better-t-stack --addons eslint vite-plus
+
+# ✅ Valid
+create-better-t-stack --addons eslint
+```
+
 ### Web Deployment
 
 - `--web-deploy cloudflare`, `--web-deploy docker`, and `--web-deploy vercel` require a web frontend
+- `--web-deploy aws` requires a web frontend and supports Next.js, Nuxt, Astro, SvelteKit, Solid, TanStack Start, React Router, and TanStack Router
 - Cannot be used with native-only projects
 
 ### Server Deployment
 
-- `--server-deploy cloudflare` requires `--runtime workers` with `--backend hono`
-- `--server-deploy docker` and `--server-deploy vercel` require `--runtime bun` or `--runtime node`
+- `--server-deploy cloudflare` requires `--runtime workers` with `--backend hono` or `--backend nitro`
+- `--server-deploy aws` requires `--runtime bun`, `--runtime node`, or `--runtime lambda`
+- `--runtime lambda` also requires `--backend hono` and `--server-deploy aws`
+- `--server-deploy docker`, `--server-deploy prisma`, and `--server-deploy vercel` require `--runtime bun` or `--runtime node`
+- Nitro supports Cloudflare, Docker, Prisma, Vercel, or no deployment. Cloudflare uses Nitro's official module output with Alchemy's prebuilt Worker contract.
 - `--server-deploy` is not used for `--backend self`, because fullstack backends deploy with the web app
 
 ## Authentication Requirements
@@ -220,29 +334,24 @@ Better-Auth authentication requires:
 - Without database: Works with Convex backend or custom configuration
 - With `--backend convex`: requires `react-router`, `tanstack-router`, `tanstack-start`, `next`, or a native Expo frontend
 
-### Clerk Requirements
-
-Clerk authentication requires:
-
-- Compatible frontends (React frameworks, Next.js, TanStack Start, native frameworks)
-- Supported backends: Convex, Hono, Express, Fastify, and Elysia
-- Fullstack (`--backend self`) support with Next.js or TanStack Start
-- Not compatible with Nuxt, Svelte, Solid, or Astro
-
-### Payments Requirements
-
-Polar payments require:
-
-- Better-Auth authentication
-- A web frontend (or no frontend selected)
-
 ```bash
 # ✅ Valid - Better-Auth without database
 create-better-t-stack --auth better-auth --database none
 
 # ✅ Valid - Better-Auth with full stack
 create-better-t-stack --auth better-auth --database postgres --orm drizzle --backend hono
+```
 
+### Clerk Requirements
+
+Clerk authentication requires:
+
+- Compatible frontends (React frameworks, Next.js, TanStack Start, native frameworks)
+- Supported backends: Convex, Hono, Express, Fastify, Elysia, and Nitro
+- Fullstack (`--backend self`) support with Next.js or TanStack Start
+- Not compatible with Nuxt, Svelte, Solid, or Astro
+
+```bash
 # ✅ Valid - Clerk with Hono
 create-better-t-stack --auth clerk --backend hono --frontend tanstack-router
 
@@ -251,6 +360,38 @@ create-better-t-stack --auth clerk --backend self --frontend next
 
 # ❌ Invalid - Clerk with Astro
 create-better-t-stack --auth clerk --backend self --frontend astro
+```
+
+### Payments Requirements
+
+All payments providers require Better-Auth authentication. Polar also supports the Convex backend and native-only stacks.
+
+Stripe, Autumn, Dodo Payments, Creem, Chargebee, and Commet require:
+
+- A non-Convex backend (`--backend convex` supports Polar only)
+- A web frontend or no frontend (not available with native-only stacks)
+- Autumn additionally requires a React web frontend (Next.js, TanStack Router, React Router, or TanStack Start)
+
+Stripe, Dodo Payments, Creem, and Chargebee extend the Better Auth schema. After scaffolding, run `bun run auth:generate`, then apply the generated schema with your ORM's migration workflow.
+
+```bash
+# ✅ Valid - Polar with Better-Auth
+create-better-t-stack --payments polar --auth better-auth
+
+# ✅ Valid - Stripe with a React web frontend
+create-better-t-stack --payments stripe --auth better-auth --frontend tanstack-router --backend hono --database postgres --orm drizzle
+
+# ✅ Valid - Commet with fullstack Next.js
+create-better-t-stack --payments commet --auth better-auth --frontend next --backend self
+
+# ❌ Invalid - other providers also require Better-Auth
+create-better-t-stack --payments stripe --auth clerk --frontend next --backend self
+
+# ❌ Invalid - only Polar supports the Convex backend
+create-better-t-stack --payments autumn --auth better-auth --frontend next --backend convex
+
+# ❌ Invalid - Autumn requires a React web frontend
+create-better-t-stack --payments autumn --auth better-auth --frontend nuxt --backend self
 ```
 
 ## Example Compatibility
@@ -276,11 +417,12 @@ create-better-t-stack --auth clerk --backend self --frontend astro
 create-better-t-stack --database mongodb --orm mongoose
 ```
 
-### "Cloudflare Workers runtime is only supported with Hono backend"
+### "Cloudflare Workers runtime is only supported with Hono or Nitro backend"
 
 ```bash
-# Fix by using Hono
+# Fix by using Hono or Nitro
 create-better-t-stack --runtime workers --backend hono
+create-better-t-stack --runtime workers --backend nitro
 ```
 
 ### "Cannot select multiple web frameworks"
@@ -290,13 +432,15 @@ create-better-t-stack --runtime workers --backend hono
 create-better-t-stack --frontend tanstack-router
 ```
 
-### "Polar payments requires Better Auth"
+### "Stripe payments requires Better Auth"
+
+The message names the selected provider; every payments provider requires Better-Auth.
 
 ```bash
 # Fix by using Better-Auth
-create-better-t-stack --payments polar --auth better-auth
+create-better-t-stack --payments stripe --auth better-auth
 
-# Or use Clerk without Polar payments
+# Or use Clerk without payments
 create-better-t-stack --auth clerk --backend hono --frontend tanstack-router
 ```
 

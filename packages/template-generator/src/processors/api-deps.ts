@@ -72,10 +72,12 @@ function addServerDeps(vfs: VirtualFileSystem, api: API, backend: Backend): void
   if (backend === "convex") return;
 
   if (api === "trpc") {
+    const dependencies: AvailableDependencies[] = ["@trpc/server"];
+    if (backend === "hono") dependencies.push("@hono/trpc-server");
     addPackageDependency({
       vfs,
       packagePath: serverPath,
-      dependencies: ["@trpc/server", "@hono/trpc-server"],
+      dependencies,
     });
   } else if (api === "orpc") {
     addPackageDependency({
@@ -217,8 +219,8 @@ function addQueryDeps(vfs: VirtualFileSystem, frontend: Frontend[], backend: Bac
     addPackageDependency({
       vfs,
       packagePath: webPath,
-      dependencies: ["@tanstack/react-query"],
-      devDependencies: ["@tanstack/react-query-devtools"],
+      // Route modules import the devtools, so SSR builds resolve them at runtime.
+      dependencies: ["@tanstack/react-query", "@tanstack/react-query-devtools"],
     });
   }
 

@@ -6,12 +6,14 @@ import {
 } from "@/lib/agent-content";
 import { loadStackParams } from "@/lib/stack-url-state";
 
+export const dynamic = "force-dynamic";
+
 type AgentContentRouteContext = {
-  params: { slug: string };
+  params: Promise<{ slug: string }>;
 };
 
 export async function GET(request: Request, { params }: AgentContentRouteContext) {
-  const { slug } = params;
+  const { slug } = await params;
   const searchParams = Promise.resolve(Object.fromEntries(new URL(request.url).searchParams));
   const markdown =
     slug === "stack"

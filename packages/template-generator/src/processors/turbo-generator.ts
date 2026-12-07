@@ -12,6 +12,7 @@ import {
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { getDbScriptSupport, type DbScriptSupport } from "../utils/db-scripts";
+import { hasI18n, I18N_SCRIPT_NAMES } from "../utils/i18n";
 
 interface TurboTask {
   dependsOn?: string[];
@@ -52,7 +53,7 @@ export function generateTurboConfig(config: ProjectConfig): TurboConfig {
     config.addons.includes("axiom");
   const hasLocalD1 = getLocalD1Owner(config) === "wrangler";
 
-  const tasks: TurboTasks = getBaseTasks(frontend, config.addons);
+  const tasks: TurboTasks = getBaseTasks(frontend, config.addons, backend);
   if (config.api === "orpc" && !["convex", "none"].includes(backend)) {
     tasks["check-types"] = { ...tasks["check-types"], outputs: ["dist/**"] };
   }
@@ -64,6 +65,7 @@ export function generateTurboConfig(config: ProjectConfig): TurboConfig {
   if (isSqliteLocal) Object.assign(tasks, getSqliteLocalTask());
   if (hasLocalD1) Object.assign(tasks, getLocalD1Task());
   if (hasAlchemy) Object.assign(tasks, getDeployTasks());
+  if (hasI18n(config)) Object.assign(tasks, getI18nTasks());
 
   return {
     $schema: "https://turbo.build/schema.json",
@@ -72,7 +74,11 @@ export function generateTurboConfig(config: ProjectConfig): TurboConfig {
   };
 }
 
-function getBaseTasks(frontend: string[], addons: string[]): TurboTasks {
+function getBaseTasks(
+  frontend: string[],
+  addons: string[],
+  backend: ProjectConfig["backend"],
+): TurboTasks {
   // Build outputs per framework:
   // - Vite-based client apps: dist/**
   // - Next.js: .next/** excluding .next/cache/**
@@ -88,6 +94,10 @@ function getBaseTasks(frontend: string[], addons: string[]): TurboTasks {
   }
 
   if (frontend.includes("solid")) {
+    buildOutputs.push(".output/**");
+  }
+
+  if (backend === "nitro" && !buildOutputs.includes(".output/**")) {
     buildOutputs.push(".output/**");
   }
 
@@ -229,4 +239,13 @@ function getDeployTasks(): TurboTasks {
       interactive: true,
     },
   };
+}
+
+function getI18nTasks(): TurboTasks {
+  const tasks: TurboTasks = {};
+  for (const script of I18N_SCRIPT_NAMES) {
+    // No declared inputs/outputs across libraries; caching would go stale.
+    tasks[script] = { cache: false };
+  }
+  return tasks;
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import { ExternalLink, File, Monitor } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
 import { FaGithub } from "react-icons/fa6";
 
 import { track } from "@/lib/analytics";
@@ -45,7 +47,7 @@ export default function ShowcaseItem({
       </div>
 
       <div className="relative aspect-video w-full border-b">
-        <img src={imageUrl} alt={title} className="absolute inset-0 size-full object-cover" />
+        <Image src={imageUrl} alt={title} fill className="object-cover" unoptimized />
       </div>
 
       <div className="flex flex-1 flex-col gap-4 px-4 py-4">
@@ -74,7 +76,7 @@ export default function ShowcaseItem({
       </div>
 
       {liveUrl && (
-        <a
+        <Link
           href={liveUrl}
           target="_blank"
           rel="noopener noreferrer"
@@ -84,10 +86,10 @@ export default function ShowcaseItem({
           <Monitor aria-hidden="true" className="h-3 w-3 shrink-0" />
           <span>LAUNCH_DEMO.SH</span>
           <ExternalLink aria-hidden="true" className="ml-auto h-3 w-3 shrink-0" />
-        </a>
+        </Link>
       )}
       {sourceUrl && (
-        <a
+        <Link
           href={sourceUrl}
           target="_blank"
           rel="noopener noreferrer"
@@ -97,7 +99,7 @@ export default function ShowcaseItem({
           <FaGithub aria-hidden="true" className="h-3 w-3 shrink-0" />
           <span>VIEW_SOURCE.GIT</span>
           <ExternalLink aria-hidden="true" className="ml-auto h-3 w-3 shrink-0" />
-        </a>
+        </Link>
       )}
     </div>
   );

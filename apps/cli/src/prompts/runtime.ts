@@ -33,11 +33,19 @@ export async function getRuntimeChoice(
     },
   ];
 
-  if (backend && supportsRuntimeBackend("workers", backend)) {
+  if (backend && (supportsRuntimeBackend("workers", backend) || backend === "nitro")) {
     runtimeOptions.push({
       value: "workers",
       label: "Cloudflare Workers",
       hint: "Edge runtime on Cloudflare's global network",
+    });
+  }
+
+  if (backend && supportsRuntimeBackend("lambda", backend)) {
+    runtimeOptions.push({
+      value: "lambda",
+      label: "AWS Lambda",
+      hint: "Serverless functions on AWS Lambda",
     });
   }
 

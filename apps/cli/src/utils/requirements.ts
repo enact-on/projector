@@ -46,7 +46,7 @@ export const PACKAGE_MANAGER_VERSION_RANGES = {
 export const RECOMMENDED_BUN_VERSION_RANGE = ">=1.4.0";
 
 const PACKAGE_MANAGER_REASONS = {
-  bun: "Varlock requires Bun 1.3.3 or newer",
+  bun: "generated Bun workspaces require Bun 1.3.3 or newer",
   npm: "generated npm workspaces use the allowScripts install-script policy",
   pnpm: "generated pnpm workspaces use catalogs and the allowBuilds policy",
 } as const satisfies Record<PackageManager, string>;
@@ -76,7 +76,9 @@ function addNodeRequirement(
 function getNodeToolingRequirements(config: RequirementConfig): VersionRequirement[] {
   const requirements: VersionRequirement[] = [];
 
-  addNodeRequirement(requirements, ">=22.3.0", "Varlock configuration loading");
+  if (config.addons.includes("varlock")) {
+    addNodeRequirement(requirements, ">=22.3.0", "Varlock configuration loading");
+  }
 
   for (const frontend of config.frontend) {
     switch (frontend) {
@@ -117,7 +119,9 @@ function getNodeToolingRequirements(config: RequirementConfig): VersionRequireme
     }
   }
 
-  if (!["none", "self", "convex"].includes(config.backend)) {
+  if (config.backend === "nitro") {
+    addNodeRequirement(requirements, "^20.19.0 || >=22.12.0", "Nitro 3");
+  } else if (!["none", "self", "convex"].includes(config.backend)) {
     addNodeRequirement(
       requirements,
       "^22.18.0 || >=24.11.0",
@@ -166,6 +170,10 @@ function getAddonNodeRequirements(config: RequirementConfig): VersionRequirement
     (config.addons.includes("ultracite") && config.addonOptions?.ultracite?.linter === "oxlint")
   ) {
     addNodeRequirement(requirements, "^20.19.0 || >=22.12.0", "Oxlint and Oxfmt");
+  }
+
+  if (config.addons.includes("eslint")) {
+    addNodeRequirement(requirements, "^20.19.0 || ^22.13.0 || >=24.0.0", "ESLint 10");
   }
 
   if (config.addons.includes("husky")) {

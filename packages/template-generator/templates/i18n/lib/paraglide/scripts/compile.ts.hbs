@@ -1,0 +1,37 @@
+/**
+ * `i18n:compile`
+ *
+ * Compiles `project.inlang` with the Paraglide CLI and writes the shared
+ * output to `src/paraglide` (see `project.inlang/paraglide.config.mjs`).
+ *
+ * Vite apps also compile their own output through `paraglideVitePlugin`.
+ * Hosts without a Vite pipeline — server, native, opentui, electrobun — import
+ * the output produced here from `@{{projectName}}/i18n`.
+ */
+
+import { spawnSync } from "node:child_process";
+
+import { resolveFromScript } from "../src/catalogs";
+
+const packageRoot = resolveFromScript(import.meta.url);
+
+export function runCompile(): number {
+  // `bun x` through the running Bun binary: no shim lookup (`bunx` ships as
+  // `bunx.exe` on Windows, not `bunx.cmd`).
+  const result = spawnSync(
+    process.execPath,
+    ["x", "@inlang/paraglide-js", "compile", "--project", "./project.inlang"],
+    { cwd: packageRoot, stdio: "inherit" },
+  );
+
+  if (result.error) {
+    console.error(`i18n:compile failed to start the Paraglide CLI: ${result.error.message}`);
+    return 1;
+  }
+
+  return result.status ?? 1;
+}
+
+if (import.meta.main) {
+  process.exitCode = runCompile();
+}
