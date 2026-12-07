@@ -1,4 +1,4 @@
-import { desktopWebFrontends } from "./constants";
+import { desktopWebFrontends, webFrontends } from "./constants";
 import {
   getPaymentProvider,
   getPaymentsAuthRequirementMessage,
@@ -105,6 +105,8 @@ export const ADDON_COMPATIBILITY = {
   turborepo: [],
   nx: [],
   "vite-plus": [],
+  vitest: [],
+  playwright: [...webFrontends],
   starlight: [],
   ultracite: [],
   mcp: [],

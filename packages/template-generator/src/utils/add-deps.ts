@@ -252,6 +252,15 @@ export const dependencyVersionMap = {
   "@varlock/expo-integration": "1.2.2",
   "@varlock/cloudflare-integration": "1.6.4",
   tsdown: "^0.23.7",
+
+  // Testing addons (vitest, playwright)
+  vitest: "^5.1.2",
+  "@vitest/coverage-v8": "^5.1.2",
+  "@testing-library/react": "^16.3.3",
+  "@testing-library/dom": "^10.4.2",
+  jsdom: "^31.0.1",
+  "@vitejs/plugin-react": "^6.3.1",
+  "@playwright/test": "^1.65.2",
   zod: "^4.6.7",
 
   "@polar-sh/better-auth": "^3.0.0",

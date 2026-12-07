@@ -22,6 +22,7 @@ import { processPortlessMode } from "./portless";
 import { processPwaPlugins } from "./pwa-plugins";
 import { processReadme } from "./readme-generator";
 import { processRuntimeDeps } from "./runtime-deps";
+import { processTestingAddons } from "./testing";
 import { processTurboConfig } from "./turbo-generator";
 import { processVitePlusConfig } from "./vite-plus-generator";
 import { processWorkspaceDeps } from "./workspace-deps";
@@ -45,6 +46,7 @@ export function processDependencies(vfs: VirtualFileSystem, config: ProjectConfi
   processNxConfig(vfs, config);
   processVitePlusConfig(vfs, config);
   processOxlintConfig(vfs, config);
+  processTestingAddons(vfs, config);
 }
 
 export {
@@ -72,4 +74,5 @@ export {
   processAlchemyPlugins,
   processPwaPlugins,
   processEnvVariables,
+  processTestingAddons,
 };

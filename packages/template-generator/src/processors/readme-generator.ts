@@ -719,6 +719,8 @@ function generateFeaturesList(
     starlight: "- **Starlight** - Documentation site with Astro",
     turborepo: "- **Turborepo** - Optimized monorepo build system",
     nx: "- **Nx** - Smart monorepo task orchestration and caching",
+    vitest: "- **Vitest** - Unit tests with coverage",
+    playwright: "- **Playwright** - Browser end-to-end tests",
     "vite-plus":
       "- **Vite+** - Unified Vite toolchain, workspace task runner, linting, and formatting",
     turnstile: "- **Cloudflare Turnstile** - CAPTCHA on Better Auth sign-in/sign-up",
@@ -966,6 +968,16 @@ function generateScriptsList(
     scripts += `\n- \`${packageManagerRunCmd} check\`: Run Oxlint and Oxfmt`;
   } else if (addons.includes("eslint")) {
     scripts += `\n- \`${packageManagerRunCmd} check\`: Run ESLint and Prettier`;
+  }
+
+  if (addons.includes("vitest")) {
+    scripts += `\n- \`${packageManagerRunCmd} test\`: Run unit tests with Vitest in every workspace
+- \`${packageManagerRunCmd} test:coverage\`: Run unit tests and write coverage reports to each workspace's \`coverage/\``;
+  }
+
+  if (addons.includes("playwright")) {
+    scripts += `\n- \`cd apps/web && ${packageManagerRunCmd} test:e2e:install\`: Install the Playwright browser (once)
+- \`${packageManagerRunCmd} test:e2e\`: Run Playwright end-to-end tests against the web dev server`;
   }
 
   if (addons.includes("pwa")) {

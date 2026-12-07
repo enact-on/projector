@@ -51,6 +51,8 @@ export const AddonsSchema = z
     "turborepo",
     "nx",
     "vite-plus",
+    "vitest",
+    "playwright",
     "fumadocs",
     "ultracite",
     "oxlint",
@@ -111,6 +113,14 @@ const AddonsListSchema = z.array(AddonsSchema).superRefine((addons, ctx) => {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: "`evlog` and `axiom` cannot be used together because Axiom includes evlog",
+    });
+  }
+
+  if (addons.includes("vitest") && addons.includes("vite-plus")) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message:
+        "`vitest` and `vite-plus` cannot be used together because Vite+ bundles its own test runner (`vp test`)",
     });
   }
 

@@ -13,6 +13,8 @@ import {
   processPwaPlugins,
   processTurboConfig,
   processVitePlusConfig,
+  patchTestingTaskRunnerConfig,
+  processTestingAddons,
   processTemplateString,
   VirtualFileSystem,
 } from "@better-t-stack/template-generator";
@@ -158,6 +160,15 @@ const ADD_TEXT_FILE_PATHS = [
   "apps/web/src/root.tsx",
   "apps/web/src/app/layout.tsx",
   "lefthook.yml",
+  // read by the testing addons (vitest, playwright)
+  ".gitignore",
+  "turbo.json",
+  "nx.json",
+  "apps/server/src/index.ts",
+  "apps/web/src/components/loader.tsx",
+  "packages/api/src/routers/index.ts",
+  "packages/api/src/context.ts",
+  "packages/api/tsconfig.json",
 ];
 
 const HOOK_ADDONS = ["husky", "lefthook"] as const satisfies readonly Addons[];
@@ -696,6 +707,11 @@ async function addHandlerInternal(
 
     if (addonsToAdd.includes("oxlint")) {
       processOxlintConfig(vfs, updatedConfig);
+    }
+
+    if (addonsToAdd.includes("vitest") || addonsToAdd.includes("playwright")) {
+      processTestingAddons(vfs, updatedConfig, addonsToAdd);
+      patchTestingTaskRunnerConfig(vfs, addonsToAdd);
     }
 
     const hasTaskRunner = updatedAddons.some((addon) =>

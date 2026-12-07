@@ -13,6 +13,7 @@ import {
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { getDbScriptSupport, type DbScriptSupport } from "../utils/db-scripts";
 import { hasI18n, I18N_SCRIPT_NAMES } from "../utils/i18n";
+import { getTestingTurboTasks } from "./testing";
 
 interface TurboTask {
   dependsOn?: string[];
@@ -138,6 +139,7 @@ function getBaseTasks(
       // Runtime configuration comes from the host, so pass it all through; it never affects the build hash
       passThroughEnv: ["*"],
     },
+    ...getTestingTurboTasks(addons),
   };
 }
 

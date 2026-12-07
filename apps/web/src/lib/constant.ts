@@ -827,6 +827,22 @@ export const TECH_OPTIONS: TechOptions = {
       default: false,
     },
     {
+      id: "vitest",
+      name: "Vitest",
+      description: "Unit tests with coverage for the web app, server, and API",
+      icon: "/icon/vitest.svg",
+      color: "from-lime-500 to-yellow-600",
+      default: false,
+    },
+    {
+      id: "playwright",
+      name: "Playwright",
+      description: "Browser end-to-end tests for the web app",
+      icon: "/icon/playwright.svg",
+      color: "from-green-500 to-red-500",
+      default: false,
+    },
+    {
       id: "ultracite",
       name: "Ultracite",
       description:

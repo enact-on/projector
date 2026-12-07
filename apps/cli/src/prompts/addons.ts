@@ -51,6 +51,14 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
       label = "Vite+";
       hint = "Unified Vite toolchain and workspace task runner";
       break;
+    case "vitest":
+      label = "Vitest";
+      hint = "Unit tests with coverage for web, server, and API workspaces";
+      break;
+    case "playwright":
+      label = "Playwright";
+      hint = "Browser end-to-end tests for the web app";
+      break;
     case "pwa":
       label = "PWA";
       hint = "Make your app installable and work offline";
@@ -142,6 +150,7 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
 const ADDON_GROUPS = {
   "Monorepo & Tasks": ["turborepo", "nx", "vite-plus"],
   "Code Quality": ["biome", "oxlint", "eslint", "ultracite", "husky", "lefthook"],
+  Testing: ["vitest", "playwright"],
   Documentation: ["starlight", "fumadocs"],
   "Platform Extensions": ["pwa", "tauri", "electrobun", "opentui", "wxt"],
   Observability: ["evlog", "axiom"],
@@ -151,6 +160,7 @@ const ADDON_GROUPS = {
 };
 
 const ESLINT_VITE_PLUS_EXCLUSIVE = ["eslint", "vite-plus"] as const satisfies readonly Addons[];
+const VITEST_VITE_PLUS_EXCLUSIVE = ["vitest", "vite-plus"] as const satisfies readonly Addons[];
 
 function createGroupedOptions(): Record<string, AddonOption[]> {
   return Object.fromEntries(Object.keys(ADDON_GROUPS).map((group) => [group, [] as AddonOption[]]));
@@ -189,6 +199,10 @@ function validateAddonSelection(selected: Addons[] | undefined) {
 
   if (selected?.includes("eslint") && selected.includes("vite-plus")) {
     return "Choose ESLint + Prettier or Vite+, not both. Vite+ already provides linting and formatting.";
+  }
+
+  if (selected?.includes("vitest") && selected.includes("vite-plus")) {
+    return "Choose Vitest or Vite+, not both. Vite+ already runs Vitest through `vp test`.";
   }
 
   const selectedObservabilityAddons =
@@ -243,7 +257,12 @@ export async function getAddonsChoice(
     options: groupedOptions,
     initialValues: initialValues,
     required: false,
-    exclusive: [TASK_RUNNER_ADDONS, OBSERVABILITY_ADDONS, ESLINT_VITE_PLUS_EXCLUSIVE],
+    exclusive: [
+      TASK_RUNNER_ADDONS,
+      OBSERVABILITY_ADDONS,
+      ESLINT_VITE_PLUS_EXCLUSIVE,
+      VITEST_VITE_PLUS_EXCLUSIVE,
+    ],
     validate: validateAddonSelection,
   });
 
@@ -289,7 +308,12 @@ export async function getAddonsToAdd(config: AddonProjectConfig) {
     message: "Select addons to add",
     options: groupedOptions,
     required: false,
-    exclusive: [TASK_RUNNER_ADDONS, OBSERVABILITY_ADDONS, ESLINT_VITE_PLUS_EXCLUSIVE],
+    exclusive: [
+      TASK_RUNNER_ADDONS,
+      OBSERVABILITY_ADDONS,
+      ESLINT_VITE_PLUS_EXCLUSIVE,
+      VITEST_VITE_PLUS_EXCLUSIVE,
+    ],
     validate: validateAddonSelection,
   });
 

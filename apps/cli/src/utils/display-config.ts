@@ -87,6 +87,8 @@ const VALUE_LABELS = {
   turborepo: "Turborepo",
   nx: "Nx",
   "vite-plus": "Vite+",
+  vitest: "Vitest",
+  playwright: "Playwright",
   starlight: "Starlight",
   fumadocs: "Fumadocs",
   opentui: "OpenTUI",

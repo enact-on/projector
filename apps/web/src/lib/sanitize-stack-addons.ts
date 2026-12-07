@@ -53,6 +53,7 @@ function resolveAddonConflicts(addons: readonly Addons[]): Addons[] {
     new Set<Addons>(TASK_RUNNER_ADDONS),
     new Set<Addons>(OBSERVABILITY_ADDONS),
     new Set<Addons>(["eslint", "vite-plus"]),
+    new Set<Addons>(["vitest", "vite-plus"]),
   ];
 
   for (const addon of addons) {

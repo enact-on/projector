@@ -556,6 +556,8 @@ export function getCompatibleAddons(
 
     if (addon === "eslint" && existingAddons.includes("vite-plus")) return false;
     if (addon === "vite-plus" && existingAddons.includes("eslint")) return false;
+    if (addon === "vitest" && existingAddons.includes("vite-plus")) return false;
+    if (addon === "vite-plus" && existingAddons.includes("vitest")) return false;
 
     const { isCompatible } = validateAddonCompatibility(addon, frontend, auth, backend, runtime);
     return isCompatible;
@@ -581,6 +583,12 @@ export function validateAddonsAgainstFrontends(
   if (addons.includes("eslint") && addons.includes("vite-plus")) {
     return validationErr(
       "Cannot combine 'eslint' and 'vite-plus' addons. Vite+ already provides linting and formatting.",
+    );
+  }
+
+  if (addons.includes("vitest") && addons.includes("vite-plus")) {
+    return validationErr(
+      "Cannot combine 'vitest' and 'vite-plus' addons. Vite+ already runs Vitest through `vp test`.",
     );
   }
 
