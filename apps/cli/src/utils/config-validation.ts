@@ -44,6 +44,7 @@ import {
   validateWebDeployRequiresWebFrontend,
   validateWorkersCompatibility,
   validatePortlessCompatibility,
+  validateSentryCompatibility,
   validateTurnstileCompatibility,
 } from "./compatibility-rules";
 import { CLIError, ValidationError } from "./errors";
@@ -57,7 +58,11 @@ function validationErr(message: string): ValidationResult {
   return Result.err(new ValidationError({ message }));
 }
 
-function turnstileDeployError(config: Partial<ProjectConfig>): ValidationResult | undefined {
+function addonDeployError(config: Partial<ProjectConfig>): ValidationResult | undefined {
+  if (config.addons?.includes("sentry")) {
+    const sentry = validateSentryCompatibility({ webDeploy: config.webDeploy });
+    if (!sentry.isCompatible) return validationErr(sentry.reason);
+  }
   if (!config.addons?.includes("turnstile")) return undefined;
   const turnstile = validateTurnstileCompatibility({
     webDeploy: config.webDeploy,
@@ -553,7 +558,7 @@ export function validateFullConfig(
         config.runtime,
       );
 
-      const turnstileError = turnstileDeployError(config);
+      const turnstileError = addonDeployError(config);
       if (turnstileError) yield* turnstileError;
       config.addons = [...new Set(config.addons)];
     }
@@ -612,7 +617,7 @@ export function validateConfigForProgrammaticUse(
         config.runtime,
       );
 
-      const turnstileError = turnstileDeployError(config);
+      const turnstileError = addonDeployError(config);
       if (turnstileError) yield* turnstileError;
     }
 

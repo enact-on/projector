@@ -1,4 +1,8 @@
-import { validateAddonCompatibility, validateTurnstileCompatibility } from "@better-t-stack/types";
+import {
+  validateAddonCompatibility,
+  validateSentryCompatibility,
+  validateTurnstileCompatibility,
+} from "@better-t-stack/types";
 import { Result } from "better-result";
 
 import { writeBtsConfigToVfs } from "./bts-config";
@@ -19,6 +23,7 @@ import {
   processPortlessMode,
 } from "./processors";
 import { processEnvironment } from "./processors/env-config";
+import { processTelemetryWiring } from "./processors/telemetry";
 import { createHttpShadcnRegistryClient, resolveShadcnTheme } from "./shadcn";
 import type { GenerationContext } from "./shadcn/context";
 import type { ResolvedShadcnTheme } from "./shadcn/resolve";
@@ -79,6 +84,7 @@ export async function runProjectPipeline(
   await processExampleTemplates(vfs, templates, config);
   await processExtrasTemplates(vfs, templates, config);
   await processDeployTemplates(vfs, templates, config);
+  processTelemetryWiring(vfs, config);
 
   processPackageConfigs(vfs, config);
   processDependencies(vfs, config);
@@ -128,6 +134,16 @@ export async function generate(
         if (issue) {
           throw new GeneratorError({
             message: `turnstile addon: ${issue.reason}`,
+            phase: "initialization",
+          });
+        }
+      }
+
+      if (config.addons.includes("sentry")) {
+        const sentry = validateSentryCompatibility({ webDeploy: config.webDeploy });
+        if (!sentry.isCompatible) {
+          throw new GeneratorError({
+            message: `sentry addon: ${sentry.reason}`,
             phase: "initialization",
           });
         }

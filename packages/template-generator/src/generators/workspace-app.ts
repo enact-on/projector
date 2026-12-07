@@ -155,8 +155,11 @@ function appendCommand(existing: string | undefined, command: string): string {
   return [existing, command].filter((part): part is string => Boolean(part)).join(" && ");
 }
 
-/** Addons that only render into a web app, such as the Turnstile widget. */
-const WEB_ONLY_ADDONS: readonly string[] = ["turnstile"];
+/**
+ * Addons that need a web app: the Turnstile widget, and Sentry and PostHog, which
+ * require a web frontend. A generated backend or mobile app leaves them out.
+ */
+const WEB_ONLY_ADDONS: readonly string[] = ["turnstile", "sentry", "posthog"];
 
 /**
  * A backend or mobile plan has no web frontend: nothing to deploy as a web app,

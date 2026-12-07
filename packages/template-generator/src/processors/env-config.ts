@@ -4,7 +4,11 @@ import { dirname, relative } from "pathe";
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { processSingleTemplate, type TemplateData } from "../template-handlers/utils";
 import { addPackageDependency } from "../utils/add-deps";
-import { writeDefaultPublicEnv, writeDefaultServerEnv } from "./default-env";
+import {
+  isOptionalTelemetryEnvKey,
+  writeDefaultPublicEnv,
+  writeDefaultServerEnv,
+} from "./default-env";
 
 type Package = {
   scripts?: Record<string, string>;
@@ -92,6 +96,16 @@ function schema(keys: Set<string>, config: ProjectConfig, envFile: string, app: 
       lines.push(
         "# Supplied by Alchemy at runtime; builds do not need ingest credentials.",
         `# @dynamic @required=false @type=${key === "AXIOM_EDGE_URL" ? "url" : "string(minLength=1)"}`,
+        `${key}=`,
+        "",
+      );
+      continue;
+    }
+    if (isOptionalTelemetryEnvKey(key)) {
+      const isPublicKey = /^(VITE_|NEXT_PUBLIC_|NUXT_PUBLIC_|PUBLIC_|EXPO_PUBLIC_)/.test(key);
+      lines.push(
+        "# Sentry and PostHog stay disabled until this is set.",
+        `# ${isPublicKey ? "@public " : ""}@required=false @type=${key.endsWith("_HOST") ? "url" : "string(minLength=1)"}`,
         `${key}=`,
         "",
       );

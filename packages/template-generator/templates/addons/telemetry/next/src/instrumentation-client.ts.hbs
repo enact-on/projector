@@ -1,0 +1,36 @@
+// Runs in the browser before the app becomes interactive.
+// https://nextjs.org/docs/app/api-reference/file-conventions/instrumentation-client
+{{#if (includes addons "sentry")}}
+import * as Sentry from "@sentry/nextjs";
+{{/if}}
+{{#if (includes addons "posthog")}}
+import posthog from "posthog-js";
+{{/if}}
+{{#if (includes addons "sentry")}}
+
+// Sentry stays disabled until NEXT_PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  integrations: [Sentry.replayIntegration()],
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+  // Record 10% of sessions, and every session that hits an error.
+  replaysSessionSampleRate: 0.1,
+  replaysOnErrorSampleRate: 1.0,
+});
+
+// Instruments client-side navigations.
+export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
+{{/if}}
+{{#if (includes addons "posthog")}}
+
+const posthogToken = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
+
+// PostHog stays disabled until NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN is set.
+if (posthogToken) {
+  posthog.init(posthogToken, {
+    api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST,
+    defaults: "2026-08-30",
+  });
+}
+{{/if}}

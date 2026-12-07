@@ -1,5 +1,10 @@
 import path from "node:path";
 
+import {
+  addSentryToSvelteKitHooks,
+  removeSentryFromSvelteKitHooks,
+} from "@better-t-stack/template-generator";
+import { supportsSvelteKitServerInstrumentation } from "@better-t-stack/types";
 import { Result } from "better-result";
 import fs from "fs-extra";
 import { ts } from "ts-morph";
@@ -279,9 +284,7 @@ function addEvlogBetterAuthServerSetup(
     );
   }
 
-  const elysiaMarker = nextContent.includes("const app = new Elysia")
-    ? "const app = new Elysia"
-    : "new Elysia";
+  const elysiaMarker = getElysiaStatementMarker(nextContent);
   nextContent = insertBeforeOnce(
     nextContent,
     elysiaMarker,
@@ -393,9 +396,7 @@ export function addEvlogServerSetup(
     ...(fsDrain ? ['import { createFsDrain } from "evlog/fs";'] : []),
     ...(axiom ? ['import { createAxiomDrain } from "evlog/axiom";'] : []),
   ]);
-  const elysiaMarker = nextContent.includes("const app = new Elysia")
-    ? "const app = new Elysia"
-    : "new Elysia";
+  const elysiaMarker = getElysiaStatementMarker(nextContent);
   nextContent = insertBeforeOnce(nextContent, elysiaMarker, initSnippet, "initLogger({");
   if (fsDrain) {
     nextContent = nextContent.replace(legacyEvlogMarker, evlogMarker);
@@ -404,6 +405,20 @@ export function addEvlogServerSetup(
     nextContent = insertAfterOnce(nextContent, marker, `\n\t${evlogMarker}`, evlogMarker);
   }
   return nextContent;
+}
+
+/**
+ * Where statements go before the Elysia app: ahead of the whole expression,
+ * including the `Sentry.withElysia(...)` wrapper and an i18n `const app =` binding.
+ */
+function getElysiaStatementMarker(content: string) {
+  const markers = [
+    "const app = Sentry.withElysia(",
+    "Sentry.withElysia(",
+    "const app = new Elysia",
+    "new Elysia",
+  ];
+  return markers.find((marker) => content.includes(marker)) ?? "new Elysia";
 }
 
 function addNuxtEvlogSetup(content: string, serviceName: string) {
@@ -1088,7 +1103,8 @@ async function setupNextEvlog(config: ProjectConfig, serviceName: string, webDir
   }
 
   const instrumentationPath = path.join(webDir, "instrumentation.ts");
-  if (!(await fs.pathExists(instrumentationPath))) {
+  // Sentry's src/instrumentation.ts already runs evlog's hooks, and Next.js loads only one file.
+  if (!config.addons.includes("sentry") && !(await fs.pathExists(instrumentationPath))) {
     await writeFileIfChanged(instrumentationPath, getNextInstrumentationFile());
   }
 
@@ -1162,6 +1178,9 @@ async function setupSvelteEvlog(config: ProjectConfig, serviceName: string, webD
   );
 
   const hooksPath = path.join(webDir, "src/hooks.server.ts");
+  const sentry = config.addons.includes("sentry");
+  // Patch the hooks as they were before Sentry, then wrap the result in Sentry again.
+  if (sentry) await updateFileIfExists(hooksPath, removeSentryFromSvelteKitHooks);
   if (await fs.pathExists(hooksPath)) {
     await updateFileIfExists(hooksPath, (content) =>
       addSvelteHooksEvlogSetup(content, fsDrain, axiom),
@@ -1184,6 +1203,13 @@ export const { handle, handleError } = ${getSvelteEvlogHooksCall(fsDrain, axiom)
   if (shouldIdentifyWebAuth(config)) {
     await updateFileIfExists(path.join(webDir, "src/hooks.server.ts"), (content) =>
       addSvelteBetterAuthEvlogSetup(content, config),
+    );
+  }
+
+  if (sentry) {
+    const initInHooks = !supportsSvelteKitServerInstrumentation(config);
+    await updateFileIfExists(hooksPath, (content) =>
+      addSentryToSvelteKitHooks(content, { initInHooks }),
     );
   }
 

@@ -2,6 +2,7 @@ import {
   I18N_LIBRARY_META,
   getI18nIntegrations,
   getLocalD1Owner,
+  getSentryServerSetup,
   isAlchemyDeployTarget,
   usesAlchemyManagedDatabase,
   usesTursoDevServer,
@@ -280,6 +281,7 @@ ${
     ? "\n## PWA Support with React Router\n\nVerify PWA behavior with a production build on HTTPS or localhost. Offline navigation shows a precached fallback page; server-rendered pages require a connection. Authenticated HTML and API responses are not runtime-cached.\n"
     : ""
 }
+${generateTelemetrySection(options)}
 ${generateDeploymentCommands(
   packageManagerRunCmd,
   webDeploy,
@@ -724,6 +726,8 @@ function generateFeaturesList(
     "vite-plus":
       "- **Vite+** - Unified Vite toolchain, workspace task runner, linting, and formatting",
     turnstile: "- **Cloudflare Turnstile** - CAPTCHA on Better Auth sign-in/sign-up",
+    sentry: "- **Sentry** - Error monitoring, tracing, and session replay",
+    posthog: "- **PostHog** - Product analytics, session recording, and feature flags",
   } satisfies Record<string, string>;
 
   for (const addon of addons) {
@@ -733,6 +737,72 @@ function generateFeaturesList(
   }
 
   return features.join("\n");
+}
+
+function publicEnvPrefix(frontend: ProjectConfig["frontend"]): string {
+  if (frontend.includes("next")) return "NEXT_PUBLIC_";
+  if (frontend.includes("nuxt")) return "NUXT_PUBLIC_";
+  if (frontend.includes("svelte") || frontend.includes("astro")) return "PUBLIC_";
+  return "VITE_";
+}
+
+function generateTelemetrySection(config: ProjectConfig): string {
+  const { addons, frontend, backend } = config;
+  const hasSentry = addons.includes("sentry");
+  const hasPosthog = addons.includes("posthog");
+  if (!hasSentry && !hasPosthog) return "";
+
+  const prefix = publicEnvPrefix(frontend);
+  const lines = ["## Monitoring and Analytics", ""];
+
+  if (hasSentry) {
+    const serverSetup = getSentryServerSetup(config);
+    const uploadsSourceMaps = frontend.some((f) => ["next", "nuxt", "svelte", "astro"].includes(f));
+    const serverSdkFrontends = frontend.filter((f) =>
+      ["next", "nuxt", "svelte", "astro"].includes(f),
+    );
+    lines.push(
+      "### Sentry",
+      "",
+      `- Create a project at [sentry.io](https://sentry.io) and set \`${prefix}SENTRY_DSN\` in \`apps/web/.env\`. Sentry stays disabled while it is empty.`,
+    );
+    if (serverSetup !== "none") {
+      lines.push(
+        `- Set \`SENTRY_DSN\` in \`apps/server/.env\` to report API server errors (\`apps/server/src/instrument.ts\`).`,
+      );
+    } else if (backend !== "self" && backend !== "none" && backend !== "convex") {
+      lines.push(
+        "- The API server is not instrumented for this runtime or deploy target yet; only the web app reports to Sentry.",
+      );
+    }
+    if (backend === "self" && serverSdkFrontends.length === 0) {
+      lines.push(
+        "- Server routes are not instrumented for this frontend yet; the browser reports to Sentry.",
+      );
+    }
+    if (uploadsSourceMaps) {
+      lines.push(
+        "- To upload source maps on production builds, set `SENTRY_ORG`, `SENTRY_PROJECT`, and `SENTRY_AUTH_TOKEN` in your build environment (CI or deploy platform). Builds skip the upload when they are missing.",
+      );
+    } else {
+      lines.push(
+        "- To upload source maps, run `npx @sentry/wizard@latest -i sourcemaps` in `apps/web`.",
+      );
+    }
+    lines.push("");
+  }
+
+  if (hasPosthog) {
+    lines.push(
+      "### PostHog",
+      "",
+      `- Create a project at [posthog.com](https://posthog.com) and set \`${prefix}POSTHOG_PROJECT_TOKEN\` in \`apps/web/.env\`. PostHog stays disabled while it is empty.`,
+      `- \`${prefix}POSTHOG_HOST\` defaults to the US cloud (\`https://us.i.posthog.com\`); use \`https://eu.i.posthog.com\` for the EU cloud.`,
+      "",
+    );
+  }
+
+  return lines.join("\n");
 }
 
 function generateDatabaseSetup(config: ProjectConfig, packageManagerRunCmd: string): string {

@@ -19,6 +19,7 @@ import {
   supportsConvexBetterAuth,
   isFrontendAllowedWithBackend,
   validateAddonCompatibility,
+  validateSentryCompatibility,
   validateTurnstileCompatibility,
   supportsPrismaWebDeploy,
   hasCloudflareNextPostgresConflict,
@@ -171,6 +172,11 @@ function getAddonIssue(stack: StackState, addon: StackState["addons"][number]) {
     getStackBackend(stack.backend),
   );
   if (!result.isCompatible) return result.reason ?? "Incompatible addon";
+
+  if (addon === "sentry") {
+    const deployResult = validateSentryCompatibility({ webDeploy: stack.webDeploy });
+    if (!deployResult.isCompatible) return deployResult.reason ?? "Incompatible addon";
+  }
 
   if (addon === "turnstile") {
     const deployResult = validateTurnstileCompatibility({

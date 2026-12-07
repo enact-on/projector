@@ -101,13 +101,15 @@ export async function getDeploymentChoice(
   }
 
   const supportsPrismaCompute = supportsPrismaWebDeploy(frontend);
-  const supportsCloudflare = validateCloudflareWebDeployKnownIssues({
-    webDeploy: "cloudflare",
-    frontend,
-    dbSetup,
-    database,
-    orm,
-  }).isOk();
+  const supportsCloudflare =
+    !addons.includes("sentry") &&
+    validateCloudflareWebDeployKnownIssues({
+      webDeploy: "cloudflare",
+      frontend,
+      dbSetup,
+      database,
+      orm,
+    }).isOk();
   const availableDeployments = [
     ...(supportsCloudflare ? (["cloudflare"] as const) : []),
     ...(supportsPrismaCompute ? (["prisma"] as const) : []),

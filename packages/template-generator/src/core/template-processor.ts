@@ -1,4 +1,6 @@
 import {
+  getSentryServerSetup,
+  supportsSvelteKitServerInstrumentation,
   type ProjectConfig,
   usesAlchemyManagedDatabase,
   usesShadcnLocaleDirection,
@@ -101,6 +103,22 @@ Handlebars.registerHelper(
   "usesAlchemyDatabase",
   (backend, dbSetup, webDeploy, serverDeploy, dbSetupOptions) =>
     usesAlchemyManagedDatabase({ backend, dbSetup, webDeploy, serverDeploy, dbSetupOptions }),
+);
+// "preload" | "inline" | "none": how Sentry instruments the standalone API server.
+Handlebars.registerHelper("svelteServerInstrumentation", (webDeploy, addons) =>
+  supportsSvelteKitServerInstrumentation({
+    webDeploy,
+    addons: Array.isArray(addons) ? addons : [],
+  }),
+);
+
+Handlebars.registerHelper("sentryServerSetup", (addons, backend, runtime, serverDeploy) =>
+  getSentryServerSetup({
+    addons: Array.isArray(addons) ? addons : [],
+    backend,
+    runtime,
+    serverDeploy,
+  }),
 );
 // Vercel Services pass the original request path to the server service, so a
 // server deployed alongside its web app serves the public /api paths directly

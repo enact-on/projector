@@ -1,0 +1,10 @@
+// SvelteKit loads this file before the rest of the server.
+import * as Sentry from "@sentry/sveltekit";
+import { PUBLIC_SENTRY_DSN } from "$app/env/public";
+
+// Sentry stays disabled until PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: PUBLIC_SENTRY_DSN,
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+});

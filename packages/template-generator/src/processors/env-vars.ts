@@ -1,5 +1,5 @@
 import type { ProjectConfig } from "@better-t-stack/types";
-import { getPaymentProvider, isPaymentProvider } from "@better-t-stack/types";
+import { getPaymentProvider, getSentryServerSetup, isPaymentProvider } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { isDatabaseConsumedByDocker } from "../utils/docker-database";
@@ -61,6 +61,14 @@ function getClientServerVar(
     webDeploy === "vercel" && serverDeploy === "vercel" ? "/api" : "http://localhost:3000";
 
   return { key, value, write: true } as const;
+}
+
+/** Prefix a web framework requires before it exposes an env var to browser code. */
+function getPublicEnvPrefix(frontend: string[]) {
+  if (frontend.includes("next")) return "NEXT_PUBLIC_";
+  if (frontend.includes("nuxt")) return "NUXT_PUBLIC_";
+  if (frontend.includes("svelte") || frontend.includes("astro")) return "PUBLIC_";
+  return "VITE_";
 }
 
 function getConvexVar(frontend: string[]) {
@@ -203,19 +211,25 @@ function buildClientVars(
     }
   }
 
+  const publicPrefix = getPublicEnvPrefix(frontend);
+
   if (addons.includes("turnstile")) {
-    const sitekeyPrefix = hasNextJs
-      ? "NEXT_PUBLIC_"
-      : frontend.includes("nuxt")
-        ? "NUXT_PUBLIC_"
-        : frontend.includes("svelte") || frontend.includes("astro")
-          ? "PUBLIC_"
-          : "VITE_";
     vars.push({
-      key: `${sitekeyPrefix}TURNSTILE_SITE_KEY`,
+      key: `${publicPrefix}TURNSTILE_SITE_KEY`,
       value: "1x00000000000000000000AA",
       condition: true,
     });
+  }
+
+  // Sentry and PostHog stay disabled while these are empty.
+  if (addons.includes("sentry")) {
+    vars.push({ key: `${publicPrefix}SENTRY_DSN`, value: "", condition: true });
+  }
+  if (addons.includes("posthog")) {
+    vars.push(
+      { key: `${publicPrefix}POSTHOG_PROJECT_TOKEN`, value: "", condition: true },
+      { key: `${publicPrefix}POSTHOG_HOST`, value: "https://us.i.posthog.com", condition: true },
+    );
   }
 
   return vars;
@@ -606,6 +620,11 @@ function buildServerVars(
       key: "DATABASE_URL",
       value: databaseUrl,
       condition: database !== "none" && dbSetup === "none",
+    },
+    {
+      key: "SENTRY_DSN",
+      value: "",
+      condition: getSentryServerSetup({ addons, backend, runtime, serverDeploy }) !== "none",
     },
     {
       key: "TURNSTILE_DOMAINS",

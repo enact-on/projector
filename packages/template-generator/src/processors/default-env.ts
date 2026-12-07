@@ -2,6 +2,11 @@ import type { ProjectConfig } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
 
+/** Sentry DSNs and PostHog settings are optional: the SDKs stay disabled until they are set. */
+export function isOptionalTelemetryEnvKey(key: string): boolean {
+  return /(^|_)SENTRY_DSN$|(^|_)POSTHOG_(PROJECT_TOKEN|HOST)$/.test(key);
+}
+
 export function writeDefaultPublicEnv(
   vfs: VirtualFileSystem,
   app: string,
@@ -75,7 +80,7 @@ export function writeDefaultServerEnv(
       "",
     );
   }
-  if ([...keys].some((key) => !key.startsWith("AXIOM_"))) {
+  if ([...keys].some((key) => !key.startsWith("AXIOM_") && !isOptionalTelemetryEnvKey(key))) {
     lines.push(
       "function required(key: string, fallback?: () => string | undefined) {",
       "  const value = process.env[key] || fallback?.();",
@@ -88,7 +93,7 @@ export function writeDefaultServerEnv(
   lines.push("export const ENV = {");
   for (const key of keys) {
     let value = `required("${key}")`;
-    if (key.startsWith("AXIOM_")) value = `process.env.${key}`;
+    if (key.startsWith("AXIOM_") || isOptionalTelemetryEnvKey(key)) value = `process.env.${key}`;
     else if (hasVercelOrigin && key === "CORS_ORIGIN")
       value = 'required("CORS_ORIGIN", vercelOrigin)';
     else if (hasVercelOrigin && key === "BETTER_AUTH_URL") {

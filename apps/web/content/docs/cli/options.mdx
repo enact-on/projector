@@ -483,6 +483,8 @@ Additional features to include:
 - `evlog`: Structured request logging for Hono, Express, Fastify, Elysia, or fullstack web backends
 - `varlock`: Environment schemas, validation, and typed accessors (select during project creation)
 - `axiom`: Managed Axiom observability through Evlog and Alchemy (select during project creation)
+- `sentry`: Sentry error monitoring, tracing, and session replay through Sentry's framework SDKs (select during project creation)
+- `posthog`: PostHog product analytics, session recording, and feature flags (select during project creation)
 - `turnstile`: Cloudflare Turnstile CAPTCHA on Better Auth sign-in/sign-up (select during project creation)
 
 ```bash
@@ -492,6 +494,24 @@ create-better-t-stack --addons pwa biome husky
 ### Cloudflare Turnstile
 
 The `turnstile` addon enables Cloudflare Turnstile CAPTCHA on Better Auth sign-in and sign-up. The widget is provisioned with Alchemy and requires `--auth better-auth`, `--web-deploy cloudflare`, and either `--backend self` or `--server-deploy cloudflare`. It supports web frontends only and is creation-only: it cannot be added to an existing project with the `add` command. Before deploying, set `TURNSTILE_DOMAINS` in `.env` to a comma-separated list of the production hostname(s); it defaults to `localhost,127.0.0.1` and local development uses Cloudflare's always-pass test keys automatically.
+
+### Sentry
+
+The `sentry` addon sets up Sentry with its official SDK for each framework: `@sentry/nextjs`, `@sentry/tanstackstart-react`, `@sentry/react`, `@sentry/react-router`, `@sentry/nuxt`, `@sentry/sveltekit`, `@sentry/solid` (its Solid 2 entry), or `@sentry/astro`. Next.js, Nuxt, SvelteKit, and Astro also instrument their server routes and upload source maps on production builds when `SENTRY_ORG`, `SENTRY_PROJECT`, and `SENTRY_AUTH_TOKEN` are set in the build environment. TanStack Start, TanStack Router, React Router, and Solid report from the browser.
+
+SvelteKit loads Sentry from `src/instrumentation.server.ts` with server tracing when its adapter supports that file (`adapter-node` for `--web-deploy docker` or `prisma`, and `adapter-vercel`). With `adapter-auto` or `adapter-static`, Sentry starts in `src/hooks.server.ts` instead. With evlog or Axiom, Sentry's request handler runs before evlog's in `hooks.server.ts`, and Next.js runs both from `src/instrumentation.ts`.
+
+A Hono, Express, Fastify, or Elysia server on Bun or Node.js is instrumented too. Express and Fastify, and Hono on Node.js, load `src/instrument.ts` before the app (`node --import` or `bun --preload`). Hono on Bun uses the `@sentry/hono/bun` middleware, and Elysia uses `@sentry/elysia`. Servers deployed to Vercel or Cloudflare, Lambda and Workers runtimes, and Nitro backends are not instrumented yet.
+
+Set the DSN in the generated `.env` files (`<public prefix>SENTRY_DSN` for the web app, `SENTRY_DSN` for the server). Sentry stays disabled while they are empty. The addon requires a web frontend, does not support `--web-deploy cloudflare` yet, and is creation-only.
+
+### PostHog
+
+The `posthog` addon initializes PostHog in the browser with its official SDKs: `posthog-js` with `@posthog/react` for Next.js, TanStack Start, TanStack Router, and React Router; `@posthog/nuxt` for Nuxt; and `posthog-js` for SvelteKit, Solid, and Astro. React apps get a `PostHogProvider`, so `usePostHog()` and feature flag hooks work anywhere in the tree.
+
+Set `<public prefix>POSTHOG_PROJECT_TOKEN` in `apps/web/.env`; PostHog stays disabled while it is empty. `<public prefix>POSTHOG_HOST` defaults to the US cloud (`https://us.i.posthog.com`). The addon requires a web frontend and is creation-only.
+
+An app added with `generate app` inherits both addons when it is a web app; backend and mobile apps skip them.
 
 ## Examples
 

@@ -1,4 +1,4 @@
-import type { ProjectConfig } from "@better-t-stack/types";
+import { getSentryServerSetup, type ProjectConfig } from "@better-t-stack/types";
 
 import type { JsonValue } from "../core/json-types";
 import type { VirtualFileSystem } from "../core/virtual-fs";
@@ -36,9 +36,16 @@ export function processRuntimeDeps(vfs: VirtualFileSystem, config: ProjectConfig
     return;
   }
 
+  // Sentry must load before the app to instrument it, so it is preloaded by the runtime.
+  const preloadSentry = getSentryServerSetup(config) === "preload";
+
   if (runtime === "bun") {
-    pkgJson.scripts.dev = "bun run --hot src/index.ts";
-    pkgJson.scripts.start = "bun run dist/index.mjs";
+    pkgJson.scripts.dev = preloadSentry
+      ? "bun run --hot --preload ./src/instrument.ts src/index.ts"
+      : "bun run --hot src/index.ts";
+    pkgJson.scripts.start = preloadSentry
+      ? "bun run --preload ./dist/instrument.mjs dist/index.mjs"
+      : "bun run dist/index.mjs";
 
     addPackageDependency({
       vfs,
@@ -46,11 +53,14 @@ export function processRuntimeDeps(vfs: VirtualFileSystem, config: ProjectConfig
       devDependencies: ["@types/bun"],
     });
   } else if (runtime === "node") {
+    const sentryImport = preloadSentry ? "--import ./src/instrument.ts " : "";
     pkgJson.scripts.dev =
       portless === true
-        ? "tsx watch --env-file=.env.development src/index.ts"
-        : "tsx watch src/index.ts";
-    pkgJson.scripts.start = "node dist/index.mjs";
+        ? `tsx watch --env-file=.env.development ${sentryImport}src/index.ts`
+        : `tsx watch ${sentryImport}src/index.ts`;
+    pkgJson.scripts.start = preloadSentry
+      ? "node --import ./dist/instrument.mjs dist/index.mjs"
+      : "node dist/index.mjs";
 
     addPackageDependency({
       vfs,

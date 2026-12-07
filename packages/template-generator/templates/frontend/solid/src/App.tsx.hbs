@@ -8,6 +8,9 @@ import { QueryClientProvider } from "@tanstack/solid-query";
 import { createQueryClient } from "~/utils/orpc";
 {{/if}}
 import "./styles.css";
+{{#if (or (includes addons "sentry") (includes addons "posthog"))}}
+import "~/lib/telemetry";
+{{/if}}
 
 export default function App() {
 {{#if (eq api "orpc")}}

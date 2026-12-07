@@ -36,6 +36,10 @@ import { getQueryClient, makeTRPCClient, TRPCProvider } from "@/utils/trpc";
 {{/unless}}
 {{/if}}
 import { Toaster } from "@{{projectName}}/ui/components/sonner";
+{{#if (includes addons "posthog")}}
+import { PostHogProvider } from "@posthog/react";
+import posthog from "posthog-js";
+{{/if}}
 {{#if (eq payments "autumn")}}
 import { AutumnProvider } from "autumn-js/react";
 {{/if}}
@@ -79,7 +83,7 @@ export default function Providers({
 
 {{/if}}
   return (
-    <>
+    {{#if (includes addons "posthog")}}<PostHogProvider client={posthog}>{{else}}<>{{/if}}
 {{#if (eq payments "autumn")}}
       <AutumnProvider useBetterAuth={true}>
 {{/if}}
@@ -123,6 +127,6 @@ export default function Providers({
 {{#if (eq payments "autumn")}}
       </AutumnProvider>
 {{/if}}
-    </>
+    {{#if (includes addons "posthog")}}</PostHogProvider>{{else}}</>{{/if}}
   );
 }

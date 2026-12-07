@@ -270,6 +270,24 @@ export const dependencyVersionMap = {
   "@stripe/stripe-js": "^10.2.1",
 
   evlog: "^2.35.1",
+
+  // Sentry ships every framework SDK from one monorepo at one version; keep them in lockstep.
+  "@sentry/nextjs": "^11.23.0",
+  "@sentry/tanstackstart-react": "^11.23.0",
+  "@sentry/react": "^11.23.0",
+  "@sentry/react-router": "^11.23.0",
+  "@sentry/nuxt": "^11.23.0",
+  "@sentry/sveltekit": "^11.23.0",
+  "@sentry/solid": "^11.23.0",
+  "@sentry/astro": "^11.23.0",
+  "@sentry/hono": "^11.23.0",
+  "@sentry/node": "^11.23.0",
+  "@sentry/bun": "^11.23.0",
+  "@sentry/elysia": "^11.23.0",
+  "posthog-js": "^1.457.12",
+  "@posthog/react": "^1.11.3",
+  "@posthog/nuxt": "^1.11.0",
+
   "@better-auth/stripe": "^1.7.6",
   stripe: "^22.6.2",
   "@dodopayments/better-auth": "^1.6.6",

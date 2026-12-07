@@ -631,6 +631,38 @@ export function putAsset(key: string, value: string) {
   );
 }
 `],
+  ["addons/posthog/astro/src/components/PostHog.astro.hbs", `---
+// Loads PostHog in the browser. Rendered from the <head> of Layout.astro.
+---
+
+<script>
+  import posthog from "posthog-js";
+
+  const token = import.meta.env.PUBLIC_POSTHOG_PROJECT_TOKEN;
+
+  // PostHog stays disabled until PUBLIC_POSTHOG_PROJECT_TOKEN is set.
+  if (token && !posthog.__loaded) {
+    posthog.init(token, {
+      api_host: import.meta.env.PUBLIC_POSTHOG_HOST,
+      defaults: "2026-08-30",
+    });
+  }
+</script>
+`],
+  ["addons/posthog/vite-react/src/lib/posthog.ts.hbs", `import posthog from "posthog-js";
+
+const token = import.meta.env.VITE_POSTHOG_PROJECT_TOKEN;
+
+// PostHog runs in the browser only and stays disabled until VITE_POSTHOG_PROJECT_TOKEN is set.
+if (typeof window !== "undefined" && token) {
+  posthog.init(token, {
+    api_host: import.meta.env.VITE_POSTHOG_HOST,
+    defaults: "2026-08-30",
+  });
+}
+
+export { posthog };
+`],
   ["addons/pwa/apps/web/next/public/favicon/apple-touch-icon.png", `[Binary file]`],
   ["addons/pwa/apps/web/next/public/favicon/favicon-96x96.png", `[Binary file]`],
   ["addons/pwa/apps/web/next/public/favicon/favicon.svg", `<svg xmlns="http://www.w3.org/2000/svg" version="1.1" xmlns:xlink="http://www.w3.org/1999/xlink" width="92" height="92"><svg width="92" height="92" viewBox="0 0 92 92" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -817,6 +849,338 @@ export default defineConfig({
   preset,
   images: ["public/logo.png"],
 });
+`],
+  ["addons/sentry/astro/sentry.client.config.ts.hbs", `import * as Sentry from "@sentry/astro";
+
+// Sentry stays disabled until PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: import.meta.env.PUBLIC_SENTRY_DSN,
+  integrations: [Sentry.browserTracingIntegration(), Sentry.replayIntegration()],
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+  // Record 10% of sessions, and every session that hits an error.
+  replaysSessionSampleRate: 0.1,
+  replaysOnErrorSampleRate: 1.0,
+});
+`],
+  ["addons/sentry/astro/sentry.server.config.ts.hbs", `import * as Sentry from "@sentry/astro";
+
+// Sentry stays disabled until PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: import.meta.env.PUBLIC_SENTRY_DSN,
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+});
+`],
+  ["addons/sentry/next/src/app/global-error.tsx.hbs", `"use client";
+
+import * as Sentry from "@sentry/nextjs";
+import NextError from "next/error";
+import { useEffect } from "react";
+
+// Reports errors thrown while rendering the root layout.
+export default function GlobalError({ error }: { error: Error & { digest?: string } }) {
+  useEffect(() => {
+    Sentry.captureException(error);
+  }, [error]);
+
+  return (
+    <html lang="en">
+      <body>
+        {/* Next.js has no status code for App Router errors, so render the generic page. */}
+        <NextError statusCode={0} />
+      </body>
+    </html>
+  );
+}
+`],
+  ["addons/sentry/next/src/instrumentation.ts.hbs", `import * as Sentry from "@sentry/nextjs";
+{{#if (or (includes addons "evlog") (includes addons "axiom"))}}
+import { defineNodeInstrumentation } from "evlog/next/instrumentation";
+
+// Next.js loads one instrumentation file, so evlog's hooks run from here too.
+const evlog = defineNodeInstrumentation(() => import("./lib/evlog"));
+{{/if}}
+
+export async function register() {
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    await import("./sentry.server.config");
+  }
+
+  if (process.env.NEXT_RUNTIME === "edge") {
+    await import("./sentry.edge.config");
+  }
+{{#if (or (includes addons "evlog") (includes addons "axiom"))}}
+
+  await evlog.register();
+{{/if}}
+}
+
+// Captures errors from Server Components, route handlers, and proxies.
+{{#if (or (includes addons "evlog") (includes addons "axiom"))}}
+export const onRequestError: typeof evlog.onRequestError = async (...args) => {
+  Sentry.captureRequestError(...args);
+  await evlog.onRequestError(...args);
+};
+{{else}}
+export const onRequestError = Sentry.captureRequestError;
+{{/if}}
+`],
+  ["addons/sentry/next/src/sentry.edge.config.ts.hbs", `// Sentry setup for the Next.js edge runtime, loaded from instrumentation.ts.
+import * as Sentry from "@sentry/nextjs";
+
+// Sentry stays disabled until NEXT_PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+});
+`],
+  ["addons/sentry/next/src/sentry.server.config.ts.hbs", `// Sentry setup for the Next.js server runtime, loaded from instrumentation.ts.
+import * as Sentry from "@sentry/nextjs";
+
+// Sentry stays disabled until NEXT_PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+});
+`],
+  ["addons/sentry/nuxt/sentry.client.config.ts.hbs", `import * as Sentry from "@sentry/nuxt";
+
+// Sentry stays disabled until NUXT_PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: useRuntimeConfig().public.sentryDsn,
+  integrations: [Sentry.replayIntegration()],
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.dev ? 1.0 : 0.1,
+  // Record 10% of sessions, and every session that hits an error.
+  replaysSessionSampleRate: 0.1,
+  replaysOnErrorSampleRate: 1.0,
+});
+`],
+  ["addons/sentry/nuxt/sentry.server.config.ts.hbs", `import * as Sentry from "@sentry/nuxt";
+
+// Sentry stays disabled until NUXT_PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: process.env.NUXT_PUBLIC_SENTRY_DSN,
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+});
+`],
+  ["addons/sentry/server/src/instrument.ts.hbs", `{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+// Loaded before the app ({{#if (eq runtime "bun")}}\`bun --preload\`{{else}}\`node --import\`{{/if}}) so Sentry can instrument the server.
+{{else}}
+// Imported first from index.ts so Sentry initializes before the app is created.
+{{/if}}
+{{#if (eq backend "elysia")}}
+import * as Sentry from "@sentry/elysia";
+{{else if (eq backend "hono")}}
+// Import from @sentry/hono/node, not @sentry/node.
+import * as Sentry from "@sentry/hono/node";
+{{else if (eq runtime "bun")}}
+import * as Sentry from "@sentry/bun";
+{{else}}
+import * as Sentry from "@sentry/node";
+{{/if}}
+
+import { ENV } from "./env.server";
+
+// Sentry stays disabled until SENTRY_DSN is set.
+Sentry.init({
+  dsn: ENV.SENTRY_DSN,
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+});
+`],
+  ["addons/sentry/svelte/src/instrumentation.server.ts.hbs", `// SvelteKit loads this file before the rest of the server.
+import * as Sentry from "@sentry/sveltekit";
+import { PUBLIC_SENTRY_DSN } from "$app/env/public";
+
+// Sentry stays disabled until PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: PUBLIC_SENTRY_DSN,
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+});
+`],
+  ["addons/sentry/tanstack-start/src/client.tsx.hbs", `// Sentry initialization must be imported first.
+import "./instrument.client";
+
+import { StartClient } from "@tanstack/react-start/client";
+import { StrictMode, startTransition } from "react";
+import { hydrateRoot } from "react-dom/client";
+
+startTransition(() => {
+  hydrateRoot(
+    document,
+    <StrictMode>
+      <StartClient />
+    </StrictMode>,
+  );
+});
+`],
+  ["addons/sentry/tanstack-start/src/instrument.client.ts.hbs", `import * as Sentry from "@sentry/tanstackstart-react";
+
+// Sentry stays disabled until VITE_SENTRY_DSN is set.
+Sentry.init({
+  dsn: import.meta.env.VITE_SENTRY_DSN,
+  integrations: [Sentry.replayIntegration()],
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+  // Record 10% of sessions, and every session that hits an error.
+  replaysSessionSampleRate: 0.1,
+  replaysOnErrorSampleRate: 1.0,
+});
+`],
+  ["addons/telemetry/next/src/instrumentation-client.ts.hbs", `// Runs in the browser before the app becomes interactive.
+// https://nextjs.org/docs/app/api-reference/file-conventions/instrumentation-client
+{{#if (includes addons "sentry")}}
+import * as Sentry from "@sentry/nextjs";
+{{/if}}
+{{#if (includes addons "posthog")}}
+import posthog from "posthog-js";
+{{/if}}
+{{#if (includes addons "sentry")}}
+
+// Sentry stays disabled until NEXT_PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  integrations: [Sentry.replayIntegration()],
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+  // Record 10% of sessions, and every session that hits an error.
+  replaysSessionSampleRate: 0.1,
+  replaysOnErrorSampleRate: 1.0,
+});
+
+// Instruments client-side navigations.
+export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
+{{/if}}
+{{#if (includes addons "posthog")}}
+
+const posthogToken = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
+
+// PostHog stays disabled until NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN is set.
+if (posthogToken) {
+  posthog.init(posthogToken, {
+    api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST,
+    defaults: "2026-08-30",
+  });
+}
+{{/if}}
+`],
+  ["addons/telemetry/react-router/src/entry.client.tsx.hbs", `{{#if (includes addons "sentry")}}
+import * as Sentry from "@sentry/react-router";
+{{/if}}
+{{#if (includes addons "posthog")}}
+import { PostHogProvider } from "@posthog/react";
+{{/if}}
+import { StrictMode, startTransition } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { HydratedRouter } from "react-router/dom";
+{{#if (includes addons "posthog")}}
+
+import { posthog } from "./lib/posthog";
+{{/if}}
+{{#if (includes addons "sentry")}}
+
+// Sentry stays disabled until VITE_SENTRY_DSN is set.
+Sentry.init({
+  dsn: import.meta.env.VITE_SENTRY_DSN,
+  integrations: [Sentry.reactRouterTracingIntegration(), Sentry.replayIntegration()],
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+  // Record 10% of sessions, and every session that hits an error.
+  replaysSessionSampleRate: 0.1,
+  replaysOnErrorSampleRate: 1.0,
+});
+{{/if}}
+
+startTransition(() => {
+  hydrateRoot(
+    document,
+{{#if (includes addons "posthog")}}
+    <PostHogProvider client={posthog}>
+      <StrictMode>
+        <HydratedRouter{{#if (includes addons "sentry")}} onError={Sentry.sentryOnError}{{/if}} />
+      </StrictMode>
+    </PostHogProvider>,
+{{else}}
+    <StrictMode>
+      <HydratedRouter{{#if (includes addons "sentry")}} onError={Sentry.sentryOnError}{{/if}} />
+    </StrictMode>,
+{{/if}}
+  );
+});
+`],
+  ["addons/telemetry/solid/src/lib/telemetry.ts.hbs", `{{#if (includes addons "sentry")}}
+// Solid 2 entry of the Solid SDK.
+import * as Sentry from "@sentry/solid/solid2";
+{{/if}}
+{{#if (includes addons "posthog")}}
+import posthog from "posthog-js";
+{{/if}}
+
+// The app renders on the server too; monitoring and analytics only run in the browser.
+if (typeof window !== "undefined") {
+{{#if (includes addons "sentry")}}
+  // Sentry stays disabled until VITE_SENTRY_DSN is set.
+  Sentry.init({
+    dsn: import.meta.env.VITE_SENTRY_DSN,
+    integrations: [Sentry.browserTracingIntegration(), Sentry.replayIntegration()],
+    // Capture every trace in development; sample in production.
+    tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+    // Record 10% of sessions, and every session that hits an error.
+    replaysSessionSampleRate: 0.1,
+    replaysOnErrorSampleRate: 1.0,
+  });
+{{/if}}
+{{#if (includes addons "posthog")}}
+
+  const posthogToken = import.meta.env.VITE_POSTHOG_PROJECT_TOKEN;
+  // PostHog stays disabled until VITE_POSTHOG_PROJECT_TOKEN is set.
+  if (posthogToken) {
+    posthog.init(posthogToken, {
+      api_host: import.meta.env.VITE_POSTHOG_HOST,
+      defaults: "2026-08-30",
+    });
+  }
+{{/if}}
+}
+`],
+  ["addons/telemetry/svelte/src/hooks.client.ts.hbs", `{{#if (includes addons "sentry")}}
+import * as Sentry from "@sentry/sveltekit";
+{{/if}}
+{{#if (includes addons "posthog")}}
+import posthog from "posthog-js";
+{{/if}}
+import { {{#if (includes addons "posthog")}}PUBLIC_POSTHOG_HOST, PUBLIC_POSTHOG_PROJECT_TOKEN{{#if (includes addons "sentry")}}, {{/if}}{{/if}}{{#if (includes addons "sentry")}}PUBLIC_SENTRY_DSN{{/if}} } from "$app/env/public";
+{{#if (includes addons "sentry")}}
+
+// Sentry stays disabled until PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: PUBLIC_SENTRY_DSN,
+  integrations: [Sentry.replayIntegration()],
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+  // Record 10% of sessions, and every session that hits an error.
+  replaysSessionSampleRate: 0.1,
+  replaysOnErrorSampleRate: 1.0,
+});
+
+export const handleError = Sentry.handleErrorWithSentry();
+{{/if}}
+{{#if (includes addons "posthog")}}
+
+// PostHog stays disabled until PUBLIC_POSTHOG_PROJECT_TOKEN is set.
+if (PUBLIC_POSTHOG_PROJECT_TOKEN) {
+  posthog.init(PUBLIC_POSTHOG_PROJECT_TOKEN, {
+    api_host: PUBLIC_POSTHOG_HOST,
+    defaults: "2026-08-30",
+  });
+}
+{{/if}}
 `],
   ["addons/turnstile/astro/apps/web/src/components/Turnstile.astro.hbs", `{{#if (includes addons "turnstile")}}
 ---
@@ -16892,7 +17256,12 @@ import { unwasm } from "unwasm/plugin";
 {{/if}}
 
 export default defineConfig({
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+  // instrument.ts is preloaded by the start command, so it ships as its own file.
+  entry: ["./src/index.ts", "./src/instrument.ts"],
+{{else}}
   entry: "./src/index.ts",
+{{/if}}
   format: "esm",
   outDir: "./dist",
   clean: true,
@@ -16907,7 +17276,12 @@ export default defineConfig({
   },
 });
 `],
-  ["backend/server/elysia/src/index.ts.hbs", `{{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}import { desktopOrigins, ENV } from "./env.server";{{else}}import { ENV } from "./env.server";{{/if}}
+  ["backend/server/elysia/src/index.ts.hbs", `{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}
+// Sentry must initialize before Elysia is created.
+import * as Sentry from "@sentry/elysia";
+import "./instrument";
+{{/if}}
+{{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}import { desktopOrigins, ENV } from "./env.server";{{else}}import { ENV } from "./env.server";{{/if}}
 {{#if (eq runtime "node")}}
 import { node } from "@elysiajs/node";
 {{/if}}
@@ -16961,7 +17335,7 @@ const apiHandler = new OpenAPIHandler(appRouter, {
 });
 {{/if}}
 
-{{#if (eq serverDeploy "vercel")}}const app = {{/if}}{{#if (eq runtime "node")}}new Elysia({ adapter: node() }){{else}}new Elysia(){{/if}}
+{{#if (eq serverDeploy "vercel")}}const app = {{/if}}{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}Sentry.withElysia({{/if}}{{#if (eq runtime "node")}}new Elysia({ adapter: node() }){{else}}new Elysia(){{/if}}{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}){{/if}}
 	.use(
 		cors({
 			origin: {{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}[ENV.CORS_ORIGIN, ...desktopOrigins]{{else}}ENV.CORS_ORIGIN{{/if}},
@@ -17562,6 +17936,11 @@ import { auth } from "@{{projectName}}/auth";
 {{#if (eq payments "commet")}}
 import { createCommetCheckoutUrl } from "@{{projectName}}/auth/lib/payments";
 {{/if}}
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+import { sentry } from "@sentry/hono/node";
+{{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}
+import { sentry } from "@sentry/hono/bun";
+{{/if}}
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
@@ -17580,6 +17959,20 @@ import { devToolsMiddleware } from "@ai-sdk/devtools";
 {{/if}}
 
 export const app = new Hono();
+
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+// Sentry is initialized in instrument.ts, which loads before this file.
+app.use(sentry(app));
+{{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}
+// Sentry stays disabled until SENTRY_DSN is set.
+app.use(
+	sentry(app, {
+		dsn: ENV.SENTRY_DSN,
+		// Capture every trace in development; sample in production.
+		tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+	}),
+);
+{{/if}}
 
 app.use(logger());
 app.use(
@@ -19403,9 +19796,17 @@ EXPOSE 3000
 
 WORKDIR /app/apps/server
 {{#if (eq runtime "bun")}}
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+CMD ["bun", "--preload", "./dist/instrument.mjs", "dist/index.mjs"]
+{{else}}
 CMD ["bun", "dist/index.mjs"]
+{{/if}}
+{{else}}
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+CMD ["node", "--import", "./dist/instrument.mjs", "dist/index.mjs"]
 {{else}}
 CMD ["node", "dist/index.mjs"]
+{{/if}}
 {{/if}}
 `],
   ["deploy/docker/compose/_dockerignore", `**/node_modules
@@ -19776,10 +20177,18 @@ WORKDIR /app/apps/server
 # Run as the image's unprivileged user
 {{#if (eq runtime "bun")}}
 USER bun
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+CMD ["bun", "--preload", "./dist/instrument.mjs", "dist/index.mjs"]
+{{else}}
 CMD ["bun", "dist/index.mjs"]
+{{/if}}
 {{else}}
 USER node
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+CMD ["node", "--import", "./dist/instrument.mjs", "dist/index.mjs"]
+{{else}}
 CMD ["node", "dist/index.mjs"]
+{{/if}}
 {{/if}}
 {{/if}}
 `],
@@ -29292,6 +29701,9 @@ import tailwindcss from "@tailwindcss/vite";
 import varlockAstroIntegration from "@varlock/astro-integration";
 {{/if}}
 import { defineConfig } from "astro/config";
+{{#if (includes addons "sentry")}}
+import sentry from "@sentry/astro";
+{{/if}}
 {{#if (or (includes addons "electrobun") (includes addons "tauri"))}}
 {{else if (eq webDeploy "vercel")}}
 import vercel from "@astrojs/vercel";
@@ -29302,8 +29714,21 @@ import node from "@astrojs/node";
 
 // https://astro.build/config
 export default defineConfig({
+{{#if (or (and (includes addons "varlock") (ne webDeploy "cloudflare")) (includes addons "sentry"))}}
+  integrations: [
 {{#if (and (includes addons "varlock") (ne webDeploy "cloudflare"))}}
-  integrations: [varlockAstroIntegration({ ssrInjectMode: "{{#if (or (eq webDeploy "vercel") (eq webDeploy "prisma"))}}resolved-env{{else}}auto-load{{/if}}" })],
+    varlockAstroIntegration({ ssrInjectMode: "{{#if (or (eq webDeploy "vercel") (eq webDeploy "prisma"))}}resolved-env{{else}}auto-load{{/if}}" }),
+{{/if}}
+{{#if (includes addons "sentry")}}
+    // Loads sentry.client.config.ts and sentry.server.config.ts. Source maps upload
+    // only when SENTRY_ORG, SENTRY_PROJECT and SENTRY_AUTH_TOKEN are set.
+    sentry({
+      org: process.env.SENTRY_ORG,
+      project: process.env.SENTRY_PROJECT,
+      authToken: process.env.SENTRY_AUTH_TOKEN,
+    }),
+{{/if}}
+  ],
 {{/if}}
 {{#if (or (includes addons "electrobun") (includes addons "tauri"))}}
   output: "static",
@@ -29443,6 +29868,9 @@ const links = [
   ["frontend/astro/src/layouts/Layout.astro.hbs", `---
 import "../styles/global.css";
 import Header from "../components/Header.astro";
+{{#if (includes addons "posthog")}}
+import PostHog from "../components/PostHog.astro";
+{{/if}}
 
 interface Props {
   title?: string;
@@ -29459,6 +29887,9 @@ const { title = "{{projectName}}" } = Astro.props;
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="generator" content={Astro.generator} />
     <title>{title}</title>
+{{#if (includes addons "posthog")}}
+    <PostHog />
+{{/if}}
   </head>
   <body class="min-h-screen bg-neutral-950 text-white">
     <Header />
@@ -33677,7 +34108,32 @@ export default defineNuxtConfig({
     {{#if (eq backend "convex")}},
     'convex-nuxt'
     {{/if}}
+    {{#if (includes addons "sentry")}},
+    '@sentry/nuxt/module'
+    {{/if}}
+    {{#if (includes addons "posthog")}},
+    '@posthog/nuxt'
+    {{/if}}
   ],
+  {{#if (includes addons "sentry")}}
+  // Source maps upload only when SENTRY_ORG, SENTRY_PROJECT and SENTRY_AUTH_TOKEN are set.
+  sentry: {
+    org: process.env.SENTRY_ORG,
+    project: process.env.SENTRY_PROJECT,
+    authToken: process.env.SENTRY_AUTH_TOKEN,
+  },
+  sourcemap: { client: "hidden" },
+  {{/if}}
+  {{#if (includes addons "posthog")}}
+  // PostHog stays disabled until NUXT_PUBLIC_POSTHOG_PROJECT_TOKEN is set.
+  posthogConfig: {
+    publicKey: process.env.NUXT_PUBLIC_POSTHOG_PROJECT_TOKEN ?? "",
+    host: process.env.NUXT_PUBLIC_POSTHOG_HOST,
+    clientConfig: {
+      defaults: "2026-08-30",
+    },
+  },
+  {{/if}}
   {{#if (and (includes addons "varlock") (ne webDeploy "cloudflare"))}}
   varlock: {
     ssrInjectMode: "{{#if (or (eq webDeploy "vercel") (eq webDeploy "prisma"))}}resolved-env{{else}}auto-load{{/if}}",
@@ -33760,22 +34216,23 @@ export default defineNuxtConfig({
   convex: {
     url: process.env.NUXT_PUBLIC_CONVEX_URL,
   },
-  {{else if (and (ne backend "self") (ne backend "none"))}}
+  {{/if}}
+  {{#if (or (and (ne backend "convex") (ne backend "self") (ne backend "none")) (includes addons "turnstile") (includes addons "sentry"))}}
   runtimeConfig: {
+    {{#if (and (ne backend "convex") (ne backend "self") (ne backend "none"))}}
     // server-side override for SSR fetches (NUXT_SERVER_URL); falls back to the public URL
     serverUrl: "",
+    {{/if}}
     public: {
+      {{#if (and (ne backend "convex") (ne backend "self") (ne backend "none"))}}
       serverUrl: process.env.NUXT_PUBLIC_SERVER_URL ?? "",
+      {{/if}}
       {{#if (includes addons "turnstile")}}
       turnstileSiteKey: process.env.NUXT_PUBLIC_TURNSTILE_SITE_KEY ?? "",
       {{/if}}
-    }
-  },
-  {{/if}}
-  {{#if (and (includes addons "turnstile") (eq backend "self"))}}
-  runtimeConfig: {
-    public: {
-      turnstileSiteKey: process.env.NUXT_PUBLIC_TURNSTILE_SITE_KEY ?? "",
+      {{#if (includes addons "sentry")}}
+      sentryDsn: process.env.NUXT_PUBLIC_SENTRY_DSN ?? "",
+      {{/if}}
     }
   },
   {{/if}}
@@ -33864,6 +34321,9 @@ const withVarlock = varlockNextConfigPlugin();
 {{#if (eq webDeploy "cloudflare")}}
 import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 {{/if}}
+{{#if (includes addons "sentry")}}
+import { withSentryConfig } from "@sentry/nextjs/config";
+{{/if}}
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
@@ -33885,7 +34345,18 @@ const nextConfig: NextConfig = {
 	{{/if}}
 };
 
+{{#if (includes addons "sentry")}}
+export default withSentryConfig({{#if (and (includes addons "varlock") (ne webDeploy "cloudflare"))}}withVarlock(nextConfig){{else}}nextConfig{{/if}}, {
+	// Source maps upload only when SENTRY_ORG, SENTRY_PROJECT and SENTRY_AUTH_TOKEN are set.
+	org: process.env.SENTRY_ORG,
+	project: process.env.SENTRY_PROJECT,
+	authToken: process.env.SENTRY_AUTH_TOKEN,
+	// Only print source map upload logs in CI.
+	silent: !process.env.CI,
+});
+{{else}}
 export default {{#if (and (includes addons "varlock") (ne webDeploy "cloudflare"))}}withVarlock(nextConfig){{else}}nextConfig{{/if}};
+{{/if}}
 
 {{#if (eq webDeploy "cloudflare")}}
 initOpenNextCloudflareForDev();
@@ -34191,6 +34662,10 @@ import { getQueryClient, makeTRPCClient, TRPCProvider } from "@/utils/trpc";
 {{/unless}}
 {{/if}}
 import { Toaster } from "@{{projectName}}/ui/components/sonner";
+{{#if (includes addons "posthog")}}
+import { PostHogProvider } from "@posthog/react";
+import posthog from "posthog-js";
+{{/if}}
 {{#if (eq payments "autumn")}}
 import { AutumnProvider } from "autumn-js/react";
 {{/if}}
@@ -34234,7 +34709,7 @@ export default function Providers({
 
 {{/if}}
   return (
-    <>
+    {{#if (includes addons "posthog")}}<PostHogProvider client={posthog}>{{else}}<>{{/if}}
 {{#if (eq payments "autumn")}}
       <AutumnProvider useBetterAuth={true}>
 {{/if}}
@@ -34278,7 +34753,7 @@ export default function Providers({
 {{#if (eq payments "autumn")}}
       </AutumnProvider>
 {{/if}}
-    </>
+    {{#if (includes addons "posthog")}}</PostHogProvider>{{else}}</>{{/if}}
   );
 }
 `],
@@ -35003,13 +35478,22 @@ export function ThemeProvider({
 
 export { useTheme } from "@wrksz/themes/client";
 `],
-  ["frontend/react/tanstack-router/src/main.tsx.hbs", `import { RouterProvider, createRouter } from "@tanstack/react-router";
+  ["frontend/react/tanstack-router/src/main.tsx.hbs", `{{#if (includes addons "posthog")}}
+import { PostHogProvider } from "@posthog/react";
+{{/if}}
+{{#if (includes addons "sentry")}}
+import * as Sentry from "@sentry/react";
+{{/if}}
+import { RouterProvider, createRouter } from "@tanstack/react-router";
 import ReactDOM from "react-dom/client";
 {{#if (and (eq auth "clerk") (ne backend "convex") (ne api "none"))}}
 import { useEffect } from "react";
 import { setClerkAuthTokenGetter } from "@/utils/clerk-auth";
 {{/if}}
 import Loader from "./components/loader";
+{{#if (includes addons "posthog")}}
+import { posthog } from "./lib/posthog";
+{{/if}}
 import { routeTree } from "./routeTree.gen";
 
 {{#if (eq api "orpc")}}
@@ -35125,6 +35609,22 @@ const router = createRouter({
   {{/if}}
 });
 
+{{#if (includes addons "sentry")}}
+// Sentry stays disabled until VITE_SENTRY_DSN is set.
+Sentry.init({
+  dsn: import.meta.env.VITE_SENTRY_DSN,
+  integrations: [
+    Sentry.tanstackRouterBrowserTracingIntegration(router),
+    Sentry.replayIntegration(),
+  ],
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+  // Record 10% of sessions, and every session that hits an error.
+  replaysSessionSampleRate: 0.1,
+  replaysOnErrorSampleRate: 1.0,
+});
+
+{{/if}}
 declare module "@tanstack/react-router" {
   interface Register {
     router: typeof router;
@@ -35138,8 +35638,25 @@ if (!rootElement) {
 }
 
 if (!rootElement.innerHTML) {
+{{#if (includes addons "sentry")}}
+  const root = ReactDOM.createRoot(rootElement, {
+    // Report React render errors to Sentry.
+    onUncaughtError: Sentry.reactErrorHandler(),
+    onCaughtError: Sentry.reactErrorHandler(),
+    onRecoverableError: Sentry.reactErrorHandler(),
+  });
+{{else}}
   const root = ReactDOM.createRoot(rootElement);
+{{/if}}
+{{#if (includes addons "posthog")}}
+  root.render(
+    <PostHogProvider client={posthog}>
+      <RouterProvider router={router} />
+    </PostHogProvider>,
+  );
+{{else}}
   root.render(<RouterProvider router={router} />);
+{{/if}}
 }
 `],
   ["frontend/react/tanstack-router/src/routes/__root.tsx.hbs", `import Header from "@/components/header";
@@ -36344,6 +36861,9 @@ import { QueryClientProvider } from "@tanstack/solid-query";
 import { createQueryClient } from "~/utils/orpc";
 {{/if}}
 import "./styles.css";
+{{#if (or (includes addons "sentry") (includes addons "posthog"))}}
+import "~/lib/telemetry";
+{{/if}}
 
 export default function App() {
 {{#if (eq api "orpc")}}
@@ -36968,6 +37488,9 @@ const TITLE_TEXT = \`
   ["frontend/svelte/vite.config.ts.hbs", `{{#if (and (includes addons "varlock") (ne webDeploy "cloudflare"))}}
 import { varlockVitePlugin } from "@varlock/vite-integration";
 {{/if}}
+{{#if (includes addons "sentry")}}
+import { sentrySvelteKit } from "@sentry/sveltekit/vite";
+{{/if}}
 import tailwindcss from "@tailwindcss/vite";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
@@ -36996,8 +37519,21 @@ export default defineConfig({
     unwasm({ esmImport: true }),
 {{/if}}
     tailwindcss(),
+{{#if (includes addons "sentry")}}
+    // Must come before sveltekit(). Source maps upload only when SENTRY_ORG,
+    // SENTRY_PROJECT and SENTRY_AUTH_TOKEN are set.
+    sentrySvelteKit({
+      org: process.env.SENTRY_ORG,
+      project: process.env.SENTRY_PROJECT,
+      authToken: process.env.SENTRY_AUTH_TOKEN,
+    }),
+{{/if}}
     sveltekit({
       preprocess: vitePreprocess(),
+{{#if (and (includes addons "sentry") (svelteServerInstrumentation webDeploy addons))}}
+      // Lets Sentry pick up SvelteKit's server spans.
+      tracing: { server: true },
+{{/if}}
 {{#if (eq webDeploy "docker")}}
       paths: { origin: process.env.ORIGIN },
 {{/if}}
@@ -53674,4 +54210,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 873;
+export const TEMPLATE_COUNT = 891;

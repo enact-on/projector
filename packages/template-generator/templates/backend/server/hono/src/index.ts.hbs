@@ -23,6 +23,11 @@ import { auth } from "@{{projectName}}/auth";
 {{#if (eq payments "commet")}}
 import { createCommetCheckoutUrl } from "@{{projectName}}/auth/lib/payments";
 {{/if}}
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+import { sentry } from "@sentry/hono/node";
+{{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}
+import { sentry } from "@sentry/hono/bun";
+{{/if}}
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
@@ -41,6 +46,20 @@ import { devToolsMiddleware } from "@ai-sdk/devtools";
 {{/if}}
 
 export const app = new Hono();
+
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+// Sentry is initialized in instrument.ts, which loads before this file.
+app.use(sentry(app));
+{{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}
+// Sentry stays disabled until SENTRY_DSN is set.
+app.use(
+	sentry(app, {
+		dsn: ENV.SENTRY_DSN,
+		// Capture every trace in development; sample in production.
+		tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+	}),
+);
+{{/if}}
 
 app.use(logger());
 app.use(

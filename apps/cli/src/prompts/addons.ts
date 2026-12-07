@@ -127,6 +127,14 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
       label = "Axiom";
       hint = "Managed production observability through evlog and Alchemy";
       break;
+    case "sentry":
+      label = "Sentry";
+      hint = "Error monitoring, tracing, and session replay with Sentry's framework SDKs";
+      break;
+    case "posthog":
+      label = "PostHog";
+      hint = "Product analytics, session recording, and feature flags";
+      break;
     case "turnstile":
       label = "Cloudflare Turnstile";
       hint = "CAPTCHA on Better Auth sign-up and sign-in (Cloudflare + Alchemy)";
@@ -153,7 +161,8 @@ const ADDON_GROUPS = {
   Testing: ["vitest", "playwright"],
   Documentation: ["starlight", "fumadocs"],
   "Platform Extensions": ["pwa", "tauri", "electrobun", "opentui", "wxt"],
-  Observability: ["evlog", "axiom"],
+  Observability: ["evlog", "axiom", "sentry"],
+  Analytics: ["posthog"],
   Security: ["turnstile"],
   Configuration: ["varlock"],
   "AI & Agent Tools": ["skills", "mcp"],
@@ -282,6 +291,8 @@ export async function getAddonsToAdd(config: AddonProjectConfig) {
         addon !== "none" &&
         addon !== "axiom" &&
         addon !== "turnstile" &&
+        addon !== "sentry" &&
+        addon !== "posthog" &&
         !isProviderAddon(addon) &&
         addon !== "varlock",
     ),

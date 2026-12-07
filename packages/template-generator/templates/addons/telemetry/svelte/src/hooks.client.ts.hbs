@@ -1,0 +1,32 @@
+{{#if (includes addons "sentry")}}
+import * as Sentry from "@sentry/sveltekit";
+{{/if}}
+{{#if (includes addons "posthog")}}
+import posthog from "posthog-js";
+{{/if}}
+import { {{#if (includes addons "posthog")}}PUBLIC_POSTHOG_HOST, PUBLIC_POSTHOG_PROJECT_TOKEN{{#if (includes addons "sentry")}}, {{/if}}{{/if}}{{#if (includes addons "sentry")}}PUBLIC_SENTRY_DSN{{/if}} } from "$app/env/public";
+{{#if (includes addons "sentry")}}
+
+// Sentry stays disabled until PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: PUBLIC_SENTRY_DSN,
+  integrations: [Sentry.replayIntegration()],
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+  // Record 10% of sessions, and every session that hits an error.
+  replaysSessionSampleRate: 0.1,
+  replaysOnErrorSampleRate: 1.0,
+});
+
+export const handleError = Sentry.handleErrorWithSentry();
+{{/if}}
+{{#if (includes addons "posthog")}}
+
+// PostHog stays disabled until PUBLIC_POSTHOG_PROJECT_TOKEN is set.
+if (PUBLIC_POSTHOG_PROJECT_TOKEN) {
+  posthog.init(PUBLIC_POSTHOG_PROJECT_TOKEN, {
+    api_host: PUBLIC_POSTHOG_HOST,
+    defaults: "2026-08-30",
+  });
+}
+{{/if}}

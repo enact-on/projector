@@ -1,0 +1,8 @@
+import * as Sentry from "@sentry/astro";
+
+// Sentry stays disabled until PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: import.meta.env.PUBLIC_SENTRY_DSN,
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+});

@@ -62,6 +62,8 @@ export const AddonsSchema = z
     "skills",
     "evlog",
     "axiom",
+    "sentry",
+    "posthog",
     "turnstile",
     "cloudflare-durable-objects",
     "cloudflare-containers",

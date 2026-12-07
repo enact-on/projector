@@ -505,6 +505,15 @@ async function addHandlerInternal(
     );
   }
 
+  const telemetryAddon = addonsToAdd.find((addon) => addon === "sentry" || addon === "posthog");
+  if (telemetryAddon) {
+    return Result.err(
+      new CLIError({
+        message: `Select ${telemetryAddon === "sentry" ? "Sentry" : "PostHog"} during project creation because it wires the SDK into framework entry points, configs, and server start commands.`,
+      }),
+    );
+  }
+
   if (addonsToAdd.includes("turnstile")) {
     return Result.err(
       new CLIError({

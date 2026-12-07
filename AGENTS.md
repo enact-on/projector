@@ -49,6 +49,8 @@ This repo is a Bun + Turborepo monorepo.
 
 ## Testing Guidelines
 
+- **HARD RULE (local machine): test apps and experiments go on the `D:` drive only.** Generate scaffolded test projects, run installs and builds, and write large temp output under a `D:` path (for example `D:\AI Coditor\projector-tests\`), never on `C:`, which has no free space. Override any tool that defaults to `C:` (OS temp dirs, agent scratchpads, `/tmp`).
+
 - Framework: `bun:test`.
 - Test files use `*.test.ts` naming (see `apps/cli/test` and `packages/template-generator/test`).
 - Add or update tests with behavior changes, especially prompt flows, template output, and config validation.
