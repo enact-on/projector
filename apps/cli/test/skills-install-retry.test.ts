@@ -110,6 +110,30 @@ exit 0
 `;
   await fs.writeFile(bunxPath, script);
   await fs.chmod(bunxPath, 0o755);
+
+  if (process.platform === "win32") {
+    // Windows cannot execute the `#!/bin/sh` script from PATH; execa resolves
+    // `bunx` through PATHEXT, so a `bunx.cmd` shim running the same logic in JS
+    // (with the current Bun binary) takes precedence over the real bunx.
+    const fakeScriptPath = path.join(binDir, "fake-bunx.mjs");
+    const fakeScript = `import fs from "node:fs";
+const markerFile = ${JSON.stringify(markerFile)};
+const countFile = markerFile + ".count";
+fs.appendFileSync(markerFile, process.argv.slice(2).join(" ") + "\\n");
+const count = (fs.existsSync(countFile) ? Number(fs.readFileSync(countFile, "utf8")) : 0) + 1;
+fs.writeFileSync(countFile, String(count));
+if (count <= ${opts.failTimes}) {
+  process.stderr.write(${JSON.stringify(`${opts.errorText}\n`)});
+  process.exit(${opts.failCode});
+}
+process.exit(0);
+`;
+    await fs.writeFile(fakeScriptPath, fakeScript);
+    await fs.writeFile(
+      path.join(binDir, "bunx.cmd"),
+      `@"${process.execPath}" "${fakeScriptPath}" %*\r\n@exit /b %ERRORLEVEL%\r\n`,
+    );
+  }
 }
 
 async function runWithFakeBunxSequence<T>(
