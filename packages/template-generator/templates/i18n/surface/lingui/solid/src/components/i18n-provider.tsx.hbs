@@ -1,4 +1,4 @@
-import { createEffect, type JSX } from "solid-js";
+import { onSettled, type JSX } from "solid-js";
 import { I18nProvider as LinguiI18nProvider } from "@lingui/solid";
 
 import { LOCALE_COOKIE } from "@{{projectName}}/i18n/config";
@@ -10,7 +10,7 @@ import { i18n, initializeLocale } from "@{{projectName}}/i18n/runtime";
  * `@lingui/solid` macros. Wrap the app root with it once.
  */
 export function I18nProvider(props: { children: JSX.Element }) {
-  createEffect(() => {
+  onSettled(() => {
     const stored =
       typeof window === "undefined" ? undefined : window.localStorage.getItem(LOCALE_COOKIE);
     void initializeLocale({

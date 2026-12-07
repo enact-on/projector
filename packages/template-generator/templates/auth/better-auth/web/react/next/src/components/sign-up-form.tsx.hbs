@@ -36,11 +36,11 @@ export default function SignUpForm({
           email: value.email,
           password: value.password,
           name: value.name,
-{{#if (includes addons "turnstile")}}
-          fetchOptions: turnstileToken ? { headers: { "x-captcha-response": turnstileToken } } : undefined,
-{{/if}}
         },
         {
+{{#if (includes addons "turnstile")}}
+          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{/if}}
           onSuccess: () => {
             router.push("/dashboard");
             toast.success("Sign up successful");

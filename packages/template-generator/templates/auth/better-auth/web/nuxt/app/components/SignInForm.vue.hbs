@@ -47,13 +47,11 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
       {
         email: event.data.email,
         password: event.data.password,
-{{#if (includes addons "turnstile")}}
-        fetchOptions: turnstileToken.value
-          ? { headers: { "x-captcha-response": turnstileToken.value } }
-          : undefined,
-{{/if}}
       },
       {
+{{#if (includes addons "turnstile")}}
+        headers: turnstileToken.value ? { "x-captcha-response": turnstileToken.value } : {},
+{{/if}}
         onSuccess: () => {
           toast.add({ title: 'Sign in successful' })
           navigateTo('/dashboard', { replace: true })

@@ -1322,7 +1322,7 @@ export function TurnstileWidget({ siteKey, action, onToken, resetKey }: Turnstil
   return <div ref={containerRef} />;
 }
 `],
-  ["addons/turnstile/solid/apps/web/src/components/Turnstile.tsx.hbs", `import { createEffect, on, onCleanup, onMount } from "solid-js";
+  ["addons/turnstile/solid/apps/web/src/components/Turnstile.tsx.hbs", `import { createEffect, onCleanup, onSettled } from "solid-js";
 {{#if (and i18n (ne i18n "none"))}}
 import { LOCALE_COOKIE, negotiateLocale } from "@{{projectName}}/i18n/config";
 import { getTurnstileLanguage } from "@{{projectName}}/i18n/integrations/turnstile";
@@ -1406,7 +1406,7 @@ export default function Turnstile(props: {
   let widgetId: string | undefined;
   let disposed = false;
 
-  onMount(() => {
+  onSettled(() => {
     loadScript()
       .then(() => {
         if (disposed || !container || typeof window === "undefined" || !window.turnstile) {
@@ -1433,16 +1433,17 @@ export default function Turnstile(props: {
     }
   });
 
+  // Solid 2 effects also run for the initial value; only a changed key resets.
+  let lastResetKey = props.resetKey;
   createEffect(
-    on(
-      () => props.resetKey,
-      () => {
-        if (!widgetId || typeof window === "undefined" || !window.turnstile) return;
-        props.onToken(null);
-        window.turnstile.reset(widgetId);
-      },
-      { defer: true },
-    ),
+    () => props.resetKey,
+    (resetKey) => {
+      if (resetKey === lastResetKey) return;
+      lastResetKey = resetKey;
+      if (!widgetId || typeof window === "undefined" || !window.turnstile) return;
+      props.onToken(null);
+      window.turnstile.reset(widgetId);
+    },
   );
 
   return <div ref={container} />;
@@ -1477,10 +1478,11 @@ export default function Turnstile(props: {
 		remove: (widgetId?: string) => void;
 	};
 
-	declare global {
-		interface Window {
-			turnstile?: TurnstileApi;
-		}
+	// A component script cannot augment \`Window\` (\`declare global\` is module-level),
+	// so read the widget API through a typed accessor.
+	function turnstileApi(): TurnstileApi | undefined {
+		if (typeof window === 'undefined') return undefined;
+		return (window as Window & { turnstile?: TurnstileApi }).turnstile;
 	}
 
 	const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
@@ -1492,7 +1494,7 @@ export default function Turnstile(props: {
 
 	function loadScript(): Promise<void> {
 		if (typeof window === 'undefined') return Promise.resolve();
-		if (window.turnstile) return Promise.resolve();
+		if (turnstileApi()) return Promise.resolve();
 		if (scriptPromise) return scriptPromise;
 
 		scriptPromise = new Promise<void>((resolve, reject) => {
@@ -1535,10 +1537,11 @@ export default function Turnstile(props: {
 
 		loadScript()
 			.then(() => {
-				if (cancelled || !container || typeof window === 'undefined' || !window.turnstile) {
+				const api = turnstileApi();
+				if (cancelled || !container || !api) {
 					return;
 				}
-				widgetId = window.turnstile.render(container, {
+				widgetId = api.render(container, {
 					sitekey: siteKey,
 					action,
 {{#if (and i18n (ne i18n "none"))}}
@@ -1557,14 +1560,18 @@ export default function Turnstile(props: {
 	});
 
 	onDestroy(() => {
-		if (widgetId && typeof window !== 'undefined' && window.turnstile) {
-			window.turnstile.remove(widgetId);
+		const api = turnstileApi();
+		if (widgetId && api) {
+			api.remove(widgetId);
 		}
 	});
 
-	$: if (resetKey > 0 && widgetId && typeof window !== 'undefined' && window.turnstile) {
-		onToken(null);
-		window.turnstile.reset(widgetId);
+	$: if (resetKey > 0 && widgetId) {
+		const api = turnstileApi();
+		if (api) {
+			onToken(null);
+			api.reset(widgetId);
+		}
 	}
 </script>
 
@@ -10838,11 +10845,11 @@ import Turnstile from "./Turnstile.astro";
         {
           email: emailInput.value,
           password: passwordInput.value,
-{{#if (includes addons "turnstile")}}
-          fetchOptions: { headers: token ? { "x-captcha-response": token } : undefined },
-{{/if}}
         },
         {
+{{#if (includes addons "turnstile")}}
+          headers: token ? { "x-captcha-response": token } : {},
+{{/if}}
           onSuccess: () => {
             window.location.href = "/dashboard";
           },
@@ -10972,11 +10979,11 @@ import Turnstile from "./Turnstile.astro";
           name: nameInput.value,
           email: emailInput.value,
           password: passwordInput.value,
-{{#if (includes addons "turnstile")}}
-          fetchOptions: { headers: token ? { "x-captcha-response": token } : undefined },
-{{/if}}
         },
         {
+{{#if (includes addons "turnstile")}}
+          headers: token ? { "x-captcha-response": token } : {},
+{{/if}}
           onSuccess: () => {
             window.location.href = "/dashboard";
           },
@@ -11308,13 +11315,11 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
       {
         email: event.data.email,
         password: event.data.password,
-{{#if (includes addons "turnstile")}}
-        fetchOptions: turnstileToken.value
-          ? { headers: { "x-captcha-response": turnstileToken.value } }
-          : undefined,
-{{/if}}
       },
       {
+{{#if (includes addons "turnstile")}}
+        headers: turnstileToken.value ? { "x-captcha-response": turnstileToken.value } : {},
+{{/if}}
         onSuccess: () => {
           toast.add({ title: 'Sign in successful' })
           navigateTo('/dashboard', { replace: true })
@@ -11427,13 +11432,11 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
         name: event.data.name,
         email: event.data.email,
         password: event.data.password,
-{{#if (includes addons "turnstile")}}
-        fetchOptions: turnstileToken.value
-          ? { headers: { "x-captcha-response": turnstileToken.value } }
-          : undefined,
-{{/if}}
       },
       {
+{{#if (includes addons "turnstile")}}
+        headers: turnstileToken.value ? { "x-captcha-response": turnstileToken.value } : {},
+{{/if}}
         onSuccess: () => {
           toast.add({ title: 'Sign up successful' })
           navigateTo('/dashboard', { replace: true })
@@ -12062,11 +12065,11 @@ export default function SignInForm({
         {
           email: value.email,
           password: value.password,
-{{#if (includes addons "turnstile")}}
-          fetchOptions: turnstileToken ? { headers: { "x-captcha-response": turnstileToken } } : undefined,
-{{/if}}
         },
         {
+{{#if (includes addons "turnstile")}}
+          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{/if}}
           onSuccess: () => {
             router.push("/dashboard")
             toast.success("Sign in successful");
@@ -12226,11 +12229,11 @@ export default function SignUpForm({
           email: value.email,
           password: value.password,
           name: value.name,
-{{#if (includes addons "turnstile")}}
-          fetchOptions: turnstileToken ? { headers: { "x-captcha-response": turnstileToken } } : undefined,
-{{/if}}
         },
         {
+{{#if (includes addons "turnstile")}}
+          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{/if}}
           onSuccess: () => {
             router.push("/dashboard");
             toast.success("Sign up successful");
@@ -12474,11 +12477,11 @@ export default function SignInForm({
         {
           email: value.email,
           password: value.password,
-{{#if (includes addons "turnstile")}}
-          fetchOptions: turnstileToken ? { headers: { "x-captcha-response": turnstileToken } } : undefined,
-{{/if}}
         },
         {
+{{#if (includes addons "turnstile")}}
+          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{/if}}
           onSuccess: async () => {
             await refetch();
             navigate("/dashboard");
@@ -12639,11 +12642,11 @@ export default function SignUpForm({
           email: value.email,
           password: value.password,
           name: value.name,
-{{#if (includes addons "turnstile")}}
-          fetchOptions: turnstileToken ? { headers: { "x-captcha-response": turnstileToken } } : undefined,
-{{/if}}
         },
         {
+{{#if (includes addons "turnstile")}}
+          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{/if}}
           onSuccess: async () => {
             await refetch();
             navigate("/dashboard");
@@ -12992,11 +12995,11 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
         {
           email: value.email,
           password: value.password,
-{{#if (includes addons "turnstile")}}
-          fetchOptions: turnstileToken ? { headers: { "x-captcha-response": turnstileToken } } : undefined,
-{{/if}}
         },
         {
+{{#if (includes addons "turnstile")}}
+          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{/if}}
           onSuccess: () => {
             navigate({
               to: "/dashboard",
@@ -13156,11 +13159,11 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
           email: value.email,
           password: value.password,
           name: value.name,
-{{#if (includes addons "turnstile")}}
-          fetchOptions: turnstileToken ? { headers: { "x-captcha-response": turnstileToken } } : undefined,
-{{/if}}
         },
         {
+{{#if (includes addons "turnstile")}}
+          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{/if}}
           onSuccess: () => {
             navigate({
               to: "/dashboard",
@@ -13520,11 +13523,11 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
         {
           email: value.email,
           password: value.password,
-{{#if (includes addons "turnstile")}}
-          fetchOptions: turnstileToken ? { headers: { "x-captcha-response": turnstileToken } } : undefined,
-{{/if}}
         },
         {
+{{#if (includes addons "turnstile")}}
+          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{/if}}
           onSuccess: () => {
             navigate({
               to: "/dashboard",
@@ -13684,11 +13687,11 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
           email: value.email,
           password: value.password,
           name: value.name,
-{{#if (includes addons "turnstile")}}
-          fetchOptions: turnstileToken ? { headers: { "x-captcha-response": turnstileToken } } : undefined,
-{{/if}}
         },
         {
+{{#if (includes addons "turnstile")}}
+          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{/if}}
           onSuccess: () => {
             navigate({
               to: "/dashboard",
@@ -14140,13 +14143,10 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
     setError();{{#if (includes addons "turnstile")}}
     const captchaToken = turnstileToken();{{/if}}
     try {
-      await authClient.signIn.email({{#if (includes addons "turnstile")}}
-        {
-          ...result.data,
-          fetchOptions: captchaToken
-            ? { headers: { "x-captcha-response": captchaToken } }
-            : undefined,
-        }, {{else}}result.data, {{/if}}{
+      await authClient.signIn.email(result.data, {
+{{#if (includes addons "turnstile")}}
+        headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
+{{/if}}
         onSuccess: async () => {
           await authClient.useSession.get().refetch();
           const session = authClient.useSession.get();
@@ -14250,13 +14250,10 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
     setError();{{#if (includes addons "turnstile")}}
     const captchaToken = turnstileToken();{{/if}}
     try {
-      await authClient.signUp.email({{#if (includes addons "turnstile")}}
-        {
-          ...result.data,
-          fetchOptions: captchaToken
-            ? { headers: { "x-captcha-response": captchaToken } }
-            : undefined,
-        }, {{else}}result.data, {{/if}}{
+      await authClient.signUp.email(result.data, {
+{{#if (includes addons "turnstile")}}
+        headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
+{{/if}}
         onSuccess: async () => {
           await authClient.useSession.get().refetch();
           const session = authClient.useSession.get();
@@ -14511,7 +14508,7 @@ export default function Login() {
 	import { z } from 'zod';
 	import { authClient } from '#lib/auth-client.ts';
 	import { goto } from '$app/navigation';{{#if (includes addons "turnstile")}}
-	import { PUBLIC_TURNSTILE_SITE_KEY } from '$env/static/public';
+	import { PUBLIC_TURNSTILE_SITE_KEY } from '$app/env/public';
 	import Turnstile from './Turnstile.svelte';{{/if}}
 
 	const session = authClient.useSession();
@@ -14533,16 +14530,12 @@ export default function Login() {
 	const form = createForm(() => ({
 		defaultValues: { email: '', password: '' },
 		onSubmit: async ({ value }) => {
-				await authClient.signIn.email({{#if (includes addons "turnstile")}}
+				await authClient.signIn.email(
+					{ email: value.email, password: value.password },
 					{
-						email: value.email,
-						password: value.password,
-						fetchOptions: turnstileToken
-							? { headers: { 'x-captcha-response': turnstileToken } }
-							: undefined,
-					},{{else}}
-					{ email: value.email, password: value.password },{{/if}}
-					{
+{{#if (includes addons "turnstile")}}
+						headers: turnstileToken ? { 'x-captcha-response': turnstileToken } : {},
+{{/if}}
 						onSuccess: async () => {
 							await $session.refetch();
 							await goto('/dashboard');
@@ -14651,7 +14644,7 @@ export default function Login() {
 	import { z } from 'zod';
 	import { authClient } from '#lib/auth-client.ts';
 	import { goto } from '$app/navigation';{{#if (includes addons "turnstile")}}
-	import { PUBLIC_TURNSTILE_SITE_KEY } from '$env/static/public';
+	import { PUBLIC_TURNSTILE_SITE_KEY } from '$app/env/public';
 	import Turnstile from './Turnstile.svelte';{{/if}}
 
 	const session = authClient.useSession();
@@ -14679,12 +14672,12 @@ export default function Login() {
 					{
 						email: value.email,
 						password: value.password,
-						name: value.name,{{#if (includes addons "turnstile")}}
-						fetchOptions: turnstileToken
-							? { headers: { 'x-captcha-response': turnstileToken } }
-							: undefined,{{/if}}
+						name: value.name,
 					},
 					{
+{{#if (includes addons "turnstile")}}
+						headers: turnstileToken ? { 'x-captcha-response': turnstileToken } : {},
+{{/if}}
 						onSuccess: async () => {
 							await $session.refetch();
 							await goto('/dashboard');
@@ -40570,10 +40563,11 @@ import { resolveFromScript } from "../src/catalogs";
 const packageRoot = resolveFromScript(import.meta.url);
 
 export function runCompile(): number {
-  const bunx = process.platform === "win32" ? "bunx.cmd" : "bunx";
+  // \`bun x\` through the running Bun binary: no shim lookup (\`bunx\` ships as
+  // \`bunx.exe\` on Windows, not \`bunx.cmd\`).
   const result = spawnSync(
-    bunx,
-    ["@inlang/paraglide-js", "compile", "--project", "./project.inlang"],
+    process.execPath,
+    ["x", "@inlang/paraglide-js", "compile", "--project", "./project.inlang"],
     { cwd: packageRoot, stdio: "inherit" },
   );
 
@@ -43267,9 +43261,7 @@ translation provider. Translate with the \`i18n-translate\` skill through
 2. Run \`bun run i18n:extract\` — wuchale creates \`locales/<adapter>.<locale>.po\`.
 3. Translate through the scripts above.
 `],
-  ["i18n/routing/server/elysia/locale.ts.hbs", `import type { Elysia } from "elysia";
-
-import { LOCALE_HEADER } from "@{{projectName}}/i18n/config";
+  ["i18n/routing/server/elysia/locale.ts.hbs", `import { LOCALE_HEADER } from "@{{projectName}}/i18n/config";
 import { negotiateRequestLocale } from "@{{projectName}}/i18n/routing";
 import { runWithLocale } from "@{{projectName}}/i18n/server";
 
@@ -43284,7 +43276,13 @@ const APPLIED_HEADER = "x-i18n-locale-applied";
  * pass runs the full pipeline inside the AsyncLocalStorage scope and its
  * response is returned as the outer response. Called from \`src/index.ts\`.
  */
-export function withLocale(app: Elysia): Elysia {
+/** The parts of an Elysia app the middleware uses; any app instance satisfies it. */
+interface LocaleHost {
+  onRequest(handler: (context: { request: Request }) => unknown): unknown;
+  handle(request: Request): Promise<Response>;
+}
+
+export function withLocale<App extends LocaleHost>(app: App): App {
   app.onRequest(({ request }) => {
     if (request.headers.get(APPLIED_HEADER) === "1") return;
 
@@ -43295,9 +43293,11 @@ export function withLocale(app: Elysia): Elysia {
       acceptLanguage: request.headers.get("accept-language"),
     });
 
-    const inner = request.clone();
-    inner.headers.set(APPLIED_HEADER, "1");
-    return runWithLocale(locale, () => app.handle(inner));
+    // A new Request (not \`clone()\`, typed with Node's \`undici\` Request when
+    // @types/node is loaded) carrying the marker header.
+    const headers = new Headers(request.headers);
+    headers.set(APPLIED_HEADER, "1");
+    return runWithLocale(locale, () => app.handle(new Request(request, { headers })));
   });
 
   return app;
@@ -43836,25 +43836,29 @@ export default flatRoutes().then((routes) =>
   prefix(":locale?", routes),
 ) satisfies RouteConfig;
 `],
-  ["i18n/routing/surface/svelte/hooks.client.ts.hbs", `// SvelteKit reroutes localized paths (\`/fr/about\` → \`/about\`) before route
-// matching, so prefix/domain links work with client-side navigation.
-export { reroute } from "./paraglide/runtime.js";
-`],
   ["i18n/routing/surface/svelte/hooks.server.ts.hbs", `import { isLocale, sourceLocale } from "@{{projectName}}/i18n/config";
 import { runWithLocale } from "@{{projectName}}/i18n/server";
 import type { Handle } from "@sveltejs/kit/hooks";
 
 import { paraglideMiddleware } from "./paraglide/server.js";
 
-// Server-side reroute for localized paths (\`/fr/about\` → \`/about\`).
-export { reroute } from "./paraglide/runtime.js";
-
 /** Resolves the Paraglide locale inside \`runWithLocale\` for SSR. */
 export const handle: Handle = ({ event, resolve }) =>
-  paraglideMiddleware(event.request, ({ request: localizedRequest, locale }) => {
-    event.request = localizedRequest;
-    return runWithLocale(isLocale(locale) ? locale : sourceLocale, () => resolve(event));
-  });
+  paraglideMiddleware(event.request, ({ request: localizedRequest, locale }) =>
+    // \`event.request\` is read-only; resolve a copy carrying the localized request.
+    runWithLocale(isLocale(locale) ? locale : sourceLocale, () =>
+      resolve({ ...event, request: localizedRequest }),
+    ),
+  );
+`],
+  ["i18n/routing/surface/svelte/hooks.ts.hbs", `import type { Reroute } from "@sveltejs/kit/hooks";
+
+import { deLocalizeUrl } from "./paraglide/runtime.js";
+
+// SvelteKit reroutes localized paths (\`/fr/about\` → \`/about\`) before route
+// matching, on the server and the client. \`reroute\` is a universal hook, so it
+// lives in \`src/hooks.ts\`.
+export const reroute: Reroute = (request) => deLocalizeUrl(request.url).pathname;
 `],
   ["i18n/routing/surface/tanstack-start/i18n-middleware.ts.hbs", `import { createMiddleware } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
@@ -47103,7 +47107,7 @@ export function I18nDemo() {
   );
 }
 `],
-  ["i18n/surface/lingui/solid/src/components/i18n-provider.tsx.hbs", `import { createEffect, type JSX } from "solid-js";
+  ["i18n/surface/lingui/solid/src/components/i18n-provider.tsx.hbs", `import { onSettled, type JSX } from "solid-js";
 import { I18nProvider as LinguiI18nProvider } from "@lingui/solid";
 
 import { LOCALE_COOKIE } from "@{{projectName}}/i18n/config";
@@ -47115,7 +47119,7 @@ import { i18n, initializeLocale } from "@{{projectName}}/i18n/runtime";
  * \`@lingui/solid\` macros. Wrap the app root with it once.
  */
 export function I18nProvider(props: { children: JSX.Element }) {
-  createEffect(() => {
+  onSettled(() => {
     const stored =
       typeof window === "undefined" ? undefined : window.localStorage.getItem(LOCALE_COOKIE);
     void initializeLocale({
@@ -48033,8 +48037,9 @@ export function useFormat(): Formatters {
   return createFormatters(getLocale());
 }
 `],
-  ["i18n/surface/paraglide/server/src/utils/i18n-demo.ts.hbs", `import { createFormatters, getRequestLocale } from "@{{projectName}}/i18n";
+  ["i18n/surface/paraglide/server/src/utils/i18n-demo.ts.hbs", `import { createFormatters } from "@{{projectName}}/i18n";
 import { m } from "@{{projectName}}/i18n/runtime";
+import { getRequestLocale } from "@{{projectName}}/i18n/server";
 import type { Locale } from "@{{projectName}}/i18n/runtime";
 
 export interface I18nDemoPayload {

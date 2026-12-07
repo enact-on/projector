@@ -4,7 +4,7 @@
 	import { z } from 'zod';
 	import { authClient } from '#lib/auth-client.ts';
 	import { goto } from '$app/navigation';{{#if (includes addons "turnstile")}}
-	import { PUBLIC_TURNSTILE_SITE_KEY } from '$env/static/public';
+	import { PUBLIC_TURNSTILE_SITE_KEY } from '$app/env/public';
 	import Turnstile from './Turnstile.svelte';{{/if}}
 
 	const session = authClient.useSession();
@@ -32,12 +32,12 @@
 					{
 						email: value.email,
 						password: value.password,
-						name: value.name,{{#if (includes addons "turnstile")}}
-						fetchOptions: turnstileToken
-							? { headers: { 'x-captcha-response': turnstileToken } }
-							: undefined,{{/if}}
+						name: value.name,
 					},
 					{
+{{#if (includes addons "turnstile")}}
+						headers: turnstileToken ? { 'x-captcha-response': turnstileToken } : {},
+{{/if}}
 						onSuccess: async () => {
 							await $session.refetch();
 							await goto('/dashboard');

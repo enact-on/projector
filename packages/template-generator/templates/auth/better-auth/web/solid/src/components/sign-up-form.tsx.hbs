@@ -34,13 +34,10 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
     setError();{{#if (includes addons "turnstile")}}
     const captchaToken = turnstileToken();{{/if}}
     try {
-      await authClient.signUp.email({{#if (includes addons "turnstile")}}
-        {
-          ...result.data,
-          fetchOptions: captchaToken
-            ? { headers: { "x-captcha-response": captchaToken } }
-            : undefined,
-        }, {{else}}result.data, {{/if}}{
+      await authClient.signUp.email(result.data, {
+{{#if (includes addons "turnstile")}}
+        headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
+{{/if}}
         onSuccess: async () => {
           await authClient.useSession.get().refetch();
           const session = authClient.useSession.get();

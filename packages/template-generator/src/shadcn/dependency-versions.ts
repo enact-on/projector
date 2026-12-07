@@ -24,6 +24,8 @@ export const SHADCN_DEPENDENCY_VERSIONS: ShadcnDependencyVersionMap = {
   "@remixicon/react": "^4.9.0",
   "@fontsource-variable/outfit": "^5.3.0",
   "@fontsource-variable/raleway": "^5.3.0",
+  // The shadcn registry's sonner (toast) component reads the theme from next-themes.
+  "next-themes": "^0.4.6",
 };
 
 /** Maps a shadcn base to the primitive package its components import from. */

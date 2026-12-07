@@ -131,8 +131,8 @@ function emitParaglideSsrHooks(
     processSingleTemplate(
       vfs,
       templates,
-      "i18n/routing/surface/svelte/hooks.client.ts",
-      `${webSrc}/hooks.client.ts`,
+      "i18n/routing/surface/svelte/hooks.ts",
+      `${webSrc}/hooks.ts`,
       config,
     );
     mergeSvelteServerHook(vfs, templates, config, `${webSrc}/hooks.server.ts`);

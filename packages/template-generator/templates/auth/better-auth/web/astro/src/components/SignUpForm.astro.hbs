@@ -101,11 +101,11 @@ import Turnstile from "./Turnstile.astro";
           name: nameInput.value,
           email: emailInput.value,
           password: passwordInput.value,
-{{#if (includes addons "turnstile")}}
-          fetchOptions: { headers: token ? { "x-captcha-response": token } : undefined },
-{{/if}}
         },
         {
+{{#if (includes addons "turnstile")}}
+          headers: token ? { "x-captcha-response": token } : {},
+{{/if}}
           onSuccess: () => {
             window.location.href = "/dashboard";
           },

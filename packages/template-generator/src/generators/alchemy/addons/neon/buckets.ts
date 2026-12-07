@@ -2,9 +2,6 @@ import { writeObject } from "../../writer";
 import type { AddonRenderer } from "../types";
 
 export const neonBucketsRenderer: AddonRenderer = {
-  imports() {
-    return ['import * as Neon from "alchemy/Neon";'];
-  },
   resources(writer) {
     writer.writeLine("export const neonBuckets = Effect.flatMap(neonBranch, (neonBranch) =>");
     writer.indent(() => {

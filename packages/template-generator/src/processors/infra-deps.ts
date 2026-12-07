@@ -34,10 +34,16 @@ const ALCHEMY_EFFECT_PACKAGES = [
   "@effect/vitest",
 ];
 
+// Other tools pin their own Effect major: `@prisma/config` (behind `prisma generate`)
+// depends on exactly `effect@3.20.0` and fails to load its config on Effect 4. Scope
+// the `effect` override to dependents that declare a 4.x range, so Alchemy gets one
+// coherent version while Prisma keeps its own.
+const overrideKey = (name: string) => (name === "effect" ? "effect@^4" : name);
+
 function alignAlchemyEffectPackages(vfs: VirtualFileSystem, config: ProjectConfig): void {
   const effectVersion = dependencyVersionMap.effect;
   const overrides = Object.fromEntries(
-    ALCHEMY_EFFECT_PACKAGES.map((name) => [name, effectVersion]),
+    ALCHEMY_EFFECT_PACKAGES.map((name) => [overrideKey(name), effectVersion]),
   );
 
   if (config.packageManager === "pnpm") {

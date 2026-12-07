@@ -295,6 +295,15 @@ function betterAuthTranslationsConst(config: ProjectConfig): string {
     "const betterAuthI18nTranslations: Record<string, TranslationDictionary> = {",
     ...lines,
     "};",
+    "",
+    // The auth package emits declarations, and the plugin's hook type uses names
+    // `@better-auth/i18n` does not export (TS4058). The plugin adds no endpoints or
+    // schema, so its public plugin type loses nothing; naming it keeps the inferred
+    // type of `createAuth` short enough to serialize (TS7056).
+    "/** `@better-auth/i18n`'s plugin, by its public type (its hook types are not exported). */",
+    "export interface LocalePlugin extends BetterAuthPlugin {",
+    '  id: "i18n";',
+    "}",
   ].join("\n");
 }
 
@@ -314,7 +323,7 @@ function betterAuthPluginSnippet(config: ProjectConfig): string {
     '        userLocaleField: "locale",',
     "        getLocale: (ctx) =>",
     "          ctx.headers?.get(LOCALE_HEADER) ?? ctx.request?.headers.get(LOCALE_HEADER) ?? null,",
-    "      }),",
+    "      }) as LocalePlugin,",
   ].join("\n");
 }
 
@@ -334,6 +343,7 @@ function betterAuthImports(config: ProjectConfig): string {
   return [
     'import { i18n, locales as betterAuthLocales } from "@better-auth/i18n";',
     'import type { TranslationDictionary } from "@better-auth/i18n";',
+    'import type { BetterAuthPlugin } from "better-auth";',
     `import { LOCALE_COOKIE, LOCALE_HEADER } from "@${config.projectName}/i18n/config";`,
     `import { betterAuthTranslations } from "@${config.projectName}/i18n/integrations/better-auth";`,
   ].join("\n");

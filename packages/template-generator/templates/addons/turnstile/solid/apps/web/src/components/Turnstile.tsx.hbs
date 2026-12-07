@@ -1,4 +1,4 @@
-import { createEffect, on, onCleanup, onMount } from "solid-js";
+import { createEffect, onCleanup, onSettled } from "solid-js";
 {{#if (and i18n (ne i18n "none"))}}
 import { LOCALE_COOKIE, negotiateLocale } from "@{{projectName}}/i18n/config";
 import { getTurnstileLanguage } from "@{{projectName}}/i18n/integrations/turnstile";
@@ -82,7 +82,7 @@ export default function Turnstile(props: {
   let widgetId: string | undefined;
   let disposed = false;
 
-  onMount(() => {
+  onSettled(() => {
     loadScript()
       .then(() => {
         if (disposed || !container || typeof window === "undefined" || !window.turnstile) {
@@ -109,16 +109,17 @@ export default function Turnstile(props: {
     }
   });
 
+  // Solid 2 effects also run for the initial value; only a changed key resets.
+  let lastResetKey = props.resetKey;
   createEffect(
-    on(
-      () => props.resetKey,
-      () => {
-        if (!widgetId || typeof window === "undefined" || !window.turnstile) return;
-        props.onToken(null);
-        window.turnstile.reset(widgetId);
-      },
-      { defer: true },
-    ),
+    () => props.resetKey,
+    (resetKey) => {
+      if (resetKey === lastResetKey) return;
+      lastResetKey = resetKey;
+      if (!widgetId || typeof window === "undefined" || !window.turnstile) return;
+      props.onToken(null);
+      window.turnstile.reset(widgetId);
+    },
   );
 
   return <div ref={container} />;

@@ -1,3 +1,8 @@
+import type { Reroute } from "@sveltejs/kit/hooks";
+
+import { deLocalizeUrl } from "./paraglide/runtime.js";
+
 // SvelteKit reroutes localized paths (`/fr/about` → `/about`) before route
-// matching, so prefix/domain links work with client-side navigation.
-export { reroute } from "./paraglide/runtime.js";
+// matching, on the server and the client. `reroute` is a universal hook, so it
+// lives in `src/hooks.ts`.
+export const reroute: Reroute = (request) => deLocalizeUrl(request.url).pathname;

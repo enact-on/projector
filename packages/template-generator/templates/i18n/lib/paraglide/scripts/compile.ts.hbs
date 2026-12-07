@@ -16,10 +16,11 @@ import { resolveFromScript } from "../src/catalogs";
 const packageRoot = resolveFromScript(import.meta.url);
 
 export function runCompile(): number {
-  const bunx = process.platform === "win32" ? "bunx.cmd" : "bunx";
+  // `bun x` through the running Bun binary: no shim lookup (`bunx` ships as
+  // `bunx.exe` on Windows, not `bunx.cmd`).
   const result = spawnSync(
-    bunx,
-    ["@inlang/paraglide-js", "compile", "--project", "./project.inlang"],
+    process.execPath,
+    ["x", "@inlang/paraglide-js", "compile", "--project", "./project.inlang"],
     { cwd: packageRoot, stdio: "inherit" },
   );
 

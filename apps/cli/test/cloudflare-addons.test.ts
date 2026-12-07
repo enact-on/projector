@@ -108,7 +108,7 @@ const ADDON_CASES: AddonCase[] = [
     addon: "cloudflare-stream",
     declarations: ['Cloudflare.Stream.LiveInput("stream-live-input"'],
     binding: "STREAM: Cloudflare.Stream.Stream(),",
-    env: ["STREAM_LIVE_INPUT_ID: streamLiveInput.liveInputId,"],
+    env: ["STREAM_LIVE_INPUT_ID: streamLiveInputId,"],
   },
   {
     addon: "cloudflare-realtime-kit",
@@ -209,7 +209,7 @@ describe("Cloudflare provider addons", () => {
     expect(infra).toContain('Cloudflare.AI.Search("ai-search"');
     expect(infra).toContain('Cloudflare.Queues.Consumer("job-queue-consumer"');
     expect(infra).toContain('Cloudflare.Stream.LiveInput("stream-live-input"');
-    expect(infra).toContain("STREAM_LIVE_INPUT_ID: streamLiveInput.liveInputId,");
+    expect(infra).toContain("STREAM_LIVE_INPUT_ID: streamLiveInputId,");
     expect(infra.match(/import \* as Cloudflare from "@alchemy.run\/cloudflare";/g)).toHaveLength(
       1,
     );

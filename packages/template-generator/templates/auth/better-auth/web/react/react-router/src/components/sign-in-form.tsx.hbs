@@ -34,11 +34,11 @@ export default function SignInForm({
         {
           email: value.email,
           password: value.password,
-{{#if (includes addons "turnstile")}}
-          fetchOptions: turnstileToken ? { headers: { "x-captcha-response": turnstileToken } } : undefined,
-{{/if}}
         },
         {
+{{#if (includes addons "turnstile")}}
+          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{/if}}
           onSuccess: async () => {
             await refetch();
             navigate("/dashboard");

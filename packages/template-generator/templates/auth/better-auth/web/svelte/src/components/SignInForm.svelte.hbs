@@ -4,7 +4,7 @@
 	import { z } from 'zod';
 	import { authClient } from '#lib/auth-client.ts';
 	import { goto } from '$app/navigation';{{#if (includes addons "turnstile")}}
-	import { PUBLIC_TURNSTILE_SITE_KEY } from '$env/static/public';
+	import { PUBLIC_TURNSTILE_SITE_KEY } from '$app/env/public';
 	import Turnstile from './Turnstile.svelte';{{/if}}
 
 	const session = authClient.useSession();
@@ -26,16 +26,12 @@
 	const form = createForm(() => ({
 		defaultValues: { email: '', password: '' },
 		onSubmit: async ({ value }) => {
-				await authClient.signIn.email({{#if (includes addons "turnstile")}}
+				await authClient.signIn.email(
+					{ email: value.email, password: value.password },
 					{
-						email: value.email,
-						password: value.password,
-						fetchOptions: turnstileToken
-							? { headers: { 'x-captcha-response': turnstileToken } }
-							: undefined,
-					},{{else}}
-					{ email: value.email, password: value.password },{{/if}}
-					{
+{{#if (includes addons "turnstile")}}
+						headers: turnstileToken ? { 'x-captcha-response': turnstileToken } : {},
+{{/if}}
 						onSuccess: async () => {
 							await $session.refetch();
 							await goto('/dashboard');

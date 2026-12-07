@@ -4,12 +4,11 @@ import type { Handle } from "@sveltejs/kit/hooks";
 
 import { paraglideMiddleware } from "./paraglide/server.js";
 
-// Server-side reroute for localized paths (`/fr/about` → `/about`).
-export { reroute } from "./paraglide/runtime.js";
-
 /** Resolves the Paraglide locale inside `runWithLocale` for SSR. */
 export const handle: Handle = ({ event, resolve }) =>
-  paraglideMiddleware(event.request, ({ request: localizedRequest, locale }) => {
-    event.request = localizedRequest;
-    return runWithLocale(isLocale(locale) ? locale : sourceLocale, () => resolve(event));
-  });
+  paraglideMiddleware(event.request, ({ request: localizedRequest, locale }) =>
+    // `event.request` is read-only; resolve a copy carrying the localized request.
+    runWithLocale(isLocale(locale) ? locale : sourceLocale, () =>
+      resolve({ ...event, request: localizedRequest }),
+    ),
+  );

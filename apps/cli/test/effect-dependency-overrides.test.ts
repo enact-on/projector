@@ -57,6 +57,14 @@ describe("alchemy @effect dependency alignment", () => {
     }
   });
 
+  it("scopes the effect override to 4.x dependents, so Prisma keeps its own Effect 3", async () => {
+    const files = await generateFiles({ frontend: ["next"] });
+    const overrides = JSON.parse(files.get("package.json") ?? "{}").overrides ?? {};
+
+    expect(overrides["effect@^4"]).toBeDefined();
+    expect(overrides.effect).toBeUndefined();
+  });
+
   it("writes the overrides to pnpm-workspace.yaml for pnpm projects", async () => {
     const files = await generateFiles({ frontend: ["next"], packageManager: "pnpm" });
 

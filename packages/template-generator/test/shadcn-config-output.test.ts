@@ -27,6 +27,8 @@ const BASE_CONFIG = {
   api: "trpc",
   webDeploy: "vercel",
   serverDeploy: "none",
+  emailRenderer: "none",
+  emailDeploy: "none",
 } as const;
 
 const FULL_SHADCN = {
