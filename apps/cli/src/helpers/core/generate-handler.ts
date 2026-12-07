@@ -1,9 +1,16 @@
 import path from "node:path";
 
 import {
+  AUTH_PACKAGE_FILE,
+  buildWorkspaceAppConfig,
+  CORS_SOURCE_FILES,
   EMBEDDED_TEMPLATES,
   planWorkspaceApp,
   planWorkspacePackage,
+  PORT_CONFIG_FILES,
+  SERVER_ENV_FILES,
+  SERVER_ENV_SCHEMA_FILE,
+  SERVER_ENV_RUNTIME_FILE,
   VirtualFileSystem,
   WORKSPACE_PACKAGE_DIRS,
 } from "@better-t-stack/template-generator";
@@ -30,6 +37,8 @@ import { validateAgentSafePathInput } from "../../utils/input-hardening";
 import { beginInterruptibleScope, endInterruptibleScope } from "../../utils/interrupt";
 import { renderTitle } from "../../utils/render-title";
 import { checkLocalRequirements } from "../../utils/requirements";
+import { validateResolvedConfigCompatibility } from "../../validation";
+import { setupEvlog } from "../addons/evlog-setup";
 import { detectProjectConfig } from "./detect-project-config";
 import { installDependencies } from "./install-dependencies";
 
@@ -55,6 +64,12 @@ export interface GenerateAppResult {
   projectDir: string;
   name: string;
   appKind: "frontend" | "backend" | "mobile";
+  /** Dev port assigned to the app, when it serves one. */
+  port?: number | undefined;
+  /** Shared workspace packages created because the app needs them and the project lacked them. */
+  addedPackages?: string[];
+  /** Files added to existing shared packages because the app's stack needs them. */
+  addedPackageFiles?: string[];
   dryRun?: boolean;
   plannedFileCount?: number;
   warnings?: string[];
@@ -110,6 +125,7 @@ function buildProjectConfig(
     api: detected.api,
     webDeploy: detected.webDeploy,
     serverDeploy: detected.serverDeploy,
+    portless: detected.portless === true,
   };
 }
 
@@ -131,12 +147,19 @@ interface WritePlannedTreeInput {
   config: ProjectConfig;
   reserveDir: string;
   reserveErrorMessage: string;
+  /** Existing files the plan overwrites; restored if writing fails. */
+  modifiedFiles?: readonly string[];
 }
 
 async function writePlannedTree(input: WritePlannedTreeInput): Promise<Result<number, CLIError>> {
   const { vfs, projectDir, config, reserveDir, reserveErrorMessage } = input;
   const rootPackagePath = path.join(projectDir, "package.json");
   const rootSnapshot = await snapshotFile(rootPackagePath);
+  const modifiedSnapshots = new Map<string, string | undefined>();
+  for (const filePath of input.modifiedFiles ?? []) {
+    const fullPath = path.join(projectDir, filePath);
+    modifiedSnapshots.set(fullPath, await snapshotFile(fullPath));
+  }
 
   const reservationResult = await Result.tryPromise({
     try: async () => {
@@ -166,6 +189,9 @@ async function writePlannedTree(input: WritePlannedTreeInput): Promise<Result<nu
       try: async () => {
         await fs.remove(reserveDir);
         await restoreFile(rootPackagePath, rootSnapshot);
+        for (const [fullPath, snapshot] of modifiedSnapshots) {
+          await restoreFile(fullPath, snapshot);
+        }
       },
       catch: (cause: unknown) =>
         new CLIError({
@@ -450,19 +476,45 @@ async function generatePackageInternal(
 
 async function preloadExistingAppFiles(projectDir: string): Promise<Map<string, string>> {
   const existingFiles = new Map<string, string>();
-  const candidates = ["package.json", "pnpm-workspace.yaml"];
-  for (const filePath of candidates) {
+  const load = async (filePath: string) => {
     const fullPath = path.join(projectDir, filePath);
     if (await fs.pathExists(fullPath)) {
       existingFiles.set(filePath, await fs.readFile(fullPath, "utf-8"));
     }
+  };
+
+  for (const filePath of ["package.json", "pnpm-workspace.yaml"]) await load(filePath);
+  // Every existing workspace package, so a shared package the project already
+  // has (including ones a template does not list, such as packages/i18n) is
+  // reused and never regenerated over the project's own files.
+  const packagesDir = path.join(projectDir, "packages");
+  const packageDirs = (await fs.pathExists(packagesDir))
+    ? (await fs.readdir(packagesDir, { withFileTypes: true })).filter((entry) =>
+        entry.isDirectory(),
+      )
+    : [];
+  for (const entry of packageDirs) await load(`packages/${entry.name}/package.json`);
+  for (const dir of WORKSPACE_PACKAGE_DIRS) await load(`${dir}/package.json`);
+
+  // Each existing app's port, so the new app gets a free one.
+  const appsDir = path.join(projectDir, "apps");
+  const appDirs = (await fs.pathExists(appsDir))
+    ? (await fs.readdir(appsDir, { withFileTypes: true })).filter((entry) => entry.isDirectory())
+    : [];
+  for (const entry of appDirs) {
+    await load(`apps/${entry.name}/package.json`);
+    for (const file of PORT_CONFIG_FILES) await load(`apps/${entry.name}/${file}`);
   }
-  for (const dir of WORKSPACE_PACKAGE_DIRS) {
-    const filePath = `${dir}/package.json`;
-    const fullPath = path.join(projectDir, filePath);
-    if (await fs.pathExists(fullPath)) {
-      existingFiles.set(filePath, await fs.readFile(fullPath, "utf-8"));
-    }
+
+  // Server and auth files that decide which origins may call the API.
+  for (const filePath of [
+    ...CORS_SOURCE_FILES,
+    SERVER_ENV_RUNTIME_FILE,
+    AUTH_PACKAGE_FILE,
+    ...SERVER_ENV_FILES,
+    SERVER_ENV_SCHEMA_FILE,
+  ]) {
+    await load(filePath);
   }
   return existingFiles;
 }
@@ -517,6 +569,30 @@ async function generateAppInternal(
     }
   }
 
+  const appConfigResult = Result.try({
+    try: () =>
+      buildWorkspaceAppConfig({
+        config,
+        kind: input.kind,
+        name: input.name,
+        frontend: input.frontend,
+        backend: input.backend,
+        existingFiles: new Map(),
+        templates: EMBEDDED_TEMPLATES,
+      }),
+    catch: (cause: unknown) =>
+      new CLIError({ message: cause instanceof Error ? cause.message : String(cause), cause }),
+  });
+  if (appConfigResult.isErr()) {
+    return Result.err(appConfigResult.error);
+  }
+  const compatibility = validateResolvedConfigCompatibility(appConfigResult.value);
+  if (compatibility.isErr()) {
+    return Result.err(
+      new CLIError({ message: compatibility.error.message, cause: compatibility.error }),
+    );
+  }
+
   const existingFiles = await preloadExistingAppFiles(projectDir);
 
   const planResult = await Result.tryPromise({
@@ -547,6 +623,17 @@ async function generateAppInternal(
   for (const [filePath, content] of planResult.value.rootFiles) {
     vfs.writeFile(filePath, content);
   }
+  for (const [filePath, content] of planResult.value.projectFileUpdates) {
+    vfs.writeFile(filePath, content);
+  }
+  // Files the app's stack needs in existing shared packages; the project's own
+  // files always win.
+  const addedPackageFiles: string[] = [];
+  for (const [filePath, content] of planResult.value.packageFilesIfMissing) {
+    if (await fs.pathExists(path.join(projectDir, filePath))) continue;
+    vfs.writeFile(filePath, content);
+    addedPackageFiles.push(filePath);
+  }
 
   if (!isSilent()) {
     for (const warning of planResult.value.warnings) {
@@ -566,6 +653,9 @@ async function generateAppInternal(
       projectDir,
       name: input.name,
       appKind: input.kind,
+      port: planResult.value.port,
+      addedPackages: planResult.value.addedPackages,
+      addedPackageFiles,
       dryRun: true,
       plannedFileCount: vfs.getFileCount(),
       warnings: planResult.value.warnings,
@@ -578,9 +668,33 @@ async function generateAppInternal(
     config,
     reserveDir: path.join(projectDir, "apps", input.name),
     reserveErrorMessage: `App already exists: apps/${input.name}`,
+    modifiedFiles: [
+      ...planResult.value.projectFileUpdates.keys(),
+      ...planResult.value.rootFiles.keys(),
+      ...planResult.value.addedPackages.flatMap((dir) =>
+        [...planResult.value.files.keys()].filter((file) => file.startsWith(`${dir}/`)),
+      ),
+    ],
   });
   if (writeResult.isErr()) {
     return Result.err(writeResult.error);
+  }
+
+  // evlog (and Axiom, which builds on it) is wired by a CLI step after the
+  // templates, as in `create`; run it for the new app only.
+  const appConfig = appConfigResult.value;
+  const warnings = [...planResult.value.warnings];
+  if (input.kind !== "mobile" && appConfig.addons.some((a) => a === "evlog" || a === "axiom")) {
+    const target = { dir: `apps/${input.name}`, service: input.name };
+    const evlogResult = await setupEvlog(
+      appConfig,
+      input.kind === "backend" ? { server: target } : { web: target },
+    );
+    if (evlogResult.isErr()) {
+      const warning = `${evlogResult.error.message} Wire evlog into apps/${input.name} by hand.`;
+      warnings.push(warning);
+      if (!isSilent()) log.warn(pc.yellow(warning));
+    }
   }
 
   beginInterruptibleScope();
@@ -591,6 +705,15 @@ async function generateAppInternal(
 
   if (!isSilent()) {
     log.info(pc.dim(`Wrote ${vfs.getFileCount()} files`));
+    if (planResult.value.port !== undefined) {
+      log.info(`apps/${input.name} runs on http://localhost:${planResult.value.port}`);
+    }
+    if (planResult.value.projectFileUpdates.size > 0) {
+      log.info(pc.dim(`Updated ${[...planResult.value.projectFileUpdates.keys()].join(", ")}`));
+    }
+    if (addedPackageFiles.length > 0) {
+      log.info(pc.dim(`Added ${addedPackageFiles.join(", ")}`));
+    }
     if (planResult.value.envGeneratePath !== undefined) {
       log.info(
         `Env types wired into root scripts for ${planResult.value.envGeneratePath} · run "${packageManager} run env:generate"`,
@@ -605,7 +728,10 @@ async function generateAppInternal(
     projectDir,
     name: input.name,
     appKind: input.kind,
+    port: planResult.value.port,
+    addedPackages: planResult.value.addedPackages,
+    addedPackageFiles,
     plannedFileCount: vfs.getFileCount(),
-    warnings: planResult.value.warnings,
+    warnings,
   });
 }

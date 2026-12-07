@@ -53,6 +53,45 @@ function hasReactWebFrontend(config: GeneratorOptions["config"]): boolean {
 }
 
 /**
+ * Renders every template and runs every processor for `config` into `vfs`,
+ * stopping before workspace-wide finalization (catalogs, Vercel config, README,
+ * bts.jsonc). Shared by `generate()` and incremental app generation, so a
+ * generated app is wired exactly like the same app in a fresh project.
+ */
+export async function runProjectPipeline(
+  vfs: VirtualFileSystem,
+  templates: TemplateData,
+  config: GeneratorOptions["config"],
+  context: GenerationContext = {},
+): Promise<void> {
+  await processBaseTemplate(vfs, templates, config);
+  await processFrontendTemplates(vfs, templates, config);
+  await processBackendTemplates(vfs, templates, config);
+  await processDbTemplates(vfs, templates, config);
+  await processApiTemplates(vfs, templates, config);
+  await processConfigPackage(vfs, templates, config);
+  await processUiPackage(vfs, templates, config, context);
+  await processEmailPackage(vfs, templates, config);
+  await processAuthTemplates(vfs, templates, config);
+  await processPaymentsTemplates(vfs, templates, config);
+  await processI18nTemplates(vfs, templates, config);
+  await processAddonTemplates(vfs, templates, config);
+  await processExampleTemplates(vfs, templates, config);
+  await processExtrasTemplates(vfs, templates, config);
+  await processDeployTemplates(vfs, templates, config);
+
+  processPackageConfigs(vfs, config);
+  processDependencies(vfs, config);
+  processPortlessMode(vfs, config);
+  finalizeAlchemyDevScripts(vfs, config);
+  processEnvVariables(vfs, config);
+  processAuthPlugins(vfs, config);
+  processAlchemyPlugins(vfs, config);
+  processPwaPlugins(vfs, config);
+  processEnvironment(vfs, templates, config);
+}
+
+/**
  * Generates a virtual project file tree from templates and configuration.
  * Returns a Result type for type-safe error handling.
  *
@@ -123,32 +162,7 @@ export async function generate(
       const context: GenerationContext =
         resolvedShadcn === undefined ? {} : { shadcn: resolvedShadcn };
 
-      await processBaseTemplate(vfs, templates, config);
-      await processFrontendTemplates(vfs, templates, config);
-      await processBackendTemplates(vfs, templates, config);
-      await processDbTemplates(vfs, templates, config);
-      await processApiTemplates(vfs, templates, config);
-      await processConfigPackage(vfs, templates, config);
-      await processUiPackage(vfs, templates, config, context);
-      await processUiPackage(vfs, templates, config);
-      await processEmailPackage(vfs, templates, config);
-      await processAuthTemplates(vfs, templates, config);
-      await processPaymentsTemplates(vfs, templates, config);
-      await processI18nTemplates(vfs, templates, config);
-      await processAddonTemplates(vfs, templates, config);
-      await processExampleTemplates(vfs, templates, config);
-      await processExtrasTemplates(vfs, templates, config);
-      await processDeployTemplates(vfs, templates, config);
-
-      processPackageConfigs(vfs, config);
-      processDependencies(vfs, config);
-      processPortlessMode(vfs, config);
-      finalizeAlchemyDevScripts(vfs, config);
-      processEnvVariables(vfs, config);
-      processAuthPlugins(vfs, config);
-      processAlchemyPlugins(vfs, config);
-      processPwaPlugins(vfs, config);
-      processEnvironment(vfs, templates, config);
+      await runProjectPipeline(vfs, templates, config, context);
       processCatalogs(vfs, config);
       processVercelConfig(vfs, config);
       processReadme(vfs, config);

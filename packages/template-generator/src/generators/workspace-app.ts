@@ -6,20 +6,26 @@ import type {
   ProjectConfig,
 } from "@better-t-stack/types";
 import { validateI18nCompatibility } from "@better-t-stack/types";
+import { Result } from "better-result";
 
 import { VirtualFileSystem } from "../core/virtual-fs";
+import { runProjectPipeline } from "../generator";
 import { processCatalogs } from "../post-process/catalogs";
-import { processEnvironment } from "../processors/env-config";
-import { processEnvDeps } from "../processors/env-deps";
-import { processI18nDeps } from "../processors/i18n-deps";
-import { processWorkspaceDeps } from "../processors/workspace-deps";
-import { processAddonTemplates } from "../template-handlers/addons";
-import { processApiTemplates } from "../template-handlers/api";
-import { processBackendTemplates } from "../template-handlers/backend";
-import { processFrontendTemplates } from "../template-handlers/frontend";
-import { processI18nTemplates } from "../template-handlers/i18n";
 import { extractAndRenameSubtree } from "./extract-subtree";
+import {
+  addRootRequirements,
+  APP_SCOPED_ADDONS,
+  alignWithProjectVersions,
+  allowOriginOnServer,
+  applyBackendPort,
+  applyWebPort,
+  collectUsedPorts,
+  detachFromInfraDev,
+  findMissingWorkspacePackages,
+  pickFreePort,
+} from "./workspace-app-wiring";
 import type { RootPackageJson } from "./workspace-package";
+import { CATALOG_PACKAGE_PATHS } from "./workspace-paths";
 
 export type WorkspaceAppKind = "frontend" | "backend" | "mobile";
 
@@ -43,7 +49,11 @@ export interface PlanWorkspaceAppInput {
   frontend?: Frontend;
   /** Required when kind is "backend". */
   backend?: Backend;
-  /** Preloaded EXISTING project files (packages/*, root package.json, pnpm-workspace.yaml). */
+  /**
+   * Preloaded EXISTING project files: root package.json and pnpm-workspace.yaml,
+   * packages/<name>/package.json, plus the files that pin each app's port and the
+   * server/auth files that configure allowed origins.
+   */
   existingFiles: Map<string, string>;
   /** Embedded Handlebars templates. */
   templates: Map<string, string>;
@@ -54,9 +64,88 @@ export interface PlanWorkspaceAppResult {
   files: Map<string, string>;
   /** Changed root-level files to persist: package.json and/or pnpm-workspace.yaml. */
   rootFiles: Map<string, string>;
+  /** Existing project files changed to accept the new app (server CORS, auth, env). */
+  projectFileUpdates: Map<string, string>;
+  /** Shared workspace packages generated because the app needs them and the project lacked them. */
+  addedPackages: string[];
+  /**
+   * Source files of existing workspace packages the app depends on, as this app's
+   * stack scaffolds them (a Solid app needs `packages/auth/src/client.ts`, say).
+   * Write only the ones missing on disk; never overwrite the project's own.
+   */
+  packageFilesIfMissing: Map<string, string>;
+  /** Dev port assigned to the app, when it serves one. */
+  port?: number;
   /** Env generation target, only when the app was wired into the root scripts. */
   envGeneratePath?: string;
   warnings: string[];
+}
+
+const NATIVE_FRONTENDS: readonly Frontend[] = ["native-bare", "native-uniwind", "native-unistyles"];
+
+/** Only these preloaded files seed the generation VFS; app files would leak into the extraction. */
+function seedsGenerationVfs(path: string): boolean {
+  return (
+    ROOT_CATALOG_FILES.some((root) => root === path) ||
+    /^packages\/[^/]+\/package\.json$/.test(path)
+  );
+}
+
+interface WorkspaceManifest {
+  name?: string;
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  scripts?: Record<string, string>;
+}
+
+function parseManifest(content: string | undefined): WorkspaceManifest | undefined {
+  if (content === undefined) return undefined;
+  return Result.try((): WorkspaceManifest => JSON.parse(content)).unwrapOr(undefined);
+}
+
+function workspaceDependencies(manifest: WorkspaceManifest | undefined): string[] {
+  return Object.entries({ ...manifest?.dependencies, ...manifest?.devDependencies })
+    .filter(([, version]) => version.startsWith("workspace:"))
+    .map(([name]) => name);
+}
+
+/**
+ * The scaffolded sources of the project's existing packages that the new app
+ * reaches through its workspace dependencies (transitively). Manifests stay the
+ * project's own; only source files are offered, to add where missing.
+ */
+function existingPackageFiles(
+  vfs: VirtualFileSystem,
+  appFiles: Map<string, string>,
+  appDir: string,
+  existingFiles: Map<string, string>,
+): Map<string, string> {
+  const dirByName = new Map<string, string>();
+  for (const [path, content] of existingFiles) {
+    const match = /^(packages\/[^/]+)\/package\.json$/.exec(path);
+    if (!match?.[1]) continue;
+    const name = parseManifest(content)?.name;
+    if (name) dirByName.set(name, match[1]);
+  }
+
+  const queue = workspaceDependencies(parseManifest(appFiles.get(`${appDir}/package.json`)));
+  const reached = new Set<string>();
+  while (queue.length > 0) {
+    const dir = dirByName.get(queue.shift() ?? "");
+    if (dir === undefined || reached.has(dir)) continue;
+    reached.add(dir);
+    queue.push(...workspaceDependencies(vfs.readJson<WorkspaceManifest>(`${dir}/package.json`)));
+  }
+
+  const files = new Map<string, string>();
+  for (const dir of reached) {
+    for (const path of vfs.getAllFiles()) {
+      if (!path.startsWith(`${dir}/`) || path === `${dir}/package.json`) continue;
+      const content = vfs.readFile(path);
+      if (content !== undefined) files.set(path, content);
+    }
+  }
+  return files;
 }
 
 /** Appends `command` unless the existing script already contains it. */
@@ -65,18 +154,44 @@ function appendCommand(existing: string | undefined, command: string): string {
   return [existing, command].filter((part): part is string => Boolean(part)).join(" && ");
 }
 
-function buildTempConfig(input: PlanWorkspaceAppInput): ProjectConfig {
-  const base: ProjectConfig = { ...input.config, git: false, install: false };
+/** Addons that only render into a web app, such as the Turnstile widget. */
+const WEB_ONLY_ADDONS: readonly string[] = ["turnstile"];
+
+/**
+ * A backend or mobile plan has no web frontend: nothing to deploy as a web app,
+ * and no place for web-only addons (their server side lives in shared packages).
+ */
+function withoutWebApp(config: ProjectConfig): ProjectConfig {
+  return {
+    ...config,
+    webDeploy: "none",
+    addons: config.addons.filter((addon) => !WEB_ONLY_ADDONS.includes(addon)),
+  };
+}
+
+/** Project config narrowed to the single app being generated. */
+export function buildWorkspaceAppConfig(input: PlanWorkspaceAppInput): ProjectConfig {
+  const base: ProjectConfig = {
+    ...input.config,
+    git: false,
+    install: false,
+    addons: input.config.addons.filter(
+      (addon) => !(APP_SCOPED_ADDONS as readonly string[]).includes(addon),
+    ),
+  };
 
   if (input.kind === "backend") {
     if (input.backend === undefined) {
       throw new Error('`backend` is required when `kind` is "backend"');
     }
-    return { ...base, frontend: [], backend: input.backend };
+    return { ...withoutWebApp(base), frontend: [], backend: input.backend };
   }
 
   if (input.frontend === undefined) {
     throw new Error(`\`frontend\` is required when \`kind\` is "${input.kind}"`);
+  }
+  if (input.kind === "mobile") {
+    return { ...withoutWebApp(base), frontend: [input.frontend] };
   }
   return { ...base, frontend: [input.frontend] };
 }
@@ -106,15 +221,17 @@ function getNewAppI18nCompatibility(input: PlanWorkspaceAppInput): I18nCompatibi
  * template handlers, then extracts and renames the generated subtree to
  * `apps/<name>`. Pure: all work happens in-memory on a VirtualFileSystem.
  */
-export function planWorkspaceApp(input: PlanWorkspaceAppInput): PlanWorkspaceAppResult {
+export async function planWorkspaceApp(
+  input: PlanWorkspaceAppInput,
+): Promise<PlanWorkspaceAppResult> {
   const { existingFiles, templates } = input;
   const vfs = new VirtualFileSystem();
 
   for (const [path, content] of existingFiles) {
-    vfs.writeFile(path, content);
+    if (seedsGenerationVfs(path)) vfs.writeFile(path, content);
   }
 
-  const config = buildTempConfig(input);
+  const config = buildWorkspaceAppConfig(input);
   // Varlock is opt-in in the full generator (upstream #1317). Incremental app
   // generation into a workspace that is already varlock-wired keeps that wiring.
   if (!config.addons.includes("varlock")) {
@@ -144,38 +261,63 @@ export function planWorkspaceApp(input: PlanWorkspaceAppInput): PlanWorkspaceApp
     throw new Error(i18nCompatibility.reason);
   }
 
-  // Handlers are declared async but perform entirely synchronous work, so the
-  // voided calls complete before the extraction below reads the VFS.
-  if (input.kind === "frontend" || input.kind === "mobile") {
-    void processFrontendTemplates(vfs, templates, config);
-  } else {
-    void processBackendTemplates(vfs, templates, config);
-  }
-  void processApiTemplates(vfs, templates, config);
-  void processI18nTemplates(vfs, templates, config);
-  void processAddonTemplates(vfs, templates, config);
-  processWorkspaceDeps(vfs, config);
-  // Declare varlock (and the framework integration) on the generated app before
-  // processEnvironment wires its scripts, mirroring the full-generator deps order.
-  processEnvDeps(vfs, config);
-  processI18nDeps(vfs, config);
-  processEnvironment(vfs, templates, config);
+  // Run exactly what `create` runs, so the app gets the same auth, API client,
+  // dependencies, env and examples as the same app in a fresh project.
+  await runProjectPipeline(vfs, templates, config);
 
-  // Handlers mutate root files for a full scaffold (varlock scripts, workspace
-  // deps) using only the apps in this plan. Those mutations are invalid for
-  // incremental generation, so discard them; only the catalog step and the new
-  // app's env wiring below may persist root changes.
-  for (const path of ROOT_CATALOG_FILES) {
-    const original = existingFiles.get(path);
-    if (original !== undefined) {
-      vfs.writeFile(path, original);
-    }
+  // The pipeline rewrites root files and package manifests for a full scaffold
+  // using only the apps in this plan. Restore the project's real ones: they are
+  // what the catalog step must see, and only the catalog step and the new app's
+  // env wiring below may persist root changes.
+  const pipelineRoot = vfs.readFile("package.json");
+  const pipelineWorkspace = vfs.readFile("pnpm-workspace.yaml");
+  for (const [path, content] of existingFiles) {
+    if (seedsGenerationVfs(path)) vfs.writeFile(path, content);
+  }
+  const rootRequirements = addRootRequirements(
+    existingFiles.get("package.json"),
+    pipelineRoot,
+    existingFiles.get("pnpm-workspace.yaml"),
+    pipelineWorkspace,
+  );
+  if (rootRequirements.root !== undefined) vfs.writeFile("package.json", rootRequirements.root);
+  if (rootRequirements.workspace !== undefined) {
+    vfs.writeFile("pnpm-workspace.yaml", rootRequirements.workspace);
   }
 
   const canonicalPath = CANONICAL_APP_PATH[input.kind];
-  processCatalogs(vfs, config, [canonicalPath], true);
+  const appDir = `apps/${input.name}`;
+  const addedPackages = findMissingWorkspacePackages(
+    (path) => vfs.readFile(path),
+    `${canonicalPath}/package.json`,
+    input.config.projectName,
+    existingFiles,
+  );
+  // The pipeline also scaffolded the project's other apps and packages from
+  // templates. Those manifests are not the project's real ones; drop them so the
+  // catalog step only sees the existing project plus what this plan adds.
+  const planned = new Set([canonicalPath, ...addedPackages]);
+  for (const dir of CATALOG_PACKAGE_PATHS) {
+    if (dir === "." || planned.has(dir) || existingFiles.has(`${dir}/package.json`)) continue;
+    vfs.deleteFile(`${dir}/package.json`);
+  }
 
-  const files = extractAndRenameSubtree(vfs, canonicalPath, `apps/${input.name}`, input.name);
+  alignWithProjectVersions(
+    (path) => vfs.readFile(path),
+    (path, content) => vfs.writeFile(path, content),
+    [canonicalPath, ...addedPackages],
+    existingFiles,
+  );
+  processCatalogs(vfs, config, [canonicalPath, ...addedPackages], true);
+
+  const files = extractAndRenameSubtree(vfs, canonicalPath, appDir, input.name);
+  for (const packageDir of addedPackages) {
+    for (const [path, content] of extractAndRenameSubtree(vfs, packageDir, packageDir)) {
+      files.set(path, content);
+    }
+  }
+
+  const packageFilesIfMissing = existingPackageFiles(vfs, files, appDir, existingFiles);
 
   const warnings: string[] =
     i18nCompatibility?.isCompatible === true ? [...i18nCompatibility.warnings] : [];
@@ -212,15 +354,75 @@ export function planWorkspaceApp(input: PlanWorkspaceAppInput): PlanWorkspaceApp
 
   const rootFiles = new Map<string, string>();
   for (const path of ROOT_CATALOG_FILES) {
-    const current = vfs.readFile(path);
-    if (current === undefined) continue;
+    const written = vfs.readFile(path);
+    if (written === undefined) continue;
     const previous = existingFiles.get(path);
+    // Keep the project's final newline; the catalog step rewrites the file without one.
+    const current = previous?.endsWith("\n") && !written.endsWith("\n") ? `${written}\n` : written;
     if (previous === undefined || previous.trimEnd() !== current.trimEnd()) {
       rootFiles.set(path, current);
     }
   }
 
-  const result: PlanWorkspaceAppResult = { files, rootFiles, warnings };
+  let port: number | undefined;
+  let projectFileUpdates = new Map<string, string>();
+  const isWebApp =
+    input.kind === "frontend" &&
+    input.frontend !== undefined &&
+    !NATIVE_FRONTENDS.includes(input.frontend);
+
+  const infraDeploy = existingFiles.has("packages/infra/package.json")
+    ? " packages/infra does not deploy it yet: add it to packages/infra/alchemy.run.ts."
+    : "";
+  if (detachFromInfraDev(files, appDir)) {
+    // Some templates leave the build to Alchemy (Astro gets its adapter there).
+    const buildNote = parseManifest(files.get(`${appDir}/package.json`))?.scripts?.build
+      ? ""
+      : " It has no build script of its own: Alchemy builds it once it is in packages/infra/alchemy.run.ts.";
+    warnings.push(
+      `${appDir} runs with its own dev script, outside Alchemy dev.${infraDeploy}${buildNote}`,
+    );
+  }
+  const workersBackend = input.kind === "backend" && input.config.runtime === "workers";
+  if (workersBackend) {
+    warnings.push(
+      `${appDir} is a Workers app; Alchemy runs and deploys Workers, so add it to packages/infra/alchemy.run.ts.`,
+    );
+  }
+
+  if (input.config.portless !== true && !workersBackend && (isWebApp || input.kind === "backend")) {
+    port = pickFreePort(collectUsedPorts(existingFiles));
+    if (isWebApp && input.frontend !== undefined) {
+      applyWebPort(files, appDir, input.frontend, port);
+      const cors = allowOriginOnServer(existingFiles, input.config, `http://localhost:${port}`);
+      projectFileUpdates = cors.updates;
+      warnings.push(...cors.manualSteps);
+    } else if (!applyBackendPort(files, appDir, port, input.config.runtime)) {
+      warnings.push(
+        `Could not find the listen port in ${appDir}/src/index.ts; change it from 3000 to ${port} so it does not clash with apps/server.`,
+      );
+      port = undefined;
+    }
+  }
+
+  if (isWebApp && input.config.backend === "convex") {
+    warnings.push(`Copy the Convex deployment URL from apps/web/.env into ${appDir}/.env.`);
+  }
+  if (addedPackages.length > 0) {
+    warnings.push(
+      `Added shared package${addedPackages.length > 1 ? "s" : ""} ${addedPackages.join(", ")} for ${appDir}.`,
+    );
+  }
+
+  const result: PlanWorkspaceAppResult = {
+    files,
+    rootFiles,
+    projectFileUpdates,
+    addedPackages,
+    packageFilesIfMissing,
+    warnings,
+  };
+  if (port !== undefined) result.port = port;
   if (envGeneratePath !== undefined) {
     result.envGeneratePath = envGeneratePath;
   }

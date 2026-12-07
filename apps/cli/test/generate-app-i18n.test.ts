@@ -87,7 +87,7 @@ function existingProjectFiles(): Map<string, string> {
   ]);
 }
 
-function planFrontend(config: ProjectConfig, frontend: Frontend): PlanWorkspaceAppResult {
+function planFrontend(config: ProjectConfig, frontend: Frontend): Promise<PlanWorkspaceAppResult> {
   return planWorkspaceApp({
     config,
     kind: "frontend",
@@ -99,8 +99,8 @@ function planFrontend(config: ProjectConfig, frontend: Frontend): PlanWorkspaceA
 }
 
 describe("planWorkspaceApp: i18n inheritance", () => {
-  it("adds the project's i18n surface glue and library deps to a new frontend app", () => {
-    const result = planFrontend(i18nProjectConfig("lingui"), "next");
+  it("adds the project's i18n surface glue and library deps to a new frontend app", async () => {
+    const result = await planFrontend(i18nProjectConfig("lingui"), "next");
     const keys = [...result.files.keys()];
 
     expect(keys.some((key) => key.startsWith("apps/admin/src/components/i18n-"))).toBe(true);
@@ -109,8 +109,8 @@ describe("planWorkspaceApp: i18n inheritance", () => {
     expect(pkg.dependencies?.["@lingui/react"]).toBeDefined();
   });
 
-  it("wires the server locale middleware into a new backend app", () => {
-    const result = planWorkspaceApp({
+  it("wires the server locale middleware into a new backend app", async () => {
+    const result = await planWorkspaceApp({
       config: projectConfig({
         i18n: "lingui",
         i18nOptions: { sourceLocale: "en", locales: ["en", "fr"], translateSkill: false },
@@ -131,8 +131,8 @@ describe("planWorkspaceApp: i18n inheritance", () => {
     );
   });
 
-  it("leaves generation unchanged when the project has no i18n", () => {
-    const result = planFrontend(projectConfig(), "next");
+  it("leaves generation unchanged when the project has no i18n", async () => {
+    const result = await planFrontend(projectConfig(), "next");
     const keys = [...result.files.keys()];
 
     expect(keys.some((key) => key.includes("i18n"))).toBe(false);
@@ -141,10 +141,10 @@ describe("planWorkspaceApp: i18n inheritance", () => {
     ).toBeUndefined();
   });
 
-  it("surfaces the library's partial-support warning for the new app", () => {
+  it("surfaces the library's partial-support warning for the new app", async () => {
     const expected = oracleCompatibility("lingui", ["astro"]);
 
-    const result = planFrontend(i18nProjectConfig("lingui"), "astro");
+    const result = await planFrontend(i18nProjectConfig("lingui"), "astro");
     expect(result.warnings).toEqual(expect.arrayContaining(expected.warnings));
   });
 
@@ -154,8 +154,8 @@ describe("planWorkspaceApp: i18n inheritance", () => {
   ] as const satisfies readonly { library: I18nLibrary; frontend: OracleFrontend }[];
 
   for (const { library, frontend } of rejections) {
-    it(`rejects a ${frontend} app when the project uses ${library}`, () => {
-      expect(() => planFrontend(i18nProjectConfig(library), frontend)).toThrow(
+    it(`rejects a ${frontend} app when the project uses ${library}`, async () => {
+      await expect(planFrontend(i18nProjectConfig(library), frontend)).rejects.toThrow(
         requireReason(library, frontend),
       );
     });
@@ -167,6 +167,7 @@ describe("generateAppHandler: i18n inheritance", () => {
     const seeded = await runCreateTest({
       projectName: "gen-app-i18n",
       frontend: ["tanstack-router"],
+      api: "orpc",
       i18n: "lingui",
       addons: ["turborepo"],
     });

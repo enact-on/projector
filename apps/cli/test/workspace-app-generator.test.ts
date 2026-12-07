@@ -80,6 +80,18 @@ function allKeysStartWith(files: Map<string, string>, prefix: string): boolean {
   return [...files.keys()].every((key) => key.startsWith(prefix));
 }
 
+/**
+ * Planner warnings other than app wiring notes. These fixtures have no
+ * apps/server sources, so every frontend plan also asks to allow its origin by
+ * hand, and adds shared packages the fixture omits.
+ */
+function planWarnings(warnings: string[]): string[] {
+  return warnings.filter(
+    (warning) =>
+      !warning.startsWith("Allow http://localhost:") && !warning.startsWith("Added shared package"),
+  );
+}
+
 function hasKeyStartingWith(files: Map<string, string>, prefix: string): boolean {
   return [...files.keys()].some((key) => key.startsWith(prefix));
 }
@@ -100,27 +112,27 @@ describe("planWorkspaceApp", () => {
         existingFiles: existingProjectFiles(),
       });
 
-    it("emits every file under apps/<name> and rewrites the package name", () => {
-      const result = plan();
+    it("emits every file under apps/<name> and rewrites the package name", async () => {
+      const result = await plan();
 
       expect(allKeysStartWith(result.files, "apps/admin/")).toBe(true);
       expect(readPackage(result.files, "apps/admin/package.json").name).toBe("admin");
-      expect(result.warnings).toEqual([]);
+      expect(planWarnings(result.warnings)).toEqual([]);
     });
 
-    it("links preloaded workspace packages as dependencies", () => {
-      const pkg = readPackage(plan().files, "apps/admin/package.json");
+    it("links preloaded workspace packages as dependencies", async () => {
+      const pkg = readPackage((await plan()).files, "apps/admin/package.json");
 
       expect(pkg.dependencies?.["@acme/api"]).toBe("workspace:*");
       expect(pkg.dependencies?.["@acme/ui"]).toBe("workspace:*");
     });
 
-    it("contains generated app source", () => {
-      expect(hasKeyStartingWith(plan().files, "apps/admin/src/")).toBe(true);
+    it("contains generated app source", async () => {
+      expect(hasKeyStartingWith((await plan()).files, "apps/admin/src/")).toBe(true);
     });
 
-    it("never leaks the canonical subtree or other app dirs", () => {
-      const keys = [...plan().files.keys()];
+    it("never leaks the canonical subtree or other app dirs", async () => {
+      const keys = [...(await plan()).files.keys()];
 
       expect(keys.some((key) => key.startsWith("apps/web/"))).toBe(false);
       expect(keys.some((key) => key.startsWith("apps/server/"))).toBe(false);
@@ -138,16 +150,16 @@ describe("planWorkspaceApp", () => {
         existingFiles: existingProjectFiles(),
       });
 
-    it("extracts the native canonical subtree under apps/<name>", () => {
-      const result = plan();
+    it("extracts the native canonical subtree under apps/<name>", async () => {
+      const result = await plan();
 
       expect(allKeysStartWith(result.files, "apps/mobile/")).toBe(true);
       expect(readPackage(result.files, "apps/mobile/package.json").name).toBe("mobile");
-      expect(result.warnings).toEqual([]);
+      expect(planWarnings(result.warnings)).toEqual([]);
     });
 
-    it("never leaks apps/native or apps/web", () => {
-      const keys = [...plan().files.keys()];
+    it("never leaks apps/native or apps/web", async () => {
+      const keys = [...(await plan()).files.keys()];
 
       expect(keys.some((key) => key.startsWith("apps/native/"))).toBe(false);
       expect(keys.some((key) => key.startsWith("apps/web/"))).toBe(false);
@@ -164,28 +176,33 @@ describe("planWorkspaceApp", () => {
         existingFiles: existingProjectFiles(),
       });
 
-    it("extracts the server canonical subtree under apps/<name>", () => {
-      const result = plan();
+    it("extracts the server canonical subtree under apps/<name>", async () => {
+      const result = await plan();
 
-      expect(allKeysStartWith(result.files, "apps/worker/")).toBe(true);
+      // Shared packages the worker needs but the fixture lacks (e.g. packages/db) are added too.
+      const allowedPrefixes = ["apps/worker/", ...result.addedPackages.map((dir) => `${dir}/`)];
+      expect(
+        [...result.files.keys()].every((key) => allowedPrefixes.some((p) => key.startsWith(p))),
+      ).toBe(true);
+      expect(result.addedPackages.every((dir) => dir.startsWith("packages/"))).toBe(true);
       expect(readPackage(result.files, "apps/worker/package.json").name).toBe("worker");
       expect(result.files.has("apps/worker/src/index.ts")).toBe(true);
-      expect(result.warnings).toEqual([]);
+      expect(planWarnings(result.warnings)).toEqual([]);
     });
 
-    it("links the preloaded api workspace package", () => {
-      const pkg = readPackage(plan().files, "apps/worker/package.json");
+    it("links the preloaded api workspace package", async () => {
+      const pkg = readPackage((await plan()).files, "apps/worker/package.json");
 
       expect(pkg.dependencies?.["@acme/api"]).toBe("workspace:*");
     });
 
-    it("never leaks the canonical apps/server dir", () => {
-      expect(hasKeyStartingWith(plan().files, "apps/server/")).toBe(false);
+    it("never leaks the canonical apps/server dir", async () => {
+      expect(hasKeyStartingWith((await plan()).files, "apps/server/")).toBe(false);
     });
   });
 
   describe("catalog reuse", () => {
-    it("rewrites generated shared dependencies to the existing catalog", () => {
+    it("rewrites generated shared dependencies to the existing catalog", async () => {
       const existingFiles = new Map([
         [
           "package.json",
@@ -199,7 +216,7 @@ describe("planWorkspaceApp", () => {
         ["packages/ui/package.json", JSON.stringify({ name: "@acme/ui" })],
       ]);
 
-      const result = planWorkspaceApp({
+      const result = await planWorkspaceApp({
         ...sharedInput,
         kind: "frontend",
         name: "admin",
@@ -213,7 +230,7 @@ describe("planWorkspaceApp", () => {
       expect(allKeysStartWith(result.files, "apps/admin/")).toBe(true);
     });
 
-    it("persists only catalog changes and never the handler root mutations", () => {
+    it("persists only catalog changes and never the handler root mutations", async () => {
       const originalScripts = {
         "env:generate": "varlock codegen --path ./apps/server/",
         postinstall: "echo hi && varlock codegen --path ./apps/server/",
@@ -238,7 +255,7 @@ describe("planWorkspaceApp", () => {
         ],
       ]);
 
-      const result = planWorkspaceApp({
+      const result = await planWorkspaceApp({
         ...sharedInput,
         kind: "frontend",
         name: "admin",
@@ -303,8 +320,8 @@ describe("planWorkspaceApp", () => {
       ]);
     }
 
-    it("declares varlock and the framework integration for a generated frontend app", () => {
-      const result = planWorkspaceApp({
+    it("declares varlock and the framework integration for a generated frontend app", async () => {
+      const result = await planWorkspaceApp({
         ...sharedInput,
         kind: "frontend",
         name: "admin",
@@ -318,8 +335,8 @@ describe("planWorkspaceApp", () => {
       expect(pkg.dependencies?.["@varlock/nextjs-integration"]).toBeDefined();
     });
 
-    it("declares varlock for a generated backend app", () => {
-      const result = planWorkspaceApp({
+    it("declares varlock for a generated backend app", async () => {
+      const result = await planWorkspaceApp({
         ...sharedInput,
         kind: "backend",
         name: "worker",
@@ -353,8 +370,8 @@ describe("planWorkspaceApp", () => {
       ]);
     }
 
-    it("appends the new app's varlock codegen path to both root env scripts", () => {
-      const result = planWorkspaceApp({
+    it("appends the new app's varlock codegen path to both root env scripts", async () => {
+      const result = await planWorkspaceApp({
         ...sharedInput,
         kind: "frontend",
         name: "admin",
@@ -367,7 +384,7 @@ describe("planWorkspaceApp", () => {
 
       expect(result.files.has("apps/admin/.env.schema")).toBe(true);
       expect(result.envGeneratePath).toBe("apps/admin");
-      expect(result.warnings).toEqual([]);
+      expect(planWarnings(result.warnings)).toEqual([]);
 
       const root = readRootPackage(result);
       expect(root.scripts?.["env:generate"]).toBe(
@@ -378,13 +395,14 @@ describe("planWorkspaceApp", () => {
       );
     });
 
-    it("warns instead of wiring when the root has no env scripts", () => {
+    it("warns instead of wiring when the root has no env scripts", async () => {
       const existingFiles = new Map([
         [
           "package.json",
           JSON.stringify({
             name: "acme",
-            workspaces: { packages: ["apps/*", "packages/*"], catalog: {} },
+            // Uses varlock (catalog) but has no root env scripts to wire into.
+            workspaces: { packages: ["apps/*", "packages/*"], catalog: { varlock: "1.23.0" } },
           }),
         ],
         ["packages/config/package.json", JSON.stringify({ name: "@acme/config" })],
@@ -394,7 +412,7 @@ describe("planWorkspaceApp", () => {
         ],
       ]);
 
-      const result = planWorkspaceApp({
+      const result = await planWorkspaceApp({
         ...sharedInput,
         kind: "frontend",
         name: "admin",
@@ -404,12 +422,12 @@ describe("planWorkspaceApp", () => {
 
       expect(result.files.has("apps/admin/.env.schema")).toBe(true);
       expect(result.envGeneratePath).toBeUndefined();
-      expect(result.warnings).toHaveLength(1);
-      expect(result.warnings[0]).toContain("varlock codegen --path ./apps/admin/");
-      expect(result.warnings[0]).toContain("bun run env:generate");
+      expect(planWarnings(result.warnings)).toHaveLength(1);
+      expect(planWarnings(result.warnings)[0]).toContain("varlock codegen --path ./apps/admin/");
+      expect(planWarnings(result.warnings)[0]).toContain("bun run env:generate");
     });
 
-    it("does not wire an unrelated postinstall when the root has no varlock dependency", () => {
+    it("does not wire an unrelated postinstall when the root has no varlock dependency", async () => {
       const existingFiles = new Map([
         [
           "package.json",
@@ -417,13 +435,14 @@ describe("planWorkspaceApp", () => {
             name: "acme",
             scripts: { postinstall: "echo hi" },
             devDependencies: { typescript: "^6.0.3" },
-            workspaces: { packages: ["apps/*", "packages/*"], catalog: {} },
+            // Uses varlock (catalog) but has no root varlock dependency to run codegen.
+            workspaces: { packages: ["apps/*", "packages/*"], catalog: { varlock: "1.23.0" } },
           }),
         ],
         ["packages/config/package.json", JSON.stringify({ name: "@acme/config" })],
       ]);
 
-      const result = planWorkspaceApp({
+      const result = await planWorkspaceApp({
         ...sharedInput,
         kind: "frontend",
         name: "admin",
@@ -433,8 +452,8 @@ describe("planWorkspaceApp", () => {
 
       expect(result.files.has("apps/admin/.env.schema")).toBe(true);
       expect(result.envGeneratePath).toBeUndefined();
-      expect(result.warnings).toHaveLength(1);
-      expect(result.warnings[0]).toContain("varlock codegen --path ./apps/admin/");
+      expect(planWarnings(result.warnings)).toHaveLength(1);
+      expect(planWarnings(result.warnings)[0]).toContain("varlock codegen --path ./apps/admin/");
 
       const rootContent = result.rootFiles.get("package.json");
       if (rootContent !== undefined) {
@@ -444,9 +463,9 @@ describe("planWorkspaceApp", () => {
       }
     });
 
-    it("does not append the command twice when the root is already wired", () => {
+    it("does not append the command twice when the root is already wired", async () => {
       const adminCommand = "varlock codegen --path ./apps/admin/";
-      const result = planWorkspaceApp({
+      const result = await planWorkspaceApp({
         ...sharedInput,
         kind: "frontend",
         name: "admin",
@@ -458,7 +477,7 @@ describe("planWorkspaceApp", () => {
       });
 
       expect(result.envGeneratePath).toBe("apps/admin");
-      expect(result.warnings).toEqual([]);
+      expect(planWarnings(result.warnings)).toEqual([]);
 
       const root = readRootPackage(result);
       const envGenerate = root.scripts?.["env:generate"] ?? "";
@@ -470,8 +489,8 @@ describe("planWorkspaceApp", () => {
     });
   });
 
-  it("never returns preloaded existing files", () => {
-    const result = planWorkspaceApp({
+  it("never returns preloaded existing files", async () => {
+    const result = await planWorkspaceApp({
       ...sharedInput,
       kind: "frontend",
       name: "admin",
@@ -483,7 +502,7 @@ describe("planWorkspaceApp", () => {
     expect(result.files.has("package.json")).toBe(false);
   });
 
-  it("plans a better-auth frontend app when the server app is absent", () => {
+  it("plans a better-auth frontend app when the server app is absent", async () => {
     const existingFiles = new Map([
       ["packages/config/package.json", JSON.stringify({ name: "@acme/config" })],
       ["packages/db/package.json", JSON.stringify({ name: "@acme/db" })],
@@ -504,7 +523,7 @@ describe("planWorkspaceApp", () => {
       webDeploy: "none",
     };
 
-    const result = planWorkspaceApp({
+    const result = await planWorkspaceApp({
       config,
       kind: "frontend",
       name: "admin-auth",

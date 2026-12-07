@@ -16,7 +16,15 @@ export type {
   PlanWorkspacePackageInput,
   PlanWorkspacePackageResult,
 } from "./generators/workspace-package";
-export { planWorkspaceApp } from "./generators/workspace-app";
+export { buildWorkspaceAppConfig, planWorkspaceApp } from "./generators/workspace-app";
+export {
+  AUTH_PACKAGE_FILE,
+  CORS_SOURCE_FILES,
+  PORT_CONFIG_FILES,
+  SERVER_ENV_FILES,
+  SERVER_ENV_SCHEMA_FILE,
+  SERVER_ENV_RUNTIME_FILE,
+} from "./generators/workspace-app-wiring";
 export type {
   PlanWorkspaceAppInput,
   PlanWorkspaceAppResult,

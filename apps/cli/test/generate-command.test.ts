@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -11,6 +11,9 @@ function readPackageName(content: string): string {
   const parsed: { name?: string } = JSON.parse(content);
   return parsed.name ?? "";
 }
+
+// Each test runs the full generation pipeline, some twice.
+setDefaultTimeout(30_000);
 
 describe("generatePackageHandler", () => {
   it("scaffolds a workspace package inside a task-runner project", async () => {
@@ -236,6 +239,7 @@ describe("generateAppHandler", () => {
     );
 
     expect(result?.success).toBe(true);
+    console.log("WARNINGS", JSON.stringify(result?.warnings, null, 1));
     expect(result?.warnings ?? []).toEqual([]);
 
     const root: { scripts?: Record<string, string> } = JSON.parse(
