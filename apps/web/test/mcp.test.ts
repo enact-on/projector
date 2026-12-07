@@ -85,7 +85,7 @@ describe("hosted MCP over HTTP", () => {
     expect(plan.ok).toBe(true);
     expect(plan.data?.files).toContain("package.json");
     expect(plan.data?.fileCount).toBeGreaterThan(10);
-    expect(plan.data?.command).toBe("bunx @wundero/bts@latest my-app --yes");
+    expect(plan.data?.command).toBe("bunx create-better-t-stack@latest my-app --yes");
     expect(plan.data?.builderUrl).toStartWith("https://create.1d.gg/new?");
   });
 
@@ -134,7 +134,7 @@ describe("hosted MCP over HTTP", () => {
   test("returns the same normalized project name it previews", async () => {
     const plan = await call("bts_plan_project", { ...baseStack, projectName: "my app" });
     expect(plan.ok).toBe(true);
-    expect(plan.data?.command).toBe("bunx @wundero/bts@latest my-app --yes");
+    expect(plan.data?.command).toBe("bunx create-better-t-stack@latest my-app --yes");
   });
 
   test("serves 2025-era clients statelessly, without a session", async () => {

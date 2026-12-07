@@ -108,13 +108,13 @@ Useful patterns:
 Run Better-T-Stack itself as a local MCP server over stdio:
 
 ```bash
-npx @wundero/bts@latest mcp
+npx create-better-t-stack@latest mcp
 ```
 
 Install it into supported agent configs with `add-mcp`:
 
 ```bash
-npx -y add-mcp@latest "npx -y @wundero/bts@latest mcp"
+npx -y add-mcp@latest "npx -y create-better-t-stack@latest mcp"
 ```
 
 Exposed tools:
@@ -170,10 +170,10 @@ Important field rules:
 If you scaffold a project with the `mcp` addon, Better-T-Stack itself is now one of the recommended MCP servers. The addon installs it through `add-mcp` with a package runner command so the generated config does not rely on a globally installed CLI:
 
 ```bash
-npx -y add-mcp@latest "npx -y @wundero/bts@latest mcp"
+npx -y add-mcp@latest "npx -y create-better-t-stack@latest mcp"
 ```
 
-For Bun projects, the generated config uses the equivalent `bunx @wundero/bts@latest mcp` server command inside `add-mcp`. That means MCP-capable agents inside the generated project can talk back to Better-T-Stack without any extra global install, alongside other recommended docs, framework, and database MCP servers.
+For Bun projects, the generated config uses the equivalent `bunx create-better-t-stack@latest mcp` server command inside `add-mcp`. That means MCP-capable agents inside the generated project can talk back to Better-T-Stack without any extra global install, alongside other recommended docs, framework, and database MCP servers.
 
 ## Hosted MCP
 
@@ -222,7 +222,7 @@ Add the same marketplace from the Codex plugins screen and install **Better-T-St
 Prefer just the tools without the plugin? Wire the MCP server into Codex with `add-mcp`:
 
 ```bash
-npx -y add-mcp@latest "npx -y @wundero/bts@latest mcp"   # choose "codex"
+npx -y add-mcp@latest "npx -y create-better-t-stack@latest mcp"   # choose "codex"
 ```
 
 Or add it to `~/.codex/config.toml` directly:
@@ -230,7 +230,7 @@ Or add it to `~/.codex/config.toml` directly:
 ```toml
 [mcp_servers.better-t-stack]
 command = "npx"
-args = ["-y", "@wundero/bts@latest", "mcp"]
+args = ["-y", "create-better-t-stack@latest", "mcp"]
 ```
 
 ### opencode
@@ -238,14 +238,14 @@ args = ["-y", "@wundero/bts@latest", "mcp"]
 Add the MCP server, then ask for a project in chat:
 
 ```bash
-npx -y add-mcp@latest "npx -y @wundero/bts@latest mcp"   # choose "opencode"
+npx -y add-mcp@latest "npx -y create-better-t-stack@latest mcp"   # choose "opencode"
 ```
 
 ### Other agents
 
 Any other agent works too, because Better-T-Stack is a CLI underneath:
 
-- **MCP-capable agents** (Cursor, VS Code, Gemini CLI, Zed, and more) — wire the server with `npx -y add-mcp@latest "npx -y @wundero/bts@latest mcp"` and pick your agent.
+- **MCP-capable agents** (Cursor, VS Code, Gemini CLI, Zed, and more) — wire the server with `npx -y add-mcp@latest "npx -y create-better-t-stack@latest mcp"` and pick your agent.
 - **CLI-first agents** like [pi](https://pi.dev) — just ask it to scaffold with Better-T-Stack and it runs the `create-better-t-stack` CLI directly.
 
 ## Structured Addon Options

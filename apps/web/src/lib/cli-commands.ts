@@ -1,10 +1,8 @@
 // Single source of truth for the CLI package rendered by the website.
 //
-// The site ships previews as a scoped package (`@wundero/bts`), so `npm create`
-// cannot be used: scoped `create` resolves to `@scope/create-name`. Every
-// package-manager variant runs the published bin directly via npx/bunx/dlx.
+// Every package-manager variant runs the published bin directly via npx/bunx/dlx.
 
-export const CLI_PACKAGE_NAME = "@wundero/bts";
+export const CLI_PACKAGE_NAME = "create-better-t-stack";
 
 export const CLI_PACKAGE_SPEC = `${CLI_PACKAGE_NAME}@latest`;
 

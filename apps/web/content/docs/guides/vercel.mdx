@@ -30,7 +30,7 @@ When creating a project:
 **Combined deployment (web + server):**
 
 ```npm
-npx @wundero/bts@latest my-app \
+npx create-better-t-stack@latest my-app \
   --frontend tanstack-router \
   --backend hono \
   --runtime node \
@@ -41,7 +41,7 @@ npx @wundero/bts@latest my-app \
 **Web-only (fullstack `self` backend):**
 
 ```npm
-npx @wundero/bts@latest my-app \
+npx create-better-t-stack@latest my-app \
   --frontend next \
   --backend self \
   --web-deploy vercel
@@ -50,7 +50,7 @@ npx @wundero/bts@latest my-app \
 **Server-only:**
 
 ```npm
-npx @wundero/bts@latest my-app \
+npx create-better-t-stack@latest my-app \
   --frontend none \
   --backend hono \
   --runtime node \
