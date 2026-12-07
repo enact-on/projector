@@ -1,6 +1,7 @@
 import path from "node:path";
 
 import {
+  ALCHEMY_RUN_FILE,
   AUTH_PACKAGE_FILE,
   buildWorkspaceAppConfig,
   CORS_SOURCE_FILES,
@@ -516,6 +517,8 @@ async function preloadExistingAppFiles(projectDir: string): Promise<Map<string, 
   ]) {
     await load(filePath);
   }
+  // The Alchemy stack, which an Astro app joins to build and deploy.
+  await load(ALCHEMY_RUN_FILE);
   return existingFiles;
 }
 

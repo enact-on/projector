@@ -12,6 +12,7 @@ import { VirtualFileSystem } from "../core/virtual-fs";
 import { runProjectPipeline } from "../generator";
 import { processCatalogs } from "../post-process/catalogs";
 import { extractAndRenameSubtree } from "./extract-subtree";
+import { ALCHEMY_RUN_FILE, planAstroAlchemyApp } from "./workspace-app-alchemy";
 import {
   addRootRequirements,
   APP_SCOPED_ADDONS,
@@ -374,7 +375,15 @@ export async function planWorkspaceApp(
   const infraDeploy = existingFiles.has("packages/infra/package.json")
     ? " packages/infra does not deploy it yet: add it to packages/infra/alchemy.run.ts."
     : "";
-  if (detachFromInfraDev(files, appDir)) {
+  // Astro builds only through Alchemy, so it joins the project's stack and keeps
+  // its `dev:bare`: Alchemy dev serves it, and a `dev` script would start a
+  // second server on the same port.
+  const alchemyRun = existingFiles.get(ALCHEMY_RUN_FILE);
+  const renderAlchemyRun =
+    isWebApp && input.frontend === "astro" && alchemyRun !== undefined
+      ? planAstroAlchemyApp(alchemyRun, config, input.name)
+      : undefined;
+  if (renderAlchemyRun === undefined && detachFromInfraDev(files, appDir)) {
     // Some templates leave the build to Alchemy (Astro gets its adapter there).
     const buildNote = parseManifest(files.get(`${appDir}/package.json`))?.scripts?.build
       ? ""
@@ -403,6 +412,13 @@ export async function planWorkspaceApp(
       );
       port = undefined;
     }
+  }
+
+  if (renderAlchemyRun !== undefined) {
+    projectFileUpdates.set(ALCHEMY_RUN_FILE, renderAlchemyRun(port));
+    warnings.push(
+      `Added ${appDir} to ${ALCHEMY_RUN_FILE}: Alchemy builds, deploys and runs it in dev${port === undefined ? "" : ` on port ${port}`}. Allow its deployed URL in the API server's CORS_ORIGIN before it calls the API in production.`,
+    );
   }
 
   if (isWebApp && input.config.backend === "convex") {

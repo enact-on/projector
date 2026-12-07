@@ -1085,6 +1085,28 @@ const buildSamples: BuildSample[] = [
     },
   },
   {
+    // Astro builds only through Alchemy, so `generate app` adds it to the stack;
+    // the infra typecheck covers the resource it inserts.
+    name: "generate-app-cloudflare-astro",
+    config: {
+      ...baseConfig,
+      frontend: ["tanstack-router"],
+      backend: "hono",
+      runtime: "workers",
+      database: "sqlite",
+      orm: "drizzle",
+      api: "orpc",
+      auth: "better-auth",
+      payments: "none",
+      addons: ["turborepo"],
+      examples: [],
+      dbSetup: "d1",
+      webDeploy: "cloudflare",
+      serverDeploy: "cloudflare",
+    },
+    generateApps: [{ kind: "frontend", name: "site", frontend: "astro" }],
+  },
+  {
     name: "mcp-addon-next",
     config: {
       ...baseConfig,

@@ -2,10 +2,12 @@ import { describe, expect, it } from "bun:test";
 
 import type { ProjectConfig } from "@better-t-stack/types";
 
+import { generateAlchemyRun } from "../../../packages/template-generator/src/generators/alchemy/render";
 import {
   planWorkspaceApp,
   type PlanWorkspaceAppInput,
 } from "../../../packages/template-generator/src/generators/workspace-app";
+import { ALCHEMY_RUN_FILE } from "../../../packages/template-generator/src/generators/workspace-app-alchemy";
 import { EMBEDDED_TEMPLATES } from "../../../packages/template-generator/src/templates.generated";
 
 const baseConfig: ProjectConfig = {
@@ -533,5 +535,82 @@ describe("planWorkspaceApp", () => {
     });
 
     expect(readPackage(result.files, "apps/admin-auth/package.json").name).toBe("admin-auth");
+  });
+});
+
+describe("planWorkspaceApp in an Alchemy Cloudflare project", () => {
+  const cloudflareConfig: ProjectConfig = {
+    ...baseConfig,
+    database: "sqlite",
+    backend: "hono",
+    runtime: "workers",
+    api: "orpc",
+    auth: "better-auth",
+    dbSetup: "d1",
+    webDeploy: "cloudflare",
+    serverDeploy: "cloudflare",
+  };
+
+  function cloudflareProjectFiles(alchemyRun: string): Map<string, string> {
+    const files = existingProjectFiles();
+    files.set("packages/infra/package.json", JSON.stringify({ name: "@acme/infra" }));
+    files.set(ALCHEMY_RUN_FILE, alchemyRun);
+    return files;
+  }
+
+  const planAstro = (alchemyRun: string, name = "site") =>
+    planWorkspaceApp({
+      config: cloudflareConfig,
+      templates: EMBEDDED_TEMPLATES,
+      kind: "frontend",
+      name,
+      frontend: "astro",
+      existingFiles: cloudflareProjectFiles(alchemyRun),
+    });
+
+  it("adds an Astro app to the stack, which builds and runs it", async () => {
+    const result = await planAstro(generateAlchemyRun(cloudflareConfig));
+    const stack = result.projectFileUpdates.get(ALCHEMY_RUN_FILE);
+
+    expect(stack).toBeDefined();
+    expect(stack).toContain('const siteWeb = yield* Cloudflare.Website.Astro("site", {');
+    expect(stack).toContain('rootDir: "../../apps/site",');
+    expect(stack).toContain('Cloudflare.KV.Namespace("site-session")');
+    expect(stack).toContain("PUBLIC_SERVER_URL: serverWorker.url.as<string>(),");
+    expect(stack).toContain(`port: ${result.port},`);
+    expect(stack).toContain("site: siteWeb.url,");
+    // Inserted before the stack's result, which still closes the file.
+    expect(stack?.indexOf("siteWeb = yield*")).toBeLessThan(stack?.lastIndexOf("return {") ?? 0);
+    expect(stack?.trimEnd().endsWith("}),\n);")).toBe(true);
+
+    // Alchemy dev serves it: a `dev` script would start a second server.
+    const scripts = readPackage(result.files, "apps/site/package.json").scripts ?? {};
+    expect(scripts.dev).toBeUndefined();
+    expect(scripts["dev:bare"]).toContain(`--port ${result.port}`);
+    expect(result.warnings.some((warning) => warning.includes("outside Alchemy dev"))).toBe(false);
+    expect(result.warnings.some((warning) => warning.startsWith("Added apps/site to"))).toBe(true);
+  });
+
+  it("leaves a stack file it does not recognise alone and says to add the app", async () => {
+    const handWritten = "export default {};\n";
+    const result = await planAstro(handWritten);
+
+    expect(result.projectFileUpdates.has(ALCHEMY_RUN_FILE)).toBe(false);
+    const scripts = readPackage(result.files, "apps/site/package.json").scripts ?? {};
+    expect(scripts.dev).toContain(`--port ${result.port}`);
+    expect(scripts["dev:bare"]).toBeUndefined();
+    expect(
+      result.warnings.some(
+        (warning) =>
+          warning.includes("outside Alchemy dev") && warning.includes("no build script of its own"),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not add a second resource under a name the stack already uses", async () => {
+    const stack = generateAlchemyRun(cloudflareConfig);
+    const result = await planAstro(stack, "server");
+
+    expect(result.projectFileUpdates.has(ALCHEMY_RUN_FILE)).toBe(false);
   });
 });

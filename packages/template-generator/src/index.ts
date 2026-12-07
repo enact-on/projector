@@ -25,6 +25,7 @@ export {
   SERVER_ENV_SCHEMA_FILE,
   SERVER_ENV_RUNTIME_FILE,
 } from "./generators/workspace-app-wiring";
+export { ALCHEMY_RUN_FILE } from "./generators/workspace-app-alchemy";
 export type {
   PlanWorkspaceAppInput,
   PlanWorkspaceAppResult,

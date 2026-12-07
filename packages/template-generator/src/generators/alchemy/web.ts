@@ -108,14 +108,28 @@ function writeNuxt(writer: AlchemyWriter, declaration: string, entries: readonly
   );
 }
 
-function writeAstro(writer: AlchemyWriter, declaration: string, entries: readonly string[]): void {
+export interface AstroSiteOptions {
+  /** Resource id, and the folder under apps/. */
+  app: string;
+  /** Local dev port; omitted lets Alchemy pick one. */
+  port?: number;
+}
+
+export function writeAstro(
+  writer: AlchemyWriter,
+  declaration: string,
+  entries: readonly string[],
+  { app, port }: AstroSiteOptions = { app: "web", port: webDevPort("astro") },
+): void {
   writeObject(
     writer,
-    `${declaration} Cloudflare.Website.Astro("web", {`,
+    `${declaration} Cloudflare.Website.Astro(${JSON.stringify(app)}, {`,
     () => {
-      writer.writeLine('rootDir: "../../apps/web",');
+      writer.writeLine(`rootDir: "../../apps/${app}",`);
       writeEnv(writer, entries);
-      writeObject(writer, "dev: {", () => writer.writeLine(`port: ${webDevPort("astro")},`), "},");
+      if (port !== undefined) {
+        writeObject(writer, "dev: {", () => writer.writeLine(`port: ${port},`), "},");
+      }
     },
     "});",
   );

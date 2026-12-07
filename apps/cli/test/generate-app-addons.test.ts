@@ -52,6 +52,8 @@ const SHARED_EDITABLE = new Set([
   "apps/server/src/index.ts",
   "apps/server/server/middleware/cors.ts",
   "packages/auth/src/index.ts",
+  // An Astro app joins the Alchemy stack, which builds and deploys it.
+  "packages/infra/alchemy.run.ts",
 ]);
 
 /** Dev port an app's own files pin, read independently of the generator. */
@@ -120,7 +122,12 @@ describe("generate app across addons and i18n libraries", () => {
             (warning) =>
               !i18nNotes.includes(warning) &&
               !(addedNote && warning.includes(`${addedNote} for apps/${app.name}`)) &&
-              !(bundle.alchemy && /outside Alchemy dev|is a Workers app/.test(warning)) &&
+              !(
+                bundle.alchemy &&
+                /outside Alchemy dev|is a Workers app|to packages\/infra\/alchemy\.run\.ts: Alchemy builds/.test(
+                  warning,
+                )
+              ) &&
               !(bundle.manualCors && warning.startsWith("Allow http://localhost:")),
           );
           expect(unexpected, `${label}: unexpected warnings`).toEqual([]);

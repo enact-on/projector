@@ -132,14 +132,16 @@ export function applyWebPort(
 ): void {
   const pkgPath = `${appDir}/package.json`;
   const pkg = parseJson(files.get(pkgPath));
-  const dev = pkg?.scripts?.dev;
+  // An app Alchemy runs in dev keeps its script as `dev:bare`.
+  const script = pkg?.scripts?.dev === undefined ? "dev:bare" : "dev";
+  const dev = pkg?.scripts?.[script];
   if (!pkg?.scripts || dev === undefined) {
     throw new Error(`Cannot assign a dev port: ${pkgPath} has no dev script`);
   }
   if (/--port[ =]\d+/.test(dev)) {
-    pkg.scripts.dev = dev.replace(/--port[ =]\d+/, `--port ${port}`);
+    pkg.scripts[script] = dev.replace(/--port[ =]\d+/, `--port ${port}`);
   } else if (WEB_DEV_COMMAND.test(dev)) {
-    pkg.scripts.dev = `${dev} --port ${port}`;
+    pkg.scripts[script] = `${dev} --port ${port}`;
   } else {
     throw new Error(`Cannot assign a dev port: unrecognised dev script "${dev}" in ${pkgPath}`);
   }
