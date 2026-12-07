@@ -27,6 +27,22 @@ export const TASK_RUNNER_ADDONS: readonly Addons[] = ["turborepo", "nx", "vite-p
 export const OBSERVABILITY_ADDONS: readonly Addons[] = ["evlog", "axiom"];
 export const STATIC_DESKTOP_ADDONS: readonly Addons[] = ["tauri", "electrobun"];
 export const TURNSTILE_BACKENDS: readonly Backend[] = ["self", "hono"];
+/** Monitoring and analytics addons that instrument the web app through each vendor's own SDK. */
+export const TELEMETRY_ADDONS: readonly Addons[] = ["sentry", "posthog"];
+/** Web frontends Sentry and PostHog wire up through their first-party framework SDKs. */
+export const TELEMETRY_WEB_FRONTENDS: readonly Frontend[] = [
+  "next",
+  "tanstack-start",
+  "tanstack-router",
+  "react-router",
+  "nuxt",
+  "svelte",
+  "solid",
+  "astro",
+];
+/** Standalone servers Sentry instruments with its framework SDK on Bun or Node.js. */
+export const SENTRY_SERVER_BACKENDS: readonly Backend[] = ["hono", "express", "fastify", "elysia"];
+export const SENTRY_SERVER_RUNTIMES: readonly Runtime[] = ["bun", "node"];
 const TURNSTILE_NATIVE_FRONTENDS: readonly Frontend[] = [
   "native-bare",
   "native-uniwind",
@@ -116,6 +132,8 @@ export const ADDON_COMPATIBILITY = {
   skills: [],
   evlog: [],
   axiom: [],
+  sentry: [],
+  posthog: [],
   turnstile: [],
   "cloudflare-durable-objects": [],
   "cloudflare-containers": [],
@@ -262,6 +280,16 @@ export function validateAddonCompatibility(
   }
 
   if (
+    TELEMETRY_ADDONS.some((value) => value === addon) &&
+    !frontend.some((value) => TELEMETRY_WEB_FRONTENDS.some((web) => web === value))
+  ) {
+    return {
+      isCompatible: false,
+      reason: `The ${addon} addon requires a web frontend (${TELEMETRY_WEB_FRONTENDS.join(", ")}). Native-only projects are not supported yet.`,
+    };
+  }
+
+  if (
     STATIC_DESKTOP_ADDONS.some((value) => value === addon) &&
     auth === "clerk" &&
     frontend.includes("react-router")
@@ -355,6 +383,62 @@ export function validateTurnstileCompatibility(config: {
     };
   }
   return { isCompatible: true };
+}
+
+/**
+ * Sentry's SvelteKit, Nuxt, Astro and Next.js SDKs run server instrumentation
+ * inside the web build, which needs the Cloudflare-specific Sentry setup that
+ * this addon does not generate yet.
+ */
+export function validateSentryCompatibility(config: { webDeploy?: WebDeploy }): AddonCompatibility {
+  if (config.webDeploy === "cloudflare") {
+    return {
+      isCompatible: false,
+      reason:
+        "The sentry addon does not support '--web-deploy cloudflare' yet. Use another web deploy target or 'none'.",
+    };
+  }
+  return { isCompatible: true };
+}
+
+/**
+ * How Sentry instruments the standalone API server:
+ * - "preload": an instrument file loads before the app (`node --import` / `bun --preload`)
+ *   so Sentry can patch Express, Fastify and Hono on Node.js.
+ * - "inline": the framework SDK initializes inside the entry file (Elysia, Hono on Bun).
+ * - "none": no standalone server, or a runtime/deploy the addon does not instrument yet.
+ */
+export type SentryServerSetup = "preload" | "inline" | "none";
+
+/**
+ * Whether the generated SvelteKit adapter loads `instrumentation.server.ts`.
+ * adapter-node (Docker, Prisma) and adapter-vercel do; adapter-auto and
+ * adapter-static reject the file, so Sentry initializes in `hooks.server.ts` there.
+ */
+export function supportsSvelteKitServerInstrumentation(config: {
+  webDeploy?: WebDeploy;
+  addons?: readonly Addons[];
+}): boolean {
+  if (config.addons?.some((addon) => addon === "electrobun" || addon === "tauri")) return false;
+  return (
+    config.webDeploy === "docker" || config.webDeploy === "prisma" || config.webDeploy === "vercel"
+  );
+}
+
+export function getSentryServerSetup(config: {
+  addons?: readonly Addons[];
+  backend?: Backend;
+  runtime?: Runtime;
+  serverDeploy?: ServerDeploy;
+}): SentryServerSetup {
+  const { addons = [], backend, runtime, serverDeploy } = config;
+  if (!addons.includes("sentry")) return "none";
+  if (!backend || !SENTRY_SERVER_BACKENDS.some((value) => value === backend)) return "none";
+  if (!runtime || !SENTRY_SERVER_RUNTIMES.some((value) => value === runtime)) return "none";
+  // Serverless targets import the app module directly, so no instrument file can load first.
+  if (serverDeploy === "vercel" || serverDeploy === "cloudflare") return "none";
+  if (backend === "elysia" || (backend === "hono" && runtime === "bun")) return "inline";
+  return "preload";
 }
 
 export function supportsClerkFrontend(frontends: readonly Frontend[]) {

@@ -25,6 +25,7 @@ import {
   NATIVE_FRONTENDS,
   PORTLESS_BLOCKED_ADDONS,
   supportsPortlessMode,
+  validateSentryCompatibility,
   validateTurnstileCompatibility,
 } from "@better-t-stack/types";
 export {
@@ -41,6 +42,7 @@ export {
   PRISMA_COMPUTE_WEB_FRONTENDS,
   supportsPrismaWebDeploy,
   validateAddonCompatibility,
+  validateSentryCompatibility,
   validateTurnstileCompatibility,
   type AddonCompatibility,
 } from "@better-t-stack/types";
@@ -614,6 +616,11 @@ export function validateAddonsAgainstConfig(
       backend: config.backend,
     });
     if (!turnstile.isCompatible) return validationErr(turnstile.reason);
+  }
+
+  if (addons.includes("sentry")) {
+    const sentry = validateSentryCompatibility({ webDeploy: config.webDeploy });
+    if (!sentry.isCompatible) return validationErr(sentry.reason);
   }
 
   const cloudflareResult = validateCloudflareWebDeployKnownIssues(config);

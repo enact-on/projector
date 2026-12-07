@@ -1,4 +1,8 @@
-import type { ProjectConfig } from "@better-t-stack/types";
+import {
+  getSentryServerSetup,
+  supportsSvelteKitServerInstrumentation,
+  type ProjectConfig,
+} from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { type TemplateData, processTemplatesFromPrefix } from "./utils";
@@ -63,6 +67,69 @@ export async function processAddonTemplates(
       continue;
     }
 
+    // Sentry and PostHog write framework files below; the server and shared files are
+    // emitted once after this loop so selecting both addons does not overwrite them.
+    if (addon === "sentry" || addon === "posthog") continue;
+
     processTemplatesFromPrefix(vfs, templates, `addons/${addon}`, "", config);
+  }
+
+  processTelemetryAddonTemplates(vfs, templates, config);
+}
+
+/**
+ * Emits the Sentry and PostHog files. A file both addons need (a client entry
+ * point) lives under `addons/telemetry` and renders the selected SDKs together.
+ */
+function processTelemetryAddonTemplates(
+  vfs: VirtualFileSystem,
+  templates: TemplateData,
+  config: ProjectConfig,
+): void {
+  const hasSentry = config.addons.includes("sentry");
+  const hasPosthog = config.addons.includes("posthog");
+  if (!hasSentry && !hasPosthog) return;
+
+  const web = "apps/web";
+  const frontend = config.frontend;
+  const emit = (prefix: string, dest: string) =>
+    processTemplatesFromPrefix(vfs, templates, prefix, dest, config);
+
+  if (frontend.includes("next")) {
+    emit("addons/telemetry/next", web);
+    if (hasSentry) emit("addons/sentry/next", web);
+  }
+  if (frontend.includes("tanstack-start")) {
+    if (hasSentry) emit("addons/sentry/tanstack-start", web);
+    if (hasPosthog) emit("addons/posthog/vite-react", web);
+  }
+  if (frontend.includes("tanstack-router") && hasPosthog) {
+    emit("addons/posthog/vite-react", web);
+  }
+  if (frontend.includes("react-router")) {
+    emit("addons/telemetry/react-router", web);
+    if (hasPosthog) emit("addons/posthog/vite-react", web);
+  }
+  if (frontend.includes("nuxt") && hasSentry) {
+    emit("addons/sentry/nuxt", web);
+  }
+  if (frontend.includes("svelte")) {
+    emit("addons/telemetry/svelte", web);
+    // Adapters that cannot load instrumentation.server.ts initialize Sentry in hooks.server.ts.
+    if (hasSentry && supportsSvelteKitServerInstrumentation(config)) {
+      emit("addons/sentry/svelte", web);
+    }
+  }
+  if (frontend.includes("solid")) {
+    emit("addons/telemetry/solid", web);
+  }
+  if (frontend.includes("astro")) {
+    if (hasSentry) emit("addons/sentry/astro", web);
+    if (hasPosthog) emit("addons/posthog/astro", web);
+  }
+
+  const serverSetup = getSentryServerSetup(config);
+  if (serverSetup === "preload" || (serverSetup === "inline" && config.backend === "elysia")) {
+    emit("addons/sentry/server", "apps/server");
   }
 }

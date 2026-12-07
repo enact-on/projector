@@ -1,3 +1,9 @@
+{{#if (includes addons "posthog")}}
+import { PostHogProvider } from "@posthog/react";
+{{/if}}
+{{#if (includes addons "sentry")}}
+import * as Sentry from "@sentry/react";
+{{/if}}
 import { RouterProvider, createRouter } from "@tanstack/react-router";
 import ReactDOM from "react-dom/client";
 {{#if (and (eq auth "clerk") (ne backend "convex") (ne api "none"))}}
@@ -5,6 +11,9 @@ import { useEffect } from "react";
 import { setClerkAuthTokenGetter } from "@/utils/clerk-auth";
 {{/if}}
 import Loader from "./components/loader";
+{{#if (includes addons "posthog")}}
+import { posthog } from "./lib/posthog";
+{{/if}}
 import { routeTree } from "./routeTree.gen";
 
 {{#if (eq api "orpc")}}
@@ -120,6 +129,22 @@ const router = createRouter({
   {{/if}}
 });
 
+{{#if (includes addons "sentry")}}
+// Sentry stays disabled until VITE_SENTRY_DSN is set.
+Sentry.init({
+  dsn: import.meta.env.VITE_SENTRY_DSN,
+  integrations: [
+    Sentry.tanstackRouterBrowserTracingIntegration(router),
+    Sentry.replayIntegration(),
+  ],
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+  // Record 10% of sessions, and every session that hits an error.
+  replaysSessionSampleRate: 0.1,
+  replaysOnErrorSampleRate: 1.0,
+});
+
+{{/if}}
 declare module "@tanstack/react-router" {
   interface Register {
     router: typeof router;
@@ -133,6 +158,23 @@ if (!rootElement) {
 }
 
 if (!rootElement.innerHTML) {
+{{#if (includes addons "sentry")}}
+  const root = ReactDOM.createRoot(rootElement, {
+    // Report React render errors to Sentry.
+    onUncaughtError: Sentry.reactErrorHandler(),
+    onCaughtError: Sentry.reactErrorHandler(),
+    onRecoverableError: Sentry.reactErrorHandler(),
+  });
+{{else}}
   const root = ReactDOM.createRoot(rootElement);
+{{/if}}
+{{#if (includes addons "posthog")}}
+  root.render(
+    <PostHogProvider client={posthog}>
+      <RouterProvider router={router} />
+    </PostHogProvider>,
+  );
+{{else}}
   root.render(<RouterProvider router={router} />);
+{{/if}}
 }

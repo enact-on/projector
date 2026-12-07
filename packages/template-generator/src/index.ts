@@ -37,6 +37,7 @@ export { processPwaPlugins } from "./processors/pwa-plugins";
 export { processNxConfig } from "./processors/nx-generator";
 export { processOxlintConfig } from "./processors/oxlint-generator";
 export { processTurboConfig } from "./processors/turbo-generator";
+export { addSentryToSvelteKitHooks, removeSentryFromSvelteKitHooks } from "./processors/telemetry";
 export { processVitePlusConfig } from "./processors/vite-plus-generator";
 export { processPackageConfigs, processVercelConfig } from "./post-process";
 export { writeBtsConfigToVfs } from "./bts-config";

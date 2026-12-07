@@ -1,0 +1,8 @@
+import * as Sentry from "@sentry/nuxt";
+
+// Sentry stays disabled until NUXT_PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: process.env.NUXT_PUBLIC_SENTRY_DSN,
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+});

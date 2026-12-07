@@ -899,6 +899,22 @@ export const TECH_OPTIONS: TechOptions = {
       default: false,
     },
     {
+      id: "sentry",
+      name: "Sentry",
+      description: "Error monitoring, tracing, and session replay with Sentry's framework SDKs",
+      icon: "",
+      color: "from-purple-600 to-fuchsia-800",
+      default: false,
+    },
+    {
+      id: "posthog",
+      name: "PostHog",
+      description: "Product analytics, session recording, and feature flags",
+      icon: "",
+      color: "from-amber-500 to-orange-600",
+      default: false,
+    },
+    {
       id: "turnstile",
       name: "Cloudflare Turnstile",
       description: "CAPTCHA on Better Auth sign-in/sign-up, provisioned by Alchemy",

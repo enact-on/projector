@@ -22,6 +22,7 @@ import { processPortlessMode } from "./portless";
 import { processPwaPlugins } from "./pwa-plugins";
 import { processReadme } from "./readme-generator";
 import { processRuntimeDeps } from "./runtime-deps";
+import { processTelemetryDeps } from "./telemetry";
 import { processTurboConfig } from "./turbo-generator";
 import { processVitePlusConfig } from "./vite-plus-generator";
 import { processWorkspaceDeps } from "./workspace-deps";
@@ -40,6 +41,7 @@ export function processDependencies(vfs: VirtualFileSystem, config: ProjectConfi
   processI18nDeps(vfs, config);
   processDeployDeps(vfs, config);
   processAddonsDeps(vfs, config);
+  processTelemetryDeps(vfs, config);
   processExamplesDeps(vfs, config);
   processTurboConfig(vfs, config);
   processNxConfig(vfs, config);

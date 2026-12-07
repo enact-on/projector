@@ -1,5 +1,6 @@
 import {
   getPaymentProvider,
+  getSentryServerSetup,
   isPaymentProvider,
   type PaymentProviderId,
 } from "@better-t-stack/types";
@@ -306,6 +307,8 @@ export async function displayPostInstallInstructions(
   if (lintingInstructions) output += `\n${lintingInstructions.trim()}\n`;
   if (pwaInstructions) output += `\n${pwaInstructions.trim()}\n`;
   if (starlightInstructions) output += `\n${starlightInstructions.trim()}\n`;
+  const telemetryInstructions = getTelemetryInstructions(config);
+  if (telemetryInstructions) output += `\n${telemetryInstructions.trim()}\n`;
   if (clerkInstructions) output += `\n${clerkInstructions.trim()}\n`;
   if (betterAuthConvexInstructions) output += `\n${betterAuthConvexInstructions.trim()}\n`;
   if (paymentsInstructions) output += `\n${paymentsInstructions.trim()}\n`;
@@ -620,6 +623,36 @@ function getStarlightInstructions(runCmd: string) {
   )} Start docs site: ${`cd apps/docs && ${runCmd} dev`}\n${pc.cyan(
     "•",
   )} Build docs site: ${`cd apps/docs && ${runCmd} build`}`;
+}
+
+function getTelemetryInstructions(config: ProjectConfig) {
+  const hasSentry = config.addons.includes("sentry");
+  const hasPosthog = config.addons.includes("posthog");
+  if (!hasSentry && !hasPosthog) return "";
+
+  const frontend = config.frontend.find((value) =>
+    (webFrontends as readonly string[]).includes(value),
+  );
+  const prefix =
+    frontend === "next"
+      ? "NEXT_PUBLIC_"
+      : frontend === "nuxt"
+        ? "NUXT_PUBLIC_"
+        : frontend === "svelte" || frontend === "astro"
+          ? "PUBLIC_"
+          : "VITE_";
+
+  const lines = [pc.bold("Monitoring and analytics:")];
+  if (hasSentry) {
+    const serverDsn =
+      getSentryServerSetup(config) === "none" ? "" : " and SENTRY_DSN in apps/server/.env";
+    lines.push(`${pc.cyan("•")} Sentry: set ${prefix}SENTRY_DSN in apps/web/.env${serverDsn}`);
+  }
+  if (hasPosthog) {
+    lines.push(`${pc.cyan("•")} PostHog: set ${prefix}POSTHOG_PROJECT_TOKEN in apps/web/.env`);
+  }
+  lines.push(pc.dim("   Both stay disabled until these are set. The README covers source maps."));
+  return lines.join("\n");
 }
 
 function getI18nInstructions(runCmd: string, config: ProjectConfig) {
