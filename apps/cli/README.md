@@ -137,7 +137,15 @@ Each web or backend app gets its own dev port, starting at 3002 and skipping por
 
 The new app inherits the project's i18n library, auth, API client and addons. Addons tied to one web app (PWA, Tauri, Electrobun) stay on that app, and a backend or mobile app skips web-only addons such as Turnstile. With evlog or Axiom, a new backend, or a Next.js, Nuxt, SvelteKit, TanStack Start or Astro app, gets its own logger under the service name `<project>-<app>`.
 
-Projects deployed with Alchemy (`packages/infra`) need one manual step. The new app gets its own `dev` script and builds on its own, but `alchemy.run.ts` doesn't deploy it until you add it there. The CLI says so when it applies. On a Cloudflare Workers server, env comes from Worker bindings, so the CLI also asks you to add the new origin to the server's CORS and `trustedOrigins` yourself.
+In projects deployed with Alchemy (`packages/infra`), an Astro app on Cloudflare is added to `alchemy.run.ts` for you, since Alchemy is what builds it: Alchemy dev runs it on its own port, and `alchemy deploy` deploys it. On a Cloudflare Workers server, set its deployed URL in the server's `CORS_ORIGIN` yourself.
+
+#### Open gaps: `generate app` with Alchemy
+
+`create` writes a complete `alchemy.run.ts` for every supported target. `generate app` edits the existing one only in the case above. Everything else needs a manual step, and the CLI says so when it applies:
+
+- Every other web app (TanStack Router, React Router, TanStack Start, Next.js, Nuxt, SvelteKit, Solid), and an Astro app on Prisma or AWS, gets its own `dev` script and builds on its own, but isn't deployed until you add it to `alchemy.run.ts`.
+- A Workers backend app isn't run or deployed until you add it to `alchemy.run.ts`. Other backend apps in an Alchemy project aren't added either, and the CLI does not mention it.
+- On a Cloudflare Workers server, env comes from Worker bindings, so the new app's origin isn't added for you in dev or production: add it to the server's CORS and Better Auth `trustedOrigins` yourself. The deployed URL can't be filled in automatically, because the app already depends on the server's URL.
 
 Combinations that `create` rejects are rejected here too, before any file is written (for example a Nuxt app in a tRPC project).
 
