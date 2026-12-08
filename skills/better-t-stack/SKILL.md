@@ -54,7 +54,7 @@ If the folder already has a `bts.jsonc`, the project exists. Go to [Change an ex
 3. **Apply** after the user agrees: `bts_add_addons`, or `add-json` without `dryRun`.
 4. **Prove it runs** and **report**, as in steps 6 and 7 above.
 
-Choose `axiom`, `sentry`, `posthog`, `onesignal`, and `varlock` during project creation. They configure deployment infrastructure or environment loading. A workspace package (`package: "shared"`) scaffolds `packages/shared` with a manifest, the shared tsconfig and `src/index.ts`.
+Choose `axiom`, `sentry`, `posthog`, `onesignal`, `mastra`, `assistant-ui`, `copilotkit`, `turnstile`, `recaptcha`, the Better Auth plugin addons (`auth-*`), `varlock`, and `env-check` during project creation. They wire app entry points, auth screens, server endpoints, deployment infrastructure or environment loading. A workspace package (`package: "shared"`) scaffolds `packages/shared` with a manifest, the shared tsconfig and `src/index.ts`.
 
 ## Rules
 

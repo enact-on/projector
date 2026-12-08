@@ -242,6 +242,7 @@ React web apps (`tanstack-router`, `react-router`, `tanstack-start`, and `next`)
 - Change design tokens and global styles in `packages/ui/src/styles/globals.css`
 - Update shared primitives in `packages/ui/src/components/*`
 - Adjust shadcn aliases or style config in `packages/ui/components.json` and `apps/web/components.json`
+- Read the design tokens in the root `DESIGN.md`. It is generated from `globals.css` (light and dark colors, radius, and contrast pairs) so agents and designers can see the palette without parsing CSS. `globals.css` stays the source of truth: when you change a token there, update `DESIGN.md` to match. With the `oxlint` or `vite-plus` addon, `design:check` (chained into `check`) validates `DESIGN.md` and fails when it drifts from `globals.css`, and `@shadcn/lint` flags raw palette classes that bypass the tokens
 
 ### Add more shared components
 
@@ -468,7 +469,7 @@ Electrobun adds an `apps/desktop` workspace with its own `package.json`, `electr
   "backend": "<none|hono|express|fastify|elysia|nitro|convex|self>",
   "runtime": "<bun|node|workers|lambda|none>",
   "frontend": ["<tanstack-router|react-router|tanstack-start|next|nuxt|svelte|solid|astro|native-bare|native-uniwind|native-unistyles|none>"] ,
-  "addons": ["<pwa|tauri|electrobun|starlight|fumadocs|biome|lefthook|husky|mcp|turborepo|nx|vite-plus|ultracite|oxlint|eslint|opentui|wxt|skills|evlog|axiom|sentry|posthog|onesignal|mastra|assistant-ui|copilotkit|turnstile|recaptcha|auth-organization|auth-emails|auth-social|auth-two-factor|auth-passkey|auth-magic-link|auth-email-otp|auth-admin|none>"] ,
+  "addons": ["<pwa|tauri|electrobun|starlight|fumadocs|biome|lefthook|husky|mcp|turborepo|nx|vite-plus|ultracite|oxlint|eslint|commitlint|boundaries|dependency-cruiser|knip|bundle-analyzer|vitest|playwright|opentui|wxt|skills|evlog|axiom|sentry|posthog|onesignal|mastra|assistant-ui|copilotkit|turnstile|recaptcha|auth-organization|auth-emails|auth-social|auth-two-factor|auth-passkey|auth-magic-link|auth-email-otp|auth-admin|varlock|env-check|none>"] ,
   "examples": ["<ai|todo|none>"] ,
   "auth": <"better-auth"|"clerk"|"none">,
   "packageManager": "<bun|pnpm|npm>",
@@ -625,6 +626,8 @@ Notes:
   - `clerk`: Clerk provider setup and authentication components
 - **ORM/DB**: Drizzle/Prisma/Mongoose files added only when selected
 - **Extras**: `pnpm-workspace.yaml`, `bunfig.toml`, or `.npmrc` added based on package manager and choices
+- **Error handling**: every web app gets error pages by default: `error.tsx`, `global-error.tsx`, and `not-found.tsx` for Next.js, a shared route error component for TanStack Router, TanStack Start, and React Router, and the framework's own error page for Solid, SvelteKit, Nuxt, and Astro. Hono, Express, Fastify, and Elysia servers return JSON `404` and `500` responses instead of stack traces
+- **Shared validation**: with an API layer, input schemas live in `packages/api/src/schemas/*` as plain Zod objects. They import nothing from the database, so the web app can reuse them in forms while the server validates the same shapes
 - **Deploy**: Cloudflare, Prisma, or AWS deployment adds one `packages/infra/alchemy.run.ts` containing the selected application and database resources
 
 This reflects the actual files written by the CLI so new projects match what's documented here.
