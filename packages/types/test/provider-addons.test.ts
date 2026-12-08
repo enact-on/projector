@@ -94,9 +94,35 @@ describe("provider addon availability", () => {
     ).toContain("requires");
   });
 
+  test("class-based Cloudflare addons need a Cloudflare server deploy", () => {
+    for (const addon of [
+      "cloudflare-durable-objects",
+      "cloudflare-containers",
+      "cloudflare-sandboxes",
+    ] as const) {
+      expect(isProviderAddonAvailable(addon, { backend: "hono", serverDeploy: "cloudflare" })).toBe(
+        true,
+      );
+      expect(isProviderAddonAvailable(addon, { backend: "self", webDeploy: "cloudflare" })).toBe(
+        false,
+      );
+      expect(getProviderAddonIssue(addon, { backend: "self", webDeploy: "cloudflare" })).toContain(
+        "requires a Cloudflare server deployment",
+      );
+    }
+    expect(
+      isProviderAddonAvailable("cloudflare-kv", { backend: "self", webDeploy: "cloudflare" }),
+    ).toBe(true);
+  });
+
   test("collects the addons for a configuration", () => {
     expect(getProviderAddonsFor({})).toEqual([]);
-    expect(getProviderAddonsFor({ webDeploy: "cloudflare" })).toHaveLength(12);
+    // A web-only Cloudflare deploy has no server Worker to export Durable Object and
+    // container classes from, so the three class-based addons need a server deploy.
+    expect(getProviderAddonsFor({ webDeploy: "cloudflare" })).toHaveLength(9);
+    expect(getProviderAddonsFor({ webDeploy: "cloudflare" })).not.toContain(
+      "cloudflare-durable-objects",
+    );
     expect(getProviderAddonsFor({ serverDeploy: "cloudflare" })).toHaveLength(12);
     expect(getProviderAddonsFor({ serverDeploy: "aws" })).toHaveLength(10);
     expect(getProviderAddonsFor({ serverDeploy: "fly" })).toEqual([]);

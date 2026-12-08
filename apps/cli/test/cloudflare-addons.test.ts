@@ -269,6 +269,24 @@ describe("Cloudflare provider addons", () => {
     );
   });
 
+  it("rejects class-based Cloudflare addons on a self-hosted web Worker", async () => {
+    await expectRejected(
+      {
+        projectName: "cf-self-durable-objects",
+        frontend: ["next"],
+        backend: "self",
+        runtime: "none",
+        database: "postgres",
+        orm: "prisma",
+        dbSetup: "neon",
+        webDeploy: "cloudflare",
+        serverDeploy: "none",
+        addons: ["cloudflare-durable-objects"],
+      },
+      "requires a Cloudflare server deployment",
+    );
+  });
+
   it("emits Cloudflare addon modules into the self-hosted web Worker", async () => {
     const files = await generate({
       projectName: "cf-self-addon-modules",

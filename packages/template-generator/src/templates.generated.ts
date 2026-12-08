@@ -24153,6 +24153,20 @@ export default { fetch: app.fetch, queue: handleQueue };
 {{else if (eq runtime "workers")}}
 export default app;
 {{/if}}
+{{#if (eq runtime "workers")}}
+{{#if (includes addons "cloudflare-durable-objects")}}
+// Alchemy binds the COUNTER Durable Object to this class by name.
+export { Counter } from "./cloudflare/counter";
+{{/if}}
+{{#if (includes addons "cloudflare-containers")}}
+// Alchemy binds the CONTAINER container to this class by name.
+export { AppContainer } from "./cloudflare/app-container";
+{{/if}}
+{{#if (includes addons "cloudflare-sandboxes")}}
+// Alchemy binds the SANDBOX container to this class by name.
+export { Sandbox } from "./cloudflare/sandbox";
+{{/if}}
+{{/if}}
 {{/if}}
 `],
   ["backend/server/nitro/ai/server/routes/ai.post.ts.hbs", `import { devToolsMiddleware } from "@ai-sdk/devtools";
@@ -24284,6 +24298,18 @@ import { defineHandler } from "nitro";
 export default defineHandler(
   {{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare"))}}async (event) => (await createAuth()).handler(event.req as Request){{else}}(event) => auth.handler(event.req){{/if}},
 );
+`],
+  ["backend/server/nitro/cloudflare-classes/exports.cloudflare.ts.hbs", `// Nitro's cloudflare_module preset re-exports this file's named exports from the
+// Worker entry, where Alchemy binds Durable Object and container classes by name.
+{{#if (includes addons "cloudflare-durable-objects")}}
+export { Counter } from "./src/cloudflare/counter";
+{{/if}}
+{{#if (includes addons "cloudflare-containers")}}
+export { AppContainer } from "./src/cloudflare/app-container";
+{{/if}}
+{{#if (includes addons "cloudflare-sandboxes")}}
+export { Sandbox } from "./src/cloudflare/sandbox";
+{{/if}}
 `],
   ["backend/server/nitro/commet/server/routes/api/payments/commet/checkout.post.ts.hbs", `{{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare"))}}
 import { createAuth } from "@{{projectName}}/auth";
@@ -61467,4 +61493,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 985;
+export const TEMPLATE_COUNT = 986;

@@ -1,4 +1,4 @@
-import type { ProjectConfig } from "@better-t-stack/types";
+import { isCloudflareClassAddon, type ProjectConfig } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { type TemplateData, processTemplatesFromPrefix } from "./utils";
@@ -66,6 +66,16 @@ export async function processBackendTemplates(
         vfs,
         templates,
         "backend/server/nitro/commet",
+        "apps/server",
+        config,
+      );
+    }
+    // Durable Object and container classes must be exported from the Worker entry.
+    if (config.runtime === "workers" && config.addons.some(isCloudflareClassAddon)) {
+      processTemplatesFromPrefix(
+        vfs,
+        templates,
+        "backend/server/nitro/cloudflare-classes",
         "apps/server",
         config,
       );

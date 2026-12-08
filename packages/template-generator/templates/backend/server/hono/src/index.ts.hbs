@@ -344,4 +344,18 @@ export default { fetch: app.fetch, queue: handleQueue };
 {{else if (eq runtime "workers")}}
 export default app;
 {{/if}}
+{{#if (eq runtime "workers")}}
+{{#if (includes addons "cloudflare-durable-objects")}}
+// Alchemy binds the COUNTER Durable Object to this class by name.
+export { Counter } from "./cloudflare/counter";
+{{/if}}
+{{#if (includes addons "cloudflare-containers")}}
+// Alchemy binds the CONTAINER container to this class by name.
+export { AppContainer } from "./cloudflare/app-container";
+{{/if}}
+{{#if (includes addons "cloudflare-sandboxes")}}
+// Alchemy binds the SANDBOX container to this class by name.
+export { Sandbox } from "./cloudflare/sandbox";
+{{/if}}
+{{/if}}
 {{/if}}

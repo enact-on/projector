@@ -240,11 +240,30 @@ export function isProviderAddonImplemented(addon: Addons): boolean {
   return isProviderAddon(addon) && !UNIMPLEMENTED_PROVIDER_ADDON_IDS.includes(addon);
 }
 
+/**
+ * Cloudflare addons whose binding attaches to a class (Durable Object or container)
+ * that the Worker's main module must export. Hono and Nitro server Workers export them;
+ * the web Workers of self (fullstack) apps are built by each framework's adapter, which
+ * offers no reliable hook for extra exports, so these need a Cloudflare server deploy.
+ */
+export const CLOUDFLARE_CLASS_ADDONS = [
+  "cloudflare-durable-objects",
+  "cloudflare-containers",
+  "cloudflare-sandboxes",
+] as const satisfies readonly ProviderAddon[];
+
+const CLOUDFLARE_CLASS_ADDON_IDS: readonly Addons[] = CLOUDFLARE_CLASS_ADDONS;
+
+export function isCloudflareClassAddon(addon: Addons): boolean {
+  return CLOUDFLARE_CLASS_ADDON_IDS.includes(addon);
+}
+
 export function isProviderAddonAvailable(
   addon: ProviderAddon,
   config: ProviderAddonAvailabilityConfig,
 ): boolean {
   if (!isProviderAddonImplemented(addon)) return false;
+  if (isCloudflareClassAddon(addon)) return config.serverDeploy === "cloudflare";
   return PROVIDER_ADDON_AVAILABILITY[PROVIDER_ADDON_META[addon].provider](config);
 }
 
@@ -268,6 +287,9 @@ export function getProviderAddonIssue(
     return `The ${addon} addon (${label}) is not supported yet: the generator has no output for it.`;
   }
   if (isProviderAddonAvailable(addon, config)) return undefined;
+  if (isCloudflareClassAddon(addon)) {
+    return `The ${addon} addon (${label}) requires a Cloudflare server deployment: its class must be exported from the server Worker's entry, and self (fullstack) web Workers have no supported way to export it.`;
+  }
   return `The ${addon} addon (${label}) requires ${PROVIDER_ADDON_REQUIREMENT_LABELS[PROVIDER_ADDON_META[addon].provider]}.`;
 }
 
