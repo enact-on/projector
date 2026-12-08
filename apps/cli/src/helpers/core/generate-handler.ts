@@ -107,6 +107,9 @@ function buildProjectConfig(
     projectDir,
     relativePath: ".",
     addonOptions: detected.addonOptions,
+    // Templates branch on the shadcn base (Radix, Base UI, React Aria); the
+    // project's components in packages/ui were scaffolded for that base.
+    shadcn: detected.shadcn,
     database: detected.database,
     orm: detected.orm,
     backend: detected.backend,

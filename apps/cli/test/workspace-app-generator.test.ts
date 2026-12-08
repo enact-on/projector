@@ -104,6 +104,24 @@ const sharedInput = {
 } satisfies Omit<PlanWorkspaceAppInput, "kind" | "name" | "existingFiles" | "frontend" | "backend">;
 
 describe("planWorkspaceApp", () => {
+  it("renders the project's shadcn base in a generated React app", async () => {
+    const toggleFor = async (base: "radixui" | "react-aria" | undefined) => {
+      const result = await planWorkspaceApp({
+        ...sharedInput,
+        config: { ...baseConfig, shadcn: base ? { preset: "vega", base } : undefined },
+        kind: "frontend",
+        name: "admin",
+        frontend: "tanstack-router",
+        existingFiles: existingProjectFiles(),
+      });
+      return result.files.get("apps/admin/src/components/mode-toggle.tsx") ?? "";
+    };
+
+    expect(await toggleFor("radixui")).toContain("asChild");
+    expect(await toggleFor("react-aria")).not.toContain("render={");
+    expect(await toggleFor(undefined)).toContain("render={");
+  });
+
   describe("frontend kind", () => {
     const plan = () =>
       planWorkspaceApp({
