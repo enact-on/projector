@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-import RouteError from "@/components/route-error";
+import { RouteError } from "@/components/route-error";
 
 // Error boundary for every route segment below the root layout.
 export default function ErrorPage({ error, retry }: { error: unknown; retry: () => void }) {

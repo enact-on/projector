@@ -34801,7 +34801,7 @@ export default config;
 
 import { useEffect } from "react";
 
-import RouteError from "@/components/route-error";
+import { RouteError } from "@/components/route-error";
 
 // Error boundary for every route segment below the root layout.
 export default function ErrorPage({ error, retry }: { error: unknown; retry: () => void }) {
@@ -35345,7 +35345,7 @@ import type { Route } from "./+types/root";
 import "./index.css";
 import Header from "./components/header";
 import NotFound from "./components/not-found";
-import RouteError from "./components/route-error";
+import { RouteError } from "./components/route-error";
 import { ThemeProvider } from "./components/theme-provider";
 import { ThemeScript } from "@wrksz/themes/script";
 import { Toaster } from "@{{projectName}}/ui/components/sonner";
@@ -37278,7 +37278,7 @@ function describeError(error: unknown) {
 }
 
 /** Fallback UI rendered by the router's error boundary when a route throws. */
-export default function RouteError({ error, onRetry }: RouteErrorProps) {
+{{#unless (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}export {{/unless}}function RouteError({ error, onRetry }: RouteErrorProps) {
   const isDev = {{#if (includes frontend "next")}}process.env.NODE_ENV !== "production"{{else}}import.meta.env.DEV{{/if}};
   const stack = isDev && error instanceof Error ? error.stack : undefined;
 

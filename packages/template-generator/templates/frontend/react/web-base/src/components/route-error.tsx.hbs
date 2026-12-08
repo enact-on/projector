@@ -21,7 +21,7 @@ function describeError(error: unknown) {
 }
 
 /** Fallback UI rendered by the router's error boundary when a route throws. */
-export default function RouteError({ error, onRetry }: RouteErrorProps) {
+{{#unless (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}export {{/unless}}function RouteError({ error, onRetry }: RouteErrorProps) {
   const isDev = {{#if (includes frontend "next")}}process.env.NODE_ENV !== "production"{{else}}import.meta.env.DEV{{/if}};
   const stack = isDev && error instanceof Error ? error.stack : undefined;
 
