@@ -68,6 +68,14 @@ function hasAnalyzeConfig(vfs: VirtualFileSystem): boolean {
   return scripts?.analyze?.includes("vite.analyze.config.ts") ?? false;
 }
 
+/** Whether apps/web already serves OneSignal's worker, for `add knip` on an existing project. */
+function hasOneSignalWorker(vfs: VirtualFileSystem): boolean {
+  return (
+    vfs.exists("apps/web/public/OneSignalSDKWorker.js") ||
+    vfs.exists("apps/web/static/OneSignalSDKWorker.js")
+  );
+}
+
 function getWorkspaces(vfs: VirtualFileSystem, config: ProjectConfig): KnipWorkspaces {
   const { frontend } = config;
   const workspaces: KnipWorkspaces = {};
@@ -90,6 +98,10 @@ function getWorkspaces(vfs: VirtualFileSystem, config: ProjectConfig): KnipWorks
       // Route files are entry points. Knip's router plugin only finds them through the
       // generated route tree, which does not exist before the first dev or build run.
       entry.push("src/routes/**/*.{ts,tsx}");
+    }
+    if (config.addons.includes("onesignal") || hasOneSignalWorker(vfs)) {
+      // OneSignal's service worker is loaded by the browser from the site root, not imported.
+      entry.push(`${frontend.includes("svelte") ? "static" : "public"}/OneSignalSDKWorker.js`);
     }
     if (frontend.includes("svelte")) {
       // `#lib` is the barrel SvelteKit scaffolds for `$lib`-style imports; it starts empty.

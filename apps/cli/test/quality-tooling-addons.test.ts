@@ -177,7 +177,8 @@ describe("boundaries addon", () => {
       }),
       "eslint.architecture.config.js",
     );
-    expect(fullstack).toContain('const CLIENT_APPS = "__none__";');
+    // No separate client app: the constant would be unused, which oxlint and Biome reject.
+    expect(fullstack).not.toContain("CLIENT_APPS");
     expect(fullstack).toContain('type: "app-components", captured: { app: "web" }');
 
     const withNative = file(
@@ -306,6 +307,17 @@ describe("knip addon", () => {
 
     const varlock = await knipConfig({ addons: ["turborepo", "knip", "env-check", "varlock"] });
     expect(varlock.workspaces?.["apps/server"]).toBeUndefined();
+  });
+
+  it("lists OneSignal's service worker as an entry, because the browser loads it by URL", async () => {
+    const config = await knipConfig({ addons: ["turborepo", "knip", "onesignal"] });
+    expect(config.workspaces?.["apps/web"]?.entry).toContain("public/OneSignalSDKWorker.js");
+
+    const svelte = await knipConfig({
+      frontend: ["svelte"],
+      addons: ["turborepo", "knip", "onesignal"],
+    });
+    expect(svelte.workspaces?.["apps/web"]?.entry).toContain("static/OneSignalSDKWorker.js");
   });
 
   it("is added to an existing project", async () => {
