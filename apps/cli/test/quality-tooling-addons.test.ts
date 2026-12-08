@@ -375,6 +375,21 @@ describe("bundle-analyzer addon", () => {
     expect(sizeLimit(files)[0]?.limit).toBe("500 kB");
   });
 
+  it("raises the budget for the chat UIs and Better Auth screens", async () => {
+    const assistant = await bundleFiles({
+      frontend: ["tanstack-router"],
+      addons: ["turborepo", "bundle-analyzer", "mastra", "assistant-ui"],
+    });
+    // 275 kB scaffold + 275 kB for assistant-ui; Mastra runs on the server.
+    expect(sizeLimit(assistant)[0]?.limit).toBe("550 kB");
+
+    const auth = await bundleFiles({
+      frontend: ["tanstack-router"],
+      addons: ["turborepo", "bundle-analyzer", "auth-two-factor", "auth-passkey"],
+    });
+    expect(sizeLimit(auth)[0]?.limit).toBe("300 kB");
+  });
+
   it.each([
     ["i18next", "475 kB"],
     ["paraglide", "425 kB"],

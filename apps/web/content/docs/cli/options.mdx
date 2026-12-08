@@ -593,7 +593,7 @@ Where the report comes from:
 
 Production builds never load the analysis configs. The treemap covers only the client environment, so server code does not appear in it.
 
-The budget uses [size-limit](https://github.com/ai/size-limit) with its file plugin. It sums every client JavaScript chunk, brotli-compressed, as emitted by the framework's build. The starting budget is the measured scaffold size plus about 30%, with extra room for Sentry, PostHog and i18n.
+The budget uses [size-limit](https://github.com/ai/size-limit) with its file plugin. It sums every client JavaScript chunk, brotli-compressed, as emitted by the framework's build. The starting budget is the measured scaffold size plus about 30%, with extra room for each addon that ships client code: Sentry, PostHog, i18n, assistant-ui, CopilotKit, OneSignal, reCAPTCHA and the Better Auth screens. CopilotKit's allowance is large (about 3.85 MB) because its chat bundles shiki and mermaid as lazily loaded chunks, and the budget counts every chunk.
 
 Limitations:
 

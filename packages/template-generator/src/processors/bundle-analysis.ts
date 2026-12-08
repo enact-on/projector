@@ -87,10 +87,30 @@ const SETUPS = {
   },
 } satisfies Record<WebFrontend, AnalyzerSetup>;
 
-/** Client SDKs measured on the TanStack Router scaffold, rounded up. */
+/**
+ * Client SDKs and screens measured on the TanStack Router + Hono scaffold, rounded up.
+ * The newer entries are the measured brotli delta plus about 30%, rounded up to 5 kB.
+ * Mastra runs on the server and adds nothing to the client. OneSignal and reCAPTCHA load
+ * their SDKs from a CDN at runtime, so only their small loaders are counted.
+ */
 const ADDON_ALLOWANCE_KB = new Map<ProjectConfig["addons"][number], number>([
   ["sentry", 100],
   ["posthog", 125],
+  ["onesignal", 5],
+  ["recaptcha", 5],
+  // +209 kB: assistant-ui primitives, markdown rendering and the AI SDK client.
+  ["assistant-ui", 275],
+  // +2.95 MB: CopilotKit's chat ships shiki (one lazy chunk per highlighted language) and
+  // mermaid. Most of it loads only when a message needs it, but size-limit sums every chunk.
+  ["copilotkit", 3850],
+  ["auth-two-factor", 15],
+  ["auth-organization", 10],
+  ["auth-passkey", 10],
+  ["auth-admin", 5],
+  ["auth-emails", 5],
+  ["auth-email-otp", 5],
+  ["auth-magic-link", 5],
+  ["auth-social", 5],
 ]);
 /**
  * i18n runtimes. i18next with react-i18next was measured on the Next.js scaffold (+70 kB);
