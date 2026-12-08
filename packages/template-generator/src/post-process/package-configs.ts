@@ -39,7 +39,7 @@ type PackageJson = {
   [key: string]: JsonValue | undefined;
 };
 
-type PackageManagerConfig = {
+export type PackageManagerConfig = {
   dev: string;
   build: string;
   checkTypes: string;
@@ -380,7 +380,7 @@ function getUpdatedWorkspaces(
   return packages;
 }
 
-function getPackageManagerConfig(
+export function getPackageManagerConfig(
   packageManager: ProjectConfig["packageManager"],
   options: { hasTurborepo: boolean; hasNx: boolean; hasVitePlus: boolean },
 ): PackageManagerConfig {

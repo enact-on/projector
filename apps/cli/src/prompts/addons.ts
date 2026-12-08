@@ -151,6 +151,10 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
       label = "knip";
       hint = "Find unused files, exports and dependencies with lint:unused";
       break;
+    case "bundle-analyzer":
+      label = "Bundle Analyzer";
+      hint = "Client bundle treemaps with analyze and size budgets with size";
+      break;
     case "varlock":
       label = "Varlock";
       hint = "Validate environment variables and generate typed accessors";
@@ -180,6 +184,7 @@ const ADDON_GROUPS = {
     "boundaries",
     "dependency-cruiser",
     "knip",
+    "bundle-analyzer",
   ],
   Documentation: ["starlight", "fumadocs"],
   "Platform Extensions": ["pwa", "tauri", "electrobun", "opentui", "wxt"],

@@ -158,6 +158,7 @@ const ADD_TEXT_FILE_PATHS = [
   "apps/web/src/root.tsx",
   "apps/web/src/app/layout.tsx",
   "lefthook.yml",
+  "knip.json",
 ];
 
 const HOOK_ADDONS = ["husky", "lefthook"] as const satisfies readonly Addons[];

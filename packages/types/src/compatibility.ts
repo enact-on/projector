@@ -172,6 +172,16 @@ export const ADDON_COMPATIBILITY = {
   boundaries: [],
   "dependency-cruiser": [],
   knip: [],
+  "bundle-analyzer": [
+    "tanstack-router",
+    "react-router",
+    "tanstack-start",
+    "next",
+    "nuxt",
+    "svelte",
+    "solid",
+    "astro",
+  ],
   none: [],
 } as const;
 
@@ -401,6 +411,26 @@ export function validateSentryCompatibility(config: { webDeploy?: WebDeploy }): 
       isCompatible: false,
       reason:
         "The sentry addon does not support '--web-deploy cloudflare' yet. Use another web deploy target or 'none'.",
+    };
+  }
+  return { isCompatible: true };
+}
+
+/**
+ * Astro deployed to Cloudflare or Prisma has no `build` script in apps/web: Alchemy builds
+ * it with the deploy adapter, so there is no client build to analyze or measure locally.
+ */
+export function validateBundleAnalyzerCompatibility(config: {
+  frontend?: readonly Frontend[];
+  webDeploy?: WebDeploy;
+}): AddonCompatibility {
+  if (
+    config.frontend?.includes("astro") &&
+    (config.webDeploy === "cloudflare" || config.webDeploy === "prisma")
+  ) {
+    return {
+      isCompatible: false,
+      reason: `The bundle-analyzer addon does not support Astro with '--web-deploy ${config.webDeploy}': Alchemy builds the site during deploy, so there is no local client build to measure.`,
     };
   }
   return { isCompatible: true };

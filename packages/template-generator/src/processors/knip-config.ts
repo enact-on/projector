@@ -60,6 +60,14 @@ function getEnvSpecApps(vfs: VirtualFileSystem, config: ProjectConfig) {
   return new Set<string>(APPS.filter((app) => vfs.exists(`${app}/package.json`)));
 }
 
+/** Whether apps/web already runs bundle-analyzer's config, for `add knip` on an existing project. */
+function hasAnalyzeConfig(vfs: VirtualFileSystem): boolean {
+  const scripts = vfs.readJson<{ scripts?: Record<string, string> }>(
+    "apps/web/package.json",
+  )?.scripts;
+  return scripts?.analyze?.includes("vite.analyze.config.ts") ?? false;
+}
+
 function getWorkspaces(vfs: VirtualFileSystem, config: ProjectConfig): KnipWorkspaces {
   const { frontend } = config;
   const workspaces: KnipWorkspaces = {};
@@ -71,6 +79,13 @@ function getWorkspaces(vfs: VirtualFileSystem, config: ProjectConfig): KnipWorks
     // SvelteKit read by the framework itself.
     const entry = ["src/env.ts"];
     if (envSpecApps.has("apps/web")) entry.push("src/env.schema.ts");
+    if (
+      frontend.includes("react-router") &&
+      (config.addons.includes("bundle-analyzer") || hasAnalyzeConfig(vfs))
+    ) {
+      // bundle-analyzer's config, which knip does not follow through `react-router build --config`.
+      entry.push("vite.analyze.config.ts");
+    }
     if (frontend.some((value) => TANSTACK_FRONTENDS.has(value))) {
       // Route files are entry points. Knip's router plugin only finds them through the
       // generated route tree, which does not exist before the first dev or build run.

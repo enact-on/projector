@@ -472,6 +472,7 @@ Additional features to include:
 - `boundaries`: JS Boundaries architecture rules for the monorepo, run with `lint:architecture`
 - `dependency-cruiser`: Circular, unresolvable and undeclared imports per workspace, run with `lint:deps`
 - `knip`: Unused files, exports and dependencies, run with `lint:unused`
+- `bundle-analyzer`: Client bundle reports with `analyze` and a size budget with `size`
 - `turborepo`: Turborepo monorepo setup
 - `nx`: Nx monorepo setup
 - `vite-plus`: Vite+ unified toolchain, workspace task runner, linting, formatting, and optional native Git hooks
@@ -556,6 +557,31 @@ The generated config fills the gaps in Knip's framework plugins:
 - Each web app's `src/env.ts` is an entry.
 - Expo's optional `expo-updates` is ignored.
 - `prisma.config.ts` is read as a plain file, so Knip runs without a `DATABASE_URL`.
+
+### Bundle Analyzer
+
+The `bundle-analyzer` addon adds two root scripts for the web app:
+
+- `analyze` builds the app and writes a report of its client bundle.
+- `size` builds the app and fails when its client JavaScript exceeds the budget in `apps/web/.size-limit.json`.
+
+Where the report comes from:
+
+| Frontend                                                        | Report                                                                                                                                                     | Written to                           |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| TanStack Router, TanStack Start, React Router, Solid, SvelteKit | [rollup-plugin-visualizer](https://github.com/btd/rollup-plugin-visualizer) treemap via `vite.analyze.config.ts`, which extends the app's `vite.config.ts` | `apps/web/stats/client.html`         |
+| Astro                                                           | The same treemap via `astro.analyze.config.mjs`                                                                                                            | `apps/web/stats/client.html`         |
+| Next.js                                                         | `next analyze --output` (run `next analyze` for the interactive viewer)                                                                                    | `apps/web/.next/diagnostics/analyze` |
+| Nuxt                                                            | `nuxt analyze --no-serve`                                                                                                                                  | The path Nuxt prints                 |
+
+Production builds never load the analysis configs. The treemap covers only the client environment, so server code does not appear in it.
+
+The budget uses [size-limit](https://github.com/ai/size-limit) with its file plugin. It sums every client JavaScript chunk, brotli-compressed, as emitted by the framework's build. The starting budget is the measured scaffold size plus about 30%, with extra room for Sentry, PostHog and i18n.
+
+Limitations:
+
+- Next.js's analyzer only supports Turbopack. With Paraglide, which builds Next.js with webpack, the project gets the budget but no `analyze` script.
+- Astro deployed to Cloudflare or Prisma is not supported, because Alchemy builds it during deploy and there is no local client build.
 
 ### commitlint
 

@@ -921,6 +921,14 @@ export const TECH_OPTIONS: TechOptions = {
       default: false,
     },
     {
+      id: "bundle-analyzer",
+      name: "Bundle Analyzer",
+      description: "Client bundle treemaps with analyze and size budgets with size",
+      icon: "",
+      color: "from-sky-500 to-indigo-600",
+      default: false,
+    },
+    {
       id: "varlock",
       name: "Varlock",
       description: "Environment schemas, validation, and typed accessors",

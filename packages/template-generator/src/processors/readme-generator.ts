@@ -732,6 +732,8 @@ function generateFeaturesList(
     "dependency-cruiser":
       "- **dependency-cruiser** - Circular, missing and undeclared imports caught per workspace",
     knip: "- **Knip** - Unused files, exports and dependencies reported across the monorepo",
+    "bundle-analyzer":
+      "- **Bundle Analyzer** - Client bundle treemaps and a size budget for the web app",
     "env-check": "- **Env check** - `.env` files linted against each app's Zod spec",
   } satisfies Record<string, string>;
 
@@ -1406,6 +1408,16 @@ It also warns when a package is listed in more than one dependency section. The 
     sections.push(`## Unused Code
 
 \`${runCmd} lint:unused\` runs [Knip](https://knip.dev) across every workspace. It fails on unused files and exports, on packages imported without being declared, and on imports that do not resolve. Unused dependencies, unused exported types and duplicate exports are reported as warnings. The configuration lives in \`knip.json\`.
+
+`);
+  }
+  if (addons.includes("bundle-analyzer")) {
+    sections.push(`## Bundle Size
+
+- \`${runCmd} analyze\` builds the web app and writes a report of what its client bundle contains.
+- \`${runCmd} size\` builds the web app and fails when its client JavaScript, summed over every chunk and brotli-compressed, exceeds the budget in \`apps/web/.size-limit.json\`.
+
+The budget starts at the scaffold's size plus some headroom. Lower it as you trim the bundle, and raise it deliberately when a new dependency is worth the weight. Run \`size\` in CI to catch regressions.
 
 `);
   }

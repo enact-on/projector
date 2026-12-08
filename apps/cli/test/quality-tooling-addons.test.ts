@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
 
+import { validateBundleAnalyzerCompatibility } from "@better-t-stack/types";
 import fs from "fs-extra";
 
 import { add, create, createVirtual } from "../src/index";
@@ -314,5 +315,119 @@ describe("knip addon", () => {
     expect(await fs.pathExists(join(projectDir, "knip.json"))).toBe(true);
     const pkg = await fs.readJson(join(projectDir, "package.json"));
     expect(pkg.scripts["lint:unused"]).toBe("knip");
+  });
+});
+
+type SizeLimitCheck = { name: string; path: string[]; limit: string };
+type Scripts = { scripts: Record<string, string>; devDependencies?: Record<string, string> };
+
+async function bundleFiles(overrides: Partial<CreateOptions>) {
+  return generate({ addons: ["turborepo", "bundle-analyzer"], ...overrides });
+}
+
+function sizeLimit(files: Map<string, string>) {
+  return JSON.parse(file(files, "apps/web/.size-limit.json")) as SizeLimitCheck[];
+}
+
+describe("bundle-analyzer addon", () => {
+  it("adds a Vite analysis config, a size budget and root scripts", async () => {
+    const files = await bundleFiles({ frontend: ["tanstack-router"] });
+    const analyzeConfig = file(files, "apps/web/vite.analyze.config.ts");
+    expect(analyzeConfig).toContain('from "rollup-plugin-visualizer"');
+    expect(analyzeConfig).toContain('import viteConfig from "./vite.config"');
+    expect(analyzeConfig).toContain('environment.name === "client"');
+    expect(file(files, "apps/web/stats/.gitignore")).toBe("*\n!.gitignore\n");
+
+    const web = JSON.parse(file(files, "apps/web/package.json")) as Scripts;
+    expect(web.scripts.analyze).toEndWith("vite build --config vite.analyze.config.ts");
+    expect(web.scripts.size).toBe("bun run build && size-limit");
+    expect(Object.keys(web.devDependencies ?? {})).toEqual(
+      expect.arrayContaining(["size-limit", "@size-limit/file", "rollup-plugin-visualizer"]),
+    );
+
+    const root = JSON.parse(file(files, "package.json")) as Scripts;
+    expect(root.scripts.size).toBe("bun run --filter web size");
+    expect(root.scripts.analyze).toBe("bun run --filter web analyze");
+
+    const [check] = sizeLimit(files);
+    expect(check?.path).toEqual(["dist/assets/*.js"]);
+    expect(check?.limit).toBe("275 kB");
+  });
+
+  it("raises the budget for client SDKs measured on the scaffold", async () => {
+    const files = await bundleFiles({
+      frontend: ["tanstack-router"],
+      addons: ["turborepo", "bundle-analyzer", "sentry", "posthog"],
+    });
+    expect(sizeLimit(files)[0]?.limit).toBe("500 kB");
+  });
+
+  it("uses the framework's own analyzer for Next.js and Nuxt, without serving it", async () => {
+    const next = await bundleFiles({ frontend: ["next"] });
+    expect((JSON.parse(file(next, "apps/web/package.json")) as Scripts).scripts.analyze).toEndWith(
+      "next analyze --output",
+    );
+    expect(next.has("apps/web/vite.analyze.config.ts")).toBe(false);
+    expect(sizeLimit(next)[0]?.path).toEqual([".next/static/**/*.js"]);
+
+    const nuxt = await bundleFiles({ frontend: ["nuxt"] });
+    expect((JSON.parse(file(nuxt, "apps/web/package.json")) as Scripts).scripts.analyze).toEndWith(
+      "nuxt analyze --no-serve",
+    );
+  });
+
+  it("keeps the budget but skips the Turbopack-only analyzer when Paraglide builds Next.js", async () => {
+    const files = await bundleFiles({ frontend: ["next"], i18n: "paraglide" });
+    const web = JSON.parse(file(files, "apps/web/package.json")) as Scripts;
+    expect(web.scripts.analyze).toBeUndefined();
+    expect(web.scripts.size).toBeDefined();
+    expect((JSON.parse(file(files, "package.json")) as Scripts).scripts.analyze).toBeUndefined();
+  });
+
+  it("merges into Astro's vite.plugins and imports from vite-plus when Vite+ is used", async () => {
+    const astro = await bundleFiles({ frontend: ["astro"] });
+    expect(file(astro, "apps/web/astro.analyze.config.mjs")).toContain(
+      'import appConfig from "./astro.config.mjs"',
+    );
+
+    const vitePlus = await generate({
+      frontend: ["tanstack-router"],
+      addons: ["vite-plus", "bundle-analyzer"],
+    });
+    expect(file(vitePlus, "apps/web/vite.analyze.config.ts")).toContain('from "vite-plus"');
+  });
+
+  it("rejects Astro sites that Alchemy builds during deploy", () => {
+    const result = validateBundleAnalyzerCompatibility({
+      frontend: ["astro"],
+      webDeploy: "cloudflare",
+    });
+    expect(result.isCompatible).toBe(false);
+    expect(validateBundleAnalyzerCompatibility({ frontend: ["astro"] }).isCompatible).toBe(true);
+  });
+
+  it("lists React Router's analysis config as a knip entry, on create and on add", async () => {
+    const files = await generate({
+      frontend: ["react-router"],
+      addons: ["turborepo", "knip", "bundle-analyzer"],
+    });
+    const knip = JSON.parse(file(files, "knip.json")) as KnipConfig;
+    expect(knip.workspaces?.["apps/web"]?.entry).toContain("vite.analyze.config.ts");
+
+    const projectDir = join(SMOKE_DIR, "bundle-analyzer-add");
+    const created = await create(projectDir, {
+      ...baseConfig,
+      projectName: undefined,
+      frontend: ["react-router"],
+      addons: ["turborepo", "knip"],
+      directoryConflict: "overwrite",
+      disableAnalytics: true,
+    } as CreateOptions);
+    if (created.isErr()) throw created.error;
+    const added = await add({ projectDir, addons: ["bundle-analyzer"], install: false });
+    expect(added.success).toBe(true);
+    const patched = (await fs.readJson(join(projectDir, "knip.json"))) as KnipConfig;
+    expect(patched.workspaces?.["apps/web"]?.entry).toContain("vite.analyze.config.ts");
+    expect(await fs.pathExists(join(projectDir, "apps/web/.size-limit.json"))).toBe(true);
   });
 });

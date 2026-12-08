@@ -1,4 +1,5 @@
 import { expect } from "bun:test";
+import { randomBytes } from "node:crypto";
 import path from "node:path";
 
 import { execa } from "execa";
@@ -81,5 +82,36 @@ export async function validateKnip(sample: SelectedBuildSample, projectDir: stri
     expect(output).toContain("knip-probe.ts");
   } finally {
     await fs.remove(orphan);
+  }
+}
+
+/**
+ * bundle-analyzer: the scaffold fits its client JS budget, `analyze` writes a report, and
+ * an incompressible payload pulled into the client entry breaks the budget.
+ */
+export async function validateBundleAnalyzer(sample: SelectedBuildSample, projectDir: string) {
+  if (!sample.config.addons?.includes("bundle-analyzer")) return;
+  if (!sample.config.frontend?.includes("tanstack-router")) return;
+
+  await runCommand(sample.name, projectDir, sample.packageManager, ["run", "size"]);
+  await runCommand(sample.name, projectDir, sample.packageManager, ["run", "analyze"]);
+  expect(await fs.pathExists(path.join(projectDir, "apps/web/stats/client.html"))).toBe(true);
+
+  const entry = path.join(projectDir, "apps/web/src/main.tsx");
+  const probe = path.join(projectDir, "apps/web/src/size-probe.ts");
+  const original = await fs.readFile(entry, "utf8");
+  // Random bytes do not compress, so 600 kB of them exceeds any scaffold budget.
+  const payload = randomBytes(450_000).toString("base64");
+  await fs.outputFile(probe, `export const payload = "${payload}";\n`);
+  await fs.writeFile(
+    entry,
+    `import { payload } from "./size-probe";\nconsole.debug(payload.length);\n${original}`,
+  );
+  try {
+    const output = await runScriptExpectingFailure(sample, projectDir, "size");
+    expect(output).toContain("Size limit");
+  } finally {
+    await fs.writeFile(entry, original);
+    await fs.remove(probe);
   }
 }

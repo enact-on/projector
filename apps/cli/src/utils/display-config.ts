@@ -99,6 +99,7 @@ const VALUE_LABELS = {
   posthog: "PostHog",
   turnstile: "Cloudflare Turnstile",
   varlock: "Varlock",
+  "bundle-analyzer": "Bundle Analyzer",
   knip: "knip",
   "dependency-cruiser": "dependency-cruiser",
   boundaries: "JS Boundaries",

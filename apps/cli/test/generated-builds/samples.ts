@@ -507,6 +507,7 @@ const buildSamples: BuildSample[] = [
         "boundaries",
         "dependency-cruiser",
         "knip",
+        "bundle-analyzer",
         "env-check",
         "husky",
         "commitlint",

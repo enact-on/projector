@@ -100,6 +100,7 @@ export const AddonsSchema = z
     "boundaries",
     "dependency-cruiser",
     "knip",
+    "bundle-analyzer",
     "none",
   ])
   .describe("Additional addons");

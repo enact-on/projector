@@ -19,6 +19,7 @@ import {
   supportsConvexBetterAuth,
   isFrontendAllowedWithBackend,
   validateAddonCompatibility,
+  validateBundleAnalyzerCompatibility,
   validateSentryCompatibility,
   validateTurnstileCompatibility,
   supportsPrismaWebDeploy,
@@ -179,6 +180,14 @@ function getAddonIssue(stack: StackState, addon: StackState["addons"][number]) {
     !stack.addons.includes("lefthook")
   ) {
     return "commitlint runs from a commit-msg hook: select Husky or Lefthook first";
+  }
+
+  if (addon === "bundle-analyzer") {
+    const deployResult = validateBundleAnalyzerCompatibility({
+      frontend: getStackFrontends(stack),
+      webDeploy: stack.webDeploy,
+    });
+    if (!deployResult.isCompatible) return deployResult.reason ?? "Incompatible addon";
   }
 
   if (addon === "sentry") {
