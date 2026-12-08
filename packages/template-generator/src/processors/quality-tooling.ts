@@ -28,6 +28,15 @@ export function processQualityToolingDeps(vfs: VirtualFileSystem, config: Projec
     });
   }
 
+  if (config.addons.includes("dependency-cruiser")) {
+    addPackageDependency({
+      vfs,
+      packagePath: "package.json",
+      devDependencies: ["dependency-cruiser"],
+    });
+    addRootScripts(vfs, { "lint:deps": "node scripts/check-deps.mjs" });
+  }
+
   if (config.addons.includes("boundaries")) {
     addPackageDependency({
       vfs,

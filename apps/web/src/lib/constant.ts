@@ -905,6 +905,14 @@ export const TECH_OPTIONS: TechOptions = {
       default: false,
     },
     {
+      id: "dependency-cruiser",
+      name: "dependency-cruiser",
+      description: "Catch circular, missing and undeclared imports with lint:deps",
+      icon: "",
+      color: "from-orange-500 to-amber-700",
+      default: false,
+    },
+    {
       id: "varlock",
       name: "Varlock",
       description: "Environment schemas, validation, and typed accessors",

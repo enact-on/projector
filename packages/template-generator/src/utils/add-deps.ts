@@ -130,6 +130,7 @@ export const dependencyVersionMap = {
 
   husky: "^9.1.7",
   "@typescript-eslint/parser": "^8.70.1",
+  "dependency-cruiser": "^18.9.0",
   "eslint-plugin-boundaries": "^7.4.5",
   "eslint-import-resolver-typescript": "^4.4.6",
   "@commitlint/cli": "^21.3.0",

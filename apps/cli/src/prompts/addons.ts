@@ -143,6 +143,10 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
       label = "JS Boundaries";
       hint = "Enforce monorepo architecture rules with lint:architecture";
       break;
+    case "dependency-cruiser":
+      label = "dependency-cruiser";
+      hint = "Catch circular, missing and undeclared imports with lint:deps";
+      break;
     case "varlock":
       label = "Varlock";
       hint = "Validate environment variables and generate typed accessors";
@@ -170,6 +174,7 @@ const ADDON_GROUPS = {
     "lefthook",
     "commitlint",
     "boundaries",
+    "dependency-cruiser",
   ],
   Documentation: ["starlight", "fumadocs"],
   "Platform Extensions": ["pwa", "tauri", "electrobun", "opentui", "wxt"],

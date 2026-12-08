@@ -170,6 +170,7 @@ export const ADDON_COMPATIBILITY = {
   "env-check": [],
   commitlint: [],
   boundaries: [],
+  "dependency-cruiser": [],
   none: [],
 } as const;
 

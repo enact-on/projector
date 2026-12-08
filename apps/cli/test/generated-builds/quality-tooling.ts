@@ -42,3 +42,24 @@ export async function validateArchitectureLint(sample: SelectedBuildSample, proj
     await fs.remove(probe);
   }
 }
+
+/**
+ * dependency-cruiser: every workspace passes as scaffolded, and an import cycle fails.
+ */
+export async function validateDependencyCruiser(sample: SelectedBuildSample, projectDir: string) {
+  if (!sample.config.addons?.includes("dependency-cruiser")) return;
+
+  await runCommand(sample.name, projectDir, sample.packageManager, ["run", "lint:deps"]);
+
+  const first = path.join(projectDir, "packages/api/src/cycle-probe-a.ts");
+  const second = path.join(projectDir, "packages/api/src/cycle-probe-b.ts");
+  await fs.outputFile(first, 'import { b } from "./cycle-probe-b";\nexport const a = () => b;\n');
+  await fs.outputFile(second, 'import { a } from "./cycle-probe-a";\nexport const b = () => a;\n');
+  try {
+    const output = await runScriptExpectingFailure(sample, projectDir, "lint:deps");
+    expect(output).toContain("no-circular");
+  } finally {
+    await fs.remove(first);
+    await fs.remove(second);
+  }
+}

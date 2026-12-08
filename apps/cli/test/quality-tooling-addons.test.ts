@@ -199,3 +199,36 @@ describe("boundaries addon", () => {
     expect(pkg.devDependencies["eslint-plugin-boundaries"]).toBeDefined();
   });
 });
+
+describe("dependency-cruiser addon", () => {
+  it("adds the shared config, the per-workspace runner and lint:deps", async () => {
+    const files = await generate({ addons: ["turborepo", "dependency-cruiser"] });
+    const config = file(files, ".dependency-cruiser.cjs");
+    for (const rule of [
+      "no-circular",
+      "not-to-unresolvable",
+      "no-non-package-json",
+      "not-to-dev-dep",
+      "no-duplicate-dep-types",
+    ]) {
+      expect(config).toContain(`name: "${rule}"`);
+    }
+    expect(file(files, "scripts/check-deps.mjs")).toContain("DEPCRUISE_BUNDLED");
+    const pkg = JSON.parse(file(files, "package.json")) as {
+      scripts: Record<string, string>;
+      devDependencies: Record<string, string>;
+    };
+    expect(pkg.scripts["lint:deps"]).toBe("node scripts/check-deps.mjs");
+    expect(pkg.devDependencies["dependency-cruiser"]).toBeDefined();
+  });
+
+  it("is added to an existing project", async () => {
+    const projectDir = await createOnDisk("depcruise-add", ["turborepo"]);
+    const added = await add({ projectDir, addons: ["dependency-cruiser"], install: false });
+    expect(added.success).toBe(true);
+    expect(await fs.pathExists(join(projectDir, ".dependency-cruiser.cjs"))).toBe(true);
+    expect(await fs.pathExists(join(projectDir, "scripts/check-deps.mjs"))).toBe(true);
+    const pkg = await fs.readJson(join(projectDir, "package.json"));
+    expect(pkg.scripts["lint:deps"]).toBe("node scripts/check-deps.mjs");
+  });
+});

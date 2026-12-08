@@ -470,6 +470,7 @@ Additional features to include:
 - `husky`: Git hooks with Husky
 - `commitlint`: Conventional Commits checked in the commit-msg hook (requires `husky` or `lefthook`)
 - `boundaries`: JS Boundaries architecture rules for the monorepo, run with `lint:architecture`
+- `dependency-cruiser`: Circular, unresolvable and undeclared imports per workspace, run with `lint:deps`
 - `turborepo`: Turborepo monorepo setup
 - `nx`: Nx monorepo setup
 - `vite-plus`: Vite+ unified toolchain, workspace task runner, linting, formatting, and optional native Git hooks
@@ -524,6 +525,19 @@ The `boundaries` addon writes `eslint.architecture.config.js` and a `lint:archit
 - Inside an app, components never import route modules, and `lib/`, `utils/` and `hooks/` import neither.
 
 The config is standalone and runs next to Biome, Oxlint, Ultracite or the ESLint addon without changing their setup. It checks TypeScript files; `.vue`, `.svelte` and `.astro` files are not parsed.
+
+### dependency-cruiser
+
+The `dependency-cruiser` addon adds `.dependency-cruiser.cjs` and a `lint:deps` script. The script runs dependency-cruiser once in each app and package, with that workspace's own `tsconfig.json` (for aliases such as `@/`) and `package.json` (for declared dependencies). It fails on:
+
+- circular imports (type-only cycles are allowed);
+- imports that do not resolve;
+- packages a workspace uses without declaring them;
+- devDependencies imported by the server or by packages.
+
+Bundled apps may import devDependencies. Modules that frameworks generate or provide virtually are skipped: the TanStack route tree, React Router types, Prisma and Convex generated code, `virtual:` modules, and SvelteKit, Nuxt and Astro aliases.
+
+It complements `boundaries`: dependency-cruiser checks that imports are sound, and JS Boundaries checks that they follow the architecture.
 
 ### commitlint
 

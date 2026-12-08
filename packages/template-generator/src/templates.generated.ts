@@ -385,6 +385,133 @@ pnpm exec commitlint --edit "$1"
 npx --no -- commitlint --edit "$1"
 {{/if}}
 `],
+  ["addons/dependency-cruiser/.dependency-cruiser.cjs", `// Dependency rules for every workspace in this monorepo, checked by dependency-cruiser.
+// \`lint:deps\` runs it once per app and package, with that workspace's tsconfig and
+// package.json. Docs: https://github.com/sverweij/dependency-cruiser/blob/main/doc/rules-reference.md
+//
+// Bundled apps (everything in apps/ except the server) may import devDependencies,
+// because the bundler inlines them. Servers and packages load theirs from node_modules.
+const bundled = process.env.DEPCRUISE_BUNDLED === "1";
+
+// Modules that frameworks generate at dev/build time or provide virtually. They do not
+// exist in a fresh checkout, and the framework's own typecheck covers them.
+const GENERATED_OR_VIRTUAL = [
+  String.raw\`(^|/)routeTree\\.gen$\`, // TanStack Router
+  String.raw\`(^|/)\\+types/\`, // React Router typegen
+  "/prisma/generated/", // prisma generate
+  "/convex/_generated/", // convex dev
+  "^virtual:", // Vite plugins
+  String.raw\`^\\$app/|^\\$env/|(^|/)\\$types$\`, // SvelteKit
+  "^#|^~/", // Nuxt
+  "^astro:", // Astro
+];
+
+/** @type {import("dependency-cruiser").IConfiguration} */
+module.exports = {
+  forbidden: [
+    {
+      name: "no-circular",
+      severity: "error",
+      comment:
+        "Circular imports make module load order fragile and usually mean two modules should be merged or split. Type-only cycles are ignored.",
+      from: {},
+      to: { circular: true, viaOnly: { dependencyTypesNot: ["type-only"] } },
+    },
+    {
+      name: "not-to-unresolvable",
+      severity: "error",
+      comment:
+        "The import does not resolve: the file is missing, or the package is not installed for this workspace. Add it to this workspace's package.json.",
+      from: {},
+      to: { couldNotResolve: true, pathNot: GENERATED_OR_VIRTUAL },
+    },
+    {
+      name: "no-non-package-json",
+      severity: "error",
+      comment:
+        "The package resolves through hoisting but is not declared in this workspace's package.json. Add it there.",
+      from: {},
+      to: { dependencyTypes: ["npm-no-pkg", "npm-unknown"] },
+    },
+    ...(bundled
+      ? []
+      : [
+          {
+            name: "not-to-dev-dep",
+            severity: "error",
+            comment:
+              "Runtime code imports a devDependency, which is missing from production installs. Move it to dependencies, or use \`import type\`.",
+            from: { pathNot: String.raw\`\\.(test|spec)\\.[cm]?[jt]sx?$\` },
+            to: {
+              dependencyTypes: ["npm-dev"],
+              dependencyTypesNot: ["type-only"],
+              pathNot: "node_modules/@types/",
+            },
+          },
+        ]),
+    {
+      name: "no-duplicate-dep-types",
+      severity: "warn",
+      comment: "The package is listed in more than one dependency section of package.json.",
+      from: {},
+      to: { moreThanOneDependencyType: true, dependencyTypesNot: ["type-only", "npm-peer"] },
+    },
+  ],
+  options: {
+    // Sibling workspaces get their own run, so imports of them are recorded but not followed.
+    doNotFollow: { path: ["node_modules", String.raw\`^\\.\\./\\.\\./(apps|packages)/\`] },
+    tsPreCompilationDeps: true,
+    combinedDependencies: false,
+    enhancedResolveOptions: {
+      exportsFields: ["exports"],
+      conditionNames: ["import", "require", "node", "default", "types"],
+      mainFields: ["module", "main", "types", "typings"],
+      extensions: [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json"],
+    },
+  },
+};
+`],
+  ["addons/dependency-cruiser/scripts/check-deps.mjs", `// Runs dependency-cruiser in each app and package, with that workspace's own tsconfig
+// (for path aliases such as \`@/\`) and package.json (for declared dependencies).
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+
+const root = process.cwd();
+const config = join(root, ".dependency-cruiser.cjs");
+const cruiserDir = join(root, "node_modules", "dependency-cruiser");
+const manifest = JSON.parse(readFileSync(join(cruiserDir, "package.json"), "utf8"));
+const depcruise = join(cruiserDir, manifest.bin.depcruise);
+const SOURCE_DIRS = ["src", "app", "components", "lib", "utils", "hooks", "contexts", "server"];
+
+let failed = false;
+for (const group of ["apps", "packages"]) {
+  const groupDir = join(root, group);
+  if (!existsSync(groupDir)) continue;
+  for (const entry of readdirSync(groupDir, { withFileTypes: true })) {
+    const dir = join(groupDir, entry.name);
+    if (!entry.isDirectory() || !existsSync(join(dir, "package.json"))) continue;
+    const sources = SOURCE_DIRS.filter((name) => existsSync(join(dir, name)));
+    if (sources.length === 0) continue;
+
+    const args = [...sources, "--config", relative(dir, config), "--output-type", "err"];
+    if (existsSync(join(dir, "tsconfig.json"))) args.push("--ts-config", "tsconfig.json");
+
+    console.log(\`\\n\${group}/\${entry.name}\`);
+    const result = spawnSync(process.execPath, [depcruise, ...args], {
+      cwd: dir,
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        DEPCRUISE_BUNDLED: group === "apps" && entry.name !== "server" ? "1" : "0",
+      },
+    });
+    if (result.status !== 0) failed = true;
+  }
+}
+
+process.exit(failed ? 1 : 0);
+`],
   ["addons/electrobun/apps/desktop/.gitignore", `.hutch/
 /artifacts/
 /build/
@@ -54603,4 +54730,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 900;
+export const TEMPLATE_COUNT = 902;

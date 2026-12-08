@@ -98,6 +98,7 @@ export const AddonsSchema = z
     "env-check",
     "commitlint",
     "boundaries",
+    "dependency-cruiser",
     "none",
   ])
   .describe("Additional addons");

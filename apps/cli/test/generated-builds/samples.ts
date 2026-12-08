@@ -502,7 +502,7 @@ const buildSamples: BuildSample[] = [
       api: "orpc",
       auth: "better-auth",
       payments: "none",
-      addons: ["turborepo", "boundaries", "env-check", "husky", "commitlint"],
+      addons: ["turborepo", "boundaries", "dependency-cruiser", "env-check", "husky", "commitlint"],
       examples: ["todo"],
     },
   },

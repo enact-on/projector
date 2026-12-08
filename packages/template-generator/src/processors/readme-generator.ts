@@ -729,6 +729,8 @@ function generateFeaturesList(
     posthog: "- **PostHog** - Product analytics, session recording, and feature flags",
     commitlint: "- **commitlint** - Conventional Commits checked on every commit message",
     boundaries: "- **JS Boundaries** - Architecture rules between apps, packages and layers",
+    "dependency-cruiser":
+      "- **dependency-cruiser** - Circular, missing and undeclared imports caught per workspace",
     "env-check": "- **Env check** - `.env` files linted against each app's Zod spec",
   } satisfies Record<string, string>;
 
@@ -1384,8 +1386,23 @@ When you add a variable, declare it in \`src/env.schema.ts\` and add it to \`.en
 }
 
 function generateArchitectureSection(runCmd: string, addons: ProjectConfig["addons"]): string {
-  if (!addons.includes("boundaries")) return "";
-  return `## Architecture Rules
+  const sections: string[] = [];
+  if (addons.includes("dependency-cruiser")) {
+    sections.push(`## Dependency Checks
+
+\`${runCmd} lint:deps\` runs [dependency-cruiser](https://github.com/sverweij/dependency-cruiser) in every app and package, with that workspace's own \`tsconfig.json\` and \`package.json\`. It fails on:
+
+- circular imports (type-only cycles are allowed);
+- imports that do not resolve;
+- packages a workspace uses without declaring them in its \`package.json\`;
+- devDependencies imported by server or package code. Bundled apps may import them.
+
+It also warns when a package is listed in more than one dependency section. The rules live in \`.dependency-cruiser.cjs\`.
+
+`);
+  }
+  if (!addons.includes("boundaries")) return sections.join("");
+  return `${sections.join("")}## Architecture Rules
 
 \`${runCmd} lint:architecture\` checks imports against the rules in \`eslint.architecture.config.js\`, using [JS Boundaries](https://www.jsboundaries.dev):
 
