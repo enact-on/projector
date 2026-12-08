@@ -1,19 +1,12 @@
 import path from "node:path";
 
 import {
-  ALCHEMY_RUN_FILE,
-  AUTH_PACKAGE_FILE,
+  appPlanningFilePaths,
   buildWorkspaceAppConfig,
-  CORS_SOURCE_FILES,
   EMBEDDED_TEMPLATES,
   planWorkspaceApp,
   planWorkspacePackage,
-  PORT_CONFIG_FILES,
-  SERVER_ENV_FILES,
-  SERVER_ENV_SCHEMA_FILE,
-  SERVER_ENV_RUNTIME_FILE,
   VirtualFileSystem,
-  WORKSPACE_PACKAGE_DIRS,
 } from "@better-t-stack/template-generator";
 import type { PlanWorkspacePackageInput } from "@better-t-stack/template-generator";
 import { writeTree } from "@better-t-stack/template-generator/fs-writer";
@@ -481,49 +474,27 @@ async function generatePackageInternal(
 }
 
 async function preloadExistingAppFiles(projectDir: string): Promise<Map<string, string>> {
+  const dirsUnder = async (parent: string) => {
+    const fullPath = path.join(projectDir, parent);
+    if (!(await fs.pathExists(fullPath))) return [];
+    return (await fs.readdir(fullPath, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+  };
+  // Every existing workspace package, so a shared package the project already
+  // has (including ones a template does not list, such as packages/i18n) is
+  // reused and never regenerated over the project's own files; each app's
+  // port files, so the new app gets a free port.
   const existingFiles = new Map<string, string>();
-  const load = async (filePath: string) => {
+  for (const filePath of appPlanningFilePaths(
+    await dirsUnder("packages"),
+    await dirsUnder("apps"),
+  )) {
     const fullPath = path.join(projectDir, filePath);
     if (await fs.pathExists(fullPath)) {
       existingFiles.set(filePath, await fs.readFile(fullPath, "utf-8"));
     }
-  };
-
-  for (const filePath of ["package.json", "pnpm-workspace.yaml"]) await load(filePath);
-  // Every existing workspace package, so a shared package the project already
-  // has (including ones a template does not list, such as packages/i18n) is
-  // reused and never regenerated over the project's own files.
-  const packagesDir = path.join(projectDir, "packages");
-  const packageDirs = (await fs.pathExists(packagesDir))
-    ? (await fs.readdir(packagesDir, { withFileTypes: true })).filter((entry) =>
-        entry.isDirectory(),
-      )
-    : [];
-  for (const entry of packageDirs) await load(`packages/${entry.name}/package.json`);
-  for (const dir of WORKSPACE_PACKAGE_DIRS) await load(`${dir}/package.json`);
-
-  // Each existing app's port, so the new app gets a free one.
-  const appsDir = path.join(projectDir, "apps");
-  const appDirs = (await fs.pathExists(appsDir))
-    ? (await fs.readdir(appsDir, { withFileTypes: true })).filter((entry) => entry.isDirectory())
-    : [];
-  for (const entry of appDirs) {
-    await load(`apps/${entry.name}/package.json`);
-    for (const file of PORT_CONFIG_FILES) await load(`apps/${entry.name}/${file}`);
   }
-
-  // Server and auth files that decide which origins may call the API.
-  for (const filePath of [
-    ...CORS_SOURCE_FILES,
-    SERVER_ENV_RUNTIME_FILE,
-    AUTH_PACKAGE_FILE,
-    ...SERVER_ENV_FILES,
-    SERVER_ENV_SCHEMA_FILE,
-  ]) {
-    await load(filePath);
-  }
-  // The Alchemy stack, which an Astro app joins to build and deploy.
-  await load(ALCHEMY_RUN_FILE);
   return existingFiles;
 }
 
