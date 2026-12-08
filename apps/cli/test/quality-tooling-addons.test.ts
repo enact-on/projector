@@ -348,6 +348,7 @@ describe("bundle-analyzer addon", () => {
     const root = JSON.parse(file(files, "package.json")) as Scripts;
     expect(root.scripts.size).toBe("bun run --filter web size");
     expect(root.scripts.analyze).toBe("bun run --filter web analyze");
+    expect(file(files, "README.md")).toContain("bun run analyze");
 
     const [check] = sizeLimit(files);
     expect(check?.path).toEqual(["dist/assets/*.js"]);
@@ -382,6 +383,9 @@ describe("bundle-analyzer addon", () => {
     expect(web.scripts.analyze).toBeUndefined();
     expect(web.scripts.size).toBeDefined();
     expect((JSON.parse(file(files, "package.json")) as Scripts).scripts.analyze).toBeUndefined();
+    const readme = file(files, "README.md");
+    expect(readme).toContain("## Bundle Size");
+    expect(readme).not.toContain("run analyze");
   });
 
   it("merges into Astro's vite.plugins and imports from vite-plus when Vite+ is used", async () => {

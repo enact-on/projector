@@ -14,6 +14,7 @@ import type { VirtualFileSystem } from "../core/virtual-fs";
 import { getDbScriptSupport } from "../utils/db-scripts";
 import { isDatabaseConsumedByDocker } from "../utils/docker-database";
 import { hasI18n } from "../utils/i18n";
+import { hasBundleAnalyzeScript } from "./bundle-analysis";
 import { sharedRegistrableParent } from "./i18n/routing";
 import { getPortlessNames } from "./portless";
 
@@ -294,7 +295,7 @@ ${generateDeploymentCommands(
   dbSetup,
   addons,
 )}
-${generateGitHooksSection(packageManagerRunCmd, addons)}${generateArchitectureSection(packageManagerRunCmd, addons)}
+${generateGitHooksSection(packageManagerRunCmd, addons)}${generateArchitectureSection(packageManagerRunCmd, addons, hasBundleAnalyzeScript(options))}
 
 ## Project Structure
 
@@ -1388,7 +1389,11 @@ When you add a variable, declare it in \`src/env.schema.ts\` and add it to \`.en
 `;
 }
 
-function generateArchitectureSection(runCmd: string, addons: ProjectConfig["addons"]): string {
+function generateArchitectureSection(
+  runCmd: string,
+  addons: ProjectConfig["addons"],
+  hasAnalyze: boolean,
+): string {
   const sections: string[] = [];
   if (addons.includes("dependency-cruiser")) {
     sections.push(`## Dependency Checks
@@ -1412,10 +1417,13 @@ It also warns when a package is listed in more than one dependency section. The 
 `);
   }
   if (addons.includes("bundle-analyzer")) {
+    // Next.js with Paraglide gets no `analyze` script: its analyzer only supports Turbopack.
+    const analyze = hasAnalyze
+      ? `- \`${runCmd} analyze\` builds the web app and writes a report of what its client bundle contains.\n`
+      : "";
     sections.push(`## Bundle Size
 
-- \`${runCmd} analyze\` builds the web app and writes a report of what its client bundle contains.
-- \`${runCmd} size\` builds the web app and fails when its client JavaScript, summed over every chunk and brotli-compressed, exceeds the budget in \`apps/web/.size-limit.json\`.
+${analyze}-\`${runCmd} size\` builds the web app and fails when its client JavaScript, summed over every chunk and brotli-compressed, exceeds the budget in \`apps/web/.size-limit.json\`.
 
 The budget starts at the scaffold's size plus some headroom. Lower it as you trim the bundle, and raise it deliberately when a new dependency is worth the weight. Run \`size\` in CI to catch regressions.
 

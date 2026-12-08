@@ -98,6 +98,11 @@ function getWebFrontend(config: ProjectConfig): WebFrontend | undefined {
   return config.frontend.find((value): value is WebFrontend => value in SETUPS);
 }
 
+/** Whether the generated project gets an `analyze` script (see hasTurbopackOnlyConflict). */
+export function hasBundleAnalyzeScript(config: ProjectConfig): boolean {
+  return !hasTurbopackOnlyConflict(config, "");
+}
+
 /** The brotli budget for all client JavaScript, in kB. */
 export function getClientBudgetKb(config: ProjectConfig, frontend: WebFrontend): number {
   const addons = config.addons.reduce(
