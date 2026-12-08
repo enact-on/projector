@@ -1,9 +1,11 @@
 import { describe, expect, it } from "bun:test";
 
 import type { ProjectConfig } from "@better-t-stack/types";
+import { ScaffoldAppInputSchema } from "@better-t-stack/types";
 
 import { generateAlchemyRun } from "../../../packages/template-generator/src/generators/alchemy/render";
 import {
+  buildWorkspaceAppConfig,
   planWorkspaceApp,
   type PlanWorkspaceAppInput,
 } from "../../../packages/template-generator/src/generators/workspace-app";
@@ -102,6 +104,44 @@ const sharedInput = {
   config: baseConfig,
   templates: EMBEDDED_TEMPLATES,
 } satisfies Omit<PlanWorkspaceAppInput, "kind" | "name" | "existingFiles" | "frontend" | "backend">;
+
+describe("backend app runtime", () => {
+  const backendConfig = (config: ProjectConfig, runtime?: "bun" | "node") =>
+    buildWorkspaceAppConfig({
+      ...sharedInput,
+      config,
+      kind: "backend",
+      name: "api",
+      backend: "hono",
+      runtime,
+      existingFiles: new Map(),
+    });
+
+  it("inherits the project's runtime by default", () => {
+    expect(backendConfig({ ...baseConfig, runtime: "node" }).runtime).toBe("node");
+  });
+
+  it("uses the app's own runtime when given", () => {
+    expect(backendConfig({ ...baseConfig, runtime: "node" }, "bun").runtime).toBe("bun");
+  });
+
+  it("falls back to bun in a fullstack project without a server runtime", () => {
+    const fullstack = { ...baseConfig, backend: "self" as const, runtime: "none" as const };
+    const config = backendConfig(fullstack);
+    expect(config.backend).toBe("hono");
+    expect(config.runtime).toBe("bun");
+  });
+
+  it("rejects a runtime on frontend and mobile apps", () => {
+    const parsed = ScaffoldAppInputSchema.safeParse({
+      kind: "frontend",
+      name: "admin",
+      frontend: "next",
+      runtime: "bun",
+    });
+    expect(parsed.success).toBe(false);
+  });
+});
 
 describe("planWorkspaceApp", () => {
   it("renders the project's shadcn base in a generated React app", async () => {

@@ -1,6 +1,7 @@
 import type {
   Backend,
   Frontend,
+  Runtime,
   I18nCompatibility,
   I18nConfigInput,
   ProjectConfig,
@@ -54,6 +55,11 @@ export interface PlanWorkspaceAppInput {
   frontend?: Frontend;
   /** Required when kind is "backend". */
   backend?: Backend;
+  /**
+   * Runtime for a backend app. Defaults to the project's runtime, or to Bun when
+   * the project has no server runtime of its own (a fullstack or Convex project).
+   */
+  runtime?: Runtime;
   /**
    * Preloaded EXISTING project files: root package.json and pnpm-workspace.yaml,
    * packages/<name>/package.json, plus the files that pin each app's port and the
@@ -209,6 +215,7 @@ export function buildWorkspaceAppConfig(input: PlanWorkspaceAppInput): ProjectCo
     const backendConfig = withoutWebApp(base);
     return {
       ...backendConfig,
+      runtime: input.runtime ?? (base.runtime === "none" ? "bun" : base.runtime),
       // OneSignal runs in web and mobile apps; a backend app has nowhere to mount it.
       addons: backendConfig.addons.filter((addon) => !CLIENT_ONLY_ADDONS.includes(addon)),
       frontend: [],
@@ -440,7 +447,7 @@ export async function planWorkspaceApp(
         : `When you add ${appDir} to ${ALCHEMY_RUN_FILE}, bind NUXT_PUBLIC_SENTRY_DSN: sentry.cloudflare.config.ts reads it from the Worker env.`,
     );
   }
-  const workersBackend = input.kind === "backend" && input.config.runtime === "workers";
+  const workersBackend = input.kind === "backend" && config.runtime === "workers";
   if (workersBackend) {
     warnings.push(
       `${appDir} is a Workers app; Alchemy runs and deploys Workers, so add it to packages/infra/alchemy.run.ts.`,
@@ -454,7 +461,7 @@ export async function planWorkspaceApp(
       const cors = allowOriginOnServer(existingFiles, input.config, `http://localhost:${port}`);
       projectFileUpdates = cors.updates;
       warnings.push(...cors.manualSteps);
-    } else if (!applyBackendPort(files, appDir, port, input.config.runtime)) {
+    } else if (!applyBackendPort(files, appDir, port, config.runtime)) {
       warnings.push(
         `Could not find the listen port in ${appDir}/src/index.ts; change it from 3000 to ${port} so it does not clash with apps/server.`,
       );

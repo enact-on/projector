@@ -802,6 +802,9 @@ const ScaffoldAppInputBaseSchema = z.strictObject({
   name: AppNameSchema,
   frontend: FrontendSchema.optional().describe("Frontend framework for the app"),
   backend: BackendSchema.optional().describe("Backend framework for the app"),
+  runtime: RuntimeSchema.optional().describe(
+    "Runtime for a backend app (defaults to the project's runtime, or bun)",
+  ),
   projectDir: z.string().optional(),
   install: z.boolean().optional(),
   dryRun: z.boolean().optional(),
@@ -813,6 +816,14 @@ export const ScaffoldAppInputSchema = ScaffoldAppInputBaseSchema.superRefine((in
   const hasNativeFrontend = input.frontend !== undefined && NATIVE_FRONTENDS.has(input.frontend);
   const hasWebFrontend =
     input.frontend !== undefined && input.frontend !== "none" && !hasNativeFrontend;
+
+  if (input.runtime !== undefined && input.kind !== "backend") {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["runtime"],
+      message: `\`runtime\` is only allowed when \`kind\` is "backend"`,
+    });
+  }
 
   if (input.backend !== undefined && input.kind !== "backend") {
     ctx.addIssue({
