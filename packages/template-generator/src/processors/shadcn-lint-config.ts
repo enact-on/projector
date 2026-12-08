@@ -31,10 +31,18 @@ export function supportsShadcnLint(config: ProjectConfig): boolean {
   );
 }
 
+/**
+ * Appended by @shadcn/lint to every finding so agents fixing a violation are
+ * pointed at the project's design contract. Matches the generated DESIGN.md.
+ */
+export const SHADCN_LINT_NOTE =
+  "Design tokens and rules: DESIGN.md (mirrors packages/ui/src/styles/globals.css).";
+
 export function getShadcnLintSettings(config: ProjectConfig) {
   return {
     shadcn: {
       ui: `@${config.projectName}/ui/components`,
+      note: SHADCN_LINT_NOTE,
     },
   };
 }

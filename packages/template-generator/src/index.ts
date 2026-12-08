@@ -36,6 +36,13 @@ export { processI18nDeps } from "./processors/i18n-deps";
 export { processPwaPlugins } from "./processors/pwa-plugins";
 export { processNxConfig } from "./processors/nx-generator";
 export { processOxlintConfig } from "./processors/oxlint-generator";
+export {
+  DESIGN_CHECK_COMMAND,
+  DESIGN_CHECK_SCRIPT_PATH,
+  parseGlobalsCss,
+  processDesignSystem,
+  renderDesignMd,
+} from "./processors/design-md-generator";
 export { processTurboConfig } from "./processors/turbo-generator";
 export { addSentryToSvelteKitHooks, removeSentryFromSvelteKitHooks } from "./processors/telemetry";
 export { processVitePlusConfig } from "./processors/vite-plus-generator";
