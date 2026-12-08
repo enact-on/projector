@@ -363,6 +363,14 @@ describe("bundle-analyzer addon", () => {
     expect(sizeLimit(files)[0]?.limit).toBe("500 kB");
   });
 
+  it.each([
+    ["i18next", "475 kB"],
+    ["paraglide", "425 kB"],
+  ] as const)("adds the %s runtime to the Next.js budget", async (i18n, limit) => {
+    const files = await bundleFiles({ frontend: ["next"], i18n });
+    expect(sizeLimit(files)[0]?.limit).toBe(limit);
+  });
+
   it("uses the framework's own analyzer for Next.js and Nuxt, without serving it", async () => {
     const next = await bundleFiles({ frontend: ["next"] });
     expect((JSON.parse(file(next, "apps/web/package.json")) as Scripts).scripts.analyze).toEndWith(

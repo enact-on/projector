@@ -92,7 +92,12 @@ const ADDON_ALLOWANCE_KB = new Map<ProjectConfig["addons"][number], number>([
   ["sentry", 100],
   ["posthog", 125],
 ]);
-const I18N_ALLOWANCE_KB = 25;
+/**
+ * i18n runtimes. i18next with react-i18next was measured on the Next.js scaffold (+70 kB);
+ * Paraglide compiles messages to plain functions, and the others are smaller runtimes.
+ */
+const I18N_ALLOWANCE_KB = new Map<NonNullable<ProjectConfig["i18n"]>, number>([["i18next", 75]]);
+const DEFAULT_I18N_ALLOWANCE_KB = 25;
 
 function getWebFrontend(config: ProjectConfig): WebFrontend | undefined {
   return config.frontend.find((value): value is WebFrontend => value in SETUPS);
@@ -109,7 +114,10 @@ export function getClientBudgetKb(config: ProjectConfig, frontend: WebFrontend):
     (sum, addon) => sum + (ADDON_ALLOWANCE_KB.get(addon) ?? 0),
     0,
   );
-  const i18n = config.i18n && config.i18n !== "none" ? I18N_ALLOWANCE_KB : 0;
+  const i18n =
+    config.i18n && config.i18n !== "none"
+      ? (I18N_ALLOWANCE_KB.get(config.i18n) ?? DEFAULT_I18N_ALLOWANCE_KB)
+      : 0;
   return SETUPS[frontend].budgetKb + addons + i18n;
 }
 
