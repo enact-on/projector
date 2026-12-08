@@ -1,5 +1,5 @@
 {{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}import { desktopOrigins, ENV } from "./env.server";{{else}}import { ENV } from "./env.server";{{/if}}
-import Fastify from "fastify";
+import Fastify, { type FastifyError } from "fastify";
 import fastifyCors from "@fastify/cors";
 
 {{#if (eq api "trpc")}}
@@ -239,6 +239,21 @@ fastify.post('{{apiPrefix webDeploy serverDeploy}}/ai', async function (request)
 
 fastify.get('/', async () => {
 	return 'OK';
+});
+
+fastify.setNotFoundHandler((_request, reply) => {
+	reply.code(404).send({ error: "Not Found" });
+});
+
+fastify.setErrorHandler<FastifyError>((error, request, reply) => {
+	const statusCode = error.statusCode ?? 500;
+	if (statusCode >= 500) {
+		request.log.error(error);
+		reply.code(statusCode).send({ error: "Internal Server Error" });
+		return;
+	}
+	// Client errors (validation, bad JSON, 4xx thrown on purpose) keep their message.
+	reply.code(statusCode).send({ error: error.message });
 });
 
 fastify.listen({ port: {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}}{{#if (or (eq serverDeploy "docker") (eq serverDeploy "prisma"))}}, host: "0.0.0.0"{{/if}} }, (err) => {

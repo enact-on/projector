@@ -139,6 +139,30 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
       label = "Cloudflare Turnstile";
       hint = "CAPTCHA on Better Auth sign-up and sign-in (Cloudflare + Alchemy)";
       break;
+    case "env-check":
+      label = "Env check";
+      hint = "Lint .env files against a Zod spec with env:check";
+      break;
+    case "commitlint":
+      label = "commitlint";
+      hint = "Enforce Conventional Commits on every commit message";
+      break;
+    case "boundaries":
+      label = "JS Boundaries";
+      hint = "Enforce monorepo architecture rules with lint:architecture";
+      break;
+    case "dependency-cruiser":
+      label = "dependency-cruiser";
+      hint = "Catch circular, missing and undeclared imports with lint:deps";
+      break;
+    case "knip":
+      label = "knip";
+      hint = "Find unused files, exports and dependencies with lint:unused";
+      break;
+    case "bundle-analyzer":
+      label = "Bundle Analyzer";
+      hint = "Client bundle treemaps with analyze and size budgets with size";
+      break;
     case "varlock":
       label = "Varlock";
       hint = "Validate environment variables and generate typed accessors";
@@ -157,14 +181,26 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
 
 const ADDON_GROUPS = {
   "Monorepo & Tasks": ["turborepo", "nx", "vite-plus"],
-  "Code Quality": ["biome", "oxlint", "eslint", "ultracite", "husky", "lefthook"],
+  "Code Quality": [
+    "biome",
+    "oxlint",
+    "eslint",
+    "ultracite",
+    "husky",
+    "lefthook",
+    "commitlint",
+    "boundaries",
+    "dependency-cruiser",
+    "knip",
+    "bundle-analyzer",
+  ],
   Testing: ["vitest", "playwright"],
   Documentation: ["starlight", "fumadocs"],
   "Platform Extensions": ["pwa", "tauri", "electrobun", "opentui", "wxt"],
   Observability: ["evlog", "axiom", "sentry"],
   Analytics: ["posthog"],
   Security: ["turnstile"],
-  Configuration: ["varlock"],
+  Configuration: ["varlock", "env-check"],
   "AI & Agent Tools": ["skills", "mcp"],
 };
 
@@ -294,7 +330,8 @@ export async function getAddonsToAdd(config: AddonProjectConfig) {
         addon !== "sentry" &&
         addon !== "posthog" &&
         !isProviderAddon(addon) &&
-        addon !== "varlock",
+        addon !== "varlock" &&
+        addon !== "env-check",
     ),
     frontendArray,
     config.addons,

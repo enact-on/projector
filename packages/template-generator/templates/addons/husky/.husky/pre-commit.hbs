@@ -1,0 +1,4 @@
+lint-staged
+{{#if (and (includes addons "env-check") (not (includes addons "varlock")))}}
+{{packageManager}} run env:check:examples
+{{/if}}

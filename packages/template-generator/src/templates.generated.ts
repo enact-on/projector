@@ -370,6 +370,150 @@ export function askWorkersAI(prompt: string) {
   return generateText({ model: workersai("@cf/meta/llama-3.1-8b-instruct"), prompt });
 }
 `],
+  ["addons/commitlint/base/commitlint.config.js", `// Commit messages follow Conventional Commits: \`type(scope): subject\`.
+// https://commitlint.js.org/reference/rules.html
+/** @type {import("@commitlint/types").UserConfig} */
+export default {
+  extends: ["@commitlint/config-conventional"],
+};
+`],
+  ["addons/commitlint/husky/.husky/commit-msg.hbs", `{{#if (eq packageManager "bun")}}
+bun x commitlint --edit "$1"
+{{else if (eq packageManager "pnpm")}}
+pnpm exec commitlint --edit "$1"
+{{else}}
+npx --no -- commitlint --edit "$1"
+{{/if}}
+`],
+  ["addons/dependency-cruiser/.dependency-cruiser.cjs", `"use strict";
+
+// Dependency rules for every workspace in this monorepo, checked by dependency-cruiser.
+// \`lint:deps\` runs it once per app and package, with that workspace's tsconfig and
+// package.json. Docs: https://github.com/sverweij/dependency-cruiser/blob/main/doc/rules-reference.md
+//
+// Bundled apps (everything in apps/ except the server) may import devDependencies,
+// because the bundler inlines them. Servers and packages load theirs from node_modules.
+const bundled = process.env.DEPCRUISE_BUNDLED === "1";
+
+// Modules that frameworks generate at dev/build time or provide virtually. They do not
+// exist in a fresh checkout, and the framework's own typecheck covers them.
+const GENERATED_OR_VIRTUAL = [
+  String.raw\`(^|/)routeTree\\.gen$\`, // TanStack Router
+  String.raw\`(^|/)\\+types/\`, // React Router typegen
+  "/prisma/generated/", // prisma generate
+  "/convex/_generated/", // convex dev
+  "^virtual:", // Vite plugins
+  String.raw\`^\\$app/|^\\$env/|(^|/)\\$types$\`, // SvelteKit
+  "^#|^~/", // Nuxt
+  "^astro:", // Astro
+];
+
+/** @type {import("dependency-cruiser").IConfiguration} */
+module.exports = {
+  forbidden: [
+    {
+      name: "no-circular",
+      severity: "error",
+      comment:
+        "Circular imports make module load order fragile and usually mean two modules should be merged or split. Type-only cycles are ignored.",
+      from: {},
+      to: { circular: true, viaOnly: { dependencyTypesNot: ["type-only"] } },
+    },
+    {
+      name: "not-to-unresolvable",
+      severity: "error",
+      comment:
+        "The import does not resolve: the file is missing, or the package is not installed for this workspace. Add it to this workspace's package.json.",
+      from: {},
+      to: { couldNotResolve: true, pathNot: GENERATED_OR_VIRTUAL },
+    },
+    {
+      name: "no-non-package-json",
+      severity: "error",
+      comment:
+        "The package resolves through hoisting but is not declared in this workspace's package.json. Add it there.",
+      from: {},
+      to: { dependencyTypes: ["npm-no-pkg", "npm-unknown"] },
+    },
+    ...(bundled
+      ? []
+      : [
+          {
+            name: "not-to-dev-dep",
+            severity: "error",
+            comment:
+              "Runtime code imports a devDependency, which is missing from production installs. Move it to dependencies, or use \`import type\`.",
+            from: { pathNot: String.raw\`\\.(test|spec)\\.[cm]?[jt]sx?$\` },
+            to: {
+              dependencyTypes: ["npm-dev"],
+              dependencyTypesNot: ["type-only"],
+              pathNot: "node_modules/@types/",
+            },
+          },
+        ]),
+    {
+      name: "no-duplicate-dep-types",
+      severity: "warn",
+      comment: "The package is listed in more than one dependency section of package.json.",
+      from: {},
+      to: { moreThanOneDependencyType: true, dependencyTypesNot: ["type-only", "npm-peer"] },
+    },
+  ],
+  options: {
+    // Sibling workspaces get their own run, so imports of them are recorded but not followed.
+    doNotFollow: { path: ["node_modules", String.raw\`^\\.\\./\\.\\./(apps|packages)/\`] },
+    tsPreCompilationDeps: true,
+    combinedDependencies: false,
+    enhancedResolveOptions: {
+      exportsFields: ["exports"],
+      conditionNames: ["import", "require", "node", "default", "types"],
+      mainFields: ["module", "main", "types", "typings"],
+      extensions: [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json"],
+    },
+  },
+};
+`],
+  ["addons/dependency-cruiser/scripts/check-deps.mjs", `// Runs dependency-cruiser in each app and package, with that workspace's own tsconfig
+// (for path aliases such as \`@/\`) and package.json (for declared dependencies).
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+
+const root = process.cwd();
+const config = join(root, ".dependency-cruiser.cjs");
+const cruiserDir = join(root, "node_modules", "dependency-cruiser");
+const manifest = JSON.parse(readFileSync(join(cruiserDir, "package.json"), "utf8"));
+const depcruise = join(cruiserDir, manifest.bin.depcruise);
+const SOURCE_DIRS = ["src", "app", "components", "lib", "utils", "hooks", "contexts", "server"];
+
+let failed = false;
+for (const group of ["apps", "packages"]) {
+  const groupDir = join(root, group);
+  if (!existsSync(groupDir)) continue;
+  for (const entry of readdirSync(groupDir, { withFileTypes: true })) {
+    const dir = join(groupDir, entry.name);
+    if (!entry.isDirectory() || !existsSync(join(dir, "package.json"))) continue;
+    const sources = SOURCE_DIRS.filter((name) => existsSync(join(dir, name)));
+    if (sources.length === 0) continue;
+
+    const args = [...sources, "--config", relative(dir, config), "--output-type", "err"];
+    if (existsSync(join(dir, "tsconfig.json"))) args.push("--ts-config", "tsconfig.json");
+
+    console.log(\`\\n\${group}/\${entry.name}\`);
+    const result = spawnSync(process.execPath, [depcruise, ...args], {
+      cwd: dir,
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        DEPCRUISE_BUNDLED: group === "apps" && entry.name !== "server" ? "1" : "0",
+      },
+    });
+    if (result.status !== 0) failed = true;
+  }
+}
+
+process.exit(failed ? 1 : 0);
+`],
   ["addons/electrobun/apps/desktop/.gitignore", `.hutch/
 /artifacts/
 /build/
@@ -477,6 +621,176 @@ console.log("Electrobun desktop shell started.");
   "include": ["src/**/*.ts", "electrobun.config.ts"]
 }
 `],
+  ["addons/env-check/scripts/check-env.ts", `// Lints each app's dotenv files against its spec in \`src/env.schema.ts\`.
+//
+//   env:check            .env.example sync, dotenv formatting, and the values in .env/.env.local
+//   env:check:examples   only .env.example sync and formatting (git hooks and CI, where .env is absent)
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+interface Issue {
+  file: string;
+  line?: number;
+  message: string;
+}
+
+type SafeParse = (values: Record<string, string>) => {
+  success: boolean;
+  error?: { issues: { path: PropertyKey[]; message: string }[] };
+};
+
+interface EnvSpec {
+  envSchema: { safeParse: SafeParse };
+  envKeys: readonly string[];
+  publicEnvKeys: readonly string[];
+}
+
+const APPS = ["apps/web", "apps/server", "apps/native"];
+const KEY_PATTERN = /^[A-Z][A-Z0-9_]*$/;
+const LINE_BREAK = /\\r?\\n/;
+const TRAILING_SPACE = /\\s$/;
+const LEADING_SPACE = /^\\s/;
+const EXPORT_PREFIX = /^export\\s+/;
+const INLINE_COMMENT = /\\s+#.*$/;
+const WHITESPACE = /\\s/;
+
+const root = resolve(import.meta.dirname, "..");
+const examplesOnly = process.argv.includes("--examples");
+const issues: Issue[] = [];
+
+function report(file: string, message: string, line?: number) {
+  issues.push({ file, line, message });
+}
+
+/** Strips quotes or an inline comment from a value, reporting what is malformed. */
+function readValue(file: string, key: string, value: string, line: number): string {
+  const [quote] = value;
+  if (quote === '"' || quote === "'") {
+    const end = value.indexOf(quote, 1);
+    if (end === -1) {
+      report(file, \`Close the \${quote} quote in \${key}.\`, line);
+      return value.slice(1);
+    }
+    return value.slice(1, end);
+  }
+  const unquoted = value.replace(INLINE_COMMENT, "").trim();
+  if (WHITESPACE.test(unquoted)) {
+    report(file, \`Quote the value of \${key}: it contains spaces.\`, line);
+  }
+  return unquoted;
+}
+
+/** Parses one KEY=value line, or returns undefined for blank lines, comments and bad keys. */
+function parseLine(file: string, raw: string, line: number): [string, string] | undefined {
+  const trimmed = raw.trim();
+  if (trimmed === "" || trimmed.startsWith("#")) return undefined;
+  if (TRAILING_SPACE.test(raw)) report(file, "Remove the trailing whitespace.", line);
+  const separator = raw.indexOf("=");
+  if (separator === -1) {
+    report(file, \`Expected KEY=value, found "\${trimmed}".\`, line);
+    return undefined;
+  }
+  const rawKey = raw.slice(0, separator);
+  const key = rawKey.replace(EXPORT_PREFIX, "").trim();
+  let value = raw.slice(separator + 1);
+  if (TRAILING_SPACE.test(rawKey) || LEADING_SPACE.test(value)) {
+    report(file, \`Remove the spaces around "=" in \${key}.\`, line);
+    value = value.trimStart();
+  }
+  if (!KEY_PATTERN.test(key)) {
+    report(file, \`"\${key}" must be UPPER_SNAKE_CASE.\`, line);
+    return undefined;
+  }
+  return [key, readValue(file, key, value, line)];
+}
+
+/** Parses KEY=value lines and reports formatting problems along the way. */
+function parseDotenv(file: string): Map<string, string> {
+  const values = new Map<string, string>();
+  const lines = readFileSync(join(root, file), "utf8").split(LINE_BREAK);
+  for (const [index, raw] of lines.entries()) {
+    const entry = parseLine(file, raw, index + 1);
+    if (!entry) continue;
+    const [key, value] = entry;
+    if (values.has(key)) report(file, \`\${key} is defined more than once.\`, index + 1);
+    values.set(key, value);
+  }
+  return values;
+}
+
+/** .env.example lists every declared variable, and only public ones may have values. */
+function checkExample(app: string, specFile: string, spec: EnvSpec) {
+  const exampleFile = \`\${app}/.env.example\`;
+  if (!existsSync(join(root, exampleFile))) {
+    report(exampleFile, \`Missing. List every variable from \${specFile} with an empty value.\`);
+    return;
+  }
+  const declared = new Set(spec.envKeys);
+  const example = parseDotenv(exampleFile);
+  for (const key of declared) {
+    if (!example.has(key)) report(exampleFile, \`Add \${key}= (it is declared in \${specFile}).\`);
+  }
+  for (const [key, value] of example) {
+    if (!declared.has(key)) {
+      report(exampleFile, \`\${key} is not declared in \${specFile}.\`);
+    } else if (value && !spec.publicEnvKeys.includes(key)) {
+      report(exampleFile, \`Leave \${key} empty: .env.example is committed, so keep secrets out.\`);
+    }
+  }
+}
+
+/** .env and .env.local only declare known variables, and together they satisfy the spec. */
+function checkValues(app: string, specFile: string, spec: EnvSpec) {
+  const declared = new Set(spec.envKeys);
+  const files = [".env", ".env.local"]
+    .map((name) => \`\${app}/\${name}\`)
+    .filter((file) => existsSync(join(root, file)));
+  if (files.length === 0) {
+    report(\`\${app}/.env\`, "Missing. Copy .env.example to .env and fill in the values.");
+    return;
+  }
+
+  const merged = new Map<string, string>();
+  for (const file of files) {
+    for (const [key, value] of parseDotenv(file)) {
+      if (!declared.has(key)) report(file, \`\${key} is not declared in \${specFile}.\`);
+      merged.set(key, value);
+    }
+  }
+
+  // Empty values count as unset, so required variables report as missing.
+  const input = Object.fromEntries([...merged].filter(([, value]) => value !== ""));
+  const result = spec.envSchema.safeParse(input);
+  for (const issue of result.error?.issues ?? []) {
+    const key = String(issue.path[0] ?? "");
+    const message = input[key] === undefined ? \`\${key} is required.\` : \`\${key}: \${issue.message}\`;
+    report(\`\${app}/.env\`, message);
+  }
+}
+
+async function checkApp(app: string) {
+  const specFile = \`\${app}/src/env.schema.ts\`;
+  if (!existsSync(join(root, specFile))) return;
+  const spec = (await import(pathToFileURL(join(root, specFile)).href)) as EnvSpec;
+  checkExample(app, specFile, spec);
+  if (!examplesOnly) checkValues(app, specFile, spec);
+}
+
+await Promise.all(APPS.map(checkApp));
+
+if (issues.length > 0) {
+  // Apps are checked concurrently. Sorting by file keeps the output stable, and the sort is
+  // stable, so each file's issues stay in line order.
+  issues.sort((a, b) => a.file.localeCompare(b.file));
+  console.error(\`env:check found \${issues.length} problem\${issues.length === 1 ? "" : "s"}:\\n\`);
+  for (const { file, line, message } of issues) {
+    console.error(\`  \${file}\${line ? \`:\${line}\` : ""}  \${message}\`);
+  }
+  process.exit(1);
+}
+console.log(\`env:check passed\${examplesOnly ? " (.env.example and formatting only)" : ""}.\`);
+`],
   ["addons/eslint/.prettierignore", `**/node_modules
 **/.next
 **/dist
@@ -559,7 +873,10 @@ export default tseslint.config(
   eslintConfigPrettier,
 );
 `],
-  ["addons/husky/.husky/pre-commit", `lint-staged
+  ["addons/husky/.husky/pre-commit.hbs", `lint-staged
+{{#if (and (includes addons "env-check") (not (includes addons "varlock")))}}
+{{packageManager}} run env:check:examples
+{{/if}}
 `],
   ["addons/lefthook/lefthook.yml.hbs", `# Lefthook configuration
 # https://github.com/evilmartians/lefthook
@@ -567,6 +884,10 @@ export default tseslint.config(
 pre-commit:
   parallel: true
   jobs:
+{{#if (and (includes addons "env-check") (not (includes addons "varlock")))}}
+    - name: env-check
+      run: {{packageManager}} run env:check:examples
+{{/if}}
 {{#if (includes addons "biome")}}
     - name: biome
       glob: "*.{js,ts,cjs,mjs,d.cts,d.mts,jsx,tsx,json,jsonc}"
@@ -595,7 +916,20 @@ pre-commit:
     # Add your pre-commit commands here
     # Example:
     # - name: lint
-    #   run: {{packageManagerRunCmd}} lint
+    #   run: {{packageManager}} run lint
+{{/if}}
+{{#if (includes addons "commitlint")}}
+
+commit-msg:
+  jobs:
+    - name: commitlint
+{{#if (eq packageManager "bun")}}
+      run: bun x commitlint --edit {1}
+{{else if (eq packageManager "pnpm")}}
+      run: pnpm exec commitlint --edit {1}
+{{else}}
+      run: npx --no -- commitlint --edit {1}
+{{/if}}
 {{/if}}
 `],
   ["addons/neon-ai-gateway/apps/server/src/neon/ai-gateway.ts", `import { createNeon } from "@neon/ai-sdk-provider";
@@ -17390,6 +17724,16 @@ const apiHandler = new OpenAPIHandler(appRouter, {
 {{/if}}
 		}),
 	)
+	.onError(({ code, error }) => {
+		if (code === "NOT_FOUND") {
+			return Response.json({ error: "Not Found" }, { status: 404 });
+		}
+		// Validation and parse errors keep Elysia's default 4xx responses.
+		if (code === "UNKNOWN" || code === "INTERNAL_SERVER_ERROR") {
+			console.error(error);
+			return Response.json({ error: "Internal Server Error" }, { status: 500 });
+		}
+	})
 {{#if (and (eq auth "better-auth") (eq payments "polar") (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")))}}
 	.get("{{apiPrefix webDeploy serverDeploy}}/polar/success", ({ request, status }) => {
 		const nativeAppUrl = "{{projectName}}://";
@@ -17698,12 +18042,27 @@ app.get("/", (_req, res) => {
 	res.status(200).send("OK");
 });
 
+// Registered after every route: unmatched requests get a JSON 404.
+app.use((_req, res) => {
+	res.status(404).json({ error: "Not Found" });
+});
+
+const errorHandler: express.ErrorRequestHandler = (error, _req, res, next) => {
+	if (res.headersSent) {
+		next(error);
+		return;
+	}
+	console.error(error);
+	res.status(500).json({ error: "Internal Server Error" });
+};
+app.use(errorHandler);
+
 app.listen({{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}}, () => {
 	console.log("Server is running on http://localhost:3000");
 });
 `],
   ["backend/server/fastify/src/index.ts.hbs", `{{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}import { desktopOrigins, ENV } from "./env.server";{{else}}import { ENV } from "./env.server";{{/if}}
-import Fastify from "fastify";
+import Fastify, { type FastifyError } from "fastify";
 import fastifyCors from "@fastify/cors";
 
 {{#if (eq api "trpc")}}
@@ -17945,6 +18304,21 @@ fastify.get('/', async () => {
 	return 'OK';
 });
 
+fastify.setNotFoundHandler((_request, reply) => {
+	reply.code(404).send({ error: "Not Found" });
+});
+
+fastify.setErrorHandler<FastifyError>((error, request, reply) => {
+	const statusCode = error.statusCode ?? 500;
+	if (statusCode >= 500) {
+		request.log.error(error);
+		reply.code(statusCode).send({ error: "Internal Server Error" });
+		return;
+	}
+	// Client errors (validation, bad JSON, 4xx thrown on purpose) keep their message.
+	reply.code(statusCode).send({ error: error.message });
+});
+
 fastify.listen({ port: {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}}{{#if (or (eq serverDeploy "docker") (eq serverDeploy "prisma"))}}, host: "0.0.0.0"{{/if}} }, (err) => {
 	if (err) {
 		fastify.log.error(err);
@@ -17987,6 +18361,7 @@ import { sentry } from "@sentry/hono/cloudflare";
 {{/if}}
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { HTTPException } from "hono/http-exception";
 import { logger } from "hono/logger";
 {{#if (and (eq runtime "workers") (includes addons "cloudflare-queues"))}}
 import { handleQueue } from "./cloudflare/queue";
@@ -18209,6 +18584,17 @@ app.post("{{apiPrefix webDeploy serverDeploy}}/ai", async (c) => {
 
 app.get("/", (c) => {
 	return c.text("OK");
+});
+
+app.notFound((c) => c.json({ error: "Not Found" }, 404));
+
+app.onError((error, c) => {
+	// Errors thrown on purpose (\`throw new HTTPException(401)\`) carry their own response.
+	if (error instanceof HTTPException) {
+		return error.getResponse();
+	}
+	console.error(error);
+	return c.json({ error: "Internal Server Error" }, 500);
 });
 
 {{#if (eq runtime "lambda")}}
@@ -27461,76 +27847,74 @@ export default function TodosScreen() {
 }
 `],
   ["examples/todo/server/drizzle/base/src/routers/todo.ts.hbs", `{{#if (eq api "orpc")}}
-import { eq } from "drizzle-orm";
-import z from "zod";
 import { todo } from "@{{projectName}}/db/schema/todo";
+import { eq } from "drizzle-orm";
+import { createSelectSchema } from "drizzle-orm/zod";
+import z from "zod";
+
 import { publicProcedure } from "../index";
+import { createTodoInput, deleteTodoInput, toggleTodoInput } from "../schemas/todo";
+
+// Row schema derived from the Drizzle table, used to validate what the API returns.
+const todoRow = createSelectSchema(todo);
 
 export const todoRouter = {
-  getAll: publicProcedure.handler(async ({ context }) => {
+  getAll: publicProcedure.output(z.array(todoRow)).handler(async ({ context }) => {
     return await context.db.select().from(todo);
   }),
 
-  create: publicProcedure
-    .input(z.object({ text: z.string().min(1) }))
-    .handler(async ({ input, context }) => {
-      return await context.db
-        .insert(todo)
-        .values({
-          text: input.text,
-        });
-    }),
+  create: publicProcedure.input(createTodoInput).handler(async ({ input, context }) => {
+    return await context.db.insert(todo).values({
+      text: input.text,
+    });
+  }),
 
-  toggle: publicProcedure
-    .input(z.object({ id: z.number(), completed: z.boolean() }))
-    .handler(async ({ input, context }) => {
-      return await context.db
-        .update(todo)
-        .set({ completed: input.completed })
-        .where(eq(todo.id, input.id));
-    }),
+  toggle: publicProcedure.input(toggleTodoInput).handler(async ({ input, context }) => {
+    return await context.db
+      .update(todo)
+      .set({ completed: input.completed })
+      .where(eq(todo.id, input.id));
+  }),
 
-  delete: publicProcedure
-    .input(z.object({ id: z.number() }))
-    .handler(async ({ input, context }) => {
-      return await context.db.delete(todo).where(eq(todo.id, input.id));
-    }),
+  delete: publicProcedure.input(deleteTodoInput).handler(async ({ input, context }) => {
+    return await context.db.delete(todo).where(eq(todo.id, input.id));
+  }),
 };
 {{/if}}
 
 {{#if (eq api "trpc")}}
-import z from "zod";
-import { router, publicProcedure } from "../index";
 import { todo } from "@{{projectName}}/db/schema/todo";
 import { eq } from "drizzle-orm";
+import { createSelectSchema } from "drizzle-orm/zod";
+import z from "zod";
+
+import { publicProcedure, router } from "../index";
+import { createTodoInput, deleteTodoInput, toggleTodoInput } from "../schemas/todo";
+
+// Row schema derived from the Drizzle table, used to validate what the API returns.
+const todoRow = createSelectSchema(todo);
 
 export const todoRouter = router({
-  getAll: publicProcedure.query(async ({ ctx }) => {
+  getAll: publicProcedure.output(z.array(todoRow)).query(async ({ ctx }) => {
     return await ctx.db.select().from(todo);
   }),
 
-  create: publicProcedure
-    .input(z.object({ text: z.string().min(1) }))
-    .mutation(async ({ input, ctx }) => {
-      return await ctx.db.insert(todo).values({
-        text: input.text,
-      });
-    }),
+  create: publicProcedure.input(createTodoInput).mutation(async ({ input, ctx }) => {
+    return await ctx.db.insert(todo).values({
+      text: input.text,
+    });
+  }),
 
-  toggle: publicProcedure
-    .input(z.object({ id: z.number(), completed: z.boolean() }))
-    .mutation(async ({ input, ctx }) => {
-      return await ctx.db
-        .update(todo)
-        .set({ completed: input.completed })
-        .where(eq(todo.id, input.id));
-    }),
+  toggle: publicProcedure.input(toggleTodoInput).mutation(async ({ input, ctx }) => {
+    return await ctx.db
+      .update(todo)
+      .set({ completed: input.completed })
+      .where(eq(todo.id, input.id));
+  }),
 
-  delete: publicProcedure
-    .input(z.object({ id: z.number() }))
-    .mutation(async ({ input, ctx }) => {
-      return await ctx.db.delete(todo).where(eq(todo.id, input.id));
-    }),
+  delete: publicProcedure.input(deleteTodoInput).mutation(async ({ input, ctx }) => {
+    return await ctx.db.delete(todo).where(eq(todo.id, input.id));
+  }),
 });
 {{/if}}
 `],
@@ -27559,9 +27943,9 @@ export const todo = sqliteTable("todo", {
 });
 `],
   ["examples/todo/server/mongoose/base/src/routers/todo.ts.hbs", `{{#if (eq api "orpc")}}
-import z from "zod";
 import "@{{projectName}}/db";
 import { publicProcedure } from "../index";
+import { createTodoInput, deleteTodoInput, toggleTodoInput } from "../schemas/todo";
 import { Todo } from "@{{projectName}}/db/models/todo.model";
 
 export const todoRouter = {
@@ -27571,7 +27955,7 @@ export const todoRouter = {
     }),
 
     create: publicProcedure
-        .input(z.object({ text: z.string().min(1) }))
+        .input(createTodoInput)
         .handler(async ({ input }) => {
             const newTodo = await Todo.create({ text: input.text });
             const todo = newTodo.toObject();
@@ -27579,14 +27963,14 @@ export const todoRouter = {
     }),
 
     toggle: publicProcedure
-        .input(z.object({ id: z.string(), completed: z.boolean() }))
+        .input(toggleTodoInput)
         .handler(async ({ input }) => {
             await Todo.updateOne({ id: input.id }, { completed: input.completed });
             return { success: true };
     }),
 
     delete: publicProcedure
-        .input(z.object({ id: z.string() }))
+        .input(deleteTodoInput)
         .handler(async ({ input }) => {
             await Todo.deleteOne({ id: input.id });
             return { success: true };
@@ -27596,9 +27980,9 @@ export const todoRouter = {
 {{/if}}
 
 {{#if (eq api "trpc")}}
-import z from "zod";
 import "@{{projectName}}/db";
 import { router, publicProcedure } from "../index";
+import { createTodoInput, deleteTodoInput, toggleTodoInput } from "../schemas/todo";
 import { Todo } from "@{{projectName}}/db/models/todo.model";
 
 export const todoRouter = router({
@@ -27608,7 +27992,7 @@ export const todoRouter = router({
     }),
 
     create: publicProcedure
-        .input(z.object({ text: z.string().min(1) }))
+        .input(createTodoInput)
         .mutation(async ({ input }) => {
             const newTodo = await Todo.create({ text: input.text });
         const todo = newTodo.toObject();
@@ -27616,14 +28000,14 @@ export const todoRouter = router({
     }),
 
     toggle: publicProcedure
-        .input(z.object({ id: z.string(), completed: z.boolean() }))
+        .input(toggleTodoInput)
         .mutation(async ({ input }) => {
             await Todo.updateOne({ id: input.id }, { completed: input.completed });
             return { success: true };
     }),
 
     delete: publicProcedure
-        .input(z.object({ id: z.string() }))
+        .input(deleteTodoInput)
         .mutation(async ({ input }) => {
             await Todo.deleteOne({ id: input.id });
             return { success: true };
@@ -27661,9 +28045,15 @@ export { Todo };
   ["examples/todo/server/prisma/base/src/routers/todo.ts.hbs", `{{#if (eq api "orpc")}}
 import z from "zod";
 import { publicProcedure } from "../index";
+import {
+  createTodoInput,
+  deleteTodoInput,
+  todoSchema,
+  toggleTodoInput,
+} from "../schemas/todo";
 
 export const todoRouter = {
-  getAll: publicProcedure.handler(async ({ context }) => {
+  getAll: publicProcedure.output(z.array(todoSchema)).handler(async ({ context }) => {
     return await context.db.todo.findMany({
       orderBy: {
         id: "asc",
@@ -27672,7 +28062,8 @@ export const todoRouter = {
   }),
 
   create: publicProcedure
-    .input(z.object({ text: z.string().min(1) }))
+    .input(createTodoInput)
+    .output(todoSchema)
     .handler(async ({ input, context }) => {
       return await context.db.todo.create({
         data: {
@@ -27682,11 +28073,8 @@ export const todoRouter = {
     }),
 
   toggle: publicProcedure
-    {{#if (eq database "mongodb")}}
-    .input(z.object({ id: z.string(), completed: z.boolean() }))
-    {{else}}
-    .input(z.object({ id: z.number(), completed: z.boolean() }))
-    {{/if}}
+    .input(toggleTodoInput)
+    .output(todoSchema)
     .handler(async ({ input, context }) => {
       return await context.db.todo.update({
         where: { id: input.id },
@@ -27695,11 +28083,7 @@ export const todoRouter = {
     }),
 
   delete: publicProcedure
-    {{#if (eq database "mongodb")}}
-    .input(z.object({ id: z.string() }))
-    {{else}}
-    .input(z.object({ id: z.number() }))
-    {{/if}}
+    .input(deleteTodoInput)
     .handler(async ({ input, context }) => {
       return await context.db.todo.delete({
         where: { id: input.id },
@@ -27712,9 +28096,15 @@ export const todoRouter = {
 import { TRPCError } from "@trpc/server";
 import z from "zod";
 import { publicProcedure, router } from "../index";
+import {
+  createTodoInput,
+  deleteTodoInput,
+  todoSchema,
+  toggleTodoInput,
+} from "../schemas/todo";
 
 export const todoRouter = router({
-  getAll: publicProcedure.query(async ({ ctx }) => {
+  getAll: publicProcedure.output(z.array(todoSchema)).query(async ({ ctx }) => {
     return await ctx.db.todo.findMany({
       orderBy: {
         id: "asc"
@@ -27723,7 +28113,8 @@ export const todoRouter = router({
   }),
 
   create: publicProcedure
-    .input(z.object({ text: z.string().min(1) }))
+    .input(createTodoInput)
+    .output(todoSchema)
     .mutation(async ({ input, ctx }) => {
       return await ctx.db.todo.create({
         data: {
@@ -27733,11 +28124,8 @@ export const todoRouter = router({
     }),
 
   toggle: publicProcedure
-    {{#if (eq database "mongodb")}}
-    .input(z.object({ id: z.string(), completed: z.boolean() }))
-    {{else}}
-    .input(z.object({ id: z.number(), completed: z.boolean() }))
-    {{/if}}
+    .input(toggleTodoInput)
+    .output(todoSchema)
     .mutation(async ({ input, ctx }) => {
       try {
         return await ctx.db.todo.update({
@@ -27753,11 +28141,7 @@ export const todoRouter = router({
     }),
 
   delete: publicProcedure
-    {{#if (eq database "mongodb")}}
-    .input(z.object({ id: z.string() }))
-    {{else}}
-    .input(z.object({ id: z.number() }))
-    {{/if}}
+    .input(deleteTodoInput)
     .mutation(async ({ input, ctx }) => {
       try {
         return await ctx.db.todo.delete({
@@ -27804,6 +28188,36 @@ export const todoRouter = router({
 
   @@map("todo")
 }
+`],
+  ["examples/todo/server/shared/src/schemas/todo.ts.hbs", `import z from "zod";
+
+// Client-safe Zod schemas shared by the API procedures and the web forms.
+// Keep this module free of database and server imports: frontends import it at runtime.
+
+{{#if (eq database "mongodb")}}
+export const todoIdSchema = z.string().min(1);
+{{else}}
+export const todoIdSchema = z.number().int().positive();
+{{/if}}
+
+export const todoTextSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a task.")
+  .max(500, "Keep tasks under 500 characters.");
+
+export const todoSchema = z.object({
+  id: todoIdSchema,
+  text: z.string(),
+  completed: z.boolean(),
+});
+
+export const createTodoInput = z.object({ text: todoTextSchema });
+export const toggleTodoInput = z.object({ id: todoIdSchema, completed: z.boolean() });
+export const deleteTodoInput = z.object({ id: todoIdSchema });
+
+export type Todo = z.infer<typeof todoSchema>;
+export type CreateTodoInput = z.infer<typeof createTodoInput>;
 `],
   ["examples/todo/web/astro/src/pages/todos.astro.hbs", `---
 import Layout from "../layouts/Layout.astro";
@@ -28227,6 +28641,8 @@ import { api } from "@{{projectName}}/backend/convex/_generated/api";
 import type { Id } from "@{{projectName}}/backend/convex/_generated/dataModel";
 {{else}}
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { createTodoInput } from "@{{projectName}}/api/schemas/todo";
+import { toast } from "sonner";
   {{#if (eq api "orpc")}}
 import { orpc } from "@/utils/orpc";
   {{/if}}
@@ -28310,9 +28726,13 @@ export default function TodosPage() {
 
   const handleAddTodo = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (newTodoText.trim()) {
-      createMutation.mutate({ text: newTodoText });
+    // Same schema the API validates with, so bad input never leaves the browser.
+    const parsed = createTodoInput.safeParse({ text: newTodoText });
+    if (!parsed.success) {
+      toast.error(parsed.error.issues[0]?.message ?? "Invalid task");
+      return;
     }
+    createMutation.mutate(parsed.data);
   };
 
   const handleToggleTodo = (id: TodoId, completed: boolean) => {
@@ -28481,6 +28901,8 @@ import type { Id } from "@{{projectName}}/backend/convex/_generated/dataModel";
   import { trpc } from "@/utils/trpc";
   {{/if}}
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { createTodoInput } from "@{{projectName}}/api/schemas/todo";
+import { toast } from "sonner";
 {{/if}}
 
 {{#unless (eq backend "convex")}}
@@ -28557,9 +28979,13 @@ export default function Todos() {
 
   const handleAddTodo = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (newTodoText.trim()) {
-      createMutation.mutate({ text: newTodoText });
+    // Same schema the API validates with, so bad input never leaves the browser.
+    const parsed = createTodoInput.safeParse({ text: newTodoText });
+    if (!parsed.success) {
+      toast.error(parsed.error.issues[0]?.message ?? "Invalid task");
+      return;
     }
+    createMutation.mutate(parsed.data);
   };
 
   const handleToggleTodo = (id: TodoId, completed: boolean) => {
@@ -28729,6 +29155,8 @@ import type { Id } from "@{{projectName}}/backend/convex/_generated/dataModel";
   import { trpc } from "@/utils/trpc";
   {{/if}}
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { createTodoInput } from "@{{projectName}}/api/schemas/todo";
+import { toast } from "sonner";
 {{/if}}
 
 {{#unless (eq backend "convex")}}
@@ -28809,9 +29237,13 @@ function TodosRoute() {
 
   const handleAddTodo = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (newTodoText.trim()) {
-      createMutation.mutate({ text: newTodoText });
+    // Same schema the API validates with, so bad input never leaves the browser.
+    const parsed = createTodoInput.safeParse({ text: newTodoText });
+    if (!parsed.success) {
+      toast.error(parsed.error.issues[0]?.message ?? "Invalid task");
+      return;
     }
+    createMutation.mutate(parsed.data);
   };
 
   const handleToggleTodo = (id: TodoId, completed: boolean) => {
@@ -28987,6 +29419,8 @@ import { useTRPC } from "@/utils/trpc";
 import { orpc } from "@/utils/orpc";
 {{/if}}
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { createTodoInput } from "@{{projectName}}/api/schemas/todo";
+import { toast } from "sonner";
 {{/if}}
 
 {{#unless (eq backend "convex")}}
@@ -29089,9 +29523,13 @@ function TodosRoute() {
 
   const handleAddTodo = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (newTodoText.trim()) {
-      createMutation.mutate({ text: newTodoText });
+    // Same schema the API validates with, so bad input never leaves the browser.
+    const parsed = createTodoInput.safeParse({ text: newTodoText });
+    if (!parsed.success) {
+      toast.error(parsed.error.issues[0]?.message ?? "Invalid task");
+      return;
     }
+    createMutation.mutate(parsed.data);
   };
 
   const handleToggleTodo = (id: TodoId, completed: boolean) => {
@@ -29950,6 +30388,41 @@ const { title = "{{projectName}}" } = Astro.props;
     <slot />
   </body>
 </html>
+`],
+  ["frontend/astro/src/pages/404.astro", `---
+import Layout from "../layouts/Layout.astro";
+---
+
+<Layout title="Page not found">
+  <main class="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+    <h1 class="text-2xl font-semibold">Page not found</h1>
+    <p class="text-muted-foreground">The page you are looking for does not exist.</p>
+    <div><a href="/" class="underline underline-offset-4">Go home</a></div>
+  </main>
+</Layout>
+`],
+  ["frontend/astro/src/pages/500.astro", `---
+// Rendered when a server-rendered page throws. Astro passes the thrown value as \`error\`.
+import Layout from "../layouts/Layout.astro";
+
+interface Props {
+  error: unknown;
+}
+
+const { error } = Astro.props;
+const message =
+  import.meta.env.DEV && error instanceof Error
+    ? error.message
+    : "An unexpected error occurred. Please try again.";
+---
+
+<Layout title="Something went wrong">
+  <main role="alert" class="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+    <h1 class="text-2xl font-semibold">Something went wrong</h1>
+    <p class="text-muted-foreground">{message}</p>
+    <div><a href="/" class="underline underline-offset-4">Go home</a></div>
+  </main>
+</Layout>
 `],
   ["frontend/astro/src/pages/index.astro.hbs", `---
 import Layout from "../layouts/Layout.astro";
@@ -33986,6 +34459,36 @@ const items = computed<NavigationMenuItem[]>(() => [
   </UHeader>
 </template>
 `],
+  ["frontend/nuxt/app/error.vue", `<script setup lang="ts">
+import type { NuxtError } from "#app";
+
+// Replaces app.vue when a page or plugin throws, or a route does not exist.
+const props = defineProps<{ error: NuxtError }>();
+
+const notFound = computed(() => props.error.status === 404);
+const message = computed(() => {
+  if (notFound.value) return "The page you are looking for does not exist.";
+  if (import.meta.dev) return props.error.message;
+  return "An unexpected error occurred. Please try again.";
+});
+
+function goHome() {
+  clearError({ redirect: "/" });
+}
+</script>
+
+<template>
+  <main role="alert" class="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+    <h1 class="text-2xl font-semibold">
+      {{ notFound ? "Page not found" : "Something went wrong" }}
+    </h1>
+    <p class="text-muted">{{ message }}</p>
+    <div>
+      <button type="button" class="underline underline-offset-4" @click="goHome">Go home</button>
+    </div>
+  </main>
+</template>
+`],
   ["frontend/nuxt/app/layouts/default.vue.hbs", `<script setup></script>
 
 <template>
@@ -34452,7 +34955,41 @@ initOpenNextCloudflareForDev();
 
 export default config;
 `],
+  ["frontend/react/next/src/app/error.tsx.hbs", `"use client";
+
+import { useEffect } from "react";
+
+import { RouteError } from "@/components/route-error";
+
+// Error boundary for every route segment below the root layout.
+export default function ErrorPage({ error, retry }: { error: unknown; retry: () => void }) {
+  useEffect(() => {
+    console.error(error);
+  }, [error]);
+
+  return <RouteError error={error} onRetry={retry} />;
+}
+`],
   ["frontend/react/next/src/app/favicon.ico", `[Binary file]`],
+  ["frontend/react/next/src/app/global-error.tsx.hbs", `"use client";
+
+import "../index.css";
+
+// Rendered when the root layout itself throws. It replaces the root layout,
+// so it renders its own <html> and <body>.
+export default function GlobalError({ retry }: { error: unknown; retry: () => void }) {
+  return (
+    <html lang="en">
+      <body className="flex min-h-svh flex-col items-center justify-center gap-4 p-4 antialiased">
+        <h1 className="text-2xl font-semibold">Something went wrong</h1>
+        <button type="button" className="underline underline-offset-4" onClick={() => retry()}>
+          Try again
+        </button>
+      </body>
+    </html>
+  );
+}
+`],
   ["frontend/react/next/src/app/layout.tsx.hbs", `import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "../index.css";
@@ -34560,6 +35097,12 @@ export default function RootLayout({
 	);
 }
 {{/if}}
+`],
+  ["frontend/react/next/src/app/not-found.tsx.hbs", `import NotFound from "@/components/not-found";
+
+export default function NotFoundPage() {
+  return <NotFound />;
+}
 `],
   ["frontend/react/next/src/app/page.tsx.hbs", `"use client"
 {{#if (eq backend "convex")}}
@@ -34960,6 +35503,8 @@ export { useTheme } from "@wrksz/themes/client";
 import type { Route } from "./+types/root";
 import "./index.css";
 import Header from "./components/header";
+import NotFound from "./components/not-found";
+import { RouteError } from "./components/route-error";
 import { ThemeProvider } from "./components/theme-provider";
 import { ThemeScript } from "@wrksz/themes/script";
 import { Toaster } from "@{{projectName}}/ui/components/sonner";
@@ -35241,30 +35786,13 @@ export default function App() {
 {{/if}}
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
-  let message = "Oops!";
-  let details = "An unexpected error occurred.";
-  let stack: string | undefined;
-  if (isRouteErrorResponse(error)) {
-    message = error.status === 404 ? "404" : "Error";
-    details =
-      error.status === 404
-        ? "The requested page could not be found."
-        : error.statusText || details;
-  } else if (import.meta.env.DEV && error && error instanceof Error) {
-    details = error.message;
-    stack = error.stack;
+  if (isRouteErrorResponse(error) && error.status === 404) {
+    return <NotFound />;
   }
-  return (
-    <main className="pt-16 p-4 container mx-auto">
-      <h1>{message}</h1>
-      <p>{details}</p>
-      {stack && (
-        <pre className="w-full p-4 overflow-x-auto">
-          <code>{stack}</code>
-        </pre>
-      )}
-    </main>
-  );
+  const thrown = isRouteErrorResponse(error)
+    ? new Error(error.statusText || \`Request failed with status \${error.status}\`)
+    : error;
+  return <RouteError error={thrown} onRetry={() => window.location.reload()} />;
 }
 `],
   ["frontend/react/react-router/src/routes.ts", `import { type RouteConfig } from "@react-router/dev/routes";
@@ -35546,6 +36074,8 @@ import { useEffect } from "react";
 import { setClerkAuthTokenGetter } from "@/utils/clerk-auth";
 {{/if}}
 import Loader from "./components/loader";
+import NotFound from "./components/not-found";
+import { RouterErrorComponent } from "./components/route-error";
 {{#if (includes addons "posthog")}}
 import { posthog } from "./lib/posthog";
 {{/if}}
@@ -35599,6 +36129,8 @@ const router = createRouter({
   defaultPreload: "intent",
   scrollRestoration: true,
   defaultPendingComponent: () => <Loader />,
+  defaultErrorComponent: RouterErrorComponent,
+  defaultNotFoundComponent: NotFound,
   {{#if (eq api "orpc")}}
   context: { orpc, queryClient },
   Wrap: function WrapComponent({ children }: { children: React.ReactNode }) {
@@ -36016,10 +36548,14 @@ import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query
 import { ConvexQueryClient } from "@convex-dev/react-query";
 import { routeTree } from "./routeTree.gen";
 import Loader from "./components/loader";
+import NotFound from "./components/not-found";
+import { RouterErrorComponent } from "./components/route-error";
 import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{else}}
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import Loader from "./components/loader";
+import NotFound from "./components/not-found";
+import { RouterErrorComponent } from "./components/route-error";
 import { routeTree } from "./routeTree.gen";
 {{#if (eq api "trpc")}}
 import { QueryCache, QueryClient } from "@tanstack/react-query";
@@ -36070,7 +36606,8 @@ export function getRouter() {
 		routeTree,
 		defaultPreload: "intent",
 		defaultPendingComponent: () => <Loader />,
-		defaultNotFoundComponent: () => <div>Not Found</div>,
+		defaultErrorComponent: RouterErrorComponent,
+		defaultNotFoundComponent: NotFound,
 		context: { queryClient, convexQueryClient },
 	});
 
@@ -36170,7 +36707,8 @@ export const getRouter = () => {
 		context: {},
 {{/if}}
 		defaultPendingComponent: () => <Loader />,
-		defaultNotFoundComponent: () => <div>Not Found</div>,
+		defaultErrorComponent: RouterErrorComponent,
+		defaultNotFoundComponent: NotFound,
 {{#if (eq api "trpc")}}
 		Wrap: ({ children }) => (
 			<TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
@@ -36853,6 +37391,89 @@ export default function Loader() {
   );
 }
 `],
+  ["frontend/react/web-base/src/components/not-found.tsx.hbs", `{{#if (includes frontend "next")}}
+import Link from "next/link";
+{{else if (includes frontend "react-router")}}
+import { Link } from "react-router";
+{{else}}
+import { Link } from "@tanstack/react-router";
+{{/if}}
+
+/** Rendered when no route matches the requested URL. */
+export default function NotFound() {
+  return (
+    <main className="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+      <h1 className="text-2xl font-semibold">Page not found</h1>
+      <p className="text-muted-foreground">The page you are looking for does not exist.</p>
+      <div>
+        <Link {{#if (includes frontend "next")}}href{{else}}to{{/if}}="/" className="underline underline-offset-4">
+          Go home
+        </Link>
+      </div>
+    </main>
+  );
+}
+`],
+  ["frontend/react/web-base/src/components/route-error.tsx.hbs", `{{#if (includes frontend "next")}}
+"use client";
+
+{{/if}}
+{{#if (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}
+import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
+import { useCallback } from "react";
+{{/if}}
+import { Button } from "@{{projectName}}/ui/components/button";
+
+interface RouteErrorProps {
+  /** The value that was thrown. It is not always an \`Error\` instance. */
+  error: unknown;
+  /** Re-runs the failed route (refetches its data and re-renders it). */
+  onRetry?: () => void;
+}
+
+function describeError(error: unknown) {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "string") return error;
+  return "An unexpected error occurred.";
+}
+
+/** Fallback UI rendered by the router's error boundary when a route throws. */
+{{#unless (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}export {{/unless}}function RouteError({ error, onRetry }: RouteErrorProps) {
+  const isDev = {{#if (includes frontend "next")}}process.env.NODE_ENV !== "production"{{else}}import.meta.env.DEV{{/if}};
+  const stack = isDev && error instanceof Error ? error.stack : undefined;
+
+  return (
+    <main role="alert" className="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+      <h1 className="text-2xl font-semibold">Something went wrong</h1>
+      <p className="text-muted-foreground">
+        {isDev ? describeError(error) : "An unexpected error occurred. Please try again."}
+      </p>
+      {stack ? (
+        <pre className="overflow-x-auto rounded-md border p-4 text-xs">
+          <code>{stack}</code>
+        </pre>
+      ) : null}
+      {onRetry ? (
+        <div>
+          <Button onClick={onRetry}>Try again</Button>
+        </div>
+      ) : null}
+    </main>
+  );
+}
+{{#if (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}
+
+/** Router-wide \`defaultErrorComponent\`: retrying clears the boundary and reloads route data. */
+export function RouterErrorComponent({ error, reset }: ErrorComponentProps) {
+  const router = useRouter();
+  const retry = useCallback(async () => {
+    reset();
+    await router.invalidate();
+  }, [reset, router]);
+  return <RouteError error={error} onRetry={retry} />;
+}
+{{/if}}
+`],
   ["frontend/react/web-base/src/index.css.hbs", `@import '@{{projectName}}/ui/globals.css';
 {{#if (includes examples "ai")}}
 @source "../node_modules/streamdown/dist/*.js";
@@ -36907,9 +37528,10 @@ User-agent: *
 Disallow:
 `],
   ["frontend/solid/src/App.tsx.hbs", `import { Title } from "@solidjs/meta";
-import { Loading } from "solid-js";
+import { Errored, Loading } from "solid-js";
 import Header from "~/components/header";
 import Loader from "~/components/loader";
+import RouteError from "~/components/route-error";
 import { Router } from "~/router";
 {{#if (eq api "orpc")}}
 import { QueryClientProvider } from "@tanstack/solid-query";
@@ -36935,7 +37557,9 @@ export default function App() {
             <Title>{{projectName}}</Title>
             <div class="grid h-svh grid-rows-[auto_1fr]">
               <Header />
-              <Loading fallback={<Loader />}>{props.children}</Loading>
+              <Errored fallback={(error, reset) => <RouteError error={error()} onRetry={reset} />}>
+                <Loading fallback={<Loader />}>{props.children}</Loading>
+              </Errored>
             </div>
           </>
         )}
@@ -36990,6 +37614,43 @@ export default function Header() {
       <span class="h-5 w-5 animate-spin rounded-full border-2 border-current border-r-transparent" />
       <span class="sr-only">Loading</span>
     </div>
+  );
+}
+`],
+  ["frontend/solid/src/components/route-error.tsx", `import { Show } from "solid-js";
+
+interface RouteErrorProps {
+  /** The value that was thrown. It is not always an \`Error\` instance. */
+  error: unknown;
+  /** Clears the boundary and renders the route again. */
+  onRetry: () => void;
+}
+
+/** Fallback UI rendered by the app's error boundary when a route throws. */
+export default function RouteError(props: RouteErrorProps) {
+  // Error details are only shown in development.
+  const details = () =>
+    import.meta.env.DEV && props.error instanceof Error ? props.error : undefined;
+
+  return (
+    <main role="alert" class="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+      <h1 class="text-2xl font-semibold">Something went wrong</h1>
+      <p class="text-muted-foreground">
+        {details()?.message ?? "An unexpected error occurred. Please try again."}
+      </p>
+      <Show when={details()?.stack}>
+        {(stack) => (
+          <pre class="overflow-x-auto rounded-md border p-4 text-xs">
+            <code>{stack()}</code>
+          </pre>
+        )}
+      </Show>
+      <div>
+        <button type="button" class="rounded-md border px-3 py-1.5 text-sm" onClick={props.onRetry}>
+          Try again
+        </button>
+      </div>
+    </main>
   );
 }
 `],
@@ -37369,6 +38030,30 @@ export {};
 `],
   ["frontend/svelte/src/lib/index.ts", `// place files you want to import through the \`#lib\` alias in this folder.
 export {};
+`],
+  ["frontend/svelte/src/routes/+error.svelte", `<script lang="ts">
+	import { page } from '$app/state';
+
+	// SvelteKit replaces unexpected errors' messages with "Internal Error" in production.
+	const notFound = $derived(page.status === 404);
+	const showDetails = import.meta.env.DEV;
+</script>
+
+<main role="alert" class="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+	<h1 class="text-2xl font-semibold">{notFound ? 'Page not found' : 'Something went wrong'}</h1>
+	<p class="text-muted-foreground">
+		{#if notFound}
+			The page you are looking for does not exist.
+		{:else if showDetails && page.error}
+			{page.error.message}
+		{:else}
+			An unexpected error occurred. Please try again.
+		{/if}
+	</p>
+	<div>
+		<a href="/" class="underline underline-offset-4">Go home</a>
+	</div>
+</main>
 `],
   ["frontend/svelte/src/routes/+layout.svelte.hbs", `{{#if (eq backend "convex")}}
 <script lang="ts">
@@ -54265,4 +54950,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 894;
+export const TEMPLATE_COUNT = 910;

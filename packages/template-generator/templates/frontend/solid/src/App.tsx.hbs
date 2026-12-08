@@ -1,7 +1,8 @@
 import { Title } from "@solidjs/meta";
-import { Loading } from "solid-js";
+import { Errored, Loading } from "solid-js";
 import Header from "~/components/header";
 import Loader from "~/components/loader";
+import RouteError from "~/components/route-error";
 import { Router } from "~/router";
 {{#if (eq api "orpc")}}
 import { QueryClientProvider } from "@tanstack/solid-query";
@@ -27,7 +28,9 @@ export default function App() {
             <Title>{{projectName}}</Title>
             <div class="grid h-svh grid-rows-[auto_1fr]">
               <Header />
-              <Loading fallback={<Loader />}>{props.children}</Loading>
+              <Errored fallback={(error, reset) => <RouteError error={error()} onRetry={reset} />}>
+                <Loading fallback={<Loader />}>{props.children}</Loading>
+              </Errored>
             </div>
           </>
         )}

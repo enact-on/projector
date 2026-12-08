@@ -4,6 +4,10 @@
 pre-commit:
   parallel: true
   jobs:
+{{#if (and (includes addons "env-check") (not (includes addons "varlock")))}}
+    - name: env-check
+      run: {{packageManager}} run env:check:examples
+{{/if}}
 {{#if (includes addons "biome")}}
     - name: biome
       glob: "*.{js,ts,cjs,mjs,d.cts,d.mts,jsx,tsx,json,jsonc}"
@@ -32,5 +36,18 @@ pre-commit:
     # Add your pre-commit commands here
     # Example:
     # - name: lint
-    #   run: {{packageManagerRunCmd}} lint
+    #   run: {{packageManager}} run lint
+{{/if}}
+{{#if (includes addons "commitlint")}}
+
+commit-msg:
+  jobs:
+    - name: commitlint
+{{#if (eq packageManager "bun")}}
+      run: bun x commitlint --edit {1}
+{{else if (eq packageManager "pnpm")}}
+      run: pnpm exec commitlint --edit {1}
+{{else}}
+      run: npx --no -- commitlint --edit {1}
+{{/if}}
 {{/if}}

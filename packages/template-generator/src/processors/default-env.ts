@@ -61,8 +61,10 @@ export function writeDefaultServerEnv(
 ): void {
   const vercel = (config.backend === "self" ? config.webDeploy : config.serverDeploy) === "vercel";
   const hasVercelOrigin = vercel && (keys.has("BETTER_AUTH_URL") || keys.has("CORS_ORIGIN"));
+  const envCheck = config.addons.includes("env-check");
   const lines = [
     'import { config } from "dotenv";',
+    ...(envCheck ? ["", 'import { parseEnvValue } from "./env.schema";'] : []),
     "",
     'config({ path: [".env.local", ".env"], quiet: true });',
     "",
@@ -85,7 +87,8 @@ export function writeDefaultServerEnv(
       "function required(key: string, fallback?: () => string | undefined) {",
       "  const value = process.env[key] || fallback?.();",
       "  if (!value) throw new Error(`Missing environment variable: ${key}`);",
-      "  return value;",
+      // With env-check, each variable is validated against src/env.schema.ts on first read.
+      envCheck ? "  return parseEnvValue(key, value) as string;" : "  return value;",
       "}",
       "",
     );

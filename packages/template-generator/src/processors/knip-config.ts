@@ -1,0 +1,137 @@
+import { NATIVE_FRONTENDS, type ProjectConfig } from "@better-t-stack/types";
+
+import type { VirtualFileSystem } from "../core/virtual-fs";
+import { hasEnvCheck } from "./env-check";
+
+/** React frontends whose routes are files under `src/routes`, wired up by `routeTree.gen.ts`. */
+const TANSTACK_FRONTENDS = new Set(["tanstack-router", "tanstack-start"]);
+
+/**
+ * Imports of modules that are generated on the first dev or build run.
+ * Knip's framework plugins already cover SvelteKit, Nuxt, Astro, Solid, Convex, Prisma
+ * and Vite virtual modules, and knip reports ignore patterns that match nothing, so only the gaps
+ * are listed.
+ */
+function getGeneratedModules(config: ProjectConfig): string[] {
+  const patterns: string[] = [];
+  if (config.frontend.some((value) => TANSTACK_FRONTENDS.has(value))) {
+    patterns.push(String.raw`(^|/)routeTree\.gen$`);
+  }
+  if (config.frontend.includes("react-router")) patterns.push(String.raw`(^|/)\+types/`);
+  return patterns;
+}
+
+type KnipWorkspace = {
+  entry?: string[];
+  ignoreDependencies?: string[];
+  ignoreIssues?: Record<string, string[]>;
+  prisma?: boolean;
+};
+
+/** Workspaces whose knip defaults need help. */
+type KnipWorkspaces = {
+  "apps/web"?: KnipWorkspace;
+  "apps/server"?: KnipWorkspace;
+  "apps/native"?: KnipWorkspace;
+  "packages/db"?: KnipWorkspace;
+};
+
+type KnipConfig = {
+  $schema: string;
+  ignoreExportsUsedInFile: boolean;
+  ignoreUnresolved?: string[];
+  rules: Record<string, "error" | "warn" | "off">;
+  workspaces?: KnipWorkspaces;
+};
+
+const APPS = ["apps/web", "apps/server", "apps/native"] as const;
+
+/**
+ * Apps with an env-check spec. `scripts/check-env.ts` loads each `src/env.schema.ts` through
+ * a computed import that knip cannot follow. The root script is checked as well because
+ * `add` only passes the addons being added.
+ */
+function getEnvSpecApps(vfs: VirtualFileSystem, config: ProjectConfig) {
+  const scripts = vfs.readJson<{ scripts?: Record<string, string> }>("package.json")?.scripts;
+  const envCheck =
+    (hasEnvCheck(config) && !config.addons.includes("varlock")) ||
+    (scripts?.["env:check"]?.includes("scripts/check-env") ?? false);
+  if (!envCheck) return new Set<string>();
+  return new Set<string>(APPS.filter((app) => vfs.exists(`${app}/package.json`)));
+}
+
+/** Whether apps/web already runs bundle-analyzer's config, for `add knip` on an existing project. */
+function hasAnalyzeConfig(vfs: VirtualFileSystem): boolean {
+  const scripts = vfs.readJson<{ scripts?: Record<string, string> }>(
+    "apps/web/package.json",
+  )?.scripts;
+  return scripts?.analyze?.includes("vite.analyze.config.ts") ?? false;
+}
+
+function getWorkspaces(vfs: VirtualFileSystem, config: ProjectConfig): KnipWorkspaces {
+  const { frontend } = config;
+  const workspaces: KnipWorkspaces = {};
+  const envSpecApps = getEnvSpecApps(vfs, config);
+
+  const isNative = (value: ProjectConfig["frontend"][number]) => NATIVE_FRONTENDS.includes(value);
+  if (frontend.some((value) => value !== "none" && !isNative(value))) {
+    // `src/env.ts` is the app's typed env module: imported where needed, and in
+    // SvelteKit read by the framework itself.
+    const entry = ["src/env.ts"];
+    if (envSpecApps.has("apps/web")) entry.push("src/env.schema.ts");
+    if (
+      frontend.includes("react-router") &&
+      (config.addons.includes("bundle-analyzer") || hasAnalyzeConfig(vfs))
+    ) {
+      // bundle-analyzer's config, which knip does not follow through `react-router build --config`.
+      entry.push("vite.analyze.config.ts");
+    }
+    if (frontend.some((value) => TANSTACK_FRONTENDS.has(value))) {
+      // Route files are entry points. Knip's router plugin only finds them through the
+      // generated route tree, which does not exist before the first dev or build run.
+      entry.push("src/routes/**/*.{ts,tsx}");
+    }
+    if (frontend.includes("svelte")) {
+      // `#lib` is the barrel SvelteKit scaffolds for `$lib`-style imports; it starts empty.
+      entry.push("src/lib/index.ts");
+      workspaces["apps/web"] = { entry, ignoreIssues: { "package.json": ["subpaths"] } };
+    } else {
+      workspaces["apps/web"] = { entry };
+    }
+  }
+
+  if (frontend.some(isNative)) {
+    // Knip's Expo plugin expects expo-updates whenever app.json leaves updates enabled.
+    workspaces["apps/native"] = { ignoreDependencies: ["expo-updates"] };
+    if (envSpecApps.has("apps/native")) workspaces["apps/native"].entry = ["src/env.schema.ts"];
+  }
+
+  if (envSpecApps.has("apps/server")) workspaces["apps/server"] = { entry: ["src/env.schema.ts"] };
+
+  if (config.orm === "prisma") {
+    // Knip's Prisma plugin loads prisma.config.ts, which reads DATABASE_URL and fails
+    // without a .env, so the config is listed as a plain entry instead.
+    workspaces["packages/db"] = { entry: ["prisma.config.ts"], prisma: false };
+  }
+
+  return workspaces;
+}
+
+/**
+ * Writes `knip.json`. Unused files, exports, unlisted dependencies, unresolved imports and
+ * binaries fail `lint:unused`. Unused dependencies, exported types and duplicate exports are
+ * warnings: apps declare the dependencies of the workspace packages they bundle, and
+ * scaffolded modules export types and aliases on purpose.
+ */
+export function writeKnipConfig(vfs: VirtualFileSystem, config: ProjectConfig): void {
+  const knip: KnipConfig = {
+    $schema: "https://unpkg.com/knip@6/schema.json",
+    ignoreExportsUsedInFile: true,
+    rules: { dependencies: "warn", devDependencies: "warn", types: "warn", duplicates: "warn" },
+  };
+  const ignoreUnresolved = getGeneratedModules(config);
+  if (ignoreUnresolved.length > 0) knip.ignoreUnresolved = ignoreUnresolved;
+  const workspaces = getWorkspaces(vfs, config);
+  if (Object.keys(workspaces).length > 0) knip.workspaces = workspaces;
+  vfs.writeJson("knip.json", knip);
+}

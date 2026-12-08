@@ -44,6 +44,7 @@ import {
   validateWebDeployRequiresWebFrontend,
   validateWorkersCompatibility,
   validatePortlessCompatibility,
+  validateBundleAnalyzerCompatibility,
   validateSentryCompatibility,
   validateTurnstileCompatibility,
 } from "./compatibility-rules";
@@ -65,6 +66,13 @@ function addonDeployError(config: Partial<ProjectConfig>): ValidationResult | un
       frontend: config.frontend,
     });
     if (!sentry.isCompatible) return validationErr(sentry.reason);
+  }
+  if (config.addons?.includes("bundle-analyzer")) {
+    const analyzer = validateBundleAnalyzerCompatibility({
+      frontend: config.frontend,
+      webDeploy: config.webDeploy,
+    });
+    if (!analyzer.isCompatible) return validationErr(analyzer.reason);
   }
   if (!config.addons?.includes("turnstile")) return undefined;
   const turnstile = validateTurnstileCompatibility({

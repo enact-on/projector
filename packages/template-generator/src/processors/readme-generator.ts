@@ -14,6 +14,7 @@ import type { VirtualFileSystem } from "../core/virtual-fs";
 import { getDbScriptSupport } from "../utils/db-scripts";
 import { isDatabaseConsumedByDocker } from "../utils/docker-database";
 import { hasI18n } from "../utils/i18n";
+import { hasBundleAnalyzeScript } from "./bundle-analysis";
 import { sharedRegistrableParent } from "./i18n/routing";
 import { getPortlessNames } from "./portless";
 
@@ -275,6 +276,7 @@ Bun's automatic env loading is disabled in \`bunfig.toml\`; the framework integr
 Run standalone Node/Bun tools that use Varlock from the owning app directory so they load that app's schema and env files. \`env:generate\` only generates TypeScript files; it does not initialize environment values in a subsequent command.`
     : "Each app owns its environment variables. Use its `.env.example` as a reference and put local values in the ignored `.env` file. Browser values use the framework’s public env API. Supply server values through your deployment environment or the app’s env files."
 }
+${generateEnvCheckSection(addons, packageManagerRunCmd)}
 
 ${
   addons.includes("pwa") && hasReactRouter
@@ -293,7 +295,7 @@ ${generateDeploymentCommands(
   dbSetup,
   addons,
 )}
-${generateGitHooksSection(packageManagerRunCmd, addons)}
+${generateGitHooksSection(packageManagerRunCmd, addons)}${generateArchitectureSection(packageManagerRunCmd, addons, hasBundleAnalyzeScript(options))}
 
 ## Project Structure
 
@@ -728,6 +730,14 @@ function generateFeaturesList(
     turnstile: "- **Cloudflare Turnstile** - CAPTCHA on Better Auth sign-in/sign-up",
     sentry: "- **Sentry** - Error monitoring, tracing, and session replay",
     posthog: "- **PostHog** - Product analytics, session recording, and feature flags",
+    commitlint: "- **commitlint** - Conventional Commits checked on every commit message",
+    boundaries: "- **JS Boundaries** - Architecture rules between apps, packages and layers",
+    "dependency-cruiser":
+      "- **dependency-cruiser** - Circular, missing and undeclared imports caught per workspace",
+    knip: "- **Knip** - Unused files, exports and dependencies reported across the monorepo",
+    "bundle-analyzer":
+      "- **Bundle Analyzer** - Client bundle treemaps and a size budget for the web app",
+    "env-check": "- **Env check** - `.env` files linted against each app's Zod spec",
   } satisfies Record<string, string>;
 
   for (const addon of addons) {
@@ -1335,7 +1345,7 @@ function generateGitHooksSection(
     addons.includes("eslint") ||
     hasVitePlus;
 
-  if (!hasHusky && !hasLinting) {
+  if (!hasHusky && !hasLinting && !addons.includes("commitlint")) {
     return "";
   }
 
@@ -1356,6 +1366,12 @@ function generateGitHooksSection(
     lines.push(`- Run checks: \`${packageManagerRunCmd} check\``);
   }
 
+  if (addons.includes("commitlint")) {
+    lines.push(
+      "- Commit messages must follow [Conventional Commits](https://www.conventionalcommits.org), for example `feat(web): add search`. The rules live in `commitlint.config.js`.",
+    );
+  }
+
   return `${lines.join("\n")}\n\n`;
 }
 
@@ -1374,4 +1390,78 @@ function getVercelScriptNames(
     deployProd: `${deploy}:prod`,
     deployCheck: "deploy:check",
   };
+}
+
+function generateEnvCheckSection(addons: ProjectConfig["addons"], runCmd: string): string {
+  if (!addons.includes("env-check")) return "";
+  if (addons.includes("varlock")) {
+    return `
+Run \`${runCmd} env:check\` to validate every app's resolved environment against its \`.env.schema\` with \`varlock load\`.
+`;
+  }
+  return `
+### Env check
+
+Each app declares its variables in \`src/env.schema.ts\`, a Zod object. Server code reads them through \`src/env.runtime.ts\`, which validates each variable the first time it is used.
+
+- \`${runCmd} env:check\` lints \`.env\`, \`.env.local\` and \`.env.example\`. It reports missing, undeclared, malformed or duplicate variables, and secrets committed to \`.env.example\`.
+- \`${runCmd} env:check:examples\` checks only \`.env.example\` and formatting, so it runs where \`.env\` is absent (git hooks and CI).
+
+When you add a variable, declare it in \`src/env.schema.ts\` and add it to \`.env.example\` with an empty value.
+`;
+}
+
+function generateArchitectureSection(
+  runCmd: string,
+  addons: ProjectConfig["addons"],
+  hasAnalyze: boolean,
+): string {
+  const sections: string[] = [];
+  if (addons.includes("dependency-cruiser")) {
+    sections.push(`## Dependency Checks
+
+\`${runCmd} lint:deps\` runs [dependency-cruiser](https://github.com/sverweij/dependency-cruiser) in every app and package, with that workspace's own \`tsconfig.json\` and \`package.json\`. It fails on:
+
+- circular imports (type-only cycles are allowed);
+- imports that do not resolve;
+- packages a workspace uses without declaring them in its \`package.json\`;
+- devDependencies imported by server or package code. Bundled apps may import them.
+
+It also warns when a package is listed in more than one dependency section. The rules live in \`.dependency-cruiser.cjs\`.
+
+`);
+  }
+  if (addons.includes("knip")) {
+    sections.push(`## Unused Code
+
+\`${runCmd} lint:unused\` runs [Knip](https://knip.dev) across every workspace. It fails on unused files and exports, on packages imported without being declared, and on imports that do not resolve. Unused dependencies, unused exported types and duplicate exports are reported as warnings. The configuration lives in \`knip.json\`.
+
+`);
+  }
+  if (addons.includes("bundle-analyzer")) {
+    // Next.js with Paraglide gets no `analyze` script: its analyzer only supports Turbopack.
+    const analyze = hasAnalyze
+      ? `- \`${runCmd} analyze\` builds the web app and writes a report of what its client bundle contains.\n`
+      : "";
+    sections.push(`## Bundle Size
+
+${analyze}-\`${runCmd} size\` builds the web app and fails when its client JavaScript, summed over every chunk and brotli-compressed, exceeds the budget in \`apps/web/.size-limit.json\`.
+
+The budget starts at the scaffold's size plus some headroom. Lower it as you trim the bundle, and raise it deliberately when a new dependency is worth the weight. Run \`size\` in CI to catch regressions.
+
+`);
+  }
+  if (!addons.includes("boundaries")) return sections.join("");
+  return `${sections.join("")}## Architecture Rules
+
+\`${runCmd} lint:architecture\` checks imports against the rules in \`eslint.architecture.config.js\`, using [JS Boundaries](https://www.jsboundaries.dev):
+
+- Apps never import each other, and packages never import apps.
+- \`packages/ui\` and \`packages/db\` are leaves. \`packages/auth\` may use \`db\`, and \`packages/api\` may use \`auth\` and \`db\`. Server packages never import \`ui\`.
+- Client code imports server packages with \`import type\` only. The exceptions are client-safe entries such as \`@<project>/api/schemas/*\` and \`@<project>/auth/client\`.
+- Inside an app, components never import routes, and \`lib/\`, \`utils/\` and \`hooks/\` import neither.
+
+Run it in CI. Edit the policies in the config to fit your architecture. Only TypeScript files are checked; \`.vue\`, \`.svelte\` and \`.astro\` files are not parsed.
+
+`;
 }

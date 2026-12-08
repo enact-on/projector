@@ -25,6 +25,7 @@ import {
   NATIVE_FRONTENDS,
   PORTLESS_BLOCKED_ADDONS,
   supportsPortlessMode,
+  validateBundleAnalyzerCompatibility,
   validateSentryCompatibility,
   validateTurnstileCompatibility,
 } from "@better-t-stack/types";
@@ -42,6 +43,7 @@ export {
   PRISMA_COMPUTE_WEB_FRONTENDS,
   supportsPrismaWebDeploy,
   validateAddonCompatibility,
+  validateBundleAnalyzerCompatibility,
   validateSentryCompatibility,
   validateTurnstileCompatibility,
   type AddonCompatibility,
@@ -594,6 +596,12 @@ export function validateAddonsAgainstFrontends(
     );
   }
 
+  if (addons.includes("commitlint") && !addons.includes("husky") && !addons.includes("lefthook")) {
+    return validationErr(
+      "The 'commitlint' addon runs from a commit-msg hook. Add 'husky' or 'lefthook' as well.",
+    );
+  }
+
   for (const addon of addons) {
     if (addon === "none") continue;
     const compatibility = validateAddonCompatibility(addon, frontends, auth, backend, runtime);
@@ -632,6 +640,14 @@ export function validateAddonsAgainstConfig(
       frontend: config.frontend,
     });
     if (!sentry.isCompatible) return validationErr(sentry.reason);
+  }
+
+  if (addons.includes("bundle-analyzer")) {
+    const analyzer = validateBundleAnalyzerCompatibility({
+      frontend: config.frontend,
+      webDeploy: config.webDeploy,
+    });
+    if (!analyzer.isCompatible) return validationErr(analyzer.reason);
   }
 
   const cloudflareResult = validateCloudflareWebDeployKnownIssues(config);

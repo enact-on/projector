@@ -5,10 +5,14 @@ import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query
 import { ConvexQueryClient } from "@convex-dev/react-query";
 import { routeTree } from "./routeTree.gen";
 import Loader from "./components/loader";
+import NotFound from "./components/not-found";
+import { RouterErrorComponent } from "./components/route-error";
 import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{else}}
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import Loader from "./components/loader";
+import NotFound from "./components/not-found";
+import { RouterErrorComponent } from "./components/route-error";
 import { routeTree } from "./routeTree.gen";
 {{#if (eq api "trpc")}}
 import { QueryCache, QueryClient } from "@tanstack/react-query";
@@ -59,7 +63,8 @@ export function getRouter() {
 		routeTree,
 		defaultPreload: "intent",
 		defaultPendingComponent: () => <Loader />,
-		defaultNotFoundComponent: () => <div>Not Found</div>,
+		defaultErrorComponent: RouterErrorComponent,
+		defaultNotFoundComponent: NotFound,
 		context: { queryClient, convexQueryClient },
 	});
 
@@ -159,7 +164,8 @@ export const getRouter = () => {
 		context: {},
 {{/if}}
 		defaultPendingComponent: () => <Loader />,
-		defaultNotFoundComponent: () => <div>Not Found</div>,
+		defaultErrorComponent: RouterErrorComponent,
+		defaultNotFoundComponent: NotFound,
 {{#if (eq api "trpc")}}
 		Wrap: ({ children }) => (
 			<TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>

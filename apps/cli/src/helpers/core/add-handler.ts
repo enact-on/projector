@@ -169,6 +169,7 @@ const ADD_TEXT_FILE_PATHS = [
   "packages/api/src/routers/index.ts",
   "packages/api/src/context.ts",
   "packages/api/tsconfig.json",
+  "knip.json",
 ];
 
 const HOOK_ADDONS = ["husky", "lefthook"] as const satisfies readonly Addons[];
@@ -229,9 +230,20 @@ function shouldRefreshLefthook(addonsToAdd: Addons[], updatedAddons: Addons[]): 
   return (
     updatedAddons.includes("lefthook") &&
     addonsToAdd.some(
-      (addon) => addon === "lefthook" || (HOOK_LINTER_ADDONS as readonly Addons[]).includes(addon),
+      (addon) =>
+        addon === "lefthook" ||
+        addon === "commitlint" ||
+        (HOOK_LINTER_ADDONS as readonly Addons[]).includes(addon),
     )
   );
+}
+
+/** Adds Husky's commit-msg hook when commitlint and Husky end up in the same project. */
+function writeCommitlintHuskyHook(vfs: VirtualFileSystem, config: ProjectConfig): void {
+  const template = EMBEDDED_TEMPLATES.get("addons/commitlint/husky/.husky/commit-msg.hbs");
+  if (!template) return;
+
+  vfs.writeFile(".husky/commit-msg", processTemplateString(template, config));
 }
 
 function refreshLefthookTemplate(vfs: VirtualFileSystem, config: ProjectConfig): void {
@@ -486,6 +498,15 @@ async function addHandlerInternal(
     }
 
     addonsToAdd = promptResult.value;
+  }
+
+  if (addonsToAdd.includes("env-check")) {
+    return Result.err(
+      new CLIError({
+        message:
+          "Select Env check during project creation: it generates each app's env spec from the variables the stack uses.",
+      }),
+    );
   }
 
   if (addonsToAdd.includes("varlock")) {
@@ -749,6 +770,14 @@ async function addHandlerInternal(
 
     if (shouldRefreshLefthook(addonsToAdd, updatedAddons)) {
       refreshLefthookTemplate(vfs, updatedConfig);
+    }
+
+    if (
+      updatedAddons.includes("commitlint") &&
+      updatedAddons.includes("husky") &&
+      (addonsToAdd.includes("commitlint") || addonsToAdd.includes("husky"))
+    ) {
+      writeCommitlintHuskyHook(vfs, updatedConfig);
     }
   }
 

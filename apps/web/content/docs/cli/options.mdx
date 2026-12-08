@@ -468,6 +468,11 @@ Additional features to include:
 - `biome`: Biome linting and formatting
 - `lefthook`: Git hooks with Lefthook
 - `husky`: Git hooks with Husky
+- `commitlint`: Conventional Commits checked in the commit-msg hook (requires `husky` or `lefthook`)
+- `boundaries`: JS Boundaries architecture rules for the monorepo, run with `lint:architecture`
+- `dependency-cruiser`: Circular, unresolvable and undeclared imports per workspace, run with `lint:deps`
+- `knip`: Unused files, exports and dependencies, run with `lint:unused`
+- `bundle-analyzer`: Client bundle reports with `analyze` and a size budget with `size`
 - `turborepo`: Turborepo monorepo setup
 - `nx`: Nx monorepo setup
 - `vite-plus`: Vite+ unified toolchain, workspace task runner, linting, formatting, and optional native Git hooks
@@ -482,6 +487,7 @@ Additional features to include:
 - `skills`: Install AI agent skills for coding assistants (Cursor, Claude Code, GitHub Copilot, etc.)
 - `evlog`: Structured request logging for Hono, Express, Fastify, Elysia, or fullstack web backends
 - `varlock`: Environment schemas, validation, and typed accessors (select during project creation)
+- `env-check`: Zod spec per app and an `env:check` script that lints `.env` files against it (select during project creation)
 - `axiom`: Managed Axiom observability through Evlog and Alchemy (select during project creation)
 - `sentry`: Sentry error monitoring, tracing, and session replay through Sentry's framework SDKs (select during project creation)
 - `posthog`: PostHog product analytics, session recording, and feature flags (select during project creation)
@@ -514,6 +520,89 @@ The `posthog` addon initializes PostHog in the browser with its official SDKs: `
 Set `<public prefix>POSTHOG_PROJECT_TOKEN` in `apps/web/.env`; PostHog stays disabled while it is empty. `<public prefix>POSTHOG_HOST` defaults to the US cloud (`https://us.i.posthog.com`). The addon requires a web frontend and is creation-only.
 
 An app added with `generate app` inherits both addons when it is a web app; backend and mobile apps skip them.
+
+### JS Boundaries
+
+The `boundaries` addon writes `eslint.architecture.config.js` and a `lint:architecture` script. They use [JS Boundaries](https://www.jsboundaries.dev) (`eslint-plugin-boundaries`) to enforce the monorepo's architecture:
+
+- Apps never import each other, and packages never import apps.
+- Packages are layered: `ui` and `db` are leaves, `auth` may use `db`, `api` may use `auth` and `db`, and server packages never import `ui`.
+- Code that runs on the client imports `api`, `auth`, `db` and `email` with `import type` only. Runtime imports are allowed only from client-safe entries: `api/schemas/*` for the shared Zod schemas and `auth/client`. Client code means the web app when the backend is separate, the native app, and components of a fullstack web app.
+- Inside an app, components never import route modules, and `lib/`, `utils/` and `hooks/` import neither.
+
+The config is standalone and runs next to Biome, Oxlint, Ultracite or the ESLint addon without changing their setup. It checks TypeScript files; `.vue`, `.svelte` and `.astro` files are not parsed.
+
+### dependency-cruiser
+
+The `dependency-cruiser` addon adds `.dependency-cruiser.cjs` and a `lint:deps` script. The script runs dependency-cruiser once in each app and package, with that workspace's own `tsconfig.json` (for aliases such as `@/`) and `package.json` (for declared dependencies). It fails on:
+
+- circular imports (type-only cycles are allowed);
+- imports that do not resolve;
+- packages a workspace uses without declaring them;
+- devDependencies imported by the server or by packages.
+
+Bundled apps may import devDependencies. Modules that frameworks generate or provide virtually are skipped: the TanStack route tree, React Router types, Prisma and Convex generated code, `virtual:` modules, and SvelteKit, Nuxt and Astro aliases.
+
+It complements `boundaries`: dependency-cruiser checks that imports are sound, and JS Boundaries checks that they follow the architecture.
+
+### Knip
+
+The `knip` addon adds `knip.json` and a `lint:unused` script that runs [Knip](https://knip.dev) across every workspace. It fails on:
+
+- unused files and exports;
+- packages imported without being declared;
+- imports that do not resolve.
+
+Unused dependencies, unused exported types and duplicate exports are warnings. Apps often list the dependencies of the workspace packages they bundle, and scaffolded modules export types on purpose.
+
+The generated config fills the gaps in Knip's framework plugins:
+
+- TanStack route files are entry points, and the generated route tree and React Router `+types` imports are ignored until the first build.
+- Each web app's `src/env.ts` is an entry.
+- Expo's optional `expo-updates` is ignored.
+- `prisma.config.ts` is read as a plain file, so Knip runs without a `DATABASE_URL`.
+
+### Bundle Analyzer
+
+The `bundle-analyzer` addon adds two root scripts for the web app:
+
+- `analyze` builds the app and writes a report of its client bundle.
+- `size` builds the app and fails when its client JavaScript exceeds the budget in `apps/web/.size-limit.json`.
+
+Where the report comes from:
+
+| Frontend                                                        | Report                                                                                                                                                     | Written to                           |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| TanStack Router, TanStack Start, React Router, Solid, SvelteKit | [rollup-plugin-visualizer](https://github.com/btd/rollup-plugin-visualizer) treemap via `vite.analyze.config.ts`, which extends the app's `vite.config.ts` | `apps/web/stats/client.html`         |
+| Astro                                                           | The same treemap via `astro.analyze.config.mjs`                                                                                                            | `apps/web/stats/client.html`         |
+| Next.js                                                         | `next analyze --output` (run `next analyze` for the interactive viewer)                                                                                    | `apps/web/.next/diagnostics/analyze` |
+| Nuxt                                                            | `nuxt analyze --no-serve`                                                                                                                                  | The path Nuxt prints                 |
+
+Production builds never load the analysis configs. The treemap covers only the client environment, so server code does not appear in it.
+
+The budget uses [size-limit](https://github.com/ai/size-limit) with its file plugin. It sums every client JavaScript chunk, brotli-compressed, as emitted by the framework's build. The starting budget is the measured scaffold size plus about 30%, with extra room for Sentry, PostHog and i18n.
+
+Limitations:
+
+- Next.js's analyzer only supports Turbopack. With Paraglide, which builds Next.js with webpack, the project gets the budget but no `analyze` script.
+- Astro deployed to Cloudflare or Prisma is not supported, because Alchemy builds it during deploy and there is no local client build.
+
+### commitlint
+
+The `commitlint` addon checks every commit message against [Conventional Commits](https://www.conventionalcommits.org) with `@commitlint/config-conventional`. It writes `commitlint.config.js` and runs from a commit-msg hook: `.husky/commit-msg` with Husky, or a `commit-msg` job in `lefthook.yml` with Lefthook. It requires one of them. Adding it later with `add` writes the hook into the existing setup.
+
+### Env check
+
+The `env-check` addon writes `src/env.schema.ts` in each app: a Zod object that declares every variable the stack uses, with types (URLs, a 32-character minimum for `BETTER_AUTH_SECRET`, optional telemetry keys). The server's `src/env.runtime.ts` validates each variable against it on first read.
+
+`env:check` lints each app's `.env`, `.env.local` and `.env.example` against the spec. It reports:
+
+- missing and undeclared variables;
+- values that fail the schema;
+- dotenv formatting problems: spaces around `=`, duplicate keys, lowercase keys, unquoted values with spaces, trailing whitespace;
+- non-public values committed to `.env.example`.
+
+`env:check:examples` skips the real values, so it also runs in CI and in the Husky or Lefthook pre-commit hook. With `varlock`, `env:check` runs `varlock load` against each app's `.env.schema` instead. The addon is creation-only.
 
 ## Examples
 

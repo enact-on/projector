@@ -1,0 +1,18 @@
+"use client";
+
+import "../index.css";
+
+// Rendered when the root layout itself throws. It replaces the root layout,
+// so it renders its own <html> and <body>.
+export default function GlobalError({ retry }: { error: unknown; retry: () => void }) {
+  return (
+    <html lang="en">
+      <body className="flex min-h-svh flex-col items-center justify-center gap-4 p-4 antialiased">
+        <h1 className="text-2xl font-semibold">Something went wrong</h1>
+        <button type="button" className="underline underline-offset-4" onClick={() => retry()}>
+          Try again
+        </button>
+      </body>
+    </html>
+  );
+}

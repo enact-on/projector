@@ -5,6 +5,9 @@ import {
 } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
+import { writeArchitectureLintConfig } from "../processors/architecture-lint";
+import { writeBundleAnalysis } from "../processors/bundle-analysis";
+import { writeKnipConfig } from "../processors/knip-config";
 import { type TemplateData, processTemplatesFromPrefix } from "./utils";
 
 export async function processAddonTemplates(
@@ -66,6 +69,32 @@ export async function processAddonTemplates(
       }
       continue;
     }
+
+    if (addon === "boundaries") {
+      writeArchitectureLintConfig(vfs, config);
+      continue;
+    }
+
+    if (addon === "knip") {
+      writeKnipConfig(vfs, config);
+      continue;
+    }
+
+    if (addon === "bundle-analyzer") {
+      writeBundleAnalysis(vfs, config);
+      continue;
+    }
+
+    if (addon === "commitlint") {
+      processTemplatesFromPrefix(vfs, templates, "addons/commitlint/base", "", config);
+      if (config.addons.includes("husky")) {
+        processTemplatesFromPrefix(vfs, templates, "addons/commitlint/husky", "", config);
+      }
+      continue;
+    }
+
+    // Varlock validates env itself; env-check then only adds `varlock load` scripts.
+    if (addon === "env-check" && config.addons.includes("varlock")) continue;
 
     // Sentry and PostHog write framework files below; the server and shared files are
     // emitted once after this loop so selecting both addons does not overwrite them.

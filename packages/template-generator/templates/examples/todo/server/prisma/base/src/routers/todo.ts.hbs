@@ -1,9 +1,15 @@
 {{#if (eq api "orpc")}}
 import z from "zod";
 import { publicProcedure } from "../index";
+import {
+  createTodoInput,
+  deleteTodoInput,
+  todoSchema,
+  toggleTodoInput,
+} from "../schemas/todo";
 
 export const todoRouter = {
-  getAll: publicProcedure.handler(async ({ context }) => {
+  getAll: publicProcedure.output(z.array(todoSchema)).handler(async ({ context }) => {
     return await context.db.todo.findMany({
       orderBy: {
         id: "asc",
@@ -12,7 +18,8 @@ export const todoRouter = {
   }),
 
   create: publicProcedure
-    .input(z.object({ text: z.string().min(1) }))
+    .input(createTodoInput)
+    .output(todoSchema)
     .handler(async ({ input, context }) => {
       return await context.db.todo.create({
         data: {
@@ -22,11 +29,8 @@ export const todoRouter = {
     }),
 
   toggle: publicProcedure
-    {{#if (eq database "mongodb")}}
-    .input(z.object({ id: z.string(), completed: z.boolean() }))
-    {{else}}
-    .input(z.object({ id: z.number(), completed: z.boolean() }))
-    {{/if}}
+    .input(toggleTodoInput)
+    .output(todoSchema)
     .handler(async ({ input, context }) => {
       return await context.db.todo.update({
         where: { id: input.id },
@@ -35,11 +39,7 @@ export const todoRouter = {
     }),
 
   delete: publicProcedure
-    {{#if (eq database "mongodb")}}
-    .input(z.object({ id: z.string() }))
-    {{else}}
-    .input(z.object({ id: z.number() }))
-    {{/if}}
+    .input(deleteTodoInput)
     .handler(async ({ input, context }) => {
       return await context.db.todo.delete({
         where: { id: input.id },
@@ -52,9 +52,15 @@ export const todoRouter = {
 import { TRPCError } from "@trpc/server";
 import z from "zod";
 import { publicProcedure, router } from "../index";
+import {
+  createTodoInput,
+  deleteTodoInput,
+  todoSchema,
+  toggleTodoInput,
+} from "../schemas/todo";
 
 export const todoRouter = router({
-  getAll: publicProcedure.query(async ({ ctx }) => {
+  getAll: publicProcedure.output(z.array(todoSchema)).query(async ({ ctx }) => {
     return await ctx.db.todo.findMany({
       orderBy: {
         id: "asc"
@@ -63,7 +69,8 @@ export const todoRouter = router({
   }),
 
   create: publicProcedure
-    .input(z.object({ text: z.string().min(1) }))
+    .input(createTodoInput)
+    .output(todoSchema)
     .mutation(async ({ input, ctx }) => {
       return await ctx.db.todo.create({
         data: {
@@ -73,11 +80,8 @@ export const todoRouter = router({
     }),
 
   toggle: publicProcedure
-    {{#if (eq database "mongodb")}}
-    .input(z.object({ id: z.string(), completed: z.boolean() }))
-    {{else}}
-    .input(z.object({ id: z.number(), completed: z.boolean() }))
-    {{/if}}
+    .input(toggleTodoInput)
+    .output(todoSchema)
     .mutation(async ({ input, ctx }) => {
       try {
         return await ctx.db.todo.update({
@@ -93,11 +97,7 @@ export const todoRouter = router({
     }),
 
   delete: publicProcedure
-    {{#if (eq database "mongodb")}}
-    .input(z.object({ id: z.string() }))
-    {{else}}
-    .input(z.object({ id: z.number() }))
-    {{/if}}
+    .input(deleteTodoInput)
     .mutation(async ({ input, ctx }) => {
       try {
         return await ctx.db.todo.delete({

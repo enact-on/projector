@@ -70,6 +70,16 @@ const apiHandler = new OpenAPIHandler(appRouter, {
 {{/if}}
 		}),
 	)
+	.onError(({ code, error }) => {
+		if (code === "NOT_FOUND") {
+			return Response.json({ error: "Not Found" }, { status: 404 });
+		}
+		// Validation and parse errors keep Elysia's default 4xx responses.
+		if (code === "UNKNOWN" || code === "INTERNAL_SERVER_ERROR") {
+			console.error(error);
+			return Response.json({ error: "Internal Server Error" }, { status: 500 });
+		}
+	})
 {{#if (and (eq auth "better-auth") (eq payments "polar") (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")))}}
 	.get("{{apiPrefix webDeploy serverDeploy}}/polar/success", ({ request, status }) => {
 		const nativeAppUrl = "{{projectName}}://";
