@@ -39,7 +39,7 @@ export function SocialSignIn() {
             key={provider.id}
             type="button"
             variant="outline"
-            disabled={pending !== null}
+            {{disabledProp @root.shadcn}}={pending !== null}
             onClick={() => signIn(provider.id)}
           >
             {pending === provider.id ? "Redirecting..." : provider.label}

@@ -70,7 +70,7 @@ function CreateOrganization({ onCreated }: { onCreated: () => void }) {
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-        <Button type="submit" disabled={pending || name.trim().length < 2}>
+        <Button type="submit" {{disabledProp @root.shadcn}}={pending || name.trim().length < 2}>
           Create
         </Button>
       </div>
@@ -121,7 +121,7 @@ function InviteMember({ organizationId, onInvited }: { organizationId: string; o
           </option>
         ))}
       </select>
-      <Button type="submit" disabled={pending || !email}>
+      <Button type="submit" {{disabledProp @root.shadcn}}={pending || !email}>
         Send invite
       </Button>
     </form>
@@ -270,7 +270,7 @@ export function OrganizationSettings() {
                     <Button
                       size="sm"
                       variant="outline"
-                      disabled={hasRole(member.role, "owner") && !isOwner}
+                      {{disabledProp @root.shadcn}}={hasRole(member.role, "owner") && !isOwner}
                       onClick={async () => {
                         const ok = await report(
                           authClient.organization.removeMember({

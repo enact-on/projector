@@ -5641,7 +5641,7 @@ function PasskeySignIn() {
   };
 
   return (
-    <Button type="button" variant="outline" className="w-full" disabled={pending} onClick={signIn}>
+    <Button type="button" variant="outline" className="w-full" {{disabledProp @root.shadcn}}={pending} onClick={signIn}>
       {pending ? "Waiting for passkey..." : "Sign in with a passkey"}
     </Button>
   );
@@ -5737,7 +5737,7 @@ function PasswordlessSignIn() {
           <Button
             type="button"
             className="w-full"
-            disabled={pending || code.length !== 6}
+            {{disabledProp @root.shadcn}}={pending || code.length !== 6}
             onClick={verifyCode}
           >
             Verify code
@@ -5747,12 +5747,12 @@ function PasswordlessSignIn() {
 {{/if}}
       <div className="grid grid-cols-{{#if (and (includes addons "auth-magic-link") (includes addons "auth-email-otp"))}}2{{else}}1{{/if}} gap-2">
 {{#if (includes addons "auth-magic-link")}}
-        <Button type="button" variant="outline" disabled={pending || !email} onClick={sendLink}>
+        <Button type="button" variant="outline" {{disabledProp @root.shadcn}}={pending || !email} onClick={sendLink}>
           Email me a link
         </Button>
 {{/if}}
 {{#if (includes addons "auth-email-otp")}}
-        <Button type="button" variant="outline" disabled={pending || !email} onClick={sendCode}>
+        <Button type="button" variant="outline" {{disabledProp @root.shadcn}}={pending || !email} onClick={sendCode}>
           {codeSent ? "Resend code" : "Email me a code"}
         </Button>
 {{/if}}
@@ -5934,7 +5934,7 @@ export function AdminUsers() {
                   <Button
                     size="sm"
                     variant="outline"
-                    disabled={Boolean(user.banned)}
+                    {{disabledProp @root.shadcn}}={Boolean(user.banned)}
                     onClick={async () => {
                       const ok = await report(
                         authClient.admin.impersonateUser({ userId: user.id }),
@@ -5956,13 +5956,13 @@ export function AdminUsers() {
           {total} users, page {page + 1} of {pages}
         </span>
         <span className="flex gap-2">
-          <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>
+          <Button size="sm" variant="outline" {{disabledProp @root.shadcn}}={page === 0} onClick={() => setPage(page - 1)}>
             Previous
           </Button>
           <Button
             size="sm"
             variant="outline"
-            disabled={page + 1 >= pages}
+            {{disabledProp @root.shadcn}}={page + 1 >= pages}
             onClick={() => setPage(page + 1)}
           >
             Next
@@ -6079,9 +6079,9 @@ export function ForgotPasswordForm() {
             type="submit"
             className="w-full"
 {{#if (includes addons "recaptcha")}}
-            disabled={pending || !email || !captchaToken}
+            {{disabledProp @root.shadcn}}={pending || !email || !captchaToken}
 {{else}}
-            disabled={pending || !email}
+            {{disabledProp @root.shadcn}}={pending || !email}
 {{/if}}
           >
             {pending ? "Sending..." : "Send reset link"}
@@ -6181,7 +6181,7 @@ export function ResetPasswordForm() {
             onChange={(event) => setConfirm(event.target.value)}
           />
         </div>
-        <Button type="submit" className="w-full" disabled={pending || !token}>
+        <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={pending || !token}>
           {pending ? "Saving..." : "Update password"}
         </Button>
       </form>
@@ -6349,10 +6349,10 @@ export function AcceptInvitation({ invitationId }: { invitationId: string }) {
         {invitation.inviterEmail} invited you to join as {invitation.role}.
       </p>
       <div className="flex justify-center gap-2">
-        <Button disabled={pending} onClick={() => respond(true)}>
+        <Button {{disabledProp @root.shadcn}}={pending} onClick={() => respond(true)}>
           Accept
         </Button>
-        <Button variant="outline" disabled={pending} onClick={() => respond(false)}>
+        <Button variant="outline" {{disabledProp @root.shadcn}}={pending} onClick={() => respond(false)}>
           Decline
         </Button>
       </div>
@@ -6432,7 +6432,7 @@ function CreateOrganization({ onCreated }: { onCreated: () => void }) {
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-        <Button type="submit" disabled={pending || name.trim().length < 2}>
+        <Button type="submit" {{disabledProp @root.shadcn}}={pending || name.trim().length < 2}>
           Create
         </Button>
       </div>
@@ -6483,7 +6483,7 @@ function InviteMember({ organizationId, onInvited }: { organizationId: string; o
           </option>
         ))}
       </select>
-      <Button type="submit" disabled={pending || !email}>
+      <Button type="submit" {{disabledProp @root.shadcn}}={pending || !email}>
         Send invite
       </Button>
     </form>
@@ -6632,7 +6632,7 @@ export function OrganizationSettings() {
                     <Button
                       size="sm"
                       variant="outline"
-                      disabled={hasRole(member.role, "owner") && !isOwner}
+                      {{disabledProp @root.shadcn}}={hasRole(member.role, "owner") && !isOwner}
                       onClick={async () => {
                         const ok = await report(
                           authClient.organization.removeMember({
@@ -6853,7 +6853,7 @@ export function PasskeySettings() {
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-        <Button disabled={pending} onClick={addPasskey}>
+        <Button {{disabledProp @root.shadcn}}={pending} onClick={addPasskey}>
           {pending ? "Waiting..." : "Add passkey"}
         </Button>
       </div>
@@ -6902,7 +6902,7 @@ export function SocialSignIn() {
             key={provider.id}
             type="button"
             variant="outline"
-            disabled={pending !== null}
+            {{disabledProp @root.shadcn}}={pending !== null}
             onClick={() => signIn(provider.id)}
           >
             {pending === provider.id ? "Redirecting..." : provider.label}
@@ -7002,7 +7002,7 @@ export function TwoFactorSettings({ enabled }: { enabled: boolean }) {
             value={code}
             onChange={(event) => setCode(event.target.value)}
           />
-          <Button disabled={pending || code.trim().length !== 6} onClick={confirmEnrollment}>
+          <Button {{disabledProp @root.shadcn}}={pending || code.trim().length !== 6} onClick={confirmEnrollment}>
             Confirm and turn on
           </Button>
         </div>
@@ -7019,15 +7019,15 @@ export function TwoFactorSettings({ enabled }: { enabled: boolean }) {
           <div className="flex flex-wrap gap-2">
             {enabled ? (
               <>
-                <Button variant="outline" disabled={pending || !password} onClick={regenerateBackupCodes}>
+                <Button variant="outline" {{disabledProp @root.shadcn}}={pending || !password} onClick={regenerateBackupCodes}>
                   New backup codes
                 </Button>
-                <Button variant="destructive" disabled={pending || !password} onClick={disable}>
+                <Button variant="destructive" {{disabledProp @root.shadcn}}={pending || !password} onClick={disable}>
                   Turn off
                 </Button>
               </>
             ) : (
-              <Button disabled={pending || !password} onClick={startEnrollment}>
+              <Button {{disabledProp @root.shadcn}}={pending || !password} onClick={startEnrollment}>
                 Set up two-factor
               </Button>
             )}
@@ -7110,7 +7110,7 @@ export function TwoFactorVerify() {
           />
           Trust this device for 30 days
         </label>
-        <Button type="submit" className="w-full" disabled={pending || !code}>
+        <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={pending || !code}>
           {pending ? "Verifying..." : "Verify"}
         </Button>
       </form>
@@ -7247,7 +7247,7 @@ export function OrganizationBilling({
           </p>
         </div>
         {canManage && subscription ? (
-          <Button variant="outline" disabled={pending} onClick={openPortal}>
+          <Button variant="outline" {{disabledProp @root.shadcn}}={pending} onClick={openPortal}>
             Manage billing
           </Button>
         ) : null}
@@ -7265,7 +7265,7 @@ export function OrganizationBilling({
                 {plan.description}. Up to {plan.members} members.
               </p>
               {canManage && !subscription && plan.name !== "free" ? (
-                <Button size="sm" className="mt-2" disabled={pending || loading} onClick={() => upgrade(plan.name)}>
+                <Button size="sm" className="mt-2" {{disabledProp @root.shadcn}}={pending || loading} onClick={() => upgrade(plan.name)}>
                   Upgrade
                 </Button>
               ) : null}
@@ -7445,7 +7445,7 @@ function ProfileSection({ name: initialName }: { name: string }) {
       <Label htmlFor="profile-name">Name</Label>
       <div className="flex gap-2">
         <Input id="profile-name" value={name} onChange={(event) => setName(event.target.value)} />
-        <Button disabled={pending || name.trim().length < 2} onClick={save}>
+        <Button {{disabledProp @root.shadcn}}={pending || name.trim().length < 2} onClick={save}>
           Save
         </Button>
       </div>
@@ -7494,7 +7494,7 @@ function PasswordSection() {
         value={newPassword}
         onChange={(event) => setNewPassword(event.target.value)}
       />
-      <Button disabled={pending || !currentPassword || newPassword.length < 8} onClick={save}>
+      <Button {{disabledProp @root.shadcn}}={pending || !currentPassword || newPassword.length < 8} onClick={save}>
         Change password
       </Button>
     </section>
@@ -7518,7 +7518,7 @@ function SessionsSection() {
       <p className="text-muted-foreground text-sm">
         Signed in somewhere you do not recognize? End every session except this one.
       </p>
-      <Button variant="outline" disabled={pending} onClick={signOutOthers}>
+      <Button variant="outline" {{disabledProp @root.shadcn}}={pending} onClick={signOutOthers}>
         Sign out other devices
       </Button>
     </section>
@@ -9309,7 +9309,7 @@ export default function SignInForm({
 						<Button
 							type="submit"
 							className="w-full"
-							disabled={!canSubmit || isSubmitting}
+							{{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
 						>
 							{isSubmitting ? "Submitting..." : "Sign In"}
 						</Button>
@@ -9463,7 +9463,7 @@ export default function SignUpForm({
 						<Button
 							type="submit"
 							className="w-full"
-							disabled={!canSubmit || isSubmitting}
+							{{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
 						>
 							{isSubmitting ? "Submitting..." : "Sign Up"}
 						</Button>
@@ -9708,7 +9708,7 @@ export default function SignInForm({
           })}
         >
           {({ canSubmit, isSubmitting }) => (
-            <Button type="submit" className="w-full" disabled={!canSubmit || isSubmitting}>
+            <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}>
               {isSubmitting ? "Submitting..." : "Sign In"}
             </Button>
           )}
@@ -9863,7 +9863,7 @@ export default function SignUpForm({
           })}
         >
           {({ canSubmit, isSubmitting }) => (
-            <Button type="submit" className="w-full" disabled={!canSubmit || isSubmitting}>
+            <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}>
               {isSubmitting ? "Submitting..." : "Sign Up"}
             </Button>
           )}
@@ -10183,7 +10183,7 @@ export default function SignInForm({
                         <Button
                             type="submit"
                             className="w-full"
-                            disabled={!canSubmit || isSubmitting}
+                            {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
                         >
                             {isSubmitting ? "Submitting..." : "Sign In"}
                         </Button>
@@ -10341,7 +10341,7 @@ export default function SignUpForm({
                         <Button
                             type="submit"
                             className="w-full"
-                            disabled={!canSubmit || isSubmitting}
+                            {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
                         >
                             {isSubmitting ? "Submitting..." : "Sign Up"}
                         </Button>
@@ -10673,7 +10673,7 @@ export default function SignInForm({
                         <Button
                             type="submit"
                             className="w-full"
-                            disabled={!canSubmit || isSubmitting}
+                            {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
                         >
                             {isSubmitting ? "Submitting..." : "Sign In"}
                         </Button>
@@ -10831,7 +10831,7 @@ export default function SignUpForm({
                         <Button
                             type="submit"
                             className="w-full"
-                            disabled={!canSubmit || isSubmitting}
+                            {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
                         >
                             {isSubmitting ? "Submitting..." : "Sign Up"}
                         </Button>
@@ -17737,9 +17737,9 @@ export default function SignInForm({
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              disabled={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              disabled={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign In"}
@@ -17959,9 +17959,9 @@ export default function SignUpForm({
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              disabled={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              disabled={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign Up"}
@@ -18292,9 +18292,9 @@ export default function SignInForm({
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              disabled={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              disabled={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign In"}
@@ -18519,9 +18519,9 @@ export default function SignUpForm({
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              disabled={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              disabled={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign Up"}
@@ -18957,9 +18957,9 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              disabled={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              disabled={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign In"}
@@ -19179,9 +19179,9 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              disabled={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              disabled={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign Up"}
@@ -19629,9 +19629,9 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              disabled={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              disabled={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign In"}
@@ -19851,9 +19851,9 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              disabled={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              disabled={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign Up"}
@@ -61009,11 +61009,11 @@ export function PaymentActions({
     <div>
       <p>Plan: {planLabel}</p>
       {isActive ? (
-        <Button disabled={pending} onClick={() => void onPortal()}>
+        <Button {{disabledProp @root.shadcn}}={pending} onClick={() => void onPortal()}>
           Manage Subscription
         </Button>
       ) : (
-        <Button disabled={pending} onClick={() => void onCheckout()}>
+        <Button {{disabledProp @root.shadcn}}={pending} onClick={() => void onCheckout()}>
           Upgrade to Pro
         </Button>
       )}

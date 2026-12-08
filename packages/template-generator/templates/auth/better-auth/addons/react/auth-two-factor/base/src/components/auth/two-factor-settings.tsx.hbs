@@ -87,7 +87,7 @@ export function TwoFactorSettings({ enabled }: { enabled: boolean }) {
             value={code}
             onChange={(event) => setCode(event.target.value)}
           />
-          <Button disabled={pending || code.trim().length !== 6} onClick={confirmEnrollment}>
+          <Button {{disabledProp @root.shadcn}}={pending || code.trim().length !== 6} onClick={confirmEnrollment}>
             Confirm and turn on
           </Button>
         </div>
@@ -104,15 +104,15 @@ export function TwoFactorSettings({ enabled }: { enabled: boolean }) {
           <div className="flex flex-wrap gap-2">
             {enabled ? (
               <>
-                <Button variant="outline" disabled={pending || !password} onClick={regenerateBackupCodes}>
+                <Button variant="outline" {{disabledProp @root.shadcn}}={pending || !password} onClick={regenerateBackupCodes}>
                   New backup codes
                 </Button>
-                <Button variant="destructive" disabled={pending || !password} onClick={disable}>
+                <Button variant="destructive" {{disabledProp @root.shadcn}}={pending || !password} onClick={disable}>
                   Turn off
                 </Button>
               </>
             ) : (
-              <Button disabled={pending || !password} onClick={startEnrollment}>
+              <Button {{disabledProp @root.shadcn}}={pending || !password} onClick={startEnrollment}>
                 Set up two-factor
               </Button>
             )}

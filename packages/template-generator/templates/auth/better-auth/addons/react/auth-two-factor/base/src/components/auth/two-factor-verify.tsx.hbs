@@ -57,7 +57,7 @@ export function TwoFactorVerify() {
           />
           Trust this device for 30 days
         </label>
-        <Button type="submit" className="w-full" disabled={pending || !code}>
+        <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={pending || !code}>
           {pending ? "Verifying..." : "Verify"}
         </Button>
       </form>

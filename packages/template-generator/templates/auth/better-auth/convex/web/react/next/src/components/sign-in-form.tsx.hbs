@@ -107,7 +107,7 @@ export default function SignInForm({
 						<Button
 							type="submit"
 							className="w-full"
-							disabled={!canSubmit || isSubmitting}
+							{{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
 						>
 							{isSubmitting ? "Submitting..." : "Sign In"}
 						</Button>

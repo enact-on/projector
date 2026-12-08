@@ -19,11 +19,11 @@ export function PaymentActions({
     <div>
       <p>Plan: {planLabel}</p>
       {isActive ? (
-        <Button disabled={pending} onClick={() => void onPortal()}>
+        <Button {{disabledProp @root.shadcn}}={pending} onClick={() => void onPortal()}>
           Manage Subscription
         </Button>
       ) : (
-        <Button disabled={pending} onClick={() => void onCheckout()}>
+        <Button {{disabledProp @root.shadcn}}={pending} onClick={() => void onCheckout()}>
           Upgrade to Pro
         </Button>
       )}

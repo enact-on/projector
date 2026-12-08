@@ -187,9 +187,9 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              disabled={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              disabled={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign Up"}

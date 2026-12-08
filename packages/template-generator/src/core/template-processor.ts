@@ -45,6 +45,14 @@ Handlebars.registerHelper(
   (addons, payments) =>
     Array.isArray(addons) && addons.includes("auth-organization") && payments === "stripe",
 );
+/**
+ * The shadcn Button's disabled prop: React Aria components take `isDisabled`,
+ * the Base UI and Radix ones the native `disabled`.
+ * Usage: `<Button {{disabledProp @root.shadcn}}={pending}>`.
+ */
+Handlebars.registerHelper("disabledProp", (shadcn: ProjectConfig["shadcn"]) =>
+  shadcn?.base === "react-aria" ? "isDisabled" : "disabled",
+);
 Handlebars.registerHelper("usesShadcnDirection", (shadcn, i18n, i18nOptions) =>
   usesShadcnLocaleDirection({ shadcn, i18n, i18nOptions }),
 );

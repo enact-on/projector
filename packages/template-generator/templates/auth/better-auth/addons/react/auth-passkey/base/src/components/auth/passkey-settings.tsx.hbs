@@ -74,7 +74,7 @@ export function PasskeySettings() {
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-        <Button disabled={pending} onClick={addPasskey}>
+        <Button {{disabledProp @root.shadcn}}={pending} onClick={addPasskey}>
           {pending ? "Waiting..." : "Add passkey"}
         </Button>
       </div>

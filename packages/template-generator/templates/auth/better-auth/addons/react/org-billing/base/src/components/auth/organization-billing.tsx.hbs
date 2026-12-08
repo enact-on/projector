@@ -88,7 +88,7 @@ export function OrganizationBilling({
           </p>
         </div>
         {canManage && subscription ? (
-          <Button variant="outline" disabled={pending} onClick={openPortal}>
+          <Button variant="outline" {{disabledProp @root.shadcn}}={pending} onClick={openPortal}>
             Manage billing
           </Button>
         ) : null}
@@ -106,7 +106,7 @@ export function OrganizationBilling({
                 {plan.description}. Up to {plan.members} members.
               </p>
               {canManage && !subscription && plan.name !== "free" ? (
-                <Button size="sm" className="mt-2" disabled={pending || loading} onClick={() => upgrade(plan.name)}>
+                <Button size="sm" className="mt-2" {{disabledProp @root.shadcn}}={pending || loading} onClick={() => upgrade(plan.name)}>
                   Upgrade
                 </Button>
               ) : null}

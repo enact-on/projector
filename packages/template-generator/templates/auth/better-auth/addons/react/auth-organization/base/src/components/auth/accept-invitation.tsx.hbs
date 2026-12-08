@@ -99,10 +99,10 @@ export function AcceptInvitation({ invitationId }: { invitationId: string }) {
         {invitation.inviterEmail} invited you to join as {invitation.role}.
       </p>
       <div className="flex justify-center gap-2">
-        <Button disabled={pending} onClick={() => respond(true)}>
+        <Button {{disabledProp @root.shadcn}}={pending} onClick={() => respond(true)}>
           Accept
         </Button>
-        <Button variant="outline" disabled={pending} onClick={() => respond(false)}>
+        <Button variant="outline" {{disabledProp @root.shadcn}}={pending} onClick={() => respond(false)}>
           Decline
         </Button>
       </div>
