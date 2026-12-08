@@ -7,5 +7,4 @@ export const cloudflareR2Renderer: AddonRenderer = {
   bindings() {
     return ["R2_BUCKET: r2Bucket,"];
   },
-  exampleTemplatePrefix: "addons/cloudflare-r2",
 };

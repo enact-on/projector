@@ -1,7 +1,7 @@
 /**
  * i18next runtime for the generated project.
  *
- * Natural-language keys with separators disabled: `t("Hello, {{name}}!")`
+ * Natural-language keys with separators disabled: `t("Hello, \{{name}}!")`
  * looks up the exact sentence, and plural suffixes resolve from `count`
  * (`..._one`, `..._other`). Framework glue lives next to each surface and
  * registers its adapter (`react-i18next`, `i18next-vue`, the shipped Svelte
@@ -20,7 +20,7 @@ import catalog1 from "../locales/es/common.json";
 import catalog2 from "../locales/fr/common.json";
 {{/if}}
 
-import { isLocale, locales, negotiateLocale, sourceLocale } from "./config";
+import { isLocale, LOCALE_COOKIE, locales, negotiateLocale, sourceLocale } from "./config";
 import type { Locale } from "./config";
 
 export const resources = {
@@ -49,6 +49,42 @@ function instanceOptions(locale: Locale): InitOptions {
   };
 }
 
+interface BrowserGlobals {
+  document?: { cookie: string; documentElement: { lang: string } };
+  localStorage?: { getItem(key: string): string | null; setItem(key: string, value: string): void };
+}
+
+const browser = globalThis as BrowserGlobals;
+
+/** The locale a previous visit chose in this browser: cookie first, then localStorage. */
+function persistedLocaleInput(): { cookie: string | undefined; stored: string | undefined } {
+  const cookie = browser.document?.cookie
+    .split(";")
+    .map((entry) => entry.trim().split("="))
+    .find(([name]) => name === LOCALE_COOKIE)
+    ?.slice(1)
+    .join("=");
+  let stored: string | undefined;
+  try {
+    stored = browser.localStorage?.getItem(LOCALE_COOKIE) ?? undefined;
+  } catch {
+    // Storage can throw in private mode or sandboxed iframes.
+  }
+  return { cookie: cookie ? decodeURIComponent(cookie) : undefined, stored };
+}
+
+/** Remembers the choice for the next visit and keeps `<html lang>` in sync. */
+function persistLocale(locale: Locale): void {
+  if (!browser.document) return;
+  browser.document.cookie = `${LOCALE_COOKIE}=${encodeURIComponent(locale)};path=/;max-age=31536000;samesite=lax`;
+  browser.document.documentElement.lang = locale;
+  try {
+    browser.localStorage?.setItem(LOCALE_COOKIE, locale);
+  } catch {
+    // Storage can throw in private mode or sandboxed iframes.
+  }
+}
+
 /**
  * A fresh instance for one request or one server render. Static resources make
  * initialization synchronous, so the returned instance is immediately usable.
@@ -63,15 +99,17 @@ export function createI18next(locale: Locale = negotiateLocale()): I18nInstance 
  * The shared client instance. Framework adapters register on this instance, so
  * every component in the app sees the same translations and language changes.
  */
-export function initI18next(locale: Locale = negotiateLocale()): I18nInstance {
+export function initI18next(locale: Locale = negotiateLocale(persistedLocaleInput())): I18nInstance {
   if (!i18next.isInitialized) {
     void i18next.init(instanceOptions(locale));
+    if (browser.document) browser.document.documentElement.lang = locale;
   }
   return i18next;
 }
 
 export function setLocale(locale: Locale): Promise<unknown> {
   initI18next();
+  persistLocale(locale);
   return i18next.changeLanguage(locale);
 }
 

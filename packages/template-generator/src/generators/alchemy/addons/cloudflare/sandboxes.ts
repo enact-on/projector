@@ -19,5 +19,4 @@ export const cloudflareSandboxesRenderer: AddonRenderer = {
   appDeps() {
     return ["@cloudflare/sandbox"];
   },
-  exampleTemplatePrefix: "addons/cloudflare-sandboxes",
 };

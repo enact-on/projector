@@ -2,6 +2,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import {
+{{#if (eq shadcn.base "react-aria")}}
+  DropdownMenu,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+{{else}}
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -9,6 +17,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+{{/if}}
 } from "@{{projectName}}/ui/components/dropdown-menu";
 import { authClient } from "@/lib/auth-client";
 
@@ -32,10 +41,63 @@ export default function UserMenu() {
   }
 
   return (
+{{#if (eq shadcn.base "react-aria")}}
+    <DropdownMenuTrigger>
+      <Button variant="outline">{session.user.name}</Button>
+      <DropdownMenu placement="bottom end">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>My Account</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem>{session.user.email}</DropdownMenuItem>
+{{#if (hasAuthPlugin addons)}}
+          <DropdownMenuItem onAction={() => router.push("/settings")}>Settings</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+          <DropdownMenuItem onAction={() => router.push("/organization")}>Organization</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+          {session.user.role?.split(",").includes("admin") ? (
+            <DropdownMenuItem onAction={() => router.push("/admin")}>Admin</DropdownMenuItem>
+          ) : null}
+          {session.session.impersonatedBy ? (
+            <DropdownMenuItem
+              onAction={async () => {
+                await authClient.admin.stopImpersonating();
+                window.location.assign("/admin");
+              }}
+            >
+              Stop impersonating
+            </DropdownMenuItem>
+          ) : null}
+{{/if}}
+          <DropdownMenuItem
+            variant="destructive"
+            onAction={() => {
+              authClient.signOut({
+                fetchOptions: {
+                  onSuccess: () => {
+                    router.push("/");
+                  },
+                },
+              });
+            }}
+          >
+            Sign Out
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenu>
+    </DropdownMenuTrigger>
+{{else}}
     <DropdownMenu>
+{{#if (eq shadcn.base "radixui")}}
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline">{session.user.name}</Button>
+      </DropdownMenuTrigger>
+{{else}}
       <DropdownMenuTrigger render={<Button variant="outline" />}>
         {session.user.name}
       </DropdownMenuTrigger>
+{{/if}}
       <DropdownMenuContent>
         <DropdownMenuGroup>
           <DropdownMenuLabel>My Account</DropdownMenuLabel>
@@ -79,5 +141,6 @@ export default function UserMenu() {
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+{{/if}}
   );
 }

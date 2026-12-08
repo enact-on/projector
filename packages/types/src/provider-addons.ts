@@ -1,4 +1,4 @@
-import type { Addons, DatabaseSetup, ServerDeploy, WebDeploy } from "./types";
+import type { Addons, Backend, DatabaseSetup, ServerDeploy, WebDeploy } from "./types";
 
 /**
  * Provider-scoped addons. These are selected by a dedicated prompt stage (a
@@ -53,6 +53,8 @@ export interface ProviderAddonMeta {
 }
 
 export interface ProviderAddonAvailabilityConfig {
+  /** When known, narrows Cloudflare web-only availability to the self-hosted fullstack Worker. */
+  backend?: Backend;
   webDeploy?: WebDeploy;
   serverDeploy?: ServerDeploy;
   dbSetup?: DatabaseSetup;
@@ -203,7 +205,13 @@ export function isProviderAddon(addon: Addons): addon is ProviderAddon {
 type ProviderAddonAvailabilityCheck = (config: ProviderAddonAvailabilityConfig) => boolean;
 
 const PROVIDER_ADDON_AVAILABILITY = {
-  cloudflare: (config) => config.webDeploy === "cloudflare" || config.serverDeploy === "cloudflare",
+  // The addon modules live in the Worker that receives the bindings: the server Worker,
+  // or the web Worker when the backend is self (fullstack). A web-only Cloudflare deploy
+  // in front of a separate non-Cloudflare server has no Worker to host them.
+  cloudflare: (config) =>
+    config.serverDeploy === "cloudflare" ||
+    (config.webDeploy === "cloudflare" &&
+      (config.backend === undefined || config.backend === "self")),
   aws: (config) => config.serverDeploy === "aws",
   fly: (config) => config.serverDeploy === "fly",
   railway: (config) => config.serverDeploy === "railway",
@@ -211,11 +219,56 @@ const PROVIDER_ADDON_AVAILABILITY = {
   prisma: (config) => config.serverDeploy === "prisma" || config.dbSetup === "prisma-postgres",
 } satisfies Record<ProviderAddonProvider, ProviderAddonAvailabilityCheck>;
 
+/**
+ * Provider addons the schema accepts but the generator has no templates or
+ * Alchemy renderer for yet. They are never available, so the CLI rejects them
+ * and the web builder disables them instead of silently dropping them.
+ */
+export const UNIMPLEMENTED_PROVIDER_ADDONS = [
+  "fly-sprites",
+  "fly-redis",
+  "fly-tigris",
+  "railway-redis",
+  "railway-buckets",
+  "railway-sandboxes",
+  "prisma-buckets",
+] as const satisfies readonly ProviderAddon[];
+
+const UNIMPLEMENTED_PROVIDER_ADDON_IDS: readonly Addons[] = UNIMPLEMENTED_PROVIDER_ADDONS;
+
+export function isProviderAddonImplemented(addon: Addons): boolean {
+  return isProviderAddon(addon) && !UNIMPLEMENTED_PROVIDER_ADDON_IDS.includes(addon);
+}
+
 export function isProviderAddonAvailable(
   addon: ProviderAddon,
   config: ProviderAddonAvailabilityConfig,
 ): boolean {
+  if (!isProviderAddonImplemented(addon)) return false;
   return PROVIDER_ADDON_AVAILABILITY[PROVIDER_ADDON_META[addon].provider](config);
+}
+
+const PROVIDER_ADDON_REQUIREMENT_LABELS = {
+  cloudflare:
+    "Cloudflare server deployment, or Cloudflare web deployment with a self (fullstack) backend",
+  aws: "AWS server deployment",
+  fly: "Fly server deployment",
+  railway: "Railway server deployment",
+  neon: "Neon server deployment",
+  prisma: "Prisma server deployment or a Prisma Postgres database setup",
+} satisfies Record<ProviderAddonProvider, string>;
+
+/** Why a provider addon can't be used with this config, or undefined when it can. */
+export function getProviderAddonIssue(
+  addon: ProviderAddon,
+  config: ProviderAddonAvailabilityConfig,
+): string | undefined {
+  const { label } = PROVIDER_ADDON_META[addon];
+  if (!isProviderAddonImplemented(addon)) {
+    return `The ${addon} addon (${label}) is not supported yet: the generator has no output for it.`;
+  }
+  if (isProviderAddonAvailable(addon, config)) return undefined;
+  return `The ${addon} addon (${label}) requires ${PROVIDER_ADDON_REQUIREMENT_LABELS[PROVIDER_ADDON_META[addon].provider]}.`;
 }
 
 export function getProviderAddonsFor(config: ProviderAddonAvailabilityConfig): ProviderAddon[] {

@@ -9,6 +9,11 @@
 	setupConvex(PUBLIC_CONVEX_URL);
 </script>
 
+<svelte:head>
+	<title>{{projectName}}</title>
+	<meta name="description" content="{{projectName}} is a web application" />
+</svelte:head>
+
 <div class="grid h-svh grid-rows-[auto_1fr]">
 	<Header />
 	<main class="overflow-y-auto">
@@ -28,6 +33,11 @@
 	const queryClient = createQueryClient();
 </script>
 
+<svelte:head>
+	<title>{{projectName}}</title>
+	<meta name="description" content="{{projectName}} is a web application" />
+</svelte:head>
+
 <QueryClientProvider client={queryClient}>
     <div class="grid h-svh grid-rows-[auto_1fr]">
 		<Header />
@@ -44,6 +54,11 @@
 
 	const { children } = $props();
 </script>
+
+<svelte:head>
+	<title>{{projectName}}</title>
+	<meta name="description" content="{{projectName}} is a web application" />
+</svelte:head>
 
 <div class="grid h-svh grid-rows-[auto_1fr]">
 	<Header />

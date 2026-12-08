@@ -56,5 +56,4 @@ export const awsSnsRenderer: AddonRenderer = {
   appDeps() {
     return ["@aws-sdk/client-sns"];
   },
-  exampleTemplatePrefix: "addons/aws-sns",
 };

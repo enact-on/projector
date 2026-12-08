@@ -58,5 +58,4 @@ export const awsKinesisRenderer: AddonRenderer = {
   appDeps() {
     return ["@aws-sdk/client-kinesis"];
   },
-  exampleTemplatePrefix: "addons/aws-kinesis",
 };

@@ -23,6 +23,7 @@
     {#each locales as option (option)}
       <button
         type="button"
+        aria-pressed={option === $locale}
         class="rounded-md border px-3 py-1 text-sm"
         onclick={() => void changeLocale(option)}
       >

@@ -1,13 +1,14 @@
-{{#if (ne backend "self")}}
+{{#unless (or (eq backend "self") (and (eq webDeploy "vercel") (eq serverDeploy "vercel")))}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
-{{/if}}
+{{/unless}}
 import { createMemo, createSignal, onMount, type Accessor } from "solid-js";
 import { authClient } from "~/lib/auth-client";
 
 const PRO_PLAN_CODE = "pro";
 const ACTIVE_STATUSES = ["active", "trialing"];
 
-{{#if (eq backend "self")}}
+{{#if (or (eq backend "self") (and (eq webDeploy "vercel") (eq serverDeploy "vercel")))}}
+// Same origin: the web app serves the checkout route itself or proxies /api to the server.
 const COMMET_CHECKOUT_URL = "/api/payments/commet/checkout";
 {{else}}
 const COMMET_CHECKOUT_URL = `${ENV.VITE_SERVER_URL.replace(/\/$/, "")}/api/payments/commet/checkout`;
@@ -41,6 +42,10 @@ export function usePayment(): {
   const checkout = async (): Promise<void> => {
     const response = await fetch(COMMET_CHECKOUT_URL, {
       method: "POST",
+{{#if (ne backend "self")}}
+      // The server runs on another origin: send the session cookie with the request.
+      credentials: "include",
+{{/if}}
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ planCode: PRO_PLAN_CODE }),
     });

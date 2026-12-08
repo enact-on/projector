@@ -13,5 +13,4 @@ export const cloudflareDurableObjectsRenderer: AddonRenderer = {
   bindings() {
     return ["COUNTER: counter,"];
   },
-  exampleTemplatePrefix: "addons/cloudflare-durable-objects",
 };

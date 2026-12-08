@@ -1,4 +1,5 @@
 import { Toaster } from "@{{projectName}}/ui/components/sonner";
+import { ThemeScript } from "@wrksz/themes/script";
 {{#if (usesShadcnDirection shadcn i18n i18nOptions)}}import { LocaleDirectionProvider } from "@/components/locale-direction-provider";
 {{else if shadcn.rtl}}import { DirectionProvider } from "@{{projectName}}/ui/components/direction";
 {{/if}}{{#unless (eq backend "convex")}} {{#unless (eq api "none")}}
@@ -15,6 +16,7 @@ import {
 } from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import Header from "../components/header";
+import { ThemeProvider } from "../components/theme-provider";
 import appCss from "../index.css?url";
 {{#if (eq payments "autumn")}}
 import { AutumnProvider } from "autumn-js/react";
@@ -110,13 +112,21 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
         content: "width=device-width, initial-scale=1",
       },
       {
-        title: "My App",
+        title: "{{projectName}}",
+      },
+      {
+        name: "description",
+        content: "{{projectName}} is a web application",
       },
     ],
     links: [
       {
         rel: "stylesheet",
         href: appCss,
+      },
+      {
+        rel: "icon",
+        href: "/favicon.ico",
       },
     ],
   }),
@@ -150,18 +160,21 @@ function RootDocument() {
   return (
     <ClerkProvider>
       <ConvexProviderWithClerk client={context.convexQueryClient.convexClient} useAuth={useAuth}>
-        <html lang="en" className="dark"{{#unless (usesShadcnDirection shadcn i18n i18nOptions)}}{{#if shadcn.rtl}} dir="rtl"{{/if}}{{/unless}}>
+        <html lang="en" suppressHydrationWarning{{#unless (usesShadcnDirection shadcn i18n i18nOptions)}}{{#if shadcn.rtl}} dir="rtl"{{/if}}{{/unless}}>
           <head>
             <HeadContent />
+            <ThemeScript attribute="class" defaultTheme="dark" storageKey="vite-ui-theme" />
           </head>
           <body>
             {{#if (usesShadcnDirection shadcn i18n i18nOptions)}}<LocaleDirectionProvider>
             {{else if shadcn.rtl}}<DirectionProvider direction="rtl">
-            {{/if}}<div className="grid h-svh grid-rows-[auto_1fr]">
+            {{/if}}<ThemeProvider attribute="class" defaultTheme="dark" disableTransitionOnChange storageKey="vite-ui-theme">
+            <div className="grid h-svh grid-rows-[auto_1fr]">
               <Header />
               <Outlet />
             </div>
             <Toaster richColors />
+            </ThemeProvider>
             <TanStackRouterDevtools position="bottom-left" />
             <Scripts />{{#if (usesShadcnDirection shadcn i18n i18nOptions)}}
             </LocaleDirectionProvider>
@@ -180,18 +193,21 @@ function RootDocument() {
       authClient={authClient}
       initialToken={context.token}
     >
-      <html lang="en" className="dark"{{#unless (usesShadcnDirection shadcn i18n i18nOptions)}}{{#if shadcn.rtl}} dir="rtl"{{/if}}{{/unless}}>
+      <html lang="en" suppressHydrationWarning{{#unless (usesShadcnDirection shadcn i18n i18nOptions)}}{{#if shadcn.rtl}} dir="rtl"{{/if}}{{/unless}}>
         <head>
           <HeadContent />
+          <ThemeScript attribute="class" defaultTheme="dark" storageKey="vite-ui-theme" />
         </head>
         <body>
           {{#if (usesShadcnDirection shadcn i18n i18nOptions)}}<LocaleDirectionProvider>
           {{else if shadcn.rtl}}<DirectionProvider direction="rtl">
-          {{/if}}<div className="grid h-svh grid-rows-[auto_1fr]">
+          {{/if}}<ThemeProvider attribute="class" defaultTheme="dark" disableTransitionOnChange storageKey="vite-ui-theme">
+          <div className="grid h-svh grid-rows-[auto_1fr]">
             <Header />
             <Outlet />
           </div>
           <Toaster richColors />
+          </ThemeProvider>
           <TanStackRouterDevtools position="bottom-left" />
           <Scripts />{{#if (usesShadcnDirection shadcn i18n i18nOptions)}}
           </LocaleDirectionProvider>
@@ -207,18 +223,21 @@ function RootDocument() {
       {{#unless (eq api "none")}}
       <ClerkApiAuthBridge />
       {{/unless}}
-      <html lang="en" className="dark"{{#unless (usesShadcnDirection shadcn i18n i18nOptions)}}{{#if shadcn.rtl}} dir="rtl"{{/if}}{{/unless}}>
+      <html lang="en" suppressHydrationWarning{{#unless (usesShadcnDirection shadcn i18n i18nOptions)}}{{#if shadcn.rtl}} dir="rtl"{{/if}}{{/unless}}>
         <head>
           <HeadContent />
+          <ThemeScript attribute="class" defaultTheme="dark" storageKey="vite-ui-theme" />
         </head>
         <body>
           {{#if (usesShadcnDirection shadcn i18n i18nOptions)}}<LocaleDirectionProvider>
           {{else if shadcn.rtl}}<DirectionProvider direction="rtl">
-          {{/if}}<div className="grid h-svh grid-rows-[auto_1fr]">
+          {{/if}}<ThemeProvider attribute="class" defaultTheme="dark" disableTransitionOnChange storageKey="vite-ui-theme">
+          <div className="grid h-svh grid-rows-[auto_1fr]">
             <Header />
             <Outlet />
           </div>
           <Toaster richColors />
+          </ThemeProvider>
           <TanStackRouterDevtools position="bottom-left" />
           {{#unless (eq api "none")}}
           <ReactQueryDevtools position="bottom" buttonPosition="bottom-right" />
@@ -235,18 +254,21 @@ function RootDocument() {
   const { convexQueryClient } = Route.useRouteContext();
   return (
     <ConvexProvider client={convexQueryClient.convexClient}>
-      <html lang="en" className="dark"{{#unless (usesShadcnDirection shadcn i18n i18nOptions)}}{{#if shadcn.rtl}} dir="rtl"{{/if}}{{/unless}}>
+      <html lang="en" suppressHydrationWarning{{#unless (usesShadcnDirection shadcn i18n i18nOptions)}}{{#if shadcn.rtl}} dir="rtl"{{/if}}{{/unless}}>
         <head>
           <HeadContent />
+          <ThemeScript attribute="class" defaultTheme="dark" storageKey="vite-ui-theme" />
         </head>
         <body>
           {{#if (usesShadcnDirection shadcn i18n i18nOptions)}}<LocaleDirectionProvider>
           {{else if shadcn.rtl}}<DirectionProvider direction="rtl">
-          {{/if}}<div className="grid h-svh grid-rows-[auto_1fr]">
+          {{/if}}<ThemeProvider attribute="class" defaultTheme="dark" disableTransitionOnChange storageKey="vite-ui-theme">
+          <div className="grid h-svh grid-rows-[auto_1fr]">
             <Header />
             <Outlet />
           </div>
           <Toaster richColors />
+          </ThemeProvider>
           <TanStackRouterDevtools position="bottom-left" />
           <Scripts />{{#if (usesShadcnDirection shadcn i18n i18nOptions)}}
           </LocaleDirectionProvider>
@@ -258,20 +280,23 @@ function RootDocument() {
   );
   {{else}}
   return (
-    <html lang="en" className="dark"{{#unless (usesShadcnDirection shadcn i18n i18nOptions)}}{{#if shadcn.rtl}} dir="rtl"{{/if}}{{/unless}}>
+    <html lang="en" suppressHydrationWarning{{#unless (usesShadcnDirection shadcn i18n i18nOptions)}}{{#if shadcn.rtl}} dir="rtl"{{/if}}{{/unless}}>
       <head>
         <HeadContent />
+        <ThemeScript attribute="class" defaultTheme="dark" storageKey="vite-ui-theme" />
       </head>
       <body>
         {{#if (usesShadcnDirection shadcn i18n i18nOptions)}}<LocaleDirectionProvider>
         {{else if shadcn.rtl}}<DirectionProvider direction="rtl">
         {{/if}}{{#if (eq payments "autumn")}}<AutumnProvider useBetterAuth={true}>
 {{/if}}
+        <ThemeProvider attribute="class" defaultTheme="dark" disableTransitionOnChange storageKey="vite-ui-theme">
         <div className="grid h-svh grid-rows-[auto_1fr]">
           <Header />
           <Outlet />
         </div>
         <Toaster richColors />
+        </ThemeProvider>
         <TanStackRouterDevtools position="bottom-left" />
         {{#unless (eq api "none")}}
         <ReactQueryDevtools position="bottom" buttonPosition="bottom-right" />

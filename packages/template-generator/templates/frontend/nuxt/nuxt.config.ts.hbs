@@ -47,6 +47,13 @@ export default defineNuxtConfig({
   {{/if}}
   compatibilityDate: 'latest',
   devtools: { enabled: true },
+  app: {
+    head: {
+      htmlAttrs: { lang: "{{#if (and (ne i18n "none") i18nOptions.sourceLocale)}}{{i18nOptions.sourceLocale}}{{else}}en{{/if}}" },
+      title: "{{projectName}}",
+      meta: [{ name: "description", content: "{{projectName}} is a web application" }],
+    },
+  },
   experimental: {
     payloadExtraction: 'client',
   },

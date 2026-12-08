@@ -41,9 +41,8 @@ import {
   validateI18nCompatibility,
   getI18nRoutingSupport,
   isProviderAddon,
-  isProviderAddonAvailable,
-  PROVIDER_ADDON_META,
-  type ProviderAddonProvider,
+  getProviderAddonIssue,
+  isUnsupportedDeployTarget,
 } from "@better-t-stack/types";
 
 import {
@@ -162,15 +161,6 @@ const AWS_WEB_FRONTENDS = [
 const supportsAwsWebDeploy = (frontends: StackState["webFrontend"]) =>
   frontends.some((frontend) => AWS_WEB_FRONTENDS.some((value) => value === frontend));
 
-const PROVIDER_ADDON_REQUIREMENTS = {
-  cloudflare: "Cloudflare web or server deployment",
-  aws: "AWS server deployment",
-  fly: "Fly server deployment",
-  railway: "Railway server deployment",
-  neon: "Neon server deployment",
-  prisma: "Prisma server deployment or a Prisma Postgres database setup",
-} satisfies Record<ProviderAddonProvider, string>;
-
 function getAddonIssue(stack: StackState, addon: StackState["addons"][number]) {
   const result = validateAddonCompatibility(
     addon,
@@ -254,15 +244,14 @@ function getAddonIssue(stack: StackState, addon: StackState["addons"][number]) {
     return "Choose one CAPTCHA addon";
   }
 
-  if (
-    isProviderAddon(addon) &&
-    !isProviderAddonAvailable(addon, {
+  if (isProviderAddon(addon)) {
+    const issue = getProviderAddonIssue(addon, {
+      backend: getStackBackend(stack.backend),
       webDeploy: stack.webDeploy,
       serverDeploy: stack.serverDeploy,
       dbSetup: stack.dbSetup,
-    })
-  ) {
-    return `${PROVIDER_ADDON_META[addon].label} requires ${PROVIDER_ADDON_REQUIREMENTS[PROVIDER_ADDON_META[addon].provider]}`;
+    });
+    if (issue) return issue;
   }
 
   return null;
@@ -1130,6 +1119,13 @@ export const getDisabledReason = (
         }
       }
     }
+  }
+
+  if (
+    (category === "webDeploy" || category === "serverDeploy") &&
+    isUnsupportedDeployTarget(isStackOption(category, optionId) ? optionId : undefined)
+  ) {
+    return "Not supported yet: the generator has no deployment output for this target";
   }
 
   if (category === "webDeploy" && optionId !== "none") {

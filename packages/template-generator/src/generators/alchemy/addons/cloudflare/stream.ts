@@ -17,5 +17,4 @@ export const cloudflareStreamRenderer: AddonRenderer = {
   env() {
     return ["STREAM_LIVE_INPUT_ID: streamLiveInputId,"];
   },
-  exampleTemplatePrefix: "addons/cloudflare-stream",
 };

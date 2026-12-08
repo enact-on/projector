@@ -20,6 +20,31 @@ export const ALCHEMY_SERVER_DEPLOY_TARGETS = [
 // Targets the generator's Alchemy emitter models today; new targets stay no-ops until it learns them.
 export const ALCHEMY_DEPLOY_TARGETS = ["cloudflare", "prisma", "aws", "neon"] as const;
 
+/**
+ * Deploy targets the schema accepts but the generator emits nothing for yet
+ * (no Alchemy provider emitter, no Dockerfile). The CLI and the web builder
+ * reject them until an emitter lands, instead of producing a project with no
+ * deployment output.
+ */
+export const UNSUPPORTED_DEPLOY_TARGETS = [
+  "hetzner",
+  "fly",
+  "railway",
+] as const satisfies readonly ServerDeploy[];
+
+export function isUnsupportedDeployTarget(
+  target: WebDeploy | ServerDeploy | undefined,
+): target is (typeof UNSUPPORTED_DEPLOY_TARGETS)[number] {
+  return UNSUPPORTED_DEPLOY_TARGETS.some((value) => value === target);
+}
+
+export function getUnsupportedDeployTargetMessage(
+  flag: "--web-deploy" | "--server-deploy",
+  target: (typeof UNSUPPORTED_DEPLOY_TARGETS)[number],
+): string {
+  return `'${flag} ${target}' is not supported yet: the generator has no ${target} deployment output. Choose another target or 'none'.`;
+}
+
 export const ALCHEMY_DATABASE_SETUPS = [
   "neon",
   "planetscale",

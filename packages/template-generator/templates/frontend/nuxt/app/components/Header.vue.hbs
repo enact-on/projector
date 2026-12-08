@@ -8,7 +8,7 @@ const route = useRoute()
 
 const items = computed<NavigationMenuItem[]>(() => [
     { label: "Home", to: "/", active: route.path === "/" },
-    {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
+    {{#if (eq auth "better-auth")}}
     { label: "Dashboard", to: "/dashboard", active: route.path.startsWith("/dashboard") },
     {{/if}}
     {{#if (includes examples "todo")}}

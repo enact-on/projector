@@ -34,5 +34,4 @@ export const cloudflareFlagshipRenderer: AddonRenderer = {
   bindings() {
     return ["FEATURE_FLAGS: featureFlags,"];
   },
-  exampleTemplatePrefix: "addons/cloudflare-flagship",
 };

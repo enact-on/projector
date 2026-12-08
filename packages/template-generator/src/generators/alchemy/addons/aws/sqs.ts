@@ -54,5 +54,4 @@ export const awsSqsRenderer: AddonRenderer = {
   appDeps() {
     return ["@aws-sdk/client-sqs"];
   },
-  exampleTemplatePrefix: "addons/aws-sqs",
 };

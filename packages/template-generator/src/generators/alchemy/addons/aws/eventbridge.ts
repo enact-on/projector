@@ -70,5 +70,4 @@ export const awsEventBridgeRenderer: AddonRenderer = {
   appDeps() {
     return ["@aws-sdk/client-eventbridge"];
   },
-  exampleTemplatePrefix: "addons/aws-eventbridge",
 };

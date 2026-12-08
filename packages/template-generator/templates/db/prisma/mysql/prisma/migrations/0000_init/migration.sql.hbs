@@ -8,6 +8,18 @@ CREATE TABLE `user` (
     `image` TEXT NULL,
     `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updatedAt` DATETIME(3) NOT NULL,
+{{#if (includes addons "auth-admin")}}
+    `role` TEXT NULL,
+    `banned` BOOLEAN NULL DEFAULT false,
+    `banReason` TEXT NULL,
+    `banExpires` DATETIME(3) NULL,
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+    `twoFactorEnabled` BOOLEAN NULL DEFAULT false,
+{{/if}}
+{{#if (eq payments "stripe")}}
+    `stripeCustomerId` TEXT NULL,
+{{/if}}
 
     UNIQUE INDEX `user_email_key`(`email`),
     PRIMARY KEY (`id`)
@@ -23,6 +35,12 @@ CREATE TABLE `session` (
     `ipAddress` TEXT NULL,
     `userAgent` TEXT NULL,
     `userId` VARCHAR(191) NOT NULL,
+{{#if (includes addons "auth-organization")}}
+    `activeOrganizationId` TEXT NULL,
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+    `impersonatedBy` TEXT NULL,
+{{/if}}
 
     INDEX `session_userId_idx`(`userId`(191)),
     UNIQUE INDEX `session_token_key`(`token`),
@@ -62,6 +80,127 @@ CREATE TABLE `verification` (
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
+{{#if (includes addons "auth-organization")}}
+-- CreateTable
+CREATE TABLE `organization` (
+    `id` VARCHAR(191) NOT NULL,
+    `name` TEXT NOT NULL,
+    `slug` VARCHAR(191) NOT NULL,
+    `logo` TEXT NULL,
+    `createdAt` DATETIME(3) NOT NULL,
+    `metadata` TEXT NULL,
+{{#if (hasOrgBilling addons payments)}}
+    `stripeCustomerId` TEXT NULL,
+{{/if}}
+
+    UNIQUE INDEX `organization_slug_key`(`slug`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `member` (
+    `id` VARCHAR(191) NOT NULL,
+    `organizationId` VARCHAR(191) NOT NULL,
+    `userId` VARCHAR(191) NOT NULL,
+    `role` TEXT NOT NULL,
+    `createdAt` DATETIME(3) NOT NULL,
+
+    INDEX `member_organizationId_idx`(`organizationId`(191)),
+    INDEX `member_userId_idx`(`userId`(191)),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `invitation` (
+    `id` VARCHAR(191) NOT NULL,
+    `organizationId` VARCHAR(191) NOT NULL,
+    `email` TEXT NOT NULL,
+    `role` TEXT NULL,
+    `status` TEXT NOT NULL,
+    `expiresAt` DATETIME(3) NOT NULL,
+    `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `inviterId` VARCHAR(191) NOT NULL,
+
+    INDEX `invitation_organizationId_idx`(`organizationId`(191)),
+    INDEX `invitation_email_idx`(`email`(191)),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+-- CreateTable
+CREATE TABLE `twoFactor` (
+    `id` VARCHAR(191) NOT NULL,
+    `secret` TEXT NOT NULL,
+    `backupCodes` TEXT NOT NULL,
+    `userId` VARCHAR(191) NOT NULL,
+    `verified` BOOLEAN NULL DEFAULT true,
+    `failedVerificationCount` INTEGER NULL DEFAULT 0,
+    `lockedUntil` DATETIME(3) NULL,
+
+    INDEX `twoFactor_secret_idx`(`secret`(191)),
+    INDEX `twoFactor_userId_idx`(`userId`(191)),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+-- CreateTable
+CREATE TABLE `passkey` (
+    `id` VARCHAR(191) NOT NULL,
+    `name` TEXT NULL,
+    `publicKey` TEXT NOT NULL,
+    `userId` VARCHAR(191) NOT NULL,
+    `credentialID` TEXT NOT NULL,
+    `counter` INTEGER NOT NULL,
+    `deviceType` TEXT NOT NULL,
+    `backedUp` BOOLEAN NOT NULL,
+    `transports` TEXT NULL,
+    `createdAt` DATETIME(3) NULL,
+    `aaguid` TEXT NULL,
+
+    INDEX `passkey_userId_idx`(`userId`(191)),
+    INDEX `passkey_credentialID_idx`(`credentialID`(191)),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+{{/if}}
+{{#if (eq payments "stripe")}}
+-- CreateTable
+CREATE TABLE `subscription` (
+    `id` VARCHAR(191) NOT NULL,
+    `plan` TEXT NOT NULL,
+    `referenceId` TEXT NOT NULL,
+    `stripeCustomerId` TEXT NULL,
+    `stripeSubscriptionId` TEXT NULL,
+    `status` TEXT NOT NULL,
+    `periodStart` DATETIME(3) NULL,
+    `periodEnd` DATETIME(3) NULL,
+    `trialStart` DATETIME(3) NULL,
+    `trialEnd` DATETIME(3) NULL,
+    `cancelAtPeriodEnd` BOOLEAN NULL DEFAULT false,
+    `cancelAt` DATETIME(3) NULL,
+    `canceledAt` DATETIME(3) NULL,
+    `endedAt` DATETIME(3) NULL,
+    `seats` INTEGER NULL,
+    `billingInterval` TEXT NULL,
+    `stripeScheduleId` TEXT NULL,
+
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+{{/if}}
+-- CreateTable
+CREATE TABLE `rateLimit` (
+    `id` VARCHAR(191) NOT NULL,
+    `key` VARCHAR(191) NOT NULL,
+    `count` INTEGER NOT NULL,
+    `lastRequest` BIGINT NOT NULL,
+
+    UNIQUE INDEX `rateLimit_key_key`(`key`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
 {{/if}}
 {{#if (includes examples "todo")}}
 -- CreateTable
@@ -72,4 +211,38 @@ CREATE TABLE `todo` (
 
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+{{/if}}
+{{#if (eq auth "better-auth")}}
+{{#unless (eq dbSetup "planetscale")}}
+-- AddForeignKey
+ALTER TABLE `session` ADD CONSTRAINT `session_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `user`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `account` ADD CONSTRAINT `account_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `user`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+{{#if (includes addons "auth-organization")}}
+-- AddForeignKey
+ALTER TABLE `member` ADD CONSTRAINT `member_organizationId_fkey` FOREIGN KEY (`organizationId`) REFERENCES `organization`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `member` ADD CONSTRAINT `member_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `user`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `invitation` ADD CONSTRAINT `invitation_organizationId_fkey` FOREIGN KEY (`organizationId`) REFERENCES `organization`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `invitation` ADD CONSTRAINT `invitation_inviterId_fkey` FOREIGN KEY (`inviterId`) REFERENCES `user`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+-- AddForeignKey
+ALTER TABLE `twoFactor` ADD CONSTRAINT `twoFactor_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `user`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+-- AddForeignKey
+ALTER TABLE `passkey` ADD CONSTRAINT `passkey_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `user`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+{{/if}}
+{{/unless}}
 {{/if}}

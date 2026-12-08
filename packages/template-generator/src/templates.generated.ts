@@ -310,6 +310,8 @@ COPY server.mjs /app/server.mjs
 
 ENV PORT=8080
 EXPOSE 8080
+# Run unprivileged: the server only needs to read /app and bind a port above 1024.
+USER 1000:1000
 CMD ["node", "/app/server.mjs"]
 `],
   ["addons/aws-lambda-microvm/apps/server/src/aws/microvm/server.mjs", `import { createServer } from "node:http";
@@ -403,7 +405,15 @@ export function enqueueJob(job: string) {
 			"!**/.svelte-kit",
 			"!**/wrangler.jsonc",
 			"!**/.source",
-			"!**/convex/_generated"
+			"!**/convex/_generated",
+			"!**/.output",
+			"!**/build",
+			"!**/.astro",
+			"!**/.vercel",
+			"!**/.open-next",
+			"!**/coverage",
+			"!**/playwright-report",
+			"!**/test-results"
 		]
 	},
 	"formatter": {
@@ -1169,6 +1179,14 @@ export default tseslint.config(
       "**/.source/**",
       "**/convex/_generated/**",
       "**/.wxt/**",
+      "**/.output/**",
+      "**/build/**",
+      "**/.astro/**",
+      "**/.vercel/**",
+      "**/.open-next/**",
+      "**/coverage/**",
+      "**/playwright-report/**",
+      "**/test-results/**",
       "**/*.vue",
       "**/*.svelte",
       "**/*.astro",
@@ -1213,26 +1231,29 @@ pre-commit:
 {{#if (includes addons "biome")}}
     - name: biome
       glob: "*.{js,ts,cjs,mjs,d.cts,d.mts,jsx,tsx,json,jsonc}"
-      run: {{packageManager}} biome check --write --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+      run: {{#if (eq packageManager "bun")}}bun x{{else if (eq packageManager "pnpm")}}pnpm exec{{else}}npx --no --{{/if}} biome check --write --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
       stage_fixed: true
 {{else if (includes addons "oxlint")}}
     - name: oxlint
-      run: {{packageManager}} oxlint --fix {staged_files}
+      glob: "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,vue,svelte,astro}"
+      run: {{#if (eq packageManager "bun")}}bun x{{else if (eq packageManager "pnpm")}}pnpm exec{{else}}npx --no --{{/if}} oxlint --fix {staged_files}
       stage_fixed: true
     - name: oxfmt
-      run: {{packageManager}} oxfmt --write {staged_files}
+      glob: "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,json,jsonc,css,md,yml,yaml}"
+      run: {{#if (eq packageManager "bun")}}bun x{{else if (eq packageManager "pnpm")}}pnpm exec{{else}}npx --no --{{/if}} oxfmt --write {staged_files}
       stage_fixed: true
 {{else if (includes addons "eslint")}}
     - name: eslint
-      glob: "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,json,jsonc,css,scss,md,mdx,yml,yaml,html,vue,svelte,astro}"
-      run: {{packageManager}} eslint --fix {staged_files}
+      glob: "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}"
+      run: {{#if (eq packageManager "bun")}}bun x{{else if (eq packageManager "pnpm")}}pnpm exec{{else}}npx --no --{{/if}} eslint --fix {staged_files}
       stage_fixed: true
     - name: prettier
-      run: {{packageManager}} prettier --write {staged_files}
+      glob: "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,json,jsonc,css,scss,md,mdx,yml,yaml,html,vue,svelte,astro}"
+      run: {{#if (eq packageManager "bun")}}bun x{{else if (eq packageManager "pnpm")}}pnpm exec{{else}}npx --no --{{/if}} prettier --write --ignore-unknown {staged_files}
       stage_fixed: true
 {{else if (includes addons "vite-plus")}}
     - name: vite-plus
-      run: {{packageManager}} vp staged
+      run: {{#if (eq packageManager "bun")}}bun x{{else if (eq packageManager "pnpm")}}pnpm exec{{else}}npx --no --{{/if}} vp staged
       stage_fixed: true
 {{else}}
     # Add your pre-commit commands here
@@ -4192,8 +4213,7 @@ const requireAuth = o.middleware(async ({ context, next }) => {
 export const protectedProcedure = publicProcedure.use(requireAuth);
 {{/if}}
 `],
-  ["api/orpc/server/src/routers/index.ts.hbs", `{{#if (eq api "orpc")}}
-import { {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}publicProcedure } from "../index";
+  ["api/orpc/server/src/routers/index.ts.hbs", `import { {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}publicProcedure } from "../index";
 import type { RouterClient } from "@orpc/server";
 {{#if (includes examples "todo")}}
 import { todoRouter } from "./todo";
@@ -4221,36 +4241,6 @@ export const appRouter = {
 };
 export type AppRouter = typeof appRouter;
 export type AppRouterClient = RouterClient<typeof appRouter>;
-{{else if (eq api "trpc")}}
-import {
-  {{#if (eq auth "better-auth")}}protectedProcedure, {{/if}}publicProcedure,
-  router,
-} from "../index";
-{{#if (includes examples "todo")}}
-import { todoRouter } from "./todo";
-{{/if}}
-
-export const appRouter = router({
-  healthCheck: publicProcedure.query(() => {
-    return "OK";
-  }),
-  {{#if (eq auth "better-auth")}}
-  privateData: protectedProcedure.query(({ ctx }) => {
-    return {
-      message: "This is private",
-      user: ctx.session.user,
-    };
-  }),
-  {{/if}}
-  {{#if (includes examples "todo")}}
-  todo: todoRouter,
-  {{/if}}
-});
-export type AppRouter = typeof appRouter;
-{{else}}
-export const appRouter = {};
-export type AppRouter = typeof appRouter;
-{{/if}}
 `],
   ["api/orpc/server/tsconfig.json.hbs", `{
   "extends": "@{{projectName}}/config/tsconfig.base.json",
@@ -5391,33 +5381,7 @@ export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
 });
 {{/if}}
 `],
-  ["api/trpc/server/src/routers/index.ts.hbs", `{{#if (eq api "orpc")}}
-import { {{#if (eq auth "better-auth")}}protectedProcedure, {{/if}}publicProcedure } from "../index";
-import type { RouterClient } from "@orpc/server";
-{{#if (includes examples "todo")}}
-import { todoRouter } from "./todo";
-{{/if}}
-
-export const appRouter = {
-  healthCheck: publicProcedure.handler(() => {
-    return "OK";
-  }),
-  {{#if (eq auth "better-auth")}}
-  privateData: protectedProcedure.handler(({ context }) => {
-    return {
-      message: "This is private",
-      user: context.session?.user,
-    };
-  }),
-  {{/if}}
-  {{#if (includes examples "todo")}}
-  todo: todoRouter,
-  {{/if}}
-};
-export type AppRouter = typeof appRouter;
-export type AppRouterClient = RouterClient<typeof appRouter>;
-{{else if (eq api "trpc")}}
-import {
+  ["api/trpc/server/src/routers/index.ts.hbs", `import {
   {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}publicProcedure,
   router,
 } from "../index";
@@ -5446,10 +5410,6 @@ export const appRouter = router({
   {{/if}}
 });
 export type AppRouter = typeof appRouter;
-{{else}}
-export const appRouter = {};
-export type AppRouter = typeof appRouter;
-{{/if}}
 `],
   ["api/trpc/server/tsconfig.json.hbs", `{
   "extends": "@{{projectName}}/config/tsconfig.base.json",
@@ -5905,7 +5865,7 @@ export function AdminUsers() {
       <div className="p-6">
         <h1 className="mb-2 text-2xl font-bold">Admin</h1>
         <p className="text-muted-foreground">
-          This page needs the admin role. Add your email to ADMIN_EMAILS before signing up, or ask
+          This page needs the admin role. Add your email to ADMIN_EMAILS and verify it, or ask
           an existing admin to promote you.
         </p>
       </div>
@@ -9524,6 +9484,14 @@ export default function SignUpForm({
 }
 `],
   ["auth/better-auth/convex/web/react/next/src/components/user-menu.tsx.hbs", `import {
+{{#if (eq shadcn.base "react-aria")}}
+	DropdownMenu,
+	DropdownMenuGroup,
+	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+{{else}}
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuGroup,
@@ -9531,6 +9499,7 @@ export default function SignUpForm({
 	DropdownMenuLabel,
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
+{{/if}}
 } from "@{{projectName}}/ui/components/dropdown-menu";
 import { authClient } from "@/lib/auth-client";
 import { Button } from "@{{projectName}}/ui/components/button";
@@ -9543,10 +9512,42 @@ export default function UserMenu() {
 	const user = useQuery(api.auth.getCurrentUser)
 
 	return (
+{{#if (eq shadcn.base "react-aria")}}
+		<DropdownMenuTrigger>
+			<Button variant="outline">{user?.name}</Button>
+			<DropdownMenu placement="bottom end">
+				<DropdownMenuGroup>
+					<DropdownMenuLabel>My Account</DropdownMenuLabel>
+					<DropdownMenuSeparator />
+					<DropdownMenuItem>{user?.email}</DropdownMenuItem>
+					<DropdownMenuItem
+						variant="destructive"
+						onAction={() => {
+							authClient.signOut({
+								fetchOptions: {
+									onSuccess: () => {
+										router.push("/dashboard");
+									},
+								},
+							});
+						}}
+					>
+						Sign Out
+					</DropdownMenuItem>
+				</DropdownMenuGroup>
+			</DropdownMenu>
+		</DropdownMenuTrigger>
+{{else}}
 		<DropdownMenu>
+{{#if (eq shadcn.base "radixui")}}
+			<DropdownMenuTrigger asChild>
+				<Button variant="outline">{user?.name}</Button>
+			</DropdownMenuTrigger>
+{{else}}
 			<DropdownMenuTrigger render={<Button variant="outline" />}>
 				{user?.name}
 			</DropdownMenuTrigger>
+{{/if}}
 			<DropdownMenuContent>
 				<DropdownMenuGroup>
 					<DropdownMenuLabel>My Account</DropdownMenuLabel>
@@ -9569,6 +9570,7 @@ export default function UserMenu() {
 				</DropdownMenuGroup>
 			</DropdownMenuContent>
 		</DropdownMenu>
+{{/if}}
 	);
 }
 `],
@@ -9883,6 +9885,14 @@ export default function SignUpForm({
   ["auth/better-auth/convex/web/react/react-router/src/components/user-menu.tsx.hbs", `import { useNavigate } from "react-router";
 
 import {
+{{#if (eq shadcn.base "react-aria")}}
+  DropdownMenu,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+{{else}}
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -9890,6 +9900,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+{{/if}}
 } from "@{{projectName}}/ui/components/dropdown-menu";
 import { authClient } from "@/lib/auth-client";
 import { useQuery } from "convex/react";
@@ -9902,10 +9913,42 @@ export default function UserMenu() {
   const user = useQuery(api.auth.getCurrentUser);
 
   return (
+{{#if (eq shadcn.base "react-aria")}}
+    <DropdownMenuTrigger>
+      <Button variant="outline">{user?.name}</Button>
+      <DropdownMenu placement="bottom end">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>My Account</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem>{user?.email}</DropdownMenuItem>
+          <DropdownMenuItem
+            variant="destructive"
+            onAction={() => {
+              authClient.signOut({
+                fetchOptions: {
+                  onSuccess: () => {
+                    navigate("/dashboard");
+                  },
+                },
+              });
+            }}
+          >
+            Sign Out
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenu>
+    </DropdownMenuTrigger>
+{{else}}
     <DropdownMenu>
+{{#if (eq shadcn.base "radixui")}}
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline">{user?.name}</Button>
+      </DropdownMenuTrigger>
+{{else}}
       <DropdownMenuTrigger render={<Button variant="outline" />}>
         {user?.name}
       </DropdownMenuTrigger>
+{{/if}}
       <DropdownMenuContent>
         <DropdownMenuGroup>
           <DropdownMenuLabel>My Account</DropdownMenuLabel>
@@ -9928,6 +9971,7 @@ export default function UserMenu() {
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+{{/if}}
   );
 }
 `],
@@ -10320,6 +10364,14 @@ export default function SignUpForm({
   ["auth/better-auth/convex/web/react/tanstack-router/src/components/user-menu.tsx.hbs", `import { useNavigate } from "@tanstack/react-router";
 
 import {
+{{#if (eq shadcn.base "react-aria")}}
+    DropdownMenu,
+    DropdownMenuGroup,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+{{else}}
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuGroup,
@@ -10327,6 +10379,7 @@ import {
     DropdownMenuLabel,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
+{{/if}}
 } from "@{{projectName}}/ui/components/dropdown-menu";
 import { authClient } from "@/lib/auth-client";
 import { useQuery } from "convex/react";
@@ -10339,10 +10392,44 @@ export default function UserMenu() {
     const user = useQuery(api.auth.getCurrentUser)
 
     return (
+{{#if (eq shadcn.base "react-aria")}}
+        <DropdownMenuTrigger>
+            <Button variant="outline">{user?.name}</Button>
+            <DropdownMenu placement="bottom end">
+                  <DropdownMenuGroup>
+                      <DropdownMenuLabel>My Account</DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem>{user?.email}</DropdownMenuItem>
+                      <DropdownMenuItem
+                          variant="destructive"
+                          onAction={() => {
+                              authClient.signOut({
+                                  fetchOptions: {
+                                      onSuccess: () => {
+                                          navigate({
+                                              to: "/dashboard",
+                                          });
+                                      },
+                                  },
+                              });
+                          }}
+                      >
+                          Sign Out
+                      </DropdownMenuItem>
+                  </DropdownMenuGroup>
+            </DropdownMenu>
+        </DropdownMenuTrigger>
+{{else}}
         <DropdownMenu>
+{{#if (eq shadcn.base "radixui")}}
+            <DropdownMenuTrigger asChild>
+                <Button variant="outline">{user?.name}</Button>
+            </DropdownMenuTrigger>
+{{else}}
             <DropdownMenuTrigger render={<Button variant="outline" />}>
                 {user?.name}
             </DropdownMenuTrigger>
+{{/if}}
             <DropdownMenuContent>
                 <DropdownMenuGroup>
                     <DropdownMenuLabel>My Account</DropdownMenuLabel>
@@ -10367,6 +10454,7 @@ export default function UserMenu() {
                 </DropdownMenuGroup>
             </DropdownMenuContent>
         </DropdownMenu>
+{{/if}}
     );
 }
 `],
@@ -10764,6 +10852,14 @@ export default function SignUpForm({
 }
 `],
   ["auth/better-auth/convex/web/react/tanstack-start/src/components/user-menu.tsx.hbs", `import {
+{{#if (eq shadcn.base "react-aria")}}
+    DropdownMenu,
+    DropdownMenuGroup,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+{{else}}
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuGroup,
@@ -10771,6 +10867,7 @@ export default function SignUpForm({
     DropdownMenuLabel,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
+{{/if}}
 } from "@{{projectName}}/ui/components/dropdown-menu";
 import { authClient } from "@/lib/auth-client";
 import { useQuery } from "convex/react";
@@ -10782,10 +10879,42 @@ export default function UserMenu() {
     const user = useQuery(api.auth.getCurrentUser)
 
     return (
+{{#if (eq shadcn.base "react-aria")}}
+        <DropdownMenuTrigger>
+            <Button variant="outline">{user?.name}</Button>
+            <DropdownMenu placement="bottom end">
+                  <DropdownMenuGroup>
+                      <DropdownMenuLabel>My Account</DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem>{user?.email}</DropdownMenuItem>
+                      <DropdownMenuItem
+                          variant="destructive"
+                          onAction={() => {
+                              authClient.signOut({
+                                  fetchOptions: {
+                                      onSuccess: () => {
+                                          location.reload();
+                                      },
+                                  },
+                              });
+                          }}
+                      >
+                          Sign Out
+                      </DropdownMenuItem>
+                  </DropdownMenuGroup>
+            </DropdownMenu>
+        </DropdownMenuTrigger>
+{{else}}
         <DropdownMenu>
+{{#if (eq shadcn.base "radixui")}}
+            <DropdownMenuTrigger asChild>
+                <Button variant="outline">{user?.name}</Button>
+            </DropdownMenuTrigger>
+{{else}}
             <DropdownMenuTrigger render={<Button variant="outline" />}>
                 {user?.name}
             </DropdownMenuTrigger>
+{{/if}}
             <DropdownMenuContent>
                 <DropdownMenuGroup>
                     <DropdownMenuLabel>My Account</DropdownMenuLabel>
@@ -10808,6 +10937,7 @@ export default function UserMenu() {
                 </DropdownMenuGroup>
             </DropdownMenuContent>
         </DropdownMenu>
+{{/if}}
     );
 }
 `],
@@ -13287,6 +13417,9 @@ export async function getActivePlan(
   ["auth/better-auth/server/addons/email/src/lib/email.ts.hbs", `{{#if (eq emailDeploy "ses")}}
 import { createSesEmailSender } from "@{{projectName}}/email";
 {{/if}}
+{{#if (eq emailDeploy "cloudflare")}}
+import { createCloudflareEmailSender, type CloudflareEmailBinding } from "@{{projectName}}/email";
+{{/if}}
 {{#if (eq emailRenderer "react-email")}}
 import { renderResetPasswordEmail, renderVerifyEmail } from "@{{projectName}}/email";
 {{/if}}
@@ -13296,6 +13429,16 @@ export type AuthEmailConfig = {
   EMAIL_FROM?: string;
   /** Resend API key. Without a provider, development logs each email to the server console. */
   RESEND_API_KEY?: string;
+  /**
+   * Set to \`true\` to log emails instead of failing when no provider is configured. Needed for
+   * local development on Cloudflare Workers, where NODE_ENV cannot tell development apart.
+   * Never set it in production: logged emails contain sign-in links and codes.
+   */
+  AUTH_EMAIL_DEV_LOG?: string;
+{{#if (eq emailDeploy "cloudflare")}}
+  /** Cloudflare Email Routing \`send_email\` binding; sends when bound and \`EMAIL_FROM\` is set. */
+  EMAIL?: CloudflareEmailBinding;
+{{/if}}
 };
 
 export type AuthEmail =
@@ -13394,9 +13537,16 @@ async function compose(email: AuthEmail): Promise<ComposedEmail> {
   }
 }
 
-function isProduction(): boolean {
-  const runtime = globalThis as { process?: { env?: Record<string, string | undefined> } };
-  return runtime.process?.env?.NODE_ENV === "production";
+/** Whether an unsent email may be logged instead: never in production, since it holds secrets. */
+function mayLogEmail(config: AuthEmailConfig): boolean {
+  if (config.AUTH_EMAIL_DEV_LOG === "true") return true;
+  const runtime = globalThis as {
+    process?: { env?: Record<string, string | undefined> };
+    navigator?: { userAgent?: string };
+  };
+  // Workers usually leave NODE_ENV unset, so treat them as production unless opted in.
+  if (runtime.navigator?.userAgent === "Cloudflare-Workers") return false;
+  return runtime.process?.env?.NODE_ENV !== "production";
 }
 
 async function sendWithResend(
@@ -13428,10 +13578,14 @@ async function sendWithResend(
  * organization invitations.
 {{#if (eq emailDeploy "ses")}}
  * Amazon SES sends when \`EMAIL_FROM\` is set, then Resend when \`RESEND_API_KEY\` is set.
+{{else if (eq emailDeploy "cloudflare")}}
+ * Cloudflare Email Routing sends when the \`EMAIL\` binding and \`EMAIL_FROM\` are set, then Resend
+ * when \`RESEND_API_KEY\` is set.
 {{else}}
  * Resend sends when \`RESEND_API_KEY\` is set.
 {{/if}}
- * Development falls back to logging the email; production refuses to drop it.
+ * Development falls back to logging the email; production (and Workers, unless
+ * \`AUTH_EMAIL_DEV_LOG=true\`) refuses to drop it.
  */
 export async function sendAuthEmail(config: AuthEmailConfig, email: AuthEmail): Promise<void> {
   const message = await compose(email);
@@ -13441,13 +13595,23 @@ export async function sendAuthEmail(config: AuthEmailConfig, email: AuthEmail): 
     return;
   }
 {{/if}}
+{{#if (eq emailDeploy "cloudflare")}}
+  if (config.EMAIL && config.EMAIL_FROM) {
+    await createCloudflareEmailSender({ EMAIL: config.EMAIL }).send({
+      from: config.EMAIL_FROM,
+      to: email.to,
+      ...message,
+    });
+    return;
+  }
+{{/if}}
   if (config.RESEND_API_KEY) {
     await sendWithResend({ ...config, RESEND_API_KEY: config.RESEND_API_KEY }, email.to, message);
     return;
   }
-  if (isProduction()) {
+  if (!mayLogEmail(config)) {
     throw new Error(
-      "No email provider is configured for auth email. Set RESEND_API_KEY{{#if (eq emailDeploy "ses")}} or EMAIL_FROM for SES{{/if}}.",
+      "No email provider is configured for auth email. Set RESEND_API_KEY{{#if (eq emailDeploy "ses")}} or EMAIL_FROM for SES{{/if}}{{#if (eq emailDeploy "cloudflare")}} or bind EMAIL with EMAIL_FROM{{/if}} (or AUTH_EMAIL_DEV_LOG=true to log emails in local development).",
     );
   }
   console.info(\`[auth email] \${message.subject} -> \${email.to}\\n\${message.text}\`);
@@ -13570,7 +13734,7 @@ import { chargebee } from "@chargebee/better-auth";
 import Chargebee from "chargebee";
 {{/if}}
 {{#if (eq payments "commet")}}
-import { commet, portal, subscriptions, features, usage, seats } from "@commet/better-auth";
+import { commet, portal, subscriptions, features, usage, seats, webhooks } from "@commet/better-auth";
 import { Commet } from "@commet/node";
 {{/if}}
 
@@ -13583,6 +13747,7 @@ export type AuthConfig = {
 {{#if (eq payments "polar")}}
   POLAR_ACCESS_TOKEN: string;
   POLAR_SUCCESS_URL: string;
+  POLAR_SERVER?: string;
 {{/if}}
 {{#if (eq payments "stripe")}}
   STRIPE_SECRET_KEY: string;
@@ -13594,10 +13759,12 @@ export type AuthConfig = {
 {{#if (eq payments "dodo")}}
   DODO_PAYMENTS_API_KEY: string;
   DODO_PAYMENTS_WEBHOOK_SECRET: string;
+  DODO_PAYMENTS_ENVIRONMENT?: string;
 {{/if}}
 {{#if (eq payments "creem")}}
   CREEM_API_KEY: string;
   CREEM_WEBHOOK_SECRET: string;
+  CREEM_TEST_MODE?: string;
 {{/if}}
 {{#if (eq payments "chargebee")}}
   CHARGEBEE_API_KEY: string;
@@ -13622,7 +13789,7 @@ export type AuthConfig = {
   GITHUB_CLIENT_SECRET?: string;
 {{/if}}
 {{#if (includes addons "auth-admin")}}
-  /** Comma-separated emails that become admins when they sign up. */
+  /** Comma-separated emails that become admins once the address is verified. */
   ADMIN_EMAILS?: string;
 {{/if}}
 {{#if (hasOrgBilling addons payments)}}
@@ -13640,7 +13807,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{#if (eq payments "dodo")}}
   const dodoPayments = new DodoPayments({
     bearerToken: env.DODO_PAYMENTS_API_KEY,
-    environment: "test_mode",
+    // Test mode unless DODO_PAYMENTS_ENVIRONMENT=live_mode.
+    environment: env.DODO_PAYMENTS_ENVIRONMENT === "live_mode" ? "live_mode" : "test_mode",
   });
 {{/if}}
 {{#if (eq payments "chargebee")}}
@@ -13805,11 +13973,26 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{#if (or (includes addons "auth-admin") (includes addons "auth-organization"))}}
     databaseHooks: {
 {{#if (includes addons "auth-admin")}}
+      // ADMIN_EMAILS grants the admin role only once the address is proven to belong
+      // to the user (a verified email or a provider-verified social login), so nobody
+      // can claim admin by signing up first with an admin address.
       user: {
         create: {
           before: async (user) => {
-            if (!adminEmails.has(user.email.toLowerCase())) return;
+            if (!user.emailVerified || !adminEmails.has(user.email.toLowerCase())) return;
             return { data: { ...user, role: "admin" } };
+          },
+        },
+        update: {
+          after: async (user, ctx) => {
+            if (!ctx || !user.emailVerified) return;
+            if (!adminEmails.has(user.email.toLowerCase())) return;
+            if ((user as { role?: string | null }).role === "admin") return;
+            await ctx.context.adapter.update({
+              model: "user",
+              where: [{ field: "id", value: user.id }],
+              update: { role: "admin" },
+            });
           },
         },
       },
@@ -14000,7 +14183,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
       creem({
         apiKey: env.CREEM_API_KEY,
         webhookSecret: env.CREEM_WEBHOOK_SECRET,
-        testMode: true,
+        // Test mode unless CREEM_TEST_MODE=false.
+        testMode: env.CREEM_TEST_MODE !== "false",
         defaultSuccessUrl: "/success",
         persistSubscriptions: true,
       }),
@@ -14028,6 +14212,13 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
           features(),
           usage(),
           seats(),
+          // Commet posts subscription changes to /api/auth/commet/webhooks, signed with this secret.
+          webhooks({
+            secret: env.COMMET_WEBHOOK_SECRET,
+            onPayload: (payload) => {
+              console.info("[commet webhook]", payload);
+            },
+          }),
         ],
       }),
 {{/if}}
@@ -17798,6 +17989,14 @@ export default function SignUpForm({
 import { useRouter } from "next/navigation";
 
 import {
+{{#if (eq shadcn.base "react-aria")}}
+  DropdownMenu,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+{{else}}
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -17805,6 +18004,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+{{/if}}
 } from "@{{projectName}}/ui/components/dropdown-menu";
 import { authClient } from "@/lib/auth-client";
 
@@ -17828,10 +18028,63 @@ export default function UserMenu() {
   }
 
   return (
+{{#if (eq shadcn.base "react-aria")}}
+    <DropdownMenuTrigger>
+      <Button variant="outline">{session.user.name}</Button>
+      <DropdownMenu placement="bottom end">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>My Account</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem>{session.user.email}</DropdownMenuItem>
+{{#if (hasAuthPlugin addons)}}
+          <DropdownMenuItem onAction={() => router.push("/settings")}>Settings</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+          <DropdownMenuItem onAction={() => router.push("/organization")}>Organization</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+          {session.user.role?.split(",").includes("admin") ? (
+            <DropdownMenuItem onAction={() => router.push("/admin")}>Admin</DropdownMenuItem>
+          ) : null}
+          {session.session.impersonatedBy ? (
+            <DropdownMenuItem
+              onAction={async () => {
+                await authClient.admin.stopImpersonating();
+                window.location.assign("/admin");
+              }}
+            >
+              Stop impersonating
+            </DropdownMenuItem>
+          ) : null}
+{{/if}}
+          <DropdownMenuItem
+            variant="destructive"
+            onAction={() => {
+              authClient.signOut({
+                fetchOptions: {
+                  onSuccess: () => {
+                    router.push("/");
+                  },
+                },
+              });
+            }}
+          >
+            Sign Out
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenu>
+    </DropdownMenuTrigger>
+{{else}}
     <DropdownMenu>
+{{#if (eq shadcn.base "radixui")}}
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline">{session.user.name}</Button>
+      </DropdownMenuTrigger>
+{{else}}
       <DropdownMenuTrigger render={<Button variant="outline" />}>
         {session.user.name}
       </DropdownMenuTrigger>
+{{/if}}
       <DropdownMenuContent>
         <DropdownMenuGroup>
           <DropdownMenuLabel>My Account</DropdownMenuLabel>
@@ -17875,6 +18128,7 @@ export default function UserMenu() {
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+{{/if}}
   );
 }
 `],
@@ -18294,6 +18548,14 @@ export default function SignUpForm({
   ["auth/better-auth/web/react/react-router/src/components/user-menu.tsx.hbs", `import { Link, useNavigate } from "react-router";
 
 import {
+{{#if (eq shadcn.base "react-aria")}}
+  DropdownMenu,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+{{else}}
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -18301,6 +18563,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+{{/if}}
 } from "@{{projectName}}/ui/components/dropdown-menu";
 import { authClient } from "@/lib/auth-client";
 
@@ -18324,10 +18587,63 @@ export default function UserMenu() {
   }
 
   return (
+{{#if (eq shadcn.base "react-aria")}}
+    <DropdownMenuTrigger>
+      <Button variant="outline">{session.user.name}</Button>
+      <DropdownMenu placement="bottom end">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>My Account</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem>{session.user.email}</DropdownMenuItem>
+{{#if (hasAuthPlugin addons)}}
+          <DropdownMenuItem onAction={() => navigate("/settings")}>Settings</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+          <DropdownMenuItem onAction={() => navigate("/organization")}>Organization</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+          {session.user.role?.split(",").includes("admin") ? (
+            <DropdownMenuItem onAction={() => navigate("/admin")}>Admin</DropdownMenuItem>
+          ) : null}
+          {session.session.impersonatedBy ? (
+            <DropdownMenuItem
+              onAction={async () => {
+                await authClient.admin.stopImpersonating();
+                window.location.assign("/admin");
+              }}
+            >
+              Stop impersonating
+            </DropdownMenuItem>
+          ) : null}
+{{/if}}
+          <DropdownMenuItem
+            variant="destructive"
+            onAction={() => {
+              authClient.signOut({
+                fetchOptions: {
+                  onSuccess: () => {
+                    navigate("/");
+                  },
+                },
+              });
+            }}
+          >
+            Sign Out
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenu>
+    </DropdownMenuTrigger>
+{{else}}
     <DropdownMenu>
+{{#if (eq shadcn.base "radixui")}}
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline">{session.user.name}</Button>
+      </DropdownMenuTrigger>
+{{else}}
       <DropdownMenuTrigger render={<Button variant="outline" />}>
         {session.user.name}
       </DropdownMenuTrigger>
+{{/if}}
       <DropdownMenuContent>
         <DropdownMenuGroup>
           <DropdownMenuLabel>My Account</DropdownMenuLabel>
@@ -18371,6 +18687,7 @@ export default function UserMenu() {
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+{{/if}}
   );
 }
 `],
@@ -18891,6 +19208,14 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
   ["auth/better-auth/web/react/tanstack-router/src/components/user-menu.tsx.hbs", `import { Link, useNavigate } from "@tanstack/react-router";
 
 import {
+{{#if (eq shadcn.base "react-aria")}}
+  DropdownMenu,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+{{else}}
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -18898,6 +19223,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+{{/if}}
 } from "@{{projectName}}/ui/components/dropdown-menu";
 import { authClient } from "@/lib/auth-client";
 
@@ -18921,10 +19247,65 @@ export default function UserMenu() {
   }
 
   return (
+{{#if (eq shadcn.base "react-aria")}}
+    <DropdownMenuTrigger>
+      <Button variant="outline">{session.user.name}</Button>
+      <DropdownMenu placement="bottom end">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>My Account</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem>{session.user.email}</DropdownMenuItem>
+{{#if (hasAuthPlugin addons)}}
+          <DropdownMenuItem onAction={() => navigate({ to: "/settings" })}>Settings</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+          <DropdownMenuItem onAction={() => navigate({ to: "/organization" })}>Organization</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+          {session.user.role?.split(",").includes("admin") ? (
+            <DropdownMenuItem onAction={() => navigate({ to: "/admin" })}>Admin</DropdownMenuItem>
+          ) : null}
+          {session.session.impersonatedBy ? (
+            <DropdownMenuItem
+              onAction={async () => {
+                await authClient.admin.stopImpersonating();
+                window.location.assign("/admin");
+              }}
+            >
+              Stop impersonating
+            </DropdownMenuItem>
+          ) : null}
+{{/if}}
+          <DropdownMenuItem
+            variant="destructive"
+            onAction={() => {
+              authClient.signOut({
+                fetchOptions: {
+                  onSuccess: () => {
+                    navigate({
+                      to: "/",
+                    });
+                  },
+                },
+              });
+            }}
+          >
+            Sign Out
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenu>
+    </DropdownMenuTrigger>
+{{else}}
     <DropdownMenu>
+{{#if (eq shadcn.base "radixui")}}
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline">{session.user.name}</Button>
+      </DropdownMenuTrigger>
+{{else}}
       <DropdownMenuTrigger render={<Button variant="outline" />}>
         {session.user.name}
       </DropdownMenuTrigger>
+{{/if}}
       <DropdownMenuContent>
         <DropdownMenuGroup>
           <DropdownMenuLabel>My Account</DropdownMenuLabel>
@@ -18970,6 +19351,7 @@ export default function UserMenu() {
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+{{/if}}
   );
 }
 `],
@@ -19498,6 +19880,14 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
   ["auth/better-auth/web/react/tanstack-start/src/components/user-menu.tsx.hbs", `import { Link, useNavigate } from "@tanstack/react-router";
 
 import {
+{{#if (eq shadcn.base "react-aria")}}
+  DropdownMenu,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+{{else}}
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -19505,6 +19895,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+{{/if}}
 } from "@{{projectName}}/ui/components/dropdown-menu";
 import { authClient } from "@/lib/auth-client";
 
@@ -19528,10 +19919,65 @@ export default function UserMenu() {
   }
 
   return (
+{{#if (eq shadcn.base "react-aria")}}
+    <DropdownMenuTrigger>
+      <Button variant="outline">{session.user.name}</Button>
+      <DropdownMenu placement="bottom end">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>My Account</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem>{session.user.email}</DropdownMenuItem>
+{{#if (hasAuthPlugin addons)}}
+          <DropdownMenuItem onAction={() => navigate({ to: "/settings" })}>Settings</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+          <DropdownMenuItem onAction={() => navigate({ to: "/organization" })}>Organization</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+          {session.user.role?.split(",").includes("admin") ? (
+            <DropdownMenuItem onAction={() => navigate({ to: "/admin" })}>Admin</DropdownMenuItem>
+          ) : null}
+          {session.session.impersonatedBy ? (
+            <DropdownMenuItem
+              onAction={async () => {
+                await authClient.admin.stopImpersonating();
+                window.location.assign("/admin");
+              }}
+            >
+              Stop impersonating
+            </DropdownMenuItem>
+          ) : null}
+{{/if}}
+          <DropdownMenuItem
+            variant="destructive"
+            onAction={() => {
+              authClient.signOut({
+                fetchOptions: {
+                  onSuccess: () => {
+                    navigate({
+                      to: "/",
+                    });
+                  },
+                },
+              });
+            }}
+          >
+            Sign Out
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenu>
+    </DropdownMenuTrigger>
+{{else}}
     <DropdownMenu>
+{{#if (eq shadcn.base "radixui")}}
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline">{session.user.name}</Button>
+      </DropdownMenuTrigger>
+{{else}}
       <DropdownMenuTrigger render={<Button variant="outline" />}>
         {session.user.name}
       </DropdownMenuTrigger>
+{{/if}}
       <DropdownMenuContent>
         <DropdownMenuGroup>
           <DropdownMenuLabel>My Account</DropdownMenuLabel>
@@ -19577,6 +20023,7 @@ export default function UserMenu() {
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+{{/if}}
   );
 }
 `],
@@ -22649,13 +23096,36 @@ const apiHandler = new OpenAPIHandler(appRouter, {
 });
 {{/if}}
 
-{{#if (eq serverDeploy "vercel")}}const app = {{/if}}{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}Sentry.withElysia({{/if}}{{#if (eq runtime "node")}}new Elysia({ adapter: node() }){{else}}new Elysia(){{/if}}{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}){{/if}}
+{{#if (includes examples "ai")}}
+const MAX_AI_MESSAGES = 50;
+const MAX_AI_REQUEST_CHARS = 64_000;
+
+/** The chat's UI messages, or \`undefined\` for a malformed or oversized request. */
+function readAiMessages(body: unknown): UIMessage[] | undefined {
+	const messages = (body as { messages?: unknown } | null | undefined)?.messages;
+	if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_AI_MESSAGES) {
+		return undefined;
+	}
+	if (JSON.stringify(messages).length > MAX_AI_REQUEST_CHARS) return undefined;
+	return messages as UIMessage[];
+}
+
+/** DevTools writes every prompt and response to disk, so it only wraps the model in development. */
+const aiModel =
+	process.env.NODE_ENV === "production"
+		? google("gemini-2.5-flash")
+		: wrapLanguageModel({ model: google("gemini-2.5-flash"), middleware: devToolsMiddleware() });
+
+{{/if}}
+const port = {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}};
+
+const app = {{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}Sentry.withElysia({{/if}}{{#if (eq runtime "node")}}new Elysia({ adapter: node() }){{else}}new Elysia(){{/if}}{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}){{/if}}
 	.use(
 		cors({
 			origin: {{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}[ENV.CORS_ORIGIN, ...desktopOrigins]{{else}}ENV.CORS_ORIGIN{{/if}},
 			methods: ["GET", "POST", "OPTIONS"],
 {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
-			allowedHeaders: ["Content-Type", "Authorization"{{#if (includes addons "turnstile")}}, "x-captcha-response"{{/if}}],
+			allowedHeaders: ["Content-Type", "Authorization"{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}, "x-captcha-response"{{/if}}],
 {{/if}}
 {{#if (eq auth "better-auth")}}
 			credentials: true,
@@ -22769,15 +23239,11 @@ const apiHandler = new OpenAPIHandler(appRouter, {
 {{/if}}
 {{#if (includes examples "ai")}}
 	.post("{{apiPrefix webDeploy serverDeploy}}/ai", async (context) => {
-		const body = (await context.request.json()) as { messages?: UIMessage[] };
-		const uiMessages = body.messages || [];
-		const model = wrapLanguageModel({
-			model: google("gemini-2.5-flash"),
-			middleware: devToolsMiddleware(),
-		});
+		const messages = readAiMessages(await context.request.json().catch(() => undefined));
+		if (!messages) return Response.json({ error: "Invalid chat request" }, { status: 400 });
 		const result = streamText({
-			model,
-			messages: await convertToModelMessages(uiMessages),
+			model: aiModel,
+			messages: await convertToModelMessages(messages),
 		});
 
 		return createUIMessageStreamResponse({
@@ -22785,23 +23251,30 @@ const apiHandler = new OpenAPIHandler(appRouter, {
 		});
 	})
 {{/if}}
-	.get("/", () => "OK")
-{{#if (eq serverDeploy "vercel")}};
+	.get("/", () => "OK");
 
+{{#if (eq serverDeploy "vercel")}}
 export default app;
 
 // Elysia's default export is not auto-served by Bun or Node, so start a local
 // server outside Vercel while still exporting the app for Vercel functions.
 if (!process.env.VERCEL) {
-	app.listen({{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}}, () => {
-		console.log("Server is running on http://localhost:3000");
+	app.listen(port, () => {
+		console.log(\`Server is running on http://localhost:\${port}\`);
 	});
 }
 {{else}}
-	.listen({{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}}, () => {
-		console.log("Server is running on http://localhost:3000");
-	});
+app.listen(port, () => {
+	console.log(\`Server is running on http://localhost:\${port}\`);
+});
 {{/if}}
+
+// Stop accepting connections and let in-flight requests finish before exiting.
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+	process.once(signal, () => {
+		app.stop().then(() => process.exit(0), () => process.exit(1));
+	});
+}
 `],
   ["backend/server/express/src/index.ts.hbs", `{{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}import { desktopOrigins, ENV } from "./env.server";{{else}}import { ENV } from "./env.server";{{/if}}
 {{#if (eq api "trpc")}}
@@ -22817,6 +23290,9 @@ import { RPCHandler } from "@orpc/server/node";
 import { onError } from "@orpc/server";
 import { appRouter } from "@{{projectName}}/api/routers/index";
 import { createContext } from "@{{projectName}}/api/context";
+{{/if}}
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+import * as Sentry from "{{#if (eq runtime "bun")}}@sentry/bun{{else}}@sentry/node{{/if}}";
 {{/if}}
 import cors from "cors";
 import express from "express";
@@ -22843,7 +23319,7 @@ app.use(
 		origin: {{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}[ENV.CORS_ORIGIN, ...desktopOrigins]{{else}}ENV.CORS_ORIGIN{{/if}},
 		methods: ["GET", "POST", "OPTIONS"],
 {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
-		allowedHeaders: ["Content-Type", "Authorization"{{#if (includes addons "turnstile")}}, "x-captcha-response"{{/if}}],
+		allowedHeaders: ["Content-Type", "Authorization"{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}, "x-captcha-response"{{/if}}],
 {{/if}}
 {{#if (eq auth "better-auth")}}
 		credentials: true,
@@ -22915,17 +23391,21 @@ const apiHandler = new OpenAPIHandler(appRouter, {
 	],
 });
 
+const RPC_PREFIX = "{{apiPrefix webDeploy serverDeploy}}/rpc";
+const API_REFERENCE_PREFIX = "{{apiPrefix webDeploy serverDeploy}}/api-reference";
+
 app.use(async (req, res, next) => {
-	const rpcResult = await rpcHandler.handle(req, res, {
-		prefix: "{{apiPrefix webDeploy serverDeploy}}/rpc",
-		context: await createContext({ req }),
-	});
+	// Only oRPC requests need a context (a session lookup), built once per request.
+	if (!req.path.startsWith(RPC_PREFIX) && !req.path.startsWith(API_REFERENCE_PREFIX)) {
+		next();
+		return;
+	}
+	const context = await createContext({ req });
+
+	const rpcResult = await rpcHandler.handle(req, res, { prefix: RPC_PREFIX, context });
 	if (rpcResult.matched) return;
 
-	const apiResult = await apiHandler.handle(req, res, {
-		prefix: "{{apiPrefix webDeploy serverDeploy}}/api-reference",
-		context: await createContext({ req }),
-	});
+	const apiResult = await apiHandler.handle(req, res, { prefix: API_REFERENCE_PREFIX, context });
 	if (apiResult.matched) return;
 
 	next();
@@ -22959,14 +23439,33 @@ app.post("/api/payments/commet/checkout", async (req, res) => {
 {{/if}}
 
 {{#if (includes examples "ai")}}
+const MAX_AI_MESSAGES = 50;
+const MAX_AI_REQUEST_CHARS = 64_000;
+
+/** The chat's UI messages, or \`undefined\` for a malformed or oversized request. */
+function readAiMessages(body: unknown): UIMessage[] | undefined {
+	const messages = (body as { messages?: unknown } | null | undefined)?.messages;
+	if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_AI_MESSAGES) {
+		return undefined;
+	}
+	if (JSON.stringify(messages).length > MAX_AI_REQUEST_CHARS) return undefined;
+	return messages as UIMessage[];
+}
+
+/** DevTools writes every prompt and response to disk, so it only wraps the model in development. */
+const aiModel =
+	process.env.NODE_ENV === "production"
+		? google("gemini-2.5-flash")
+		: wrapLanguageModel({ model: google("gemini-2.5-flash"), middleware: devToolsMiddleware() });
+
 app.post("{{apiPrefix webDeploy serverDeploy}}/ai", async (req, res) => {
-	const { messages = [] } = (req.body || {}) as { messages: UIMessage[] };
-	const model = wrapLanguageModel({
-		model: google("gemini-2.5-flash"),
-		middleware: devToolsMiddleware(),
-	});
+	const messages = readAiMessages(req.body);
+	if (!messages) {
+		res.status(400).json({ error: "Invalid chat request" });
+		return;
+	}
 	const result = streamText({
-		model,
+		model: aiModel,
 		messages: await convertToModelMessages(messages),
 	});
 	pipeUIMessageStreamToResponse({
@@ -22985,6 +23484,11 @@ app.use((_req, res) => {
 	res.status(404).json({ error: "Not Found" });
 });
 
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+// Reports unhandled errors to Sentry before the JSON error handler below responds.
+Sentry.setupExpressErrorHandler(app);
+
+{{/if}}
 const errorHandler: express.ErrorRequestHandler = (error, _req, res, next) => {
 	if (res.headersSent) {
 		next(error);
@@ -22995,11 +23499,22 @@ const errorHandler: express.ErrorRequestHandler = (error, _req, res, next) => {
 };
 app.use(errorHandler);
 
-app.listen({{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}}, () => {
-	console.log("Server is running on http://localhost:3000");
+const port = {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}};
+const server = app.listen(port, () => {
+	console.log(\`Server is running on http://localhost:\${port}\`);
 });
+
+// Stop accepting connections and let in-flight requests finish before exiting.
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+	process.once(signal, () => {
+		server.close(() => process.exit(0));
+	});
+}
 `],
   ["backend/server/fastify/src/index.ts.hbs", `{{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}import { desktopOrigins, ENV } from "./env.server";{{else}}import { ENV } from "./env.server";{{/if}}
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+import * as Sentry from "{{#if (eq runtime "bun")}}@sentry/bun{{else}}@sentry/node{{/if}}";
+{{/if}}
 import Fastify, { type FastifyError } from "fastify";
 import fastifyCors from "@fastify/cors";
 
@@ -23041,7 +23556,7 @@ const baseCorsConfig = {
 	allowedHeaders: [
 		"Content-Type",
 		"Authorization",
-		"X-Requested-With"{{#if (includes addons "turnstile")}},
+		"X-Requested-With"{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}},
 		"x-captcha-response"{{/if}}
 	],
 	credentials: true,
@@ -23070,13 +23585,14 @@ const apiHandler = new OpenAPIHandler(appRouter, {
 	],
 });
 
+{{/if}}
+
 const fastify = Fastify({
 	logger: true,
 });
-{{else}}
-const fastify = Fastify({
-	logger: true,
-});
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+// Registered before the routes so Sentry sees errors from every handler.
+Sentry.setupFastifyErrorHandler(fastify);
 {{/if}}
 
 fastify.register(fastifyCors, baseCorsConfig);
@@ -23216,19 +23732,30 @@ fastify.register(fastifyTRPCPlugin, {
 {{/if}}
 
 {{#if (includes examples "ai")}}
-interface AiRequestBody {
-	id?: string;
-	messages: UIMessage[];
+const MAX_AI_MESSAGES = 50;
+const MAX_AI_REQUEST_CHARS = 64_000;
+
+/** The chat's UI messages, or \`undefined\` for a malformed or oversized request. */
+function readAiMessages(body: unknown): UIMessage[] | undefined {
+	const messages = (body as { messages?: unknown } | null | undefined)?.messages;
+	if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_AI_MESSAGES) {
+		return undefined;
+	}
+	if (JSON.stringify(messages).length > MAX_AI_REQUEST_CHARS) return undefined;
+	return messages as UIMessage[];
 }
 
-fastify.post('{{apiPrefix webDeploy serverDeploy}}/ai', async function (request) {
-	const { messages } = request.body as AiRequestBody;
-	const model = wrapLanguageModel({
-		model: google('gemini-2.5-flash'),
-		middleware: devToolsMiddleware(),
-	});
+/** DevTools writes every prompt and response to disk, so it only wraps the model in development. */
+const aiModel =
+	process.env.NODE_ENV === "production"
+		? google("gemini-2.5-flash")
+		: wrapLanguageModel({ model: google("gemini-2.5-flash"), middleware: devToolsMiddleware() });
+
+fastify.post('{{apiPrefix webDeploy serverDeploy}}/ai', async function (request, reply) {
+	const messages = readAiMessages(request.body);
+	if (!messages) return reply.status(400).send({ error: "Invalid chat request" });
 	const result = streamText({
-		model,
+		model: aiModel,
 		messages: await convertToModelMessages(messages),
 	});
 
@@ -23257,13 +23784,28 @@ fastify.setErrorHandler<FastifyError>((error, request, reply) => {
 	reply.code(statusCode).send({ error: error.message });
 });
 
-fastify.listen({ port: {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}}{{#if (or (eq serverDeploy "docker") (eq serverDeploy "prisma"))}}, host: "0.0.0.0"{{/if}} }, (err) => {
+const port = {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}};
+{{#if (eq serverDeploy "none")}}
+// Fastify listens on localhost by default; set HOST=0.0.0.0 to accept outside connections.
+const host = process.env.HOST ?? "localhost";
+{{else}}
+// Deployed containers and VMs must listen on every interface, not Fastify's localhost default.
+const host = process.env.HOST ?? "0.0.0.0";
+{{/if}}
+fastify.listen({ port, host }, (err) => {
 	if (err) {
 		fastify.log.error(err);
 		process.exit(1);
 	}
-	console.log("Server running on port 3000");
+	console.log(\`Server running on http://\${host}:\${port}\`);
 });
+
+// fastify.close() stops accepting connections, waits for in-flight requests and runs onClose hooks.
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+	process.once(signal, () => {
+		fastify.close().then(() => process.exit(0), () => process.exit(1));
+	});
+}
 `],
   ["backend/server/hono/src/index.ts.hbs", `{{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}import { desktopOrigins, ENV } from "./env.server";{{else}}import { ENV } from "./env.server";{{/if}}
 {{#if (eq api "orpc")}}
@@ -23304,8 +23846,8 @@ import { logger } from "hono/logger";
 {{#if (and (eq runtime "workers") (includes addons "cloudflare-queues"))}}
 import { handleQueue } from "./cloudflare/queue";
 {{/if}}
-{{#if (and (includes examples "ai") (or (eq runtime "bun") (eq runtime "node")))}}
-import { createUIMessageStreamResponse, streamText, toUIMessageStream, convertToModelMessages, wrapLanguageModel } from "ai";
+{{#if (and (includes examples "ai") (or (eq runtime "bun") (eq runtime "node") (eq runtime "lambda")))}}
+import { createUIMessageStreamResponse, streamText, toUIMessageStream, convertToModelMessages, type UIMessage, wrapLanguageModel } from "ai";
 import { google } from "@ai-sdk/google";
 import { devToolsMiddleware } from "@ai-sdk/devtools";
 {{/if}}
@@ -23316,9 +23858,8 @@ import { handleChat } from "./ai/chat";
 import { handleCopilotKit } from "./ai/copilotkit";
 {{/if}}
 {{#if (and (includes examples "ai") (eq runtime "workers"))}}
-import { createUIMessageStreamResponse, streamText, toUIMessageStream, convertToModelMessages, wrapLanguageModel } from "ai";
+import { createUIMessageStreamResponse, streamText, toUIMessageStream, convertToModelMessages, type UIMessage } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { devToolsMiddleware } from "@ai-sdk/devtools";
 {{/if}}
 
 export const app = new Hono();
@@ -23354,7 +23895,7 @@ app.use(
 		origin: {{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}[ENV.CORS_ORIGIN, ...desktopOrigins]{{else}}ENV.CORS_ORIGIN{{/if}},
 		allowMethods: ["GET", "POST", "OPTIONS"],
 {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
-		allowHeaders: ["Content-Type", "Authorization"{{#if (includes addons "turnstile")}}, "x-captcha-response"{{/if}}],
+		allowHeaders: ["Content-Type", "Authorization"{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}, "x-captcha-response"{{/if}}],
 {{/if}}
 {{#if (eq auth "better-auth")}}
 		credentials: true,
@@ -23447,11 +23988,21 @@ export const rpcHandler = new RPCHandler(appRouter, {
 	],
 });
 
+const RPC_PREFIX = "{{apiPrefix webDeploy serverDeploy}}/rpc";
+const API_REFERENCE_PREFIX = "{{apiPrefix webDeploy serverDeploy}}/api-reference";
+
 app.use("/*", async (c, next) => {
+	// Only oRPC requests need a context (a session lookup); everything else skips it.
+	const path = c.req.path;
+	if (!path.startsWith(RPC_PREFIX) && !path.startsWith(API_REFERENCE_PREFIX)) {
+		await next();
+		return;
+	}
+
 	const context = await createContext({ context: c });
 
 	const rpcResult = await rpcHandler.handle(c.req.raw, {
-		prefix: "{{apiPrefix webDeploy serverDeploy}}/rpc",
+		prefix: RPC_PREFIX,
 		context: context,
 	});
 
@@ -23460,7 +24011,7 @@ app.use("/*", async (c, next) => {
 	}
 
 	const apiResult = await apiHandler.handle(c.req.raw, {
-		prefix: "{{apiPrefix webDeploy serverDeploy}}/api-reference",
+		prefix: API_REFERENCE_PREFIX,
 		context: context,
 	});
 
@@ -23485,17 +24036,33 @@ app.use(
 );
 {{/if}}
 
-{{#if (and (includes examples "ai") (or (eq runtime "bun") (eq runtime "node")))}}
+{{#if (includes examples "ai")}}
+const MAX_AI_MESSAGES = 50;
+const MAX_AI_REQUEST_CHARS = 64_000;
+
+/** The chat's UI messages, or \`undefined\` for a malformed or oversized request. */
+function readAiMessages(body: unknown): UIMessage[] | undefined {
+	const messages = (body as { messages?: unknown } | null | undefined)?.messages;
+	if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_AI_MESSAGES) {
+		return undefined;
+	}
+	if (JSON.stringify(messages).length > MAX_AI_REQUEST_CHARS) return undefined;
+	return messages as UIMessage[];
+}
+{{/if}}
+{{#if (and (includes examples "ai") (or (eq runtime "bun") (eq runtime "node") (eq runtime "lambda")))}}
+/** DevTools writes every prompt and response to disk, so it only wraps the model in development. */
+const aiModel =
+	process.env.NODE_ENV === "production"
+		? google("gemini-2.5-flash")
+		: wrapLanguageModel({ model: google("gemini-2.5-flash"), middleware: devToolsMiddleware() });
+
 app.post("{{apiPrefix webDeploy serverDeploy}}/ai", async (c) => {
-	const body = await c.req.json();
-	const uiMessages = body.messages || [];
-	const model = wrapLanguageModel({
-		model: google("gemini-2.5-flash"),
-		middleware: devToolsMiddleware(),
-	});
+	const messages = readAiMessages(await c.req.json().catch(() => undefined));
+	if (!messages) return c.json({ error: "Invalid chat request" }, 400);
 	const result = streamText({
-		model,
-		messages: await convertToModelMessages(uiMessages),
+		model: aiModel,
+		messages: await convertToModelMessages(messages),
 	});
 
 	return createUIMessageStreamResponse({
@@ -23506,18 +24073,15 @@ app.post("{{apiPrefix webDeploy serverDeploy}}/ai", async (c) => {
 
 {{#if (and (includes examples "ai") (eq runtime "workers"))}}
 app.post("{{apiPrefix webDeploy serverDeploy}}/ai", async (c) => {
-	const body = await c.req.json();
-	const uiMessages = body.messages || [];
+	const messages = readAiMessages(await c.req.json().catch(() => undefined));
+	if (!messages) return c.json({ error: "Invalid chat request" }, 400);
 	const google = createGoogleGenerativeAI({
 		apiKey: ENV.GOOGLE_GENERATIVE_AI_API_KEY,
 	});
-	const model = wrapLanguageModel({
-		model: google("gemini-2.5-flash"),
-		middleware: devToolsMiddleware(),
-	});
+	// No DevTools on Workers: it records to the local filesystem, which Workers lack.
 	const result = streamText({
-		model,
-		messages: await convertToModelMessages(uiMessages),
+		model: google("gemini-2.5-flash"),
+		messages: await convertToModelMessages(messages),
 	});
 
 	return createUIMessageStreamResponse({
@@ -23561,7 +24125,7 @@ export default app;
 
 if (!process.env.VERCEL) {
 {{/if}}
-	serve(
+	const server = serve(
 		{
 			fetch: app.fetch,
 			port: {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}},
@@ -23570,6 +24134,13 @@ if (!process.env.VERCEL) {
 			console.log(\`Server is running on http://localhost:\${info.port}\`);
 		}
 	);
+
+	// Stop accepting connections and let in-flight requests finish before exiting.
+	for (const signal of ["SIGINT", "SIGTERM"] as const) {
+		process.once(signal, () => {
+			server.close(() => process.exit(0));
+		});
+	}
 {{#if (eq serverDeploy "vercel")}}
 }
 {{/if}}
@@ -23596,14 +24167,30 @@ import {
 } from "ai";
 import { defineHandler } from "nitro";
 
+const MAX_AI_MESSAGES = 50;
+const MAX_AI_REQUEST_CHARS = 64_000;
+
+/** The chat's UI messages, or \`undefined\` for a malformed or oversized request. */
+function readAiMessages(body: unknown): UIMessage[] | undefined {
+  const messages = (body as { messages?: unknown } | null | undefined)?.messages;
+  if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_AI_MESSAGES) {
+    return undefined;
+  }
+  if (JSON.stringify(messages).length > MAX_AI_REQUEST_CHARS) return undefined;
+  return messages as UIMessage[];
+}
+
+/** DevTools writes every prompt and response to disk, so it only wraps the model in development. */
+const aiModel = import.meta.dev
+  ? wrapLanguageModel({ model: google("gemini-2.5-flash"), middleware: devToolsMiddleware() })
+  : google("gemini-2.5-flash");
+
 export default defineHandler(async (event) => {
-  const { messages = [] } = (await event.req.json()) as { messages?: UIMessage[] };
-  const model = wrapLanguageModel({
-    model: google("gemini-2.5-flash"),
-    middleware: devToolsMiddleware(),
-  });
+  const messages = readAiMessages(await event.req.json().catch(() => undefined));
+  if (!messages) return Response.json({ error: "Invalid chat request" }, { status: 400 });
+
   const result = streamText({
-    model,
+    model: aiModel,
     messages: await convertToModelMessages(messages),
   });
 
@@ -23650,16 +24237,20 @@ export default defineConfig({
   "devDependencies": {}
 }
 `],
-  ["backend/server/nitro/base/server/middleware/cors.ts.hbs", `import { ENV } from "../../src/env.server";
+  ["backend/server/nitro/base/server/middleware/cors.ts.hbs", `{{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}
+import { desktopOrigins, ENV } from "../../src/env.server";
+{{else}}
+import { ENV } from "../../src/env.server";
+{{/if}}
 import { defineHandler } from "nitro";
 import { handleCors } from "nitro/h3";
 
 export default defineHandler((event) => {
   const response = handleCors(event, {
-    origin: [ENV.CORS_ORIGIN],
+    origin: {{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}[ENV.CORS_ORIGIN, ...desktopOrigins]{{else}}[ENV.CORS_ORIGIN]{{/if}},
     methods: ["GET", "POST", "OPTIONS"],
 {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
-    allowHeaders: ["Content-Type", "Authorization"],
+    allowHeaders: ["Content-Type", "Authorization"{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}, "x-captcha-response"{{/if}}],
 {{/if}}
 {{#if (eq auth "better-auth")}}
     credentials: true,
@@ -23693,6 +24284,37 @@ import { defineHandler } from "nitro";
 export default defineHandler(
   {{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare"))}}async (event) => (await createAuth()).handler(event.req as Request){{else}}(event) => auth.handler(event.req){{/if}},
 );
+`],
+  ["backend/server/nitro/commet/server/routes/api/payments/commet/checkout.post.ts.hbs", `{{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare"))}}
+import { createAuth } from "@{{projectName}}/auth";
+{{else}}
+import { auth } from "@{{projectName}}/auth";
+{{/if}}
+import { createCommetCheckoutUrl } from "@{{projectName}}/auth/lib/payments";
+import { defineHandler } from "nitro";
+
+import { ENV } from "../../../../../src/env.server";
+
+export default defineHandler(async (event) => {
+{{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare"))}}
+  const auth = await createAuth();
+{{/if}}
+  const session = await auth.api.getSession({ headers: event.req.headers });
+  if (!session?.user) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const body = (await event.req.json().catch(() => ({}))) as { planCode?: string };
+  const url = await createCommetCheckoutUrl({
+    userId: session.user.id,
+    planCode: body.planCode ?? "pro",
+    successUrl: \`\${ENV.CORS_ORIGIN}/success\`,
+  });
+  if (!url) {
+    return new Response(null, { status: 204 });
+  }
+  return Response.json({ url });
+});
 `],
   ["backend/server/nitro/native-polar/server/routes/polar/success.get.ts.hbs", `import { defineHandler } from "nitro";
 
@@ -24669,6 +25291,18 @@ CREATE TABLE \`user\` (
     \`image\` TEXT NULL,
     \`createdAt\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     \`updatedAt\` DATETIME(3) NOT NULL,
+{{#if (includes addons "auth-admin")}}
+    \`role\` TEXT NULL,
+    \`banned\` BOOLEAN NULL DEFAULT false,
+    \`banReason\` TEXT NULL,
+    \`banExpires\` DATETIME(3) NULL,
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+    \`twoFactorEnabled\` BOOLEAN NULL DEFAULT false,
+{{/if}}
+{{#if (eq payments "stripe")}}
+    \`stripeCustomerId\` TEXT NULL,
+{{/if}}
 
     UNIQUE INDEX \`user_email_key\`(\`email\`),
     PRIMARY KEY (\`id\`)
@@ -24684,6 +25318,12 @@ CREATE TABLE \`session\` (
     \`ipAddress\` TEXT NULL,
     \`userAgent\` TEXT NULL,
     \`userId\` VARCHAR(191) NOT NULL,
+{{#if (includes addons "auth-organization")}}
+    \`activeOrganizationId\` TEXT NULL,
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+    \`impersonatedBy\` TEXT NULL,
+{{/if}}
 
     INDEX \`session_userId_idx\`(\`userId\`(191)),
     UNIQUE INDEX \`session_token_key\`(\`token\`),
@@ -24723,6 +25363,127 @@ CREATE TABLE \`verification\` (
     PRIMARY KEY (\`id\`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
+{{#if (includes addons "auth-organization")}}
+-- CreateTable
+CREATE TABLE \`organization\` (
+    \`id\` VARCHAR(191) NOT NULL,
+    \`name\` TEXT NOT NULL,
+    \`slug\` VARCHAR(191) NOT NULL,
+    \`logo\` TEXT NULL,
+    \`createdAt\` DATETIME(3) NOT NULL,
+    \`metadata\` TEXT NULL,
+{{#if (hasOrgBilling addons payments)}}
+    \`stripeCustomerId\` TEXT NULL,
+{{/if}}
+
+    UNIQUE INDEX \`organization_slug_key\`(\`slug\`),
+    PRIMARY KEY (\`id\`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE \`member\` (
+    \`id\` VARCHAR(191) NOT NULL,
+    \`organizationId\` VARCHAR(191) NOT NULL,
+    \`userId\` VARCHAR(191) NOT NULL,
+    \`role\` TEXT NOT NULL,
+    \`createdAt\` DATETIME(3) NOT NULL,
+
+    INDEX \`member_organizationId_idx\`(\`organizationId\`(191)),
+    INDEX \`member_userId_idx\`(\`userId\`(191)),
+    PRIMARY KEY (\`id\`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE \`invitation\` (
+    \`id\` VARCHAR(191) NOT NULL,
+    \`organizationId\` VARCHAR(191) NOT NULL,
+    \`email\` TEXT NOT NULL,
+    \`role\` TEXT NULL,
+    \`status\` TEXT NOT NULL,
+    \`expiresAt\` DATETIME(3) NOT NULL,
+    \`createdAt\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    \`inviterId\` VARCHAR(191) NOT NULL,
+
+    INDEX \`invitation_organizationId_idx\`(\`organizationId\`(191)),
+    INDEX \`invitation_email_idx\`(\`email\`(191)),
+    PRIMARY KEY (\`id\`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+-- CreateTable
+CREATE TABLE \`twoFactor\` (
+    \`id\` VARCHAR(191) NOT NULL,
+    \`secret\` TEXT NOT NULL,
+    \`backupCodes\` TEXT NOT NULL,
+    \`userId\` VARCHAR(191) NOT NULL,
+    \`verified\` BOOLEAN NULL DEFAULT true,
+    \`failedVerificationCount\` INTEGER NULL DEFAULT 0,
+    \`lockedUntil\` DATETIME(3) NULL,
+
+    INDEX \`twoFactor_secret_idx\`(\`secret\`(191)),
+    INDEX \`twoFactor_userId_idx\`(\`userId\`(191)),
+    PRIMARY KEY (\`id\`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+-- CreateTable
+CREATE TABLE \`passkey\` (
+    \`id\` VARCHAR(191) NOT NULL,
+    \`name\` TEXT NULL,
+    \`publicKey\` TEXT NOT NULL,
+    \`userId\` VARCHAR(191) NOT NULL,
+    \`credentialID\` TEXT NOT NULL,
+    \`counter\` INTEGER NOT NULL,
+    \`deviceType\` TEXT NOT NULL,
+    \`backedUp\` BOOLEAN NOT NULL,
+    \`transports\` TEXT NULL,
+    \`createdAt\` DATETIME(3) NULL,
+    \`aaguid\` TEXT NULL,
+
+    INDEX \`passkey_userId_idx\`(\`userId\`(191)),
+    INDEX \`passkey_credentialID_idx\`(\`credentialID\`(191)),
+    PRIMARY KEY (\`id\`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+{{/if}}
+{{#if (eq payments "stripe")}}
+-- CreateTable
+CREATE TABLE \`subscription\` (
+    \`id\` VARCHAR(191) NOT NULL,
+    \`plan\` TEXT NOT NULL,
+    \`referenceId\` TEXT NOT NULL,
+    \`stripeCustomerId\` TEXT NULL,
+    \`stripeSubscriptionId\` TEXT NULL,
+    \`status\` TEXT NOT NULL,
+    \`periodStart\` DATETIME(3) NULL,
+    \`periodEnd\` DATETIME(3) NULL,
+    \`trialStart\` DATETIME(3) NULL,
+    \`trialEnd\` DATETIME(3) NULL,
+    \`cancelAtPeriodEnd\` BOOLEAN NULL DEFAULT false,
+    \`cancelAt\` DATETIME(3) NULL,
+    \`canceledAt\` DATETIME(3) NULL,
+    \`endedAt\` DATETIME(3) NULL,
+    \`seats\` INTEGER NULL,
+    \`billingInterval\` TEXT NULL,
+    \`stripeScheduleId\` TEXT NULL,
+
+    PRIMARY KEY (\`id\`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+{{/if}}
+-- CreateTable
+CREATE TABLE \`rateLimit\` (
+    \`id\` VARCHAR(191) NOT NULL,
+    \`key\` VARCHAR(191) NOT NULL,
+    \`count\` INTEGER NOT NULL,
+    \`lastRequest\` BIGINT NOT NULL,
+
+    UNIQUE INDEX \`rateLimit_key_key\`(\`key\`),
+    PRIMARY KEY (\`id\`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
 {{/if}}
 {{#if (includes examples "todo")}}
 -- CreateTable
@@ -24733,6 +25494,40 @@ CREATE TABLE \`todo\` (
 
     PRIMARY KEY (\`id\`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+{{/if}}
+{{#if (eq auth "better-auth")}}
+{{#unless (eq dbSetup "planetscale")}}
+-- AddForeignKey
+ALTER TABLE \`session\` ADD CONSTRAINT \`session_userId_fkey\` FOREIGN KEY (\`userId\`) REFERENCES \`user\`(\`id\`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE \`account\` ADD CONSTRAINT \`account_userId_fkey\` FOREIGN KEY (\`userId\`) REFERENCES \`user\`(\`id\`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+{{#if (includes addons "auth-organization")}}
+-- AddForeignKey
+ALTER TABLE \`member\` ADD CONSTRAINT \`member_organizationId_fkey\` FOREIGN KEY (\`organizationId\`) REFERENCES \`organization\`(\`id\`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE \`member\` ADD CONSTRAINT \`member_userId_fkey\` FOREIGN KEY (\`userId\`) REFERENCES \`user\`(\`id\`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE \`invitation\` ADD CONSTRAINT \`invitation_organizationId_fkey\` FOREIGN KEY (\`organizationId\`) REFERENCES \`organization\`(\`id\`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE \`invitation\` ADD CONSTRAINT \`invitation_inviterId_fkey\` FOREIGN KEY (\`inviterId\`) REFERENCES \`user\`(\`id\`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+-- AddForeignKey
+ALTER TABLE \`twoFactor\` ADD CONSTRAINT \`twoFactor_userId_fkey\` FOREIGN KEY (\`userId\`) REFERENCES \`user\`(\`id\`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+-- AddForeignKey
+ALTER TABLE \`passkey\` ADD CONSTRAINT \`passkey_userId_fkey\` FOREIGN KEY (\`userId\`) REFERENCES \`user\`(\`id\`) ON DELETE CASCADE ON UPDATE CASCADE;
+{{/if}}
+{{/unless}}
 {{/if}}
 `],
   ["db/prisma/mysql/prisma/migrations/migration_lock.toml.hbs", `# Please do not edit this file manually
@@ -24853,6 +25648,18 @@ CREATE TABLE "user" (
     "image" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
+{{#if (includes addons "auth-admin")}}
+    "role" TEXT,
+    "banned" BOOLEAN DEFAULT false,
+    "banReason" TEXT,
+    "banExpires" TIMESTAMP(3),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+    "twoFactorEnabled" BOOLEAN DEFAULT false,
+{{/if}}
+{{#if (eq payments "stripe")}}
+    "stripeCustomerId" TEXT,
+{{/if}}
 
     CONSTRAINT "user_pkey" PRIMARY KEY ("id")
 );
@@ -24867,6 +25674,12 @@ CREATE TABLE "session" (
     "ipAddress" TEXT,
     "userAgent" TEXT,
     "userId" TEXT NOT NULL,
+{{#if (includes addons "auth-organization")}}
+    "activeOrganizationId" TEXT,
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+    "impersonatedBy" TEXT,
+{{/if}}
 
     CONSTRAINT "session_pkey" PRIMARY KEY ("id")
 );
@@ -24902,6 +25715,117 @@ CREATE TABLE "verification" (
     CONSTRAINT "verification_pkey" PRIMARY KEY ("id")
 );
 
+{{#if (includes addons "auth-organization")}}
+-- CreateTable
+CREATE TABLE "organization" (
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "slug" TEXT NOT NULL,
+    "logo" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL,
+    "metadata" TEXT,
+{{#if (hasOrgBilling addons payments)}}
+    "stripeCustomerId" TEXT,
+{{/if}}
+
+    CONSTRAINT "organization_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "member" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "role" TEXT NOT NULL DEFAULT 'member',
+    "createdAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "member_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "invitation" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "email" TEXT NOT NULL,
+    "role" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'pending',
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "inviterId" TEXT NOT NULL,
+
+    CONSTRAINT "invitation_pkey" PRIMARY KEY ("id")
+);
+
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+-- CreateTable
+CREATE TABLE "twoFactor" (
+    "id" TEXT NOT NULL,
+    "secret" TEXT NOT NULL,
+    "backupCodes" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "verified" BOOLEAN DEFAULT true,
+    "failedVerificationCount" INTEGER DEFAULT 0,
+    "lockedUntil" TIMESTAMP(3),
+
+    CONSTRAINT "twoFactor_pkey" PRIMARY KEY ("id")
+);
+
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+-- CreateTable
+CREATE TABLE "passkey" (
+    "id" TEXT NOT NULL,
+    "name" TEXT,
+    "publicKey" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "credentialID" TEXT NOT NULL,
+    "counter" INTEGER NOT NULL,
+    "deviceType" TEXT NOT NULL,
+    "backedUp" BOOLEAN NOT NULL,
+    "transports" TEXT,
+    "createdAt" TIMESTAMP(3),
+    "aaguid" TEXT,
+
+    CONSTRAINT "passkey_pkey" PRIMARY KEY ("id")
+);
+
+{{/if}}
+{{#if (eq payments "stripe")}}
+-- CreateTable
+CREATE TABLE "subscription" (
+    "id" TEXT NOT NULL,
+    "plan" TEXT NOT NULL,
+    "referenceId" TEXT NOT NULL,
+    "stripeCustomerId" TEXT,
+    "stripeSubscriptionId" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'incomplete',
+    "periodStart" TIMESTAMP(3),
+    "periodEnd" TIMESTAMP(3),
+    "trialStart" TIMESTAMP(3),
+    "trialEnd" TIMESTAMP(3),
+    "cancelAtPeriodEnd" BOOLEAN DEFAULT false,
+    "cancelAt" TIMESTAMP(3),
+    "canceledAt" TIMESTAMP(3),
+    "endedAt" TIMESTAMP(3),
+    "seats" INTEGER,
+    "billingInterval" TEXT,
+    "stripeScheduleId" TEXT,
+
+    CONSTRAINT "subscription_pkey" PRIMARY KEY ("id")
+);
+
+{{/if}}
+-- CreateTable
+CREATE TABLE "rateLimit" (
+    "id" TEXT NOT NULL,
+    "key" TEXT NOT NULL,
+    "count" INTEGER NOT NULL,
+    "lastRequest" BIGINT NOT NULL,
+
+    CONSTRAINT "rateLimit_pkey" PRIMARY KEY ("id")
+);
+
 {{/if}}
 {{#if (includes examples "todo")}}
 -- CreateTable
@@ -24930,12 +25854,72 @@ CREATE INDEX "account_userId_idx" ON "account"("userId");
 -- CreateIndex
 CREATE INDEX "verification_identifier_idx" ON "verification"("identifier");
 
+{{#if (includes addons "auth-organization")}}
+-- CreateIndex
+CREATE UNIQUE INDEX "organization_slug_key" ON "organization"("slug");
+
+-- CreateIndex
+CREATE INDEX "member_organizationId_idx" ON "member"("organizationId");
+
+-- CreateIndex
+CREATE INDEX "member_userId_idx" ON "member"("userId");
+
+-- CreateIndex
+CREATE INDEX "invitation_organizationId_idx" ON "invitation"("organizationId");
+
+-- CreateIndex
+CREATE INDEX "invitation_email_idx" ON "invitation"("email");
+
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+-- CreateIndex
+CREATE INDEX "twoFactor_secret_idx" ON "twoFactor"("secret");
+
+-- CreateIndex
+CREATE INDEX "twoFactor_userId_idx" ON "twoFactor"("userId");
+
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+-- CreateIndex
+CREATE INDEX "passkey_userId_idx" ON "passkey"("userId");
+
+-- CreateIndex
+CREATE INDEX "passkey_credentialID_idx" ON "passkey"("credentialID");
+
+{{/if}}
+-- CreateIndex
+CREATE UNIQUE INDEX "rateLimit_key_key" ON "rateLimit"("key");
+
 {{#unless (eq dbSetup "planetscale")}}
 -- AddForeignKey
 ALTER TABLE "session" ADD CONSTRAINT "session_userId_fkey" FOREIGN KEY ("userId") REFERENCES "user"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "account" ADD CONSTRAINT "account_userId_fkey" FOREIGN KEY ("userId") REFERENCES "user"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+{{#if (includes addons "auth-organization")}}
+-- AddForeignKey
+ALTER TABLE "member" ADD CONSTRAINT "member_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "member" ADD CONSTRAINT "member_userId_fkey" FOREIGN KEY ("userId") REFERENCES "user"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "invitation" ADD CONSTRAINT "invitation_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "invitation" ADD CONSTRAINT "invitation_inviterId_fkey" FOREIGN KEY ("inviterId") REFERENCES "user"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+-- AddForeignKey
+ALTER TABLE "twoFactor" ADD CONSTRAINT "twoFactor_userId_fkey" FOREIGN KEY ("userId") REFERENCES "user"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+-- AddForeignKey
+ALTER TABLE "passkey" ADD CONSTRAINT "passkey_userId_fkey" FOREIGN KEY ("userId") REFERENCES "user"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+{{/if}}
 {{/unless}}
 {{/if}}
 `],
@@ -25154,46 +26138,53 @@ local.db-*
 .data
 `],
   ["deploy/aws/server/Dockerfile.hbs", `{{#if (eq packageManager "bun")}}
-FROM oven/bun:1 AS builder
+FROM oven/bun:1 AS base
 {{else}}
-FROM node:24-slim AS builder
+FROM node:26-slim AS base
 {{/if}}
 {{#if (eq packageManager "pnpm")}}
-RUN npm install -g pnpm@11
+RUN npm install -g pnpm@12
 {{/if}}
 WORKDIR /app
 
-COPY . .
-{{#if (eq packageManager "bun")}}
-RUN bun install
-{{else if (eq packageManager "pnpm")}}
-RUN pnpm install --store-dir /pnpm-store
-{{else}}
-RUN npm install
-{{/if}}
+{{> dockerPrune target="server"}}
 
+FROM base AS builder
+COPY --from=prune /app/out/json/ .
+{{> dockerInstall}}
+COPY --from=prune /app/out/full/ .
+{{> dockerPrismaGenerate}}
 ENV NODE_ENV=production
 RUN cd apps/server && {{packageManager}} run build
+
+# Production dependencies only; workspace packages are bundled into dist
+FROM base AS deps
+COPY --from=prune /app/out/json/ .
+{{> dockerProdInstall}}
 
 {{#if (eq runtime "bun")}}
 FROM oven/bun:1 AS runner
 {{else}}
-FROM node:24-slim AS runner
+FROM node:26-slim AS runner
 {{/if}}
 WORKDIR /app
 ENV NODE_ENV=production
-COPY --from=builder /app /app
+COPY --from=deps /app ./
+COPY --from=builder /app/apps/server/dist ./apps/server/dist
 
 EXPOSE 3000
 
 WORKDIR /app/apps/server
+# Run as the image's unprivileged user; ECS injects the runtime env
 {{#if (eq runtime "bun")}}
+USER bun
 {{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
 CMD ["bun", "--preload", "./dist/instrument.mjs", "dist/index.mjs"]
 {{else}}
 CMD ["bun", "dist/index.mjs"]
 {{/if}}
 {{else}}
+USER node
 {{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
 CMD ["node", "--import", "./dist/instrument.mjs", "dist/index.mjs"]
 {{else}}
@@ -25250,7 +26241,7 @@ services:
 {{#if (and (ne backend "self") (ne backend "none") (ne backend "convex"))}}
         - server_env
 {{/if}}
-{{#if (or (includes frontend "svelte") (and (ne backend "self") (ne backend "none") (ne backend "convex")) (eq backend "convex") (and (eq auth "clerk") (or (includes frontend "next") (includes frontend "react-router") (includes frontend "tanstack-router") (includes frontend "tanstack-start"))))}}
+{{#if (or (includes frontend "svelte") (and (ne backend "self") (ne backend "none") (ne backend "convex")) (and (eq backend "convex") (not (includes frontend "nuxt"))) (and (eq auth "clerk") (or (includes frontend "next") (includes frontend "react-router") (includes frontend "tanstack-router") (includes frontend "tanstack-start"))))}}
       args:
 {{#if (includes frontend "svelte")}}
         ORIGIN: \${ORIGIN:-http://localhost:3001}
@@ -25258,7 +26249,7 @@ services:
 {{#if (and (ne backend "self") (ne backend "none") (ne backend "convex"))}}
         {{#if (includes frontend "next")}}NEXT_PUBLIC_SERVER_URL{{else if (includes frontend "nuxt")}}NUXT_PUBLIC_SERVER_URL{{else if (or (includes frontend "svelte") (includes frontend "astro"))}}PUBLIC_SERVER_URL{{else}}VITE_SERVER_URL{{/if}}: http://localhost:3000
 {{/if}}
-{{#if (eq backend "convex")}}
+{{#if (and (eq backend "convex") (not (includes frontend "nuxt")))}}
         {{#if (includes frontend "next")}}NEXT_PUBLIC_CONVEX_URL: \${NEXT_PUBLIC_CONVEX_URL:-}{{else if (or (includes frontend "svelte") (includes frontend "astro"))}}PUBLIC_CONVEX_URL: \${PUBLIC_CONVEX_URL:-}{{else}}VITE_CONVEX_URL: \${VITE_CONVEX_URL:-}{{/if}}
 {{/if}}
 {{#if (and (eq auth "clerk") (or (includes frontend "next") (includes frontend "react-router") (includes frontend "tanstack-router") (includes frontend "tanstack-start")))}}
@@ -25319,23 +26310,18 @@ services:
 {{/if}}
 {{else}}
 {{#if (or (eq serverDeploy "docker") (and (includes addons "axiom") (or (includes frontend "next") (includes frontend "tanstack-start") (includes frontend "nuxt") (includes frontend "svelte") (includes frontend "astro"))))}}
-{{#unless (includes frontend "tanstack-router")}}
+{{#if (and (not (includes frontend "tanstack-router")) (or (and (eq serverDeploy "docker") (includes frontend "nuxt")) (and (includes addons "axiom") (or (includes frontend "next") (includes frontend "tanstack-start") (includes frontend "nuxt") (includes frontend "svelte") (includes frontend "astro")))))}}
     environment:
 {{#if (and (includes addons "axiom") (or (includes frontend "next") (includes frontend "tanstack-start") (includes frontend "nuxt") (includes frontend "svelte") (includes frontend "astro")))}}
       AXIOM_API_KEY: \${AXIOM_API_KEY:?Set AXIOM_API_KEY}
       AXIOM_DATASET: \${AXIOM_DATASET:?Set AXIOM_DATASET}
       AXIOM_EDGE_URL: \${AXIOM_EDGE_URL:?Set AXIOM_EDGE_URL}
 {{/if}}
-{{#if (eq serverDeploy "docker")}}
-      SERVER_URL: http://server:3000
-{{#if (includes frontend "next")}}
-      NEXT_PUBLIC_SERVER_URL: http://server:3000
-{{/if}}
-{{#if (includes frontend "nuxt")}}
+{{#if (and (eq serverDeploy "docker") (includes frontend "nuxt"))}}
+      # Server-side override for Nuxt SSR fetches inside the compose network
       NUXT_SERVER_URL: http://server:3000
 {{/if}}
 {{/if}}
-{{/unless}}
 {{#if (eq serverDeploy "docker")}}
     depends_on:
       server:
@@ -25559,9 +26545,12 @@ COPY --from=builder /app/apps/server/dist ./apps/server/dist
 EXPOSE 3000
 
 {{#if (eq backend "nitro")}}
+# Run as the image's unprivileged user
 {{#if (eq runtime "bun")}}
+USER bun
 CMD ["bun", "server/index.mjs"]
 {{else}}
+USER node
 CMD ["node", "server/index.mjs"]
 {{/if}}
 {{else}}
@@ -25950,9 +26939,6 @@ ENV VITE_CONVEX_URL=\${VITE_CONVEX_URL}
 {{/if}}
 ENV NODE_ENV=production
 RUN --mount=type=secret,id=web_env,target=/app/apps/web/.env.local --mount=type=secret,id=server_env,target=/app/apps/server/.env.local cd apps/web && {{packageManager}} run build
-{{#if (eq orm "prisma")}}
-ENV DATABASE_URL=
-{{/if}}
 
 FROM node:26-slim AS runner
 {{#if (eq orm "prisma")}}
@@ -26630,15 +27616,30 @@ import { devToolsMiddleware } from "@ai-sdk/devtools";
 
 export const maxDuration = 30;
 
-export async function POST(req: Request) {
-	const { messages }: { messages: UIMessage[] } = await req.json();
+const MAX_AI_MESSAGES = 50;
+const MAX_AI_REQUEST_CHARS = 64_000;
 
-	const model = wrapLanguageModel({
-		model: google("gemini-2.5-flash"),
-		middleware: devToolsMiddleware(),
-	});
+/** The chat's UI messages, or \`undefined\` for a malformed or oversized request. */
+function readAiMessages(body: unknown): UIMessage[] | undefined {
+	const messages = (body as { messages?: unknown } | null | undefined)?.messages;
+	if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_AI_MESSAGES) {
+		return undefined;
+	}
+	if (JSON.stringify(messages).length > MAX_AI_REQUEST_CHARS) return undefined;
+	return messages as UIMessage[];
+}
+
+/** DevTools writes every prompt and response to disk, so it only wraps the model in development. */
+const aiModel = process.env.NODE_ENV === "development"
+	? wrapLanguageModel({ model: google("gemini-2.5-flash"), middleware: devToolsMiddleware() })
+	: google("gemini-2.5-flash");
+
+export async function POST(req: Request) {
+	const messages = readAiMessages(await req.json().catch(() => undefined));
+	if (!messages) return Response.json({ error: "Invalid chat request" }, { status: 400 });
+
 	const result = streamText({
-		model,
+		model: aiModel,
 		messages: await convertToModelMessages(messages),
 	});
 
@@ -26649,20 +27650,35 @@ export async function POST(req: Request) {
 `],
   ["examples/ai/fullstack/nuxt/server/api/ai.post.ts.hbs", `import { devToolsMiddleware } from "@ai-sdk/devtools";
 import { google } from "@ai-sdk/google";
-import { createUIMessageStreamResponse, streamText, toUIMessageStream, convertToModelMessages, wrapLanguageModel } from "ai";
+import { createUIMessageStreamResponse, streamText, toUIMessageStream, convertToModelMessages, type UIMessage, wrapLanguageModel } from "ai";
+
+const MAX_AI_MESSAGES = 50;
+const MAX_AI_REQUEST_CHARS = 64_000;
+
+/** The chat's UI messages, or \`undefined\` for a malformed or oversized request. */
+function readAiMessages(body: unknown): UIMessage[] | undefined {
+  const messages = (body as { messages?: unknown } | null | undefined)?.messages;
+  if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_AI_MESSAGES) {
+    return undefined;
+  }
+  if (JSON.stringify(messages).length > MAX_AI_REQUEST_CHARS) return undefined;
+  return messages as UIMessage[];
+}
+
+/** DevTools writes every prompt and response to disk, so it only wraps the model in development. */
+const aiModel = import.meta.dev
+  ? wrapLanguageModel({ model: google("gemini-2.5-flash"), middleware: devToolsMiddleware() })
+  : google("gemini-2.5-flash");
 
 export default defineEventHandler(async (event) => {
-  const body = await readBody(event);
-  const uiMessages = body.messages || [];
-
-  const model = wrapLanguageModel({
-    model: google("gemini-2.5-flash"),
-    middleware: devToolsMiddleware(),
-  });
+  const messages = readAiMessages(await readBody(event).catch(() => undefined));
+  if (!messages) {
+    throw createError({ statusCode: 400, statusMessage: "Invalid chat request" });
+  }
 
   const result = streamText({
-    model,
-    messages: await convertToModelMessages(uiMessages),
+    model: aiModel,
+    messages: await convertToModelMessages(messages),
   });
 
   return createUIMessageStreamResponse({
@@ -26673,17 +27689,33 @@ export default defineEventHandler(async (event) => {
   ["examples/ai/fullstack/svelte/src/routes/api/ai/+server.ts.hbs", `import { devToolsMiddleware } from "@ai-sdk/devtools";
 import { google } from "@ai-sdk/google";
 import { convertToModelMessages, createUIMessageStreamResponse, streamText, toUIMessageStream, type UIMessage, wrapLanguageModel } from "ai";
-import type { RequestHandler } from "@sveltejs/kit";
+import { json, type RequestHandler } from "@sveltejs/kit";
+import { dev } from "$app/environment";
+
+const MAX_AI_MESSAGES = 50;
+const MAX_AI_REQUEST_CHARS = 64_000;
+
+/** The chat's UI messages, or \`undefined\` for a malformed or oversized request. */
+function readAiMessages(body: unknown): UIMessage[] | undefined {
+	const messages = (body as { messages?: unknown } | null | undefined)?.messages;
+	if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_AI_MESSAGES) {
+		return undefined;
+	}
+	if (JSON.stringify(messages).length > MAX_AI_REQUEST_CHARS) return undefined;
+	return messages as UIMessage[];
+}
+
+/** DevTools writes every prompt and response to disk, so it only wraps the model in development. */
+const aiModel = dev
+	? wrapLanguageModel({ model: google("gemini-2.5-flash"), middleware: devToolsMiddleware() })
+	: google("gemini-2.5-flash");
 
 export const POST: RequestHandler = async ({ request }) => {
-	const { messages }: { messages: UIMessage[] } = await request.json();
+	const messages = readAiMessages(await request.json().catch(() => undefined));
+	if (!messages) return json({ error: "Invalid chat request" }, { status: 400 });
 
-	const model = wrapLanguageModel({
-		model: google("gemini-2.5-flash"),
-		middleware: devToolsMiddleware(),
-	});
 	const result = streamText({
-		model,
+		model: aiModel,
 		messages: await convertToModelMessages(messages),
 	});
 
@@ -26697,19 +27729,34 @@ import { google } from "@ai-sdk/google";
 import { createUIMessageStreamResponse, streamText, toUIMessageStream, type UIMessage, convertToModelMessages, wrapLanguageModel } from "ai";
 import { devToolsMiddleware } from "@ai-sdk/devtools";
 
+const MAX_AI_MESSAGES = 50;
+const MAX_AI_REQUEST_CHARS = 64_000;
+
+/** The chat's UI messages, or \`undefined\` for a malformed or oversized request. */
+function readAiMessages(body: unknown): UIMessage[] | undefined {
+  const messages = (body as { messages?: unknown } | null | undefined)?.messages;
+  if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_AI_MESSAGES) {
+    return undefined;
+  }
+  if (JSON.stringify(messages).length > MAX_AI_REQUEST_CHARS) return undefined;
+  return messages as UIMessage[];
+}
+
+/** DevTools writes every prompt and response to disk, so it only wraps the model in development. */
+const aiModel = import.meta.env.DEV
+  ? wrapLanguageModel({ model: google("gemini-2.5-flash"), middleware: devToolsMiddleware() })
+  : google("gemini-2.5-flash");
+
 export const Route = createFileRoute("/api/ai/$")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        try {
-          const { messages }: { messages: UIMessage[] } = await request.json();
+        const messages = readAiMessages(await request.json().catch(() => undefined));
+        if (!messages) return Response.json({ error: "Invalid chat request" }, { status: 400 });
 
-          const model = wrapLanguageModel({
-            model: google("gemini-2.5-flash"),
-            middleware: devToolsMiddleware(),
-          });
+        try {
           const result = streamText({
-            model,
+            model: aiModel,
             messages: await convertToModelMessages(messages),
           });
 
@@ -26718,13 +27765,7 @@ export const Route = createFileRoute("/api/ai/$")({
           });
         } catch (error) {
           console.error("AI API error:", error);
-          return new Response(
-            JSON.stringify({ error: "Failed to process AI request" }),
-            {
-              status: 500,
-              headers: { "Content-Type": "application/json" },
-            },
-          );
+          return Response.json({ error: "Failed to process AI request" }, { status: 500 });
         }
       },
     },
@@ -35387,9 +36428,6 @@ const links = [
   {{#if (includes examples "todo")}}
   { to: "/todos", label: "Todos" },
   {{/if}}
-  {{#if (includes examples "ai")}}
-  { to: "/ai", label: "AI Chat" },
-  {{/if}}
 ];
 ---
 
@@ -35407,7 +36445,7 @@ const links = [
       <a href="/login" id="login-link" class="rounded px-3 py-1.5 text-sm bg-indigo-600 hover:bg-indigo-700 text-white transition-colors">
         Sign In
       </a>
-      <div id="user-menu" class="hidden flex items-center gap-3">
+      <div id="user-menu" class="hidden items-center gap-3">
         <span class="text-sm text-neutral-400 hidden sm:inline" id="user-display"></span>
         <button
           id="signout-button"
@@ -35436,12 +36474,12 @@ const links = [
       const { data: session } = await authClient.getSession();
       if (session?.user) {
         loginLink?.classList.add("hidden");
-        userMenu?.classList.remove("hidden");
+        userMenu?.classList.replace("hidden", "flex");
         if (userDisplay) {
           userDisplay.textContent = session.user.name || session.user.email?.split("@")[0] || "User";
         }
       }
-    } catch (e) {
+    } catch {
       // Not logged in
     }
   }
@@ -35597,6 +36635,8 @@ const TITLE_TEXT = \`
 
 @theme {
   --font-sans: "Inter", sans-serif;
+  /* Shared with the React UI package, so shared class names resolve here too. */
+  --color-muted-foreground: var(--color-neutral-400);
 }
 `],
   ["frontend/astro/tsconfig.json.hbs", `{
@@ -35787,6 +36827,9 @@ function ClerkApiAuthBridge() {
   return null;
 }
 {{/if}}
+
+// Expo Router renders this when a route throws, with a retry button.
+export { ErrorBoundary } from "expo-router";
 
 export default function RootLayout() {
   const { isDarkColorScheme } = useColorScheme();
@@ -36243,11 +37286,11 @@ return (
         </ExpoUIText>
       </Host>
 
-      {{#unless (and (eq backend "convex") (eq auth "better-auth"))}}
+      {{#if (and (not (and (eq backend "convex") (eq auth "better-auth"))) (or (eq backend "convex") (ne api "none")))}}
       <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
         {{#if (eq backend "convex")}}
         <View style={styles.statusRow}>
-          <View style={[styles.statusIndicator, { backgroundColor: healthCheck ? "#10b981" : "#f59e0b" }]} />
+          <View style={[styles.statusIndicator, { backgroundColor: healthCheck === "OK" ? "#10b981" : healthCheck === undefined ? "#f59e0b" : "#ef4444" }]} />
           <View style={styles.statusContent}>
             <Host matchContents=\\{{ vertical: true }}>
               <Column spacing={4}>
@@ -36273,7 +37316,7 @@ return (
         {{else}}
         {{#unless (eq api "none")}}
         <View style={styles.statusRow}>
-          <View style={[styles.statusIndicator, { backgroundColor: healthCheck.data ? "#10b981" : "#f59e0b" }]} />
+          <View style={[styles.statusIndicator, { backgroundColor: healthCheck.data ? "#10b981" : healthCheck.isLoading ? "#f59e0b" : "#ef4444" }]} />
           <View style={styles.statusContent}>
             <Host matchContents=\\{{ vertical: true }}>
               <Column spacing={4}>
@@ -36299,7 +37342,7 @@ return (
         {{/unless}}
         {{/if}}
       </View>
-      {{/unless}}
+      {{/if}}
 
       {{#if (and (eq backend "convex") (eq auth "clerk"))}}
       <Authenticated>
@@ -36392,7 +37435,7 @@ return (
           </ExpoUIText>
         </Host>
         <View style={styles.statusRow}>
-          <View style={[styles.statusIndicator, { backgroundColor: healthCheck ? "#10b981" : "#f59e0b" }]} />
+          <View style={[styles.statusIndicator, { backgroundColor: healthCheck === "OK" ? "#10b981" : healthCheck === undefined ? "#f59e0b" : "#ef4444" }]} />
           <View style={styles.statusContent}>
             <Host matchContents=\\{{ vertical: true }}>
               <ExpoUIText
@@ -37057,6 +38100,9 @@ function ClerkApiAuthBridge() {
 }
 {{/if}}
 
+// Expo Router renders this when a route throws, with a retry button.
+export { ErrorBoundary } from "expo-router";
+
 export default function RootLayout() {
   const { theme } = useUnistyles();
 
@@ -37572,7 +38618,7 @@ export default function Home() {
           BETTER T STACK
         </Text>
 
-        {{#unless (and (eq backend "convex") (eq auth "better-auth"))}}
+        {{#if (and (not (and (eq backend "convex") (eq auth "better-auth"))) (or (eq backend "convex") (ne api "none")))}}
         <View style={styles.statusCard}>
           <View style={styles.statusHeader}>
             <Text style={styles.statusTitle}>System Status</Text>
@@ -37631,7 +38677,7 @@ export default function Home() {
             {{/unless}}
           {{/if}}
         </View>
-        {{/unless}}
+        {{/if}}
 
         {{#if (and (eq backend "convex") (eq auth "clerk"))}}
         <Authenticated>
@@ -38557,6 +39603,9 @@ function StackLayout() {
     </Stack>
   );
 }
+
+// Expo Router renders this when a route throws, with a retry button.
+export { ErrorBoundary } from "expo-router";
 
 export default function Layout() {
   return (
@@ -39532,7 +40581,7 @@ const route = useRoute()
 
 const items = computed<NavigationMenuItem[]>(() => [
     { label: "Home", to: "/", active: route.path === "/" },
-    {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
+    {{#if (eq auth "better-auth")}}
     { label: "Dashboard", to: "/dashboard", active: route.path.startsWith("/dashboard") },
     {{/if}}
     {{#if (includes examples "todo")}}
@@ -39615,8 +40664,9 @@ import { api } from "@{{ projectName }}/backend/convex/_generated/api";
 import { useConvexQuery } from "convex-vue";
 {{else}}
   {{#unless (eq api "none")}}
-const { $orpc } = useNuxtApp()
 import { useQuery } from '@tanstack/vue-query'
+
+const { $orpc } = useNuxtApp()
   {{/unless}}
 {{/if}}
 
@@ -39635,7 +40685,10 @@ const TITLE_TEXT = \`
  \`;
 
 {{#if (eq backend "convex")}}
-const healthCheck = useConvexQuery(api.healthCheck.get, {});
+const { data: healthData, isPending: healthPending, error: healthError } = useConvexQuery(
+  api.healthCheck.get,
+  {},
+);
 {{else}}
   {{#unless (eq api "none")}}
 const healthCheck = useQuery($orpc.healthCheck.queryOptions())
@@ -39654,6 +40707,7 @@ onServerPrefetch(async () => {
     <pre class="overflow-x-auto font-mono text-sm whitespace-pre-wrap">\\{{ TITLE_TEXT }}</pre>
 
     <div class="grid gap-6 mt-6">
+{{#if (or (eq backend "convex") (ne api "none"))}}
       <UCard>
         <template #header>
           <div class="font-medium">API Status</div>
@@ -39662,20 +40716,17 @@ onServerPrefetch(async () => {
         {{#if (eq backend "convex")}}
         <div class="flex items-center gap-2">
           <UIcon
-            :name="healthCheck === undefined ? 'i-lucide-loader-2' : healthCheck.data.value === 'OK' ? 'i-lucide-check-circle' : 'i-lucide-x-circle'"
+            :name="healthPending ? 'i-lucide-loader-2' : healthData === 'OK' ? 'i-lucide-check-circle' : 'i-lucide-x-circle'"
             :class="[
-              healthCheck === undefined ? 'animate-spin text-muted' : '',
-              healthCheck?.data.value === 'OK' ? 'text-success' : 'text-error'
+              healthPending ? 'animate-spin text-muted' : '',
+              !healthPending && healthData === 'OK' ? 'text-success' : '',
+              !healthPending && healthData !== 'OK' ? 'text-error' : ''
             ]"
           />
           <span class="text-sm">
-            \\{{
-              healthCheck === undefined
-                ? "Checking..."
-                : healthCheck.data.value === "OK"
-                  ? "Connected"
-                  : "Error"
-            }}
+            <template v-if="healthPending">Checking...</template>
+            <template v-else-if="healthData === 'OK'">Connected</template>
+            <template v-else>Error: \\{{ healthError?.message ?? 'Failed to connect' }}</template>
           </span>
         </div>
         {{else}}
@@ -39707,6 +40758,7 @@ onServerPrefetch(async () => {
         {{/unless}}
         {{/if}}
       </UCard>
+{{/if}}
     </div>
   </UContainer>
 </template>
@@ -39760,6 +40812,13 @@ export default defineNuxtConfig({
   {{/if}}
   compatibilityDate: 'latest',
   devtools: { enabled: true },
+  app: {
+    head: {
+      htmlAttrs: { lang: "{{#if (and (ne i18n "none") i18nOptions.sourceLocale)}}{{i18nOptions.sourceLocale}}{{else}}en{{/if}}" },
+      title: "{{projectName}}",
+      meta: [{ name: "description", content: "{{projectName}} is a web application" }],
+    },
+  },
   experimental: {
     payloadExtraction: 'client',
   },
@@ -40262,6 +41321,7 @@ export default function Home() {
     <div className="container mx-auto max-w-3xl px-4 py-2">
       <pre className="overflow-x-auto font-mono text-sm">{TITLE_TEXT}</pre>
       <div className="grid gap-6">
+{{#if (or (eq backend "convex") (ne api "none"))}}
         <section className="rounded-lg border p-4">
           <h2 className="mb-2 font-medium">API Status</h2>
           {{#if (eq backend "convex")}}
@@ -40294,47 +41354,74 @@ export default function Home() {
             {{/unless}}
           {{/if}}
         </section>
+{{/if}}
       </div>
     </div>
   );
 }
 `],
-  ["frontend/react/next/src/components/mode-toggle.tsx.hbs", `"use client"
+  ["frontend/react/next/src/components/mode-toggle.tsx.hbs", `"use client";
 
-import * as React from "react"
-import { Moon, Sun } from "lucide-react"
-import { useTheme } from "@wrksz/themes/client"
-import { Button } from "@{{projectName}}/ui/components/button"
+import { Moon, Sun } from "lucide-react";
+import { useTheme } from "@wrksz/themes/client";
+
+import { Button } from "@{{projectName}}/ui/components/button";
 import {
+{{#if (eq shadcn.base "react-aria")}}
+  DropdownMenu,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+{{else}}
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@{{projectName}}/ui/components/dropdown-menu"
+{{/if}}
+} from "@{{projectName}}/ui/components/dropdown-menu";
 
 export function ModeToggle() {
-  const { setTheme } = useTheme()
+  const { setTheme } = useTheme();
 
+{{#if (eq shadcn.base "react-aria")}}
+  return (
+    <DropdownMenuTrigger>
+      <Button variant="outline" size="icon" aria-label="Toggle theme">
+        <Sun className="h-[1.2rem] w-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
+        <Moon className="absolute h-[1.2rem] w-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
+      </Button>
+      <DropdownMenu placement="bottom end">
+        <DropdownMenuItem onAction={() => setTheme("light")}>Light</DropdownMenuItem>
+        <DropdownMenuItem onAction={() => setTheme("dark")}>Dark</DropdownMenuItem>
+        <DropdownMenuItem onAction={() => setTheme("system")}>System</DropdownMenuItem>
+      </DropdownMenu>
+    </DropdownMenuTrigger>
+  );
+{{else}}
   return (
     <DropdownMenu>
+{{#if (eq shadcn.base "radixui")}}
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="icon">
+          <Sun className="h-[1.2rem] w-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
+          <Moon className="absolute h-[1.2rem] w-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
+          <span className="sr-only">Toggle theme</span>
+        </Button>
+      </DropdownMenuTrigger>
+{{else}}
       <DropdownMenuTrigger render={<Button variant="outline" size="icon" />}>
-        <Sun className="h-[1.2rem] w-[1.2rem] rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
-        <Moon className="absolute h-[1.2rem] w-[1.2rem] rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
+        <Sun className="h-[1.2rem] w-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
+        <Moon className="absolute h-[1.2rem] w-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
         <span className="sr-only">Toggle theme</span>
       </DropdownMenuTrigger>
+{{/if}}
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={() => setTheme("light")}>
-          Light
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setTheme("dark")}>
-          Dark
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setTheme("system")}>
-          System
-        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setTheme("light")}>Light</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setTheme("dark")}>Dark</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setTheme("system")}>System</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-  )
+  );
+{{/if}}
 }
 `],
   ["frontend/react/next/src/components/providers.tsx.hbs", `"use client";
@@ -40570,23 +41657,54 @@ export default {
 
 import { Button } from "@{{projectName}}/ui/components/button";
 import {
+{{#if (eq shadcn.base "react-aria")}}
+  DropdownMenu,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+{{else}}
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+{{/if}}
 } from "@{{projectName}}/ui/components/dropdown-menu";
 import { useTheme } from "@/components/theme-provider";
 
 export function ModeToggle() {
   const { setTheme } = useTheme();
 
+{{#if (eq shadcn.base "react-aria")}}
+  return (
+    <DropdownMenuTrigger>
+      <Button variant="outline" size="icon" aria-label="Toggle theme">
+        <Sun className="h-[1.2rem] w-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
+        <Moon className="absolute h-[1.2rem] w-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
+      </Button>
+      <DropdownMenu placement="bottom end">
+        <DropdownMenuItem onAction={() => setTheme("light")}>Light</DropdownMenuItem>
+        <DropdownMenuItem onAction={() => setTheme("dark")}>Dark</DropdownMenuItem>
+        <DropdownMenuItem onAction={() => setTheme("system")}>System</DropdownMenuItem>
+      </DropdownMenu>
+    </DropdownMenuTrigger>
+  );
+{{else}}
   return (
     <DropdownMenu>
+{{#if (eq shadcn.base "radixui")}}
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="icon">
+          <Sun className="h-[1.2rem] w-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
+          <Moon className="absolute h-[1.2rem] w-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
+          <span className="sr-only">Toggle theme</span>
+        </Button>
+      </DropdownMenuTrigger>
+{{else}}
       <DropdownMenuTrigger render={<Button variant="outline" size="icon" />}>
         <Sun className="h-[1.2rem] w-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
         <Moon className="absolute h-[1.2rem] w-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
         <span className="sr-only">Toggle theme</span>
       </DropdownMenuTrigger>
+{{/if}}
       <DropdownMenuContent align="end">
         <DropdownMenuItem onClick={() => setTheme("light")}>Light</DropdownMenuItem>
         <DropdownMenuItem onClick={() => setTheme("dark")}>Dark</DropdownMenuItem>
@@ -40594,6 +41712,7 @@ export function ModeToggle() {
       </DropdownMenuContent>
     </DropdownMenu>
   );
+{{/if}}
 }
 `],
   ["frontend/react/react-router/src/components/theme-provider.tsx.hbs", `import * as React from "react";
@@ -40961,6 +42080,7 @@ export default function Home() {
     <div className="container mx-auto max-w-3xl px-4 py-2">
       <pre className="overflow-x-auto font-mono text-sm">{TITLE_TEXT}</pre>
       <div className="grid gap-6">
+{{#if (or (eq backend "convex") (ne api "none"))}}
         <section className="rounded-lg border p-4">
           <h2 className="mb-2 font-medium">API Status</h2>
           {{#if (eq backend "convex")}}
@@ -40995,6 +42115,7 @@ export default function Home() {
             {{/unless}}
           {{/if}}
         </section>
+{{/if}}
       </div>
     </div>
   );
@@ -41135,27 +42256,59 @@ export default defineConfig({{#if (and (or (eq webDeploy "vercel") (eq webDeploy
 	}
 }
 `],
+  ["frontend/react/tanstack-router/public/favicon.ico", `[Binary file]`],
   ["frontend/react/tanstack-router/src/components/mode-toggle.tsx.hbs", `import { Moon, Sun } from "lucide-react";
 
 import { Button } from "@{{projectName}}/ui/components/button";
 import {
+{{#if (eq shadcn.base "react-aria")}}
+  DropdownMenu,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+{{else}}
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+{{/if}}
 } from "@{{projectName}}/ui/components/dropdown-menu";
 import { useTheme } from "@/components/theme-provider";
 
 export function ModeToggle() {
   const { setTheme } = useTheme();
 
+{{#if (eq shadcn.base "react-aria")}}
+  return (
+    <DropdownMenuTrigger>
+      <Button variant="outline" size="icon" aria-label="Toggle theme">
+        <Sun className="h-[1.2rem] w-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
+        <Moon className="absolute h-[1.2rem] w-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
+      </Button>
+      <DropdownMenu placement="bottom end">
+        <DropdownMenuItem onAction={() => setTheme("light")}>Light</DropdownMenuItem>
+        <DropdownMenuItem onAction={() => setTheme("dark")}>Dark</DropdownMenuItem>
+        <DropdownMenuItem onAction={() => setTheme("system")}>System</DropdownMenuItem>
+      </DropdownMenu>
+    </DropdownMenuTrigger>
+  );
+{{else}}
   return (
     <DropdownMenu>
+{{#if (eq shadcn.base "radixui")}}
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="icon">
+          <Sun className="h-[1.2rem] w-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
+          <Moon className="absolute h-[1.2rem] w-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
+          <span className="sr-only">Toggle theme</span>
+        </Button>
+      </DropdownMenuTrigger>
+{{else}}
       <DropdownMenuTrigger render={<Button variant="outline" size="icon" />}>
         <Sun className="h-[1.2rem] w-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
         <Moon className="absolute h-[1.2rem] w-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
         <span className="sr-only">Toggle theme</span>
       </DropdownMenuTrigger>
+{{/if}}
       <DropdownMenuContent align="end">
         <DropdownMenuItem onClick={() => setTheme("light")}>Light</DropdownMenuItem>
         <DropdownMenuItem onClick={() => setTheme("dark")}>Dark</DropdownMenuItem>
@@ -41163,6 +42316,7 @@ export function ModeToggle() {
       </DropdownMenuContent>
     </DropdownMenu>
   );
+{{/if}}
 }
 `],
   ["frontend/react/tanstack-router/src/components/theme-provider.tsx.hbs", `import * as React from "react";
@@ -41433,20 +42587,6 @@ function RootComponent() {
 {{#if (eq payments "autumn")}}
       <AutumnProvider useBetterAuth={true}>
 {{/if}}
-      {{#if (eq api "orpc")}}
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="dark"
-          disableTransitionOnChange
-          storageKey="vite-ui-theme"
-        >
-          <div className="grid grid-rows-[auto_1fr] h-svh">
-            <Header />
-            <Outlet />
-          </div>
-          <Toaster richColors />
-        </ThemeProvider>
-      {{else}}
       <ThemeProvider
         attribute="class"
         defaultTheme="dark"
@@ -41459,7 +42599,6 @@ function RootComponent() {
         </div>
         <Toaster richColors />
       </ThemeProvider>
-      {{/if}}
 {{#if (eq payments "autumn")}}
       </AutumnProvider>
 {{/if}}
@@ -41521,6 +42660,7 @@ function HomeComponent() {
     <div className="container mx-auto max-w-3xl px-4 py-2">
       <pre className="overflow-x-auto font-mono text-sm">{TITLE_TEXT}</pre>
       <div className="grid gap-6">
+{{#if (or (eq backend "convex") (ne api "none"))}}
         <section className="rounded-lg border p-4">
           <h2 className="mb-2 font-medium">API Status</h2>
           {{#if (eq backend "convex")}}
@@ -41553,6 +42693,7 @@ function HomeComponent() {
             {{/unless}}
           {{/if}}
         </section>
+{{/if}}
       </div>
     </div>
   );
@@ -41625,6 +42766,7 @@ export default defineConfig({
     "@tanstack/react-query": "^5.107.1",
     "@tanstack/react-router": "^1.170.46",
     "@tanstack/react-start": "^1.169.5",
+    "@wrksz/themes": "^2.0.2",
     "lucide-react": "^1.72.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -41644,9 +42786,84 @@ export default defineConfig({
   }
 }
 `],
+  ["frontend/react/tanstack-start/public/favicon.ico", `[Binary file]`],
   ["frontend/react/tanstack-start/public/robots.txt", `# https://www.robotstxt.org/robotstxt.html
 User-agent: *
 Disallow:
+`],
+  ["frontend/react/tanstack-start/src/components/mode-toggle.tsx.hbs", `import { Moon, Sun } from "lucide-react";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import {
+{{#if (eq shadcn.base "react-aria")}}
+  DropdownMenu,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+{{else}}
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+{{/if}}
+} from "@{{projectName}}/ui/components/dropdown-menu";
+import { useTheme } from "@/components/theme-provider";
+
+export function ModeToggle() {
+  const { setTheme } = useTheme();
+
+{{#if (eq shadcn.base "react-aria")}}
+  return (
+    <DropdownMenuTrigger>
+      <Button variant="outline" size="icon" aria-label="Toggle theme">
+        <Sun className="h-[1.2rem] w-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
+        <Moon className="absolute h-[1.2rem] w-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
+      </Button>
+      <DropdownMenu placement="bottom end">
+        <DropdownMenuItem onAction={() => setTheme("light")}>Light</DropdownMenuItem>
+        <DropdownMenuItem onAction={() => setTheme("dark")}>Dark</DropdownMenuItem>
+        <DropdownMenuItem onAction={() => setTheme("system")}>System</DropdownMenuItem>
+      </DropdownMenu>
+    </DropdownMenuTrigger>
+  );
+{{else}}
+  return (
+    <DropdownMenu>
+{{#if (eq shadcn.base "radixui")}}
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="icon">
+          <Sun className="h-[1.2rem] w-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
+          <Moon className="absolute h-[1.2rem] w-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
+          <span className="sr-only">Toggle theme</span>
+        </Button>
+      </DropdownMenuTrigger>
+{{else}}
+      <DropdownMenuTrigger render={<Button variant="outline" size="icon" />}>
+        <Sun className="h-[1.2rem] w-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
+        <Moon className="absolute h-[1.2rem] w-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
+        <span className="sr-only">Toggle theme</span>
+      </DropdownMenuTrigger>
+{{/if}}
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onClick={() => setTheme("light")}>Light</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setTheme("dark")}>Dark</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setTheme("system")}>System</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+{{/if}}
+}
+`],
+  ["frontend/react/tanstack-start/src/components/theme-provider.tsx.hbs", `import * as React from "react";
+import { ClientThemeProvider } from "@wrksz/themes/client";
+
+export function ThemeProvider({
+  children,
+  ...props
+}: React.ComponentProps<typeof ClientThemeProvider>) {
+  return <ClientThemeProvider {...props}>{children}</ClientThemeProvider>;
+}
+
+export { useTheme } from "@wrksz/themes/client";
 `],
   ["frontend/react/tanstack-start/src/router.tsx.hbs", `{{#if (eq backend "convex")}}
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
@@ -41843,6 +43060,7 @@ declare module "@tanstack/react-router" {
 }
 `],
   ["frontend/react/tanstack-start/src/routes/__root.tsx.hbs", `import { Toaster } from "@{{projectName}}/ui/components/sonner";
+import { ThemeScript } from "@wrksz/themes/script";
 {{#if (usesShadcnDirection shadcn i18n i18nOptions)}}import { LocaleDirectionProvider } from "@/components/locale-direction-provider";
 {{else if shadcn.rtl}}import { DirectionProvider } from "@{{projectName}}/ui/components/direction";
 {{/if}}{{#unless (eq backend "convex")}} {{#unless (eq api "none")}}
@@ -41859,6 +43077,7 @@ import {
 } from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import Header from "../components/header";
+import { ThemeProvider } from "../components/theme-provider";
 import appCss from "../index.css?url";
 {{#if (eq payments "autumn")}}
 import { AutumnProvider } from "autumn-js/react";
@@ -41954,13 +43173,21 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
         content: "width=device-width, initial-scale=1",
       },
       {
-        title: "My App",
+        title: "{{projectName}}",
+      },
+      {
+        name: "description",
+        content: "{{projectName}} is a web application",
       },
     ],
     links: [
       {
         rel: "stylesheet",
         href: appCss,
+      },
+      {
+        rel: "icon",
+        href: "/favicon.ico",
       },
     ],
   }),
@@ -41994,18 +43221,21 @@ function RootDocument() {
   return (
     <ClerkProvider>
       <ConvexProviderWithClerk client={context.convexQueryClient.convexClient} useAuth={useAuth}>
-        <html lang="en" className="dark"{{#unless (usesShadcnDirection shadcn i18n i18nOptions)}}{{#if shadcn.rtl}} dir="rtl"{{/if}}{{/unless}}>
+        <html lang="en" suppressHydrationWarning{{#unless (usesShadcnDirection shadcn i18n i18nOptions)}}{{#if shadcn.rtl}} dir="rtl"{{/if}}{{/unless}}>
           <head>
             <HeadContent />
+            <ThemeScript attribute="class" defaultTheme="dark" storageKey="vite-ui-theme" />
           </head>
           <body>
             {{#if (usesShadcnDirection shadcn i18n i18nOptions)}}<LocaleDirectionProvider>
             {{else if shadcn.rtl}}<DirectionProvider direction="rtl">
-            {{/if}}<div className="grid h-svh grid-rows-[auto_1fr]">
+            {{/if}}<ThemeProvider attribute="class" defaultTheme="dark" disableTransitionOnChange storageKey="vite-ui-theme">
+            <div className="grid h-svh grid-rows-[auto_1fr]">
               <Header />
               <Outlet />
             </div>
             <Toaster richColors />
+            </ThemeProvider>
             <TanStackRouterDevtools position="bottom-left" />
             <Scripts />{{#if (usesShadcnDirection shadcn i18n i18nOptions)}}
             </LocaleDirectionProvider>
@@ -42024,18 +43254,21 @@ function RootDocument() {
       authClient={authClient}
       initialToken={context.token}
     >
-      <html lang="en" className="dark"{{#unless (usesShadcnDirection shadcn i18n i18nOptions)}}{{#if shadcn.rtl}} dir="rtl"{{/if}}{{/unless}}>
+      <html lang="en" suppressHydrationWarning{{#unless (usesShadcnDirection shadcn i18n i18nOptions)}}{{#if shadcn.rtl}} dir="rtl"{{/if}}{{/unless}}>
         <head>
           <HeadContent />
+          <ThemeScript attribute="class" defaultTheme="dark" storageKey="vite-ui-theme" />
         </head>
         <body>
           {{#if (usesShadcnDirection shadcn i18n i18nOptions)}}<LocaleDirectionProvider>
           {{else if shadcn.rtl}}<DirectionProvider direction="rtl">
-          {{/if}}<div className="grid h-svh grid-rows-[auto_1fr]">
+          {{/if}}<ThemeProvider attribute="class" defaultTheme="dark" disableTransitionOnChange storageKey="vite-ui-theme">
+          <div className="grid h-svh grid-rows-[auto_1fr]">
             <Header />
             <Outlet />
           </div>
           <Toaster richColors />
+          </ThemeProvider>
           <TanStackRouterDevtools position="bottom-left" />
           <Scripts />{{#if (usesShadcnDirection shadcn i18n i18nOptions)}}
           </LocaleDirectionProvider>
@@ -42051,18 +43284,21 @@ function RootDocument() {
       {{#unless (eq api "none")}}
       <ClerkApiAuthBridge />
       {{/unless}}
-      <html lang="en" className="dark"{{#unless (usesShadcnDirection shadcn i18n i18nOptions)}}{{#if shadcn.rtl}} dir="rtl"{{/if}}{{/unless}}>
+      <html lang="en" suppressHydrationWarning{{#unless (usesShadcnDirection shadcn i18n i18nOptions)}}{{#if shadcn.rtl}} dir="rtl"{{/if}}{{/unless}}>
         <head>
           <HeadContent />
+          <ThemeScript attribute="class" defaultTheme="dark" storageKey="vite-ui-theme" />
         </head>
         <body>
           {{#if (usesShadcnDirection shadcn i18n i18nOptions)}}<LocaleDirectionProvider>
           {{else if shadcn.rtl}}<DirectionProvider direction="rtl">
-          {{/if}}<div className="grid h-svh grid-rows-[auto_1fr]">
+          {{/if}}<ThemeProvider attribute="class" defaultTheme="dark" disableTransitionOnChange storageKey="vite-ui-theme">
+          <div className="grid h-svh grid-rows-[auto_1fr]">
             <Header />
             <Outlet />
           </div>
           <Toaster richColors />
+          </ThemeProvider>
           <TanStackRouterDevtools position="bottom-left" />
           {{#unless (eq api "none")}}
           <ReactQueryDevtools position="bottom" buttonPosition="bottom-right" />
@@ -42079,18 +43315,21 @@ function RootDocument() {
   const { convexQueryClient } = Route.useRouteContext();
   return (
     <ConvexProvider client={convexQueryClient.convexClient}>
-      <html lang="en" className="dark"{{#unless (usesShadcnDirection shadcn i18n i18nOptions)}}{{#if shadcn.rtl}} dir="rtl"{{/if}}{{/unless}}>
+      <html lang="en" suppressHydrationWarning{{#unless (usesShadcnDirection shadcn i18n i18nOptions)}}{{#if shadcn.rtl}} dir="rtl"{{/if}}{{/unless}}>
         <head>
           <HeadContent />
+          <ThemeScript attribute="class" defaultTheme="dark" storageKey="vite-ui-theme" />
         </head>
         <body>
           {{#if (usesShadcnDirection shadcn i18n i18nOptions)}}<LocaleDirectionProvider>
           {{else if shadcn.rtl}}<DirectionProvider direction="rtl">
-          {{/if}}<div className="grid h-svh grid-rows-[auto_1fr]">
+          {{/if}}<ThemeProvider attribute="class" defaultTheme="dark" disableTransitionOnChange storageKey="vite-ui-theme">
+          <div className="grid h-svh grid-rows-[auto_1fr]">
             <Header />
             <Outlet />
           </div>
           <Toaster richColors />
+          </ThemeProvider>
           <TanStackRouterDevtools position="bottom-left" />
           <Scripts />{{#if (usesShadcnDirection shadcn i18n i18nOptions)}}
           </LocaleDirectionProvider>
@@ -42102,20 +43341,23 @@ function RootDocument() {
   );
   {{else}}
   return (
-    <html lang="en" className="dark"{{#unless (usesShadcnDirection shadcn i18n i18nOptions)}}{{#if shadcn.rtl}} dir="rtl"{{/if}}{{/unless}}>
+    <html lang="en" suppressHydrationWarning{{#unless (usesShadcnDirection shadcn i18n i18nOptions)}}{{#if shadcn.rtl}} dir="rtl"{{/if}}{{/unless}}>
       <head>
         <HeadContent />
+        <ThemeScript attribute="class" defaultTheme="dark" storageKey="vite-ui-theme" />
       </head>
       <body>
         {{#if (usesShadcnDirection shadcn i18n i18nOptions)}}<LocaleDirectionProvider>
         {{else if shadcn.rtl}}<DirectionProvider direction="rtl">
         {{/if}}{{#if (eq payments "autumn")}}<AutumnProvider useBetterAuth={true}>
 {{/if}}
+        <ThemeProvider attribute="class" defaultTheme="dark" disableTransitionOnChange storageKey="vite-ui-theme">
         <div className="grid h-svh grid-rows-[auto_1fr]">
           <Header />
           <Outlet />
         </div>
         <Toaster richColors />
+        </ThemeProvider>
         <TanStackRouterDevtools position="bottom-left" />
         {{#unless (eq api "none")}}
         <ReactQueryDevtools position="bottom" buttonPosition="bottom-right" />
@@ -42178,6 +43420,7 @@ function HomeComponent() {
     <div className="container mx-auto max-w-3xl px-4 py-2">
       <pre className="overflow-x-auto font-mono text-sm">{TITLE_TEXT}</pre>
       <div className="grid gap-6">
+{{#if (or (eq backend "convex") (ne api "none"))}}
         <section className="rounded-lg border p-4">
           <h2 className="mb-2 font-medium">API Status</h2>
           {{#if (eq backend "convex")}}
@@ -42210,6 +43453,7 @@ function HomeComponent() {
             {{/unless}}
           {{/if}}
         </section>
+{{/if}}
       </div>
     </div>
   );
@@ -42417,9 +43661,7 @@ import { NavLink } from "react-router";
 {{else if (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}
 import { Link } from "@tanstack/react-router";
 {{/if}}
-{{#unless (includes frontend "tanstack-start")}}
 import { ModeToggle } from "./mode-toggle";
-{{/unless}}
 {{#if (and (eq auth "better-auth") (ne backend "convex"))}}
 import UserMenu from "./user-menu";
 {{/if}}
@@ -42481,9 +43723,7 @@ export default function Header() {
           })}
         </nav>
         <div className="flex items-center gap-2">
-          {{#unless (includes frontend "tanstack-start")}}
           <ModeToggle />
-          {{/unless}}
           {{#if (and (eq auth "better-auth") (ne backend "convex"))}}
           <UserMenu />
           {{/if}}
@@ -42498,8 +43738,9 @@ export default function Header() {
 
 export default function Loader() {
   return (
-    <div className="flex h-full items-center justify-center pt-8">
-      <Loader2 className="animate-spin" />
+    <div role="status" className="flex h-full items-center justify-center pt-8">
+      <Loader2 className="animate-spin" aria-hidden="true" />
+      <span className="sr-only">Loading</span>
     </div>
   );
 }
@@ -42636,6 +43877,7 @@ dist
   }
 }
 `],
+  ["frontend/solid/public/favicon.ico", `[Binary file]`],
   ["frontend/solid/public/robots.txt", `# https://www.robotstxt.org/robotstxt.html
 User-agent: *
 Disallow:
@@ -42699,9 +43941,6 @@ export default function Header() {
     {{/if}}
     {{#if (includes examples "todo")}}
     { to: "/todos", label: "Todos" },
-    {{/if}}
-    {{#if (includes examples "ai")}}
-    { to: "/ai", label: "AI Chat" },
     {{/if}}
   ];
 
@@ -42779,6 +44018,7 @@ export default function Document(props: ParentProps) {
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <link rel="icon" href="/favicon.ico" />
         <HydrationScript />
       </head>
       <body>{props.children}</body>
@@ -42813,6 +44053,10 @@ export default function NotFound() {
     <main class="container mx-auto max-w-3xl px-4 py-10">
       <Title>Not Found</Title>
       <h1 class="text-3xl font-bold">Page not found</h1>
+      <p class="mt-2 text-muted-foreground">The page you are looking for does not exist.</p>
+      <a href="/" class="mt-4 inline-block rounded-md border px-3 py-1.5 text-sm">
+        Go home
+      </a>
     </main>
   );
 }
@@ -42872,6 +44116,11 @@ export default function Home() {
 }
 `],
   ["frontend/solid/src/styles.css", `@import "tailwindcss";
+
+/* Tokens shared with the React UI package, so shared class names resolve here too. */
+@theme {
+  --color-muted-foreground: var(--color-neutral-400);
+}
 
 body {
   @apply bg-neutral-950 text-neutral-100;
@@ -43074,6 +44323,11 @@ vite.config.ts.timestamp-*
 `],
   ["frontend/svelte/src/app.css", `@import "tailwindcss";
 
+/* Tokens shared with the React UI package, so shared class names resolve here too. */
+@theme {
+  --color-muted-foreground: var(--color-neutral-400);
+}
+
 body {
   @apply bg-neutral-950 text-neutral-100;
 }
@@ -43182,6 +44436,11 @@ export {};
 	setupConvex(PUBLIC_CONVEX_URL);
 </script>
 
+<svelte:head>
+	<title>{{projectName}}</title>
+	<meta name="description" content="{{projectName}} is a web application" />
+</svelte:head>
+
 <div class="grid h-svh grid-rows-[auto_1fr]">
 	<Header />
 	<main class="overflow-y-auto">
@@ -43201,6 +44460,11 @@ export {};
 	const queryClient = createQueryClient();
 </script>
 
+<svelte:head>
+	<title>{{projectName}}</title>
+	<meta name="description" content="{{projectName}} is a web application" />
+</svelte:head>
+
 <QueryClientProvider client={queryClient}>
     <div class="grid h-svh grid-rows-[auto_1fr]">
 		<Header />
@@ -43217,6 +44481,11 @@ export {};
 
 	const { children } = $props();
 </script>
+
+<svelte:head>
+	<title>{{projectName}}</title>
+	<meta name="description" content="{{projectName}} is a web application" />
+</svelte:head>
 
 <div class="grid h-svh grid-rows-[auto_1fr]">
 	<Header />
@@ -43446,9 +44715,7 @@ export async function loadClerkLocalization(
   return resource;
 }
 `],
-  ["i18n/integrations/clerk/clerk-localization-provider.native.tsx.hbs", `"use client";
-
-import { useEffect, useState, type ComponentProps } from "react";
+  ["i18n/integrations/clerk/clerk-localization-provider.native.tsx.hbs", `import { useEffect, useState, type ComponentProps } from "react";
 import { ClerkProvider } from "@clerk/expo";
 
 import { getDeviceLocaleTag } from "@/lib/device-locale";
@@ -44978,7 +46245,7 @@ console.log(JSON.stringify({ library: "i18next", sourceLocale, items }, null, 2)
   ["i18n/lib/i18next/src/runtime.ts.hbs", `/**
  * i18next runtime for the generated project.
  *
- * Natural-language keys with separators disabled: \`t("Hello, {{name}}!")\`
+ * Natural-language keys with separators disabled: \`t("Hello, \\{{name}}!")\`
  * looks up the exact sentence, and plural suffixes resolve from \`count\`
  * (\`..._one\`, \`..._other\`). Framework glue lives next to each surface and
  * registers its adapter (\`react-i18next\`, \`i18next-vue\`, the shipped Svelte
@@ -44997,7 +46264,7 @@ import catalog1 from "../locales/es/common.json";
 import catalog2 from "../locales/fr/common.json";
 {{/if}}
 
-import { isLocale, locales, negotiateLocale, sourceLocale } from "./config";
+import { isLocale, LOCALE_COOKIE, locales, negotiateLocale, sourceLocale } from "./config";
 import type { Locale } from "./config";
 
 export const resources = {
@@ -45026,6 +46293,42 @@ function instanceOptions(locale: Locale): InitOptions {
   };
 }
 
+interface BrowserGlobals {
+  document?: { cookie: string; documentElement: { lang: string } };
+  localStorage?: { getItem(key: string): string | null; setItem(key: string, value: string): void };
+}
+
+const browser = globalThis as BrowserGlobals;
+
+/** The locale a previous visit chose in this browser: cookie first, then localStorage. */
+function persistedLocaleInput(): { cookie: string | undefined; stored: string | undefined } {
+  const cookie = browser.document?.cookie
+    .split(";")
+    .map((entry) => entry.trim().split("="))
+    .find(([name]) => name === LOCALE_COOKIE)
+    ?.slice(1)
+    .join("=");
+  let stored: string | undefined;
+  try {
+    stored = browser.localStorage?.getItem(LOCALE_COOKIE) ?? undefined;
+  } catch {
+    // Storage can throw in private mode or sandboxed iframes.
+  }
+  return { cookie: cookie ? decodeURIComponent(cookie) : undefined, stored };
+}
+
+/** Remembers the choice for the next visit and keeps \`<html lang>\` in sync. */
+function persistLocale(locale: Locale): void {
+  if (!browser.document) return;
+  browser.document.cookie = \`\${LOCALE_COOKIE}=\${encodeURIComponent(locale)};path=/;max-age=31536000;samesite=lax\`;
+  browser.document.documentElement.lang = locale;
+  try {
+    browser.localStorage?.setItem(LOCALE_COOKIE, locale);
+  } catch {
+    // Storage can throw in private mode or sandboxed iframes.
+  }
+}
+
 /**
  * A fresh instance for one request or one server render. Static resources make
  * initialization synchronous, so the returned instance is immediately usable.
@@ -45040,15 +46343,17 @@ export function createI18next(locale: Locale = negotiateLocale()): I18nInstance 
  * The shared client instance. Framework adapters register on this instance, so
  * every component in the app sees the same translations and language changes.
  */
-export function initI18next(locale: Locale = negotiateLocale()): I18nInstance {
+export function initI18next(locale: Locale = negotiateLocale(persistedLocaleInput())): I18nInstance {
   if (!i18next.isInitialized) {
     void i18next.init(instanceOptions(locale));
+    if (browser.document) browser.document.documentElement.lang = locale;
   }
   return i18next;
 }
 
 export function setLocale(locale: Locale): Promise<unknown> {
   initI18next();
+  persistLocale(locale);
   return i18next.changeLanguage(locale);
 }
 
@@ -46562,9 +47867,7 @@ export function onLocaleChange(listener: (locale: Locale) => void): () => void {
  * browser/device language, then the base locale.
  */
 export default {
-{{#if (eq i18nOptions.routing.strategy "prefix")}}
-  strategy: ["url", "cookie", "baseLocale"],
-{{else if (eq i18nOptions.routing.strategy "domain")}}
+{{#if (or (eq i18nOptions.routing.strategy "prefix") (eq i18nOptions.routing.strategy "domain"))}}
   strategy: ["url", "cookie", "baseLocale"],
 {{else}}
   strategy: ["cookie", "preferredLanguage", "baseLocale"],
@@ -51305,7 +52608,7 @@ const count = 2;
     </dl>
     <div class="flex flex-wrap gap-2">
       {locales.map((option) => (
-        <button type="button" data-locale={option} class="rounded-md border px-3 py-1 text-sm">
+        <button type="button" data-locale={option} aria-pressed={option === locale ? "true" : "false"} class="rounded-md border px-3 py-1 text-sm">
           {option}
         </button>
       ))}
@@ -51638,6 +52941,7 @@ export default function I18nDemoPage() {
           <button
             key={option}
             type="button"
+            aria-pressed={option === locale}
             className="rounded-md border px-3 py-1 text-sm"
             onClick={() => void setLocale(option)}
           >
@@ -51743,6 +53047,7 @@ function changeLocale(option: string) {
         v-for="option in locales"
         :key="option"
         type="button"
+        :aria-pressed="option === locale"
         class="rounded-md border px-3 py-1 text-sm"
         @click="changeLocale(option)"
       >
@@ -51892,9 +53197,7 @@ export function createI18n() {
   };
 }
 `],
-  ["i18n/surface/i18next/react-router/src/i18n.ts.hbs", `"use client";
-
-// Registers the i18next runtime (packages/i18n) with react-i18next. Import
+  ["i18n/surface/i18next/react-router/src/i18n.ts.hbs", `// Registers the i18next runtime (packages/i18n) with react-i18next. Import
 // this module from any component that uses \`useTranslation\`.
 import { createFormatters, isLocale, sourceLocale } from "@{{projectName}}/i18n";
 import { i18next, initI18next } from "@{{projectName}}/i18n/runtime";
@@ -51951,6 +53254,7 @@ export default function I18nDemo() {
           <button
             key={option}
             type="button"
+            aria-pressed={option === locale}
             className="rounded-md border px-3 py-1 text-sm"
             onClick={() => void setLocale(option)}
           >
@@ -52125,6 +53429,7 @@ export { i18next };
     {#each locales as option (option)}
       <button
         type="button"
+        aria-pressed={option === $locale}
         class="rounded-md border px-3 py-1 text-sm"
         onclick={() => void changeLocale(option)}
       >
@@ -52134,9 +53439,7 @@ export { i18next };
   </div>
 </main>
 `],
-  ["i18n/surface/i18next/tanstack-router/src/i18n.ts.hbs", `"use client";
-
-// Registers the i18next runtime (packages/i18n) with react-i18next. Import
+  ["i18n/surface/i18next/tanstack-router/src/i18n.ts.hbs", `// Registers the i18next runtime (packages/i18n) with react-i18next. Import
 // this module from any component that uses \`useTranslation\`.
 import { createFormatters, isLocale, sourceLocale } from "@{{projectName}}/i18n";
 import { i18next, initI18next } from "@{{projectName}}/i18n/runtime";
@@ -52194,6 +53497,7 @@ function I18nDemo() {
           <button
             key={option}
             type="button"
+            aria-pressed={option === locale}
             className="rounded-md border px-3 py-1 text-sm"
             onClick={() => void setLocale(option)}
           >
@@ -52205,9 +53509,7 @@ function I18nDemo() {
   );
 }
 `],
-  ["i18n/surface/i18next/tanstack-start/src/i18n.ts.hbs", `"use client";
-
-// Registers the i18next runtime (packages/i18n) with react-i18next. Import
+  ["i18n/surface/i18next/tanstack-start/src/i18n.ts.hbs", `// Registers the i18next runtime (packages/i18n) with react-i18next. Import
 // this module from any component that uses \`useTranslation\`.
 import { createFormatters, isLocale, sourceLocale } from "@{{projectName}}/i18n";
 import { i18next, initI18next } from "@{{projectName}}/i18n/runtime";
@@ -52265,6 +53567,7 @@ function I18nDemo() {
           <button
             key={option}
             type="button"
+            aria-pressed={option === locale}
             className="rounded-md border px-3 py-1 text-sm"
             onClick={() => void setLocale(option)}
           >
@@ -53302,9 +54605,7 @@ export async function renderI18nDemo(locale?: string): Promise<TuiI18nDemo> {
   };
 }
 `],
-  ["i18n/surface/lingui/react-router/src/components/i18n-demo.tsx.hbs", `"use client";
-
-import { useMemo, useState } from "react";
+  ["i18n/surface/lingui/react-router/src/components/i18n-demo.tsx.hbs", `import { useMemo, useState } from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
 
 import { LOCALE_COOKIE, locales, type Locale } from "@{{projectName}}/i18n/config";
@@ -53362,9 +54663,7 @@ export function I18nDemo() {
   );
 }
 `],
-  ["i18n/surface/lingui/react-router/src/components/i18n-provider.tsx.hbs", `"use client";
-
-import { useEffect, type ReactNode } from "react";
+  ["i18n/surface/lingui/react-router/src/components/i18n-provider.tsx.hbs", `import { useEffect, type ReactNode } from "react";
 import { I18nProvider as LinguiI18nProvider } from "@lingui/react";
 
 import { LOCALE_COOKIE } from "@{{projectName}}/i18n/config";
@@ -53525,9 +54824,7 @@ export function I18nProvider(props: { children: JSX.Element }) {
   return <LinguiI18nProvider i18n={i18n}>{props.children}</LinguiI18nProvider>;
 }
 `],
-  ["i18n/surface/lingui/tanstack-router/src/components/i18n-demo.tsx.hbs", `"use client";
-
-import { useMemo, useState } from "react";
+  ["i18n/surface/lingui/tanstack-router/src/components/i18n-demo.tsx.hbs", `import { useMemo, useState } from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
 
 import { LOCALE_COOKIE, locales, type Locale } from "@{{projectName}}/i18n/config";
@@ -53585,9 +54882,7 @@ export function I18nDemo() {
   );
 }
 `],
-  ["i18n/surface/lingui/tanstack-router/src/components/i18n-provider.tsx.hbs", `"use client";
-
-import { useEffect, type ReactNode } from "react";
+  ["i18n/surface/lingui/tanstack-router/src/components/i18n-provider.tsx.hbs", `import { useEffect, type ReactNode } from "react";
 import { I18nProvider as LinguiI18nProvider } from "@lingui/react";
 
 import { LOCALE_COOKIE } from "@{{projectName}}/i18n/config";
@@ -53613,9 +54908,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   return <LinguiI18nProvider i18n={i18n}>{children}</LinguiI18nProvider>;
 }
 `],
-  ["i18n/surface/lingui/tanstack-start/src/components/i18n-demo.tsx.hbs", `"use client";
-
-import { useMemo, useState } from "react";
+  ["i18n/surface/lingui/tanstack-start/src/components/i18n-demo.tsx.hbs", `import { useMemo, useState } from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
 
 import { LOCALE_COOKIE, locales, type Locale } from "@{{projectName}}/i18n/config";
@@ -53673,9 +54966,7 @@ export function I18nDemo() {
   );
 }
 `],
-  ["i18n/surface/lingui/tanstack-start/src/components/i18n-provider.tsx.hbs", `"use client";
-
-import { useEffect, type ReactNode } from "react";
+  ["i18n/surface/lingui/tanstack-start/src/components/i18n-provider.tsx.hbs", `import { useEffect, type ReactNode } from "react";
 import { I18nProvider as LinguiI18nProvider } from "@lingui/react";
 
 import { LOCALE_COOKIE } from "@{{projectName}}/i18n/config";
@@ -55046,7 +56337,12 @@ export default function I18nDemoPage() {
       <p>{date(new Date("2026-10-14T12:00:00Z"))}</p>
       <div className="flex gap-2">
         {locales.map((next) => (
-          <button key={next} type="button" onClick={() => setLocale(next)}>
+          <button
+            key={next}
+            type="button"
+            aria-pressed={next === locale}
+            onClick={() => setLocale(next)}
+          >
             {next}
           </button>
         ))}
@@ -55206,7 +56502,12 @@ export default function I18nDemoRoute() {
       <p>{date(new Date("2026-10-14T12:00:00Z"))}</p>
       <div className="flex gap-2">
         {locales.map((next) => (
-          <button key={next} type="button" onClick={() => setLocale(next)}>
+          <button
+            key={next}
+            type="button"
+            aria-pressed={next === locale}
+            onClick={() => setLocale(next)}
+          >
             {next}
           </button>
         ))}
@@ -55341,7 +56642,7 @@ export default function I18nDemo() {
   <p>{formatters.date(new Date("2026-10-14T12:00:00Z"))}</p>
   <div class="flex gap-2">
     {#each locales as next}
-      <button type="button" onclick={() => (locale = next)}>{next}</button>
+      <button type="button" aria-pressed={next === locale} onclick={() => (locale = next)}>{next}</button>
     {/each}
   </div>
 </section>
@@ -55388,7 +56689,12 @@ function I18nDemo() {
       <p>{date(new Date("2026-10-14T12:00:00Z"))}</p>
       <div className="flex gap-2">
         {locales.map((next) => (
-          <button key={next} type="button" onClick={() => setLocale(next)}>
+          <button
+            key={next}
+            type="button"
+            aria-pressed={next === locale}
+            onClick={() => setLocale(next)}
+          >
             {next}
           </button>
         ))}
@@ -55443,7 +56749,12 @@ function I18nDemo() {
       <p>{date(new Date("2026-10-14T12:00:00Z"))}</p>
       <div className="flex gap-2">
         {locales.map((next) => (
-          <button key={next} type="button" onClick={() => setLocale(next)}>
+          <button
+            key={next}
+            type="button"
+            aria-pressed={next === locale}
+            onClick={() => setLocale(next)}
+          >
             {next}
           </button>
         ))}
@@ -55499,7 +56810,12 @@ export function I18nPopup() {
       <p>{date(new Date("2026-10-14T12:00:00Z"))}</p>
       <div className="flex gap-2">
         {locales.map((next) => (
-          <button key={next} type="button" onClick={() => setLocale(next)}>
+          <button
+            key={next}
+            type="button"
+            aria-pressed={next === locale}
+            onClick={() => setLocale(next)}
+          >
             {next}
           </button>
         ))}
@@ -58667,11 +59983,18 @@ function getCommetClient(): Commet {
   return client;
 }
 
+/** Plan codes clients may check out. Keep in sync with the plans in the Commet auth plugin. */
+export const COMMET_PLAN_CODES: readonly string[] = ["pro"];
+
 export async function createCommetCheckoutUrl(params: {
   userId: string;
   planCode: string;
   successUrl: string;
 }): Promise<string | null> {
+  // The plan code comes from the browser: only offer plans this app sells.
+  if (!COMMET_PLAN_CODES.includes(params.planCode)) {
+    throw new Error(\`Unknown Commet plan code: \${params.planCode}\`);
+  }
   const subscription = await getCommetClient().subscriptions.create({
     customerId: params.userId,
     planCode: params.planCode,
@@ -58680,15 +60003,16 @@ export async function createCommetCheckoutUrl(params: {
   return subscription.checkoutUrl ?? null;
 }
 `],
-  ["payments/commet/web/astro/src/lib/payments.ts.hbs", `{{#if (ne backend "self")}}
+  ["payments/commet/web/astro/src/lib/payments.ts.hbs", `{{#unless (or (eq backend "self") (and (eq webDeploy "vercel") (eq serverDeploy "vercel")))}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
-{{/if}}
+{{/unless}}
 import { authClient } from "./auth-client";
 
 const PRO_PLAN_CODE = "pro";
 const ACTIVE_STATUSES = ["active", "trialing"];
 
-{{#if (eq backend "self")}}
+{{#if (or (eq backend "self") (and (eq webDeploy "vercel") (eq serverDeploy "vercel")))}}
+// Same origin: the web app serves the checkout route itself or proxies /api to the server.
 const COMMET_CHECKOUT_URL = "/api/payments/commet/checkout";
 {{else}}
 const COMMET_CHECKOUT_URL = \`\${ENV.PUBLIC_SERVER_URL.replace(/\\/$/, "")}/api/payments/commet/checkout\`;
@@ -58708,6 +60032,10 @@ export async function getPaymentState(): Promise<PaymentState> {
 export async function checkout(): Promise<void> {
   const response = await fetch(COMMET_CHECKOUT_URL, {
     method: "POST",
+{{#if (ne backend "self")}}
+    // The server runs on another origin: send the session cookie with the request.
+    credentials: "include",
+{{/if}}
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ planCode: PRO_PLAN_CODE }),
   });
@@ -58740,7 +60068,8 @@ export function usePayment(): {
   portal: () => Promise<void>;
 } {
   const { $authClient } = useNuxtApp();
-{{#if (eq backend "self")}}
+{{#if (or (eq backend "self") (and (eq webDeploy "vercel") (eq serverDeploy "vercel")))}}
+  // Same origin: the web app serves the checkout route itself or proxies /api to the server.
   const serverUrl = "";
 {{else}}
   const serverUrl = useRuntimeConfig().public.serverUrl;
@@ -58757,6 +60086,10 @@ export function usePayment(): {
   const checkout = async () => {
     const response = await fetch(\`\${serverUrl.replace(/\\/$/, "")}/api/payments/commet/checkout\`, {
       method: "POST",
+{{#if (ne backend "self")}}
+      // The server runs on another origin: send the session cookie with the request.
+      credentials: "include",
+{{/if}}
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ planCode: PRO_PLAN_CODE }),
     });
@@ -58781,17 +60114,18 @@ export function usePayment(): {
 }
 `],
   ["payments/commet/web/react/base/src/lib/payments.ts.hbs", `import { useEffect, useState } from "react";
-{{#if (ne backend "self")}}
+{{#unless (or (eq backend "self") (and (eq webDeploy "vercel") (eq serverDeploy "vercel")))}}
 {{#unless (includes frontend "next")}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/unless}}
-{{/if}}
+{{/unless}}
 import { authClient } from "@/lib/auth-client";
 
 const PRO_PLAN_CODE = "pro";
 const ACTIVE_STATUSES = ["active", "trialing"];
 
-{{#if (eq backend "self")}}
+{{#if (or (eq backend "self") (and (eq webDeploy "vercel") (eq serverDeploy "vercel")))}}
+// Same origin: the web app serves the checkout route itself or proxies /api to the server.
 const COMMET_CHECKOUT_URL = "/api/payments/commet/checkout";
 {{else if (includes frontend "next")}}
 const COMMET_CHECKOUT_URL = \`\${process.env.NEXT_PUBLIC_SERVER_URL!}/api/payments/commet/checkout\`;
@@ -58833,6 +60167,10 @@ export function usePayment(): {
   const checkout = async () => {
     const response = await fetch(COMMET_CHECKOUT_URL, {
       method: "POST",
+{{#if (ne backend "self")}}
+      // The server runs on another origin: send the session cookie with the request.
+      credentials: "include",
+{{/if}}
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ planCode: PRO_PLAN_CODE }),
     });
@@ -58856,16 +60194,17 @@ export function usePayment(): {
   };
 }
 `],
-  ["payments/commet/web/solid/src/lib/payments.ts.hbs", `{{#if (ne backend "self")}}
+  ["payments/commet/web/solid/src/lib/payments.ts.hbs", `{{#unless (or (eq backend "self") (and (eq webDeploy "vercel") (eq serverDeploy "vercel")))}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
-{{/if}}
+{{/unless}}
 import { createMemo, createSignal, onMount, type Accessor } from "solid-js";
 import { authClient } from "~/lib/auth-client";
 
 const PRO_PLAN_CODE = "pro";
 const ACTIVE_STATUSES = ["active", "trialing"];
 
-{{#if (eq backend "self")}}
+{{#if (or (eq backend "self") (and (eq webDeploy "vercel") (eq serverDeploy "vercel")))}}
+// Same origin: the web app serves the checkout route itself or proxies /api to the server.
 const COMMET_CHECKOUT_URL = "/api/payments/commet/checkout";
 {{else}}
 const COMMET_CHECKOUT_URL = \`\${ENV.VITE_SERVER_URL.replace(/\\/$/, "")}/api/payments/commet/checkout\`;
@@ -58899,6 +60238,10 @@ export function usePayment(): {
   const checkout = async (): Promise<void> => {
     const response = await fetch(COMMET_CHECKOUT_URL, {
       method: "POST",
+{{#if (ne backend "self")}}
+      // The server runs on another origin: send the session cookie with the request.
+      credentials: "include",
+{{/if}}
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ planCode: PRO_PLAN_CODE }),
     });
@@ -58917,16 +60260,17 @@ export function usePayment(): {
   return { state, isLoading, checkout, portal };
 }
 `],
-  ["payments/commet/web/svelte/src/lib/payments.ts.hbs", `{{#if (ne backend "self")}}
+  ["payments/commet/web/svelte/src/lib/payments.ts.hbs", `{{#unless (or (eq backend "self") (and (eq webDeploy "vercel") (eq serverDeploy "vercel")))}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{else}}.generated{{/if}}";
-{{/if}}
+{{/unless}}
 import { derived, writable, type Readable } from "svelte/store";
 import { authClient } from "$lib/auth-client";
 
 const PRO_PLAN_CODE = "pro";
 const ACTIVE_STATUSES = ["active", "trialing"];
 
-{{#if (eq backend "self")}}
+{{#if (or (eq backend "self") (and (eq webDeploy "vercel") (eq serverDeploy "vercel")))}}
+// Same origin: the web app serves the checkout route itself or proxies /api to the server.
 const COMMET_CHECKOUT_URL = "/api/payments/commet/checkout";
 {{else}}
 const COMMET_CHECKOUT_URL = \`\${ENV.PUBLIC_SERVER_URL.replace(/\\/$/, "")}/api/payments/commet/checkout\`;
@@ -58960,6 +60304,10 @@ function ensureLoaded(): void {
 async function checkout(): Promise<void> {
   const response = await fetch(COMMET_CHECKOUT_URL, {
     method: "POST",
+{{#if (ne backend "self")}}
+    // The server runs on another origin: send the session cookie with the request.
+    credentials: "include",
+{{/if}}
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ planCode: PRO_PLAN_CODE }),
   });
@@ -59343,10 +60691,14 @@ export function usePayment(): {
 `],
   ["payments/dodo/server/base/src/lib/payments.ts.hbs", `import { DodoPayments } from "dodopayments";
 
-export function createDodoPayments(config: { DODO_PAYMENTS_API_KEY: string }) {
+export function createDodoPayments(config: {
+  DODO_PAYMENTS_API_KEY: string;
+  DODO_PAYMENTS_ENVIRONMENT?: string;
+}) {
   return new DodoPayments({
     bearerToken: config.DODO_PAYMENTS_API_KEY,
-    environment: "test_mode",
+    // Test mode unless DODO_PAYMENTS_ENVIRONMENT=live_mode.
+    environment: config.DODO_PAYMENTS_ENVIRONMENT === "live_mode" ? "live_mode" : "test_mode",
   });
 }
 `],
@@ -59786,8 +61138,10 @@ export const syncProducts = action({
 `],
   ["payments/polar/server/base/src/lib/payments.ts.hbs", `import { createPolarCore } from "@polar-sh/sdk/2026-10";
 
-export function createPolarClient(config: { POLAR_ACCESS_TOKEN: string }) {
-  return createPolarCore({ accessToken: config.POLAR_ACCESS_TOKEN, environment: "sandbox" });
+export function createPolarClient(config: { POLAR_ACCESS_TOKEN: string; POLAR_SERVER?: string }) {
+  // Sandbox unless POLAR_SERVER=production, so a missing setting never charges real cards.
+  const environment = config.POLAR_SERVER === "production" ? "production" : "sandbox";
+  return createPolarCore({ accessToken: config.POLAR_ACCESS_TOKEN, environment });
 }
 `],
   ["payments/polar/web/react/tanstack-start/src/functions/get-payment.ts.hbs", `import { authClient } from "@/lib/auth-client";
@@ -60113,4 +61467,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 979;
+export const TEMPLATE_COUNT = 985;

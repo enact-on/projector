@@ -55,5 +55,4 @@ export const cloudflarePipelinesRenderer: AddonRenderer = {
   bindings() {
     return ["PIPELINES: pipelines,"];
   },
-  exampleTemplatePrefix: "addons/cloudflare-pipelines",
 };

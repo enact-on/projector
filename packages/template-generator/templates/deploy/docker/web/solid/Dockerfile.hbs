@@ -33,9 +33,6 @@ ENV VITE_CONVEX_URL=${VITE_CONVEX_URL}
 {{/if}}
 ENV NODE_ENV=production
 RUN --mount=type=secret,id=web_env,target=/app/apps/web/.env.local --mount=type=secret,id=server_env,target=/app/apps/server/.env.local cd apps/web && {{packageManager}} run build
-{{#if (eq orm "prisma")}}
-ENV DATABASE_URL=
-{{/if}}
 
 FROM node:26-slim AS runner
 {{#if (eq orm "prisma")}}

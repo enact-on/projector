@@ -37,6 +37,8 @@ export function getAuthAddonServerEnv(config: AuthEnvConfig): AuthAddonEnvVar[] 
   }
   if (addons.some((addon) => AUTH_EMAIL_ADDONS.includes(addon))) {
     vars.push({ key: "RESEND_API_KEY", value: "", optional: true });
+    // Opt-in console logging when no provider is set (needed for local Workers development).
+    vars.push({ key: "AUTH_EMAIL_DEV_LOG", value: "", optional: true });
     // Email deploy targets already require EMAIL_FROM.
     if (config.emailDeploy === "none") vars.push({ key: "EMAIL_FROM", value: "", optional: true });
   }

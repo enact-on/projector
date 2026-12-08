@@ -215,6 +215,8 @@ export interface I18nSupportCell {
 
 export type I18nSupportMatrix = Record<I18nLibrary, Record<I18nSurface, I18nSupportCell>>;
 
+const PARAGLIDE_NO_SURFACE_NOTE =
+  "No Paraglide template for this surface yet; use i18next or Lingui.";
 const WUCHALE_VITE_NOTE =
   "The wuchale Vite plugin crashes under Vite 8 (wuchale#484, no released fix); the app builds through the wuchale CLI instead.";
 
@@ -257,14 +259,14 @@ export const I18N_SUPPORT = {
     server: { level: "native" },
     email: { level: "native" },
     "electrobun-host": { level: "native" },
-    "opentui-core": { level: "native" },
-    "opentui-react": { level: "native" },
-    "opentui-solid": { level: "native" },
-    "wxt-vanilla": { level: "native" },
-    "wxt-react": { level: "native" },
-    "wxt-solid": { level: "native" },
-    "wxt-vue": { level: "adapter" },
-    "wxt-svelte": { level: "native" },
+    "opentui-core": { level: "unsupported", note: PARAGLIDE_NO_SURFACE_NOTE },
+    "opentui-react": { level: "unsupported", note: PARAGLIDE_NO_SURFACE_NOTE },
+    "opentui-solid": { level: "unsupported", note: PARAGLIDE_NO_SURFACE_NOTE },
+    "wxt-vanilla": { level: "unsupported", note: PARAGLIDE_NO_SURFACE_NOTE },
+    "wxt-react": { level: "unsupported", note: PARAGLIDE_NO_SURFACE_NOTE },
+    "wxt-solid": { level: "unsupported", note: PARAGLIDE_NO_SURFACE_NOTE },
+    "wxt-vue": { level: "unsupported", note: PARAGLIDE_NO_SURFACE_NOTE },
+    "wxt-svelte": { level: "unsupported", note: PARAGLIDE_NO_SURFACE_NOTE },
   },
   i18next: {
     next: { level: "adapter" },

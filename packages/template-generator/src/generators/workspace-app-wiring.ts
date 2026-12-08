@@ -93,7 +93,11 @@ function portFromScript(script: string | undefined): number | undefined {
 
 function portFromSource(source: string | undefined): number | undefined {
   if (source === undefined) return undefined;
-  const match = /\bport:\s*(\d{2,5})\b/.exec(source) ?? /\.listen\(\s*(\d{2,5})\b/.exec(source);
+  const match =
+    /\bport:\s*(\d{2,5})\b/.exec(source) ??
+    /\.listen\(\s*(\d{2,5})\b/.exec(source) ??
+    // Express, Fastify and Elysia entries: `const port = 3000;` or `Number(process.env.PORT) || 3000`.
+    /\bconst port = (?:Number\(process\.env\.PORT\) \|\| )?(\d{2,5})\b/.exec(source);
   return match ? Number(match[1]) : undefined;
 }
 

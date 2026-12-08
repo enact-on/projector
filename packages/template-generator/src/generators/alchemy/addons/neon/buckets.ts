@@ -26,5 +26,4 @@ export const neonBucketsRenderer: AddonRenderer = {
   appDeps() {
     return ["@aws-sdk/client-s3"];
   },
-  exampleTemplatePrefix: "addons/neon-buckets",
 };

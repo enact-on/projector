@@ -19,5 +19,4 @@ export const cloudflareAiSearchRenderer: AddonRenderer = {
   bindings() {
     return ["AI_SEARCH: aiSearch,"];
   },
-  exampleTemplatePrefix: "addons/cloudflare-ai-search",
 };

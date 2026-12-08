@@ -1,13 +1,17 @@
+{{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}
+import { desktopOrigins, ENV } from "../../src/env.server";
+{{else}}
 import { ENV } from "../../src/env.server";
+{{/if}}
 import { defineHandler } from "nitro";
 import { handleCors } from "nitro/h3";
 
 export default defineHandler((event) => {
   const response = handleCors(event, {
-    origin: [ENV.CORS_ORIGIN],
+    origin: {{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}[ENV.CORS_ORIGIN, ...desktopOrigins]{{else}}[ENV.CORS_ORIGIN]{{/if}},
     methods: ["GET", "POST", "OPTIONS"],
 {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
-    allowHeaders: ["Content-Type", "Authorization"],
+    allowHeaders: ["Content-Type", "Authorization"{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}, "x-captcha-response"{{/if}}],
 {{/if}}
 {{#if (eq auth "better-auth")}}
     credentials: true,

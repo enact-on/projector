@@ -1625,7 +1625,7 @@ function generateBetterAuthAddonsSection(config: ProjectConfig): string {
   }
   if (has("auth-admin")) {
     lines.push(
-      "Accounts whose email is listed in `ADMIN_EMAILS` (comma-separated) get the admin role when they sign up. Admins manage users at `/admin`.",
+      "Accounts whose email is listed in `ADMIN_EMAILS` (comma-separated) get the admin role once that email is verified. Admins manage users at `/admin`.",
       "",
     );
   }

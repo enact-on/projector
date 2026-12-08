@@ -57,5 +57,4 @@ export const awsBedrockRenderer: AddonRenderer = {
   appDeps() {
     return ["ai", "@ai-sdk/amazon-bedrock"];
   },
-  exampleTemplatePrefix: "addons/aws-bedrock",
 };

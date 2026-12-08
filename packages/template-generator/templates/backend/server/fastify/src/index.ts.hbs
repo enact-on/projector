@@ -1,4 +1,7 @@
 {{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}import { desktopOrigins, ENV } from "./env.server";{{else}}import { ENV } from "./env.server";{{/if}}
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+import * as Sentry from "{{#if (eq runtime "bun")}}@sentry/bun{{else}}@sentry/node{{/if}}";
+{{/if}}
 import Fastify, { type FastifyError } from "fastify";
 import fastifyCors from "@fastify/cors";
 
@@ -40,7 +43,7 @@ const baseCorsConfig = {
 	allowedHeaders: [
 		"Content-Type",
 		"Authorization",
-		"X-Requested-With"{{#if (includes addons "turnstile")}},
+		"X-Requested-With"{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}},
 		"x-captcha-response"{{/if}}
 	],
 	credentials: true,
@@ -69,13 +72,14 @@ const apiHandler = new OpenAPIHandler(appRouter, {
 	],
 });
 
+{{/if}}
+
 const fastify = Fastify({
 	logger: true,
 });
-{{else}}
-const fastify = Fastify({
-	logger: true,
-});
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+// Registered before the routes so Sentry sees errors from every handler.
+Sentry.setupFastifyErrorHandler(fastify);
 {{/if}}
 
 fastify.register(fastifyCors, baseCorsConfig);
@@ -215,19 +219,30 @@ fastify.register(fastifyTRPCPlugin, {
 {{/if}}
 
 {{#if (includes examples "ai")}}
-interface AiRequestBody {
-	id?: string;
-	messages: UIMessage[];
+const MAX_AI_MESSAGES = 50;
+const MAX_AI_REQUEST_CHARS = 64_000;
+
+/** The chat's UI messages, or `undefined` for a malformed or oversized request. */
+function readAiMessages(body: unknown): UIMessage[] | undefined {
+	const messages = (body as { messages?: unknown } | null | undefined)?.messages;
+	if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_AI_MESSAGES) {
+		return undefined;
+	}
+	if (JSON.stringify(messages).length > MAX_AI_REQUEST_CHARS) return undefined;
+	return messages as UIMessage[];
 }
 
-fastify.post('{{apiPrefix webDeploy serverDeploy}}/ai', async function (request) {
-	const { messages } = request.body as AiRequestBody;
-	const model = wrapLanguageModel({
-		model: google('gemini-2.5-flash'),
-		middleware: devToolsMiddleware(),
-	});
+/** DevTools writes every prompt and response to disk, so it only wraps the model in development. */
+const aiModel =
+	process.env.NODE_ENV === "production"
+		? google("gemini-2.5-flash")
+		: wrapLanguageModel({ model: google("gemini-2.5-flash"), middleware: devToolsMiddleware() });
+
+fastify.post('{{apiPrefix webDeploy serverDeploy}}/ai', async function (request, reply) {
+	const messages = readAiMessages(request.body);
+	if (!messages) return reply.status(400).send({ error: "Invalid chat request" });
 	const result = streamText({
-		model,
+		model: aiModel,
 		messages: await convertToModelMessages(messages),
 	});
 
@@ -256,10 +271,25 @@ fastify.setErrorHandler<FastifyError>((error, request, reply) => {
 	reply.code(statusCode).send({ error: error.message });
 });
 
-fastify.listen({ port: {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}}{{#if (or (eq serverDeploy "docker") (eq serverDeploy "prisma"))}}, host: "0.0.0.0"{{/if}} }, (err) => {
+const port = {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}};
+{{#if (eq serverDeploy "none")}}
+// Fastify listens on localhost by default; set HOST=0.0.0.0 to accept outside connections.
+const host = process.env.HOST ?? "localhost";
+{{else}}
+// Deployed containers and VMs must listen on every interface, not Fastify's localhost default.
+const host = process.env.HOST ?? "0.0.0.0";
+{{/if}}
+fastify.listen({ port, host }, (err) => {
 	if (err) {
 		fastify.log.error(err);
 		process.exit(1);
 	}
-	console.log("Server running on port 3000");
+	console.log(`Server running on http://${host}:${port}`);
 });
+
+// fastify.close() stops accepting connections, waits for in-flight requests and runs onClose hooks.
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+	process.once(signal, () => {
+		fastify.close().then(() => process.exit(0), () => process.exit(1));
+	});
+}

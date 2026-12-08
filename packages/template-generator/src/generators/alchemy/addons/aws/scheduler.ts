@@ -171,5 +171,4 @@ export const awsSchedulerRenderer: AddonRenderer = {
   appDeps() {
     return ["@aws-sdk/client-scheduler"];
   },
-  exampleTemplatePrefix: "addons/aws-scheduler",
 };

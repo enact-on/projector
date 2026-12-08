@@ -7,5 +7,4 @@ export const cloudflareWorkersAiRenderer: AddonRenderer = {
   appDeps() {
     return ["ai", "workers-ai-provider"];
   },
-  exampleTemplatePrefix: "addons/cloudflare-workers-ai",
 };

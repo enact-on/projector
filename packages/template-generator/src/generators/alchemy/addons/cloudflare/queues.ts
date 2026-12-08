@@ -22,5 +22,4 @@ export const cloudflareQueuesRenderer: AddonRenderer = {
   bindings() {
     return ["JOB_QUEUE: jobQueue,"];
   },
-  exampleTemplatePrefix: "addons/cloudflare-queues",
 };

@@ -40,9 +40,12 @@ COPY --from=builder /app/apps/server/dist ./apps/server/dist
 EXPOSE 3000
 
 {{#if (eq backend "nitro")}}
+# Run as the image's unprivileged user
 {{#if (eq runtime "bun")}}
+USER bun
 CMD ["bun", "server/index.mjs"]
 {{else}}
+USER node
 CMD ["node", "server/index.mjs"]
 {{/if}}
 {{else}}

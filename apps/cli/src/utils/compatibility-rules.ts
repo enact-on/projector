@@ -7,6 +7,10 @@ import {
   EMAIL_DEPLOY_CLOUDFLARE_REQUIRES_WORKERS,
   supportsDatabaseSetup,
   isAlchemyDeployTarget,
+  isUnsupportedDeployTarget,
+  getUnsupportedDeployTargetMessage,
+  isProviderAddon,
+  getProviderAddonIssue,
   SERVER_BACKENDS,
   CONVEX_AI_INCOMPATIBLE_FRONTENDS,
 } from "@better-t-stack/types";
@@ -163,8 +167,7 @@ export function validateWorkersCompatibility(
     providedFlags.has("runtime") &&
     options.runtime === "workers" &&
     config.backend &&
-    !supportsRuntimeBackend("workers", config.backend) &&
-    config.backend !== "nitro"
+    !supportsRuntimeBackend("workers", config.backend)
   ) {
     return validationErr(
       `Cloudflare Workers runtime (--runtime workers) is only supported with Hono or Nitro backend. Current backend: ${config.backend}. Please use '--backend hono', '--backend nitro', or choose a different runtime.`,
@@ -175,7 +178,6 @@ export function validateWorkersCompatibility(
     providedFlags.has("backend") &&
     config.backend &&
     !supportsRuntimeBackend("workers", config.backend) &&
-    config.backend !== "nitro" &&
     config.runtime === "workers"
   ) {
     return validationErr(
@@ -233,6 +235,41 @@ export function validateServerDeployRequiresBackend(
     return validationErr(
       "'--server-deploy' requires a backend. Please select a backend or set '--server-deploy none'.",
     );
+  }
+  return Result.ok(undefined);
+}
+
+/** Rejects deploy targets the schema accepts but the generator emits nothing for yet. */
+export function validateDeployTargetsSupported(
+  webDeploy: WebDeploy | undefined,
+  serverDeploy: ServerDeploy | undefined,
+): ValidationResult {
+  if (isUnsupportedDeployTarget(webDeploy)) {
+    return validationErr(getUnsupportedDeployTargetMessage("--web-deploy", webDeploy));
+  }
+  if (isUnsupportedDeployTarget(serverDeploy)) {
+    return validationErr(getUnsupportedDeployTargetMessage("--server-deploy", serverDeploy));
+  }
+  return Result.ok(undefined);
+}
+
+/**
+ * Provider addons (aws-*, cloudflare-*, neon-*) only generate output for the deploy
+ * target that hosts them; reject them instead of silently dropping them.
+ */
+export function validateProviderAddonsAvailable(
+  addons: Addons[] = [],
+  config: Partial<Pick<ProjectConfig, "backend" | "webDeploy" | "serverDeploy" | "dbSetup">>,
+): ValidationResult {
+  for (const addon of addons) {
+    if (!isProviderAddon(addon)) continue;
+    const issue = getProviderAddonIssue(addon, {
+      backend: config.backend,
+      webDeploy: config.webDeploy,
+      serverDeploy: config.serverDeploy,
+      dbSetup: config.dbSetup,
+    });
+    if (issue) return validationErr(issue);
   }
   return Result.ok(undefined);
 }
@@ -649,6 +686,9 @@ export function validateAddonsAgainstConfig(
     config.runtime,
   );
   if (addonResult.isErr()) return addonResult;
+
+  const providerAddonResult = validateProviderAddonsAvailable(addons, config);
+  if (providerAddonResult.isErr()) return providerAddonResult;
 
   if (addons.includes("turnstile")) {
     const turnstile = validateTurnstileCompatibility({

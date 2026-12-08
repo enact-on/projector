@@ -101,8 +101,15 @@ function getBaseTasks(
     buildOutputs.push(".nuxt/**", ".output/**");
   }
 
-  if (frontend.includes("solid")) {
+  // Solid and TanStack Start emit .output/** when built through Nitro (Docker, Vercel,
+  // Prisma deploys); an unmatched glob just caches nothing.
+  if (frontend.includes("solid") || frontend.includes("tanstack-start")) {
     buildOutputs.push(".output/**");
+  }
+
+  // React Router framework mode builds to build/client and build/server.
+  if (frontend.includes("react-router")) {
+    buildOutputs.push("build/**");
   }
 
   if (backend === "nitro" && !buildOutputs.includes(".output/**")) {

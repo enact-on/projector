@@ -22,5 +22,4 @@ export const neonAiGatewayRenderer: AddonRenderer = {
   appDeps() {
     return ["ai", "@neon/ai-sdk-provider"];
   },
-  exampleTemplatePrefix: "addons/neon-ai-gateway",
 };

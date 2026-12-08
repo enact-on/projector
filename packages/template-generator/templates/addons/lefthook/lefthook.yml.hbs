@@ -11,26 +11,29 @@ pre-commit:
 {{#if (includes addons "biome")}}
     - name: biome
       glob: "*.{js,ts,cjs,mjs,d.cts,d.mts,jsx,tsx,json,jsonc}"
-      run: {{packageManager}} biome check --write --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+      run: {{#if (eq packageManager "bun")}}bun x{{else if (eq packageManager "pnpm")}}pnpm exec{{else}}npx --no --{{/if}} biome check --write --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
       stage_fixed: true
 {{else if (includes addons "oxlint")}}
     - name: oxlint
-      run: {{packageManager}} oxlint --fix {staged_files}
+      glob: "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,vue,svelte,astro}"
+      run: {{#if (eq packageManager "bun")}}bun x{{else if (eq packageManager "pnpm")}}pnpm exec{{else}}npx --no --{{/if}} oxlint --fix {staged_files}
       stage_fixed: true
     - name: oxfmt
-      run: {{packageManager}} oxfmt --write {staged_files}
+      glob: "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,json,jsonc,css,md,yml,yaml}"
+      run: {{#if (eq packageManager "bun")}}bun x{{else if (eq packageManager "pnpm")}}pnpm exec{{else}}npx --no --{{/if}} oxfmt --write {staged_files}
       stage_fixed: true
 {{else if (includes addons "eslint")}}
     - name: eslint
-      glob: "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,json,jsonc,css,scss,md,mdx,yml,yaml,html,vue,svelte,astro}"
-      run: {{packageManager}} eslint --fix {staged_files}
+      glob: "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}"
+      run: {{#if (eq packageManager "bun")}}bun x{{else if (eq packageManager "pnpm")}}pnpm exec{{else}}npx --no --{{/if}} eslint --fix {staged_files}
       stage_fixed: true
     - name: prettier
-      run: {{packageManager}} prettier --write {staged_files}
+      glob: "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,json,jsonc,css,scss,md,mdx,yml,yaml,html,vue,svelte,astro}"
+      run: {{#if (eq packageManager "bun")}}bun x{{else if (eq packageManager "pnpm")}}pnpm exec{{else}}npx --no --{{/if}} prettier --write --ignore-unknown {staged_files}
       stage_fixed: true
 {{else if (includes addons "vite-plus")}}
     - name: vite-plus
-      run: {{packageManager}} vp staged
+      run: {{#if (eq packageManager "bun")}}bun x{{else if (eq packageManager "pnpm")}}pnpm exec{{else}}npx --no --{{/if}} vp staged
       stage_fixed: true
 {{else}}
     # Add your pre-commit commands here

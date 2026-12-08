@@ -1285,4 +1285,33 @@ export function processI18nIntegrationTemplates(
  */
 export function processI18nIntegrations(vfs: VirtualFileSystem, config: ProjectConfig): void {
   runHandlers(DEPENDENCY_HANDLERS, { vfs, config, templates: undefined });
+  processDocumentLang(vfs, config);
+}
+
+/** Root documents that server-render or ship a static `<html lang>`. */
+const DOCUMENT_LANG_FILES = [
+  "apps/web/src/app/layout.tsx",
+  "apps/web/src/app/global-error.tsx",
+  "apps/web/src/root.tsx",
+  "apps/web/index.html",
+  "apps/web/src/routes/__root.tsx",
+  "apps/web/src/layouts/Layout.astro",
+  "apps/web/src/app.html",
+  "apps/web/src/Document.tsx",
+  "apps/native/app/+html.tsx",
+] as const;
+
+/**
+ * The first paint declares the source locale instead of the templates' `en`;
+ * runtimes update `document.documentElement.lang` when the user switches.
+ */
+function processDocumentLang(vfs: VirtualFileSystem, config: ProjectConfig): void {
+  if (!config.i18n || config.i18n === "none") return;
+  const source = sourceLocaleOf(config);
+  if (source === "en") return;
+  for (const filePath of DOCUMENT_LANG_FILES) {
+    patchFile(vfs, filePath, (content) =>
+      content.replaceAll('<html lang="en"', `<html lang="${source}"`),
+    );
+  }
 }

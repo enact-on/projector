@@ -7,9 +7,6 @@ const links = [
   {{#if (includes examples "todo")}}
   { to: "/todos", label: "Todos" },
   {{/if}}
-  {{#if (includes examples "ai")}}
-  { to: "/ai", label: "AI Chat" },
-  {{/if}}
 ];
 ---
 
@@ -27,7 +24,7 @@ const links = [
       <a href="/login" id="login-link" class="rounded px-3 py-1.5 text-sm bg-indigo-600 hover:bg-indigo-700 text-white transition-colors">
         Sign In
       </a>
-      <div id="user-menu" class="hidden flex items-center gap-3">
+      <div id="user-menu" class="hidden items-center gap-3">
         <span class="text-sm text-neutral-400 hidden sm:inline" id="user-display"></span>
         <button
           id="signout-button"
@@ -56,12 +53,12 @@ const links = [
       const { data: session } = await authClient.getSession();
       if (session?.user) {
         loginLink?.classList.add("hidden");
-        userMenu?.classList.remove("hidden");
+        userMenu?.classList.replace("hidden", "flex");
         if (userDisplay) {
           userDisplay.textContent = session.user.name || session.user.email?.split("@")[0] || "User";
         }
       }
-    } catch (e) {
+    } catch {
       // Not logged in
     }
   }

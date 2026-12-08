@@ -6,9 +6,7 @@ import { NavLink } from "react-router";
 {{else if (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}
 import { Link } from "@tanstack/react-router";
 {{/if}}
-{{#unless (includes frontend "tanstack-start")}}
 import { ModeToggle } from "./mode-toggle";
-{{/unless}}
 {{#if (and (eq auth "better-auth") (ne backend "convex"))}}
 import UserMenu from "./user-menu";
 {{/if}}
@@ -70,9 +68,7 @@ export default function Header() {
           })}
         </nav>
         <div className="flex items-center gap-2">
-          {{#unless (includes frontend "tanstack-start")}}
           <ModeToggle />
-          {{/unless}}
           {{#if (and (eq auth "better-auth") (ne backend "convex"))}}
           <UserMenu />
           {{/if}}

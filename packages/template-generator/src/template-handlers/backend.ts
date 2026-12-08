@@ -61,6 +61,15 @@ export async function processBackendTemplates(
     if (config.examples.includes("ai")) {
       processTemplatesFromPrefix(vfs, templates, "backend/server/nitro/ai", "apps/server", config);
     }
+    if (config.auth === "better-auth" && config.payments === "commet") {
+      processTemplatesFromPrefix(
+        vfs,
+        templates,
+        "backend/server/nitro/commet",
+        "apps/server",
+        config,
+      );
+    }
     return;
   }
 

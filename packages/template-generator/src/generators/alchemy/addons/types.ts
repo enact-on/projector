@@ -19,5 +19,4 @@ export interface AddonRenderer {
   serverPrelude?: (writer: AlchemyWriter, plan: AlchemyDeploymentPlan) => void;
   /** Runs after the AWS host exists and may call `serverHost.bind(...)` for env/IAM (Lambda + ECS share this contract). */
   hostBindings?: (writer: AlchemyWriter, plan: AlchemyDeploymentPlan) => void;
-  exampleTemplatePrefix?: string;
 }

@@ -30,7 +30,7 @@ const SERVER_DIR = "apps/server";
 const API_DIR = "packages/api";
 
 const REACT_FRONTENDS = ["next", "tanstack-router", "react-router", "tanstack-start"] as const;
-const SERVER_BACKENDS = ["hono", "express", "fastify", "elysia"] as const;
+const SERVER_BACKENDS = ["hono", "express", "fastify", "elysia", "nitro"] as const;
 
 export type WebTestKind = "react" | "solid" | "svelte" | "nuxt" | "astro";
 
@@ -227,6 +227,8 @@ function setupServerVitest(vfs: VirtualFileSystem, config: ProjectConfig): void 
 
   const indexContent = vfs.readFile(`${SERVER_DIR}/src/index.ts`) ?? "";
   const canTestApp = canTestHonoApp(config, indexContent);
+  // Nitro keeps its sources under `server/` (routes, middleware) instead of `src/`.
+  const sourceDir = config.backend === "nitro" ? "server" : "src";
 
   addVitestScripts(vfs, `${SERVER_DIR}/package.json`, !canTestApp);
   vfs.writeFile(
@@ -236,8 +238,8 @@ function setupServerVitest(vfs: VirtualFileSystem, config: ProjectConfig): void 
 export default defineConfig({
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts"],
-${coverageBlock(["src/**/*.ts"])}
+    include: ["${sourceDir}/**/*.test.ts"],
+${coverageBlock([`${sourceDir}/**/*.ts`])}
   },
 });
 `,

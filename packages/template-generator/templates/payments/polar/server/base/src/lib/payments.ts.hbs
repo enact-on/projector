@@ -1,5 +1,7 @@
 import { createPolarCore } from "@polar-sh/sdk/2026-10";
 
-export function createPolarClient(config: { POLAR_ACCESS_TOKEN: string }) {
-  return createPolarCore({ accessToken: config.POLAR_ACCESS_TOKEN, environment: "sandbox" });
+export function createPolarClient(config: { POLAR_ACCESS_TOKEN: string; POLAR_SERVER?: string }) {
+  // Sandbox unless POLAR_SERVER=production, so a missing setting never charges real cards.
+  const environment = config.POLAR_SERVER === "production" ? "production" : "sandbox";
+  return createPolarCore({ accessToken: config.POLAR_ACCESS_TOKEN, environment });
 }

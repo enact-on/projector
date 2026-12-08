@@ -1,0 +1,30 @@
+{{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare"))}}
+import { createAuth } from "@{{projectName}}/auth";
+{{else}}
+import { auth } from "@{{projectName}}/auth";
+{{/if}}
+import { createCommetCheckoutUrl } from "@{{projectName}}/auth/lib/payments";
+import { defineHandler } from "nitro";
+
+import { ENV } from "../../../../../src/env.server";
+
+export default defineHandler(async (event) => {
+{{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare"))}}
+  const auth = await createAuth();
+{{/if}}
+  const session = await auth.api.getSession({ headers: event.req.headers });
+  if (!session?.user) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const body = (await event.req.json().catch(() => ({}))) as { planCode?: string };
+  const url = await createCommetCheckoutUrl({
+    userId: session.user.id,
+    planCode: body.planCode ?? "pro",
+    successUrl: `${ENV.CORS_ORIGIN}/success`,
+  });
+  if (!url) {
+    return new Response(null, { status: 204 });
+  }
+  return Response.json({ url });
+});
