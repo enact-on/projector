@@ -75,6 +75,22 @@ describe("error boundaries", () => {
     expect(file(files, "apps/web/src/components/route-error.tsx")).toStartWith('"use client"');
   });
 
+  it("wraps Solid routes in an Errored boundary", async () => {
+    const files = await generate({ frontend: ["solid"] });
+    const app = file(files, "apps/web/src/App.tsx");
+    expect(app).toContain("<Errored fallback={(error, reset) => <RouteError");
+    expect(files.has("apps/web/src/components/route-error.tsx")).toBe(true);
+  });
+
+  it.each([
+    ["svelte", "apps/web/src/routes/+error.svelte", "page.status === 404"],
+    ["nuxt", "apps/web/app/error.vue", "clearError("],
+    ["astro", "apps/web/src/pages/500.astro", "Astro.props"],
+  ] as const)("adds an error page to %s", async (frontend, path, marker) => {
+    const files = await generate({ frontend: [frontend] });
+    expect(file(files, path)).toContain(marker);
+  });
+
   it("keeps Sentry's global-error.tsx when the Sentry addon is selected", async () => {
     const files = await generate({
       frontend: ["next"],

@@ -30335,6 +30335,41 @@ const { title = "{{projectName}}" } = Astro.props;
   </body>
 </html>
 `],
+  ["frontend/astro/src/pages/404.astro", `---
+import Layout from "../layouts/Layout.astro";
+---
+
+<Layout title="Page not found">
+  <main class="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+    <h1 class="text-2xl font-semibold">Page not found</h1>
+    <p class="text-muted-foreground">The page you are looking for does not exist.</p>
+    <div><a href="/" class="underline underline-offset-4">Go home</a></div>
+  </main>
+</Layout>
+`],
+  ["frontend/astro/src/pages/500.astro", `---
+// Rendered when a server-rendered page throws. Astro passes the thrown value as \`error\`.
+import Layout from "../layouts/Layout.astro";
+
+interface Props {
+  error: unknown;
+}
+
+const { error } = Astro.props;
+const message =
+  import.meta.env.DEV && error instanceof Error
+    ? error.message
+    : "An unexpected error occurred. Please try again.";
+---
+
+<Layout title="Something went wrong">
+  <main role="alert" class="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+    <h1 class="text-2xl font-semibold">Something went wrong</h1>
+    <p class="text-muted-foreground">{message}</p>
+    <div><a href="/" class="underline underline-offset-4">Go home</a></div>
+  </main>
+</Layout>
+`],
   ["frontend/astro/src/pages/index.astro.hbs", `---
 import Layout from "../layouts/Layout.astro";
 
@@ -34370,6 +34405,36 @@ const items = computed<NavigationMenuItem[]>(() => [
   </UHeader>
 </template>
 `],
+  ["frontend/nuxt/app/error.vue", `<script setup lang="ts">
+import type { NuxtError } from "#app";
+
+// Replaces app.vue when a page or plugin throws, or a route does not exist.
+const props = defineProps<{ error: NuxtError }>();
+
+const notFound = computed(() => props.error.status === 404);
+const message = computed(() => {
+  if (notFound.value) return "The page you are looking for does not exist.";
+  if (import.meta.dev) return props.error.message;
+  return "An unexpected error occurred. Please try again.";
+});
+
+function goHome() {
+  clearError({ redirect: "/" });
+}
+</script>
+
+<template>
+  <main role="alert" class="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+    <h1 class="text-2xl font-semibold">
+      {{ notFound ? "Page not found" : "Something went wrong" }}
+    </h1>
+    <p class="text-muted">{{ message }}</p>
+    <div>
+      <button type="button" class="underline underline-offset-4" @click="goHome">Go home</button>
+    </div>
+  </main>
+</template>
+`],
   ["frontend/nuxt/app/layouts/default.vue.hbs", `<script setup></script>
 
 <template>
@@ -37408,9 +37473,10 @@ User-agent: *
 Disallow:
 `],
   ["frontend/solid/src/App.tsx.hbs", `import { Title } from "@solidjs/meta";
-import { Loading } from "solid-js";
+import { Errored, Loading } from "solid-js";
 import Header from "~/components/header";
 import Loader from "~/components/loader";
+import RouteError from "~/components/route-error";
 import { Router } from "~/router";
 {{#if (eq api "orpc")}}
 import { QueryClientProvider } from "@tanstack/solid-query";
@@ -37436,7 +37502,9 @@ export default function App() {
             <Title>{{projectName}}</Title>
             <div class="grid h-svh grid-rows-[auto_1fr]">
               <Header />
-              <Loading fallback={<Loader />}>{props.children}</Loading>
+              <Errored fallback={(error, reset) => <RouteError error={error()} onRetry={reset} />}>
+                <Loading fallback={<Loader />}>{props.children}</Loading>
+              </Errored>
             </div>
           </>
         )}
@@ -37491,6 +37559,43 @@ export default function Header() {
       <span class="h-5 w-5 animate-spin rounded-full border-2 border-current border-r-transparent" />
       <span class="sr-only">Loading</span>
     </div>
+  );
+}
+`],
+  ["frontend/solid/src/components/route-error.tsx", `import { Show } from "solid-js";
+
+interface RouteErrorProps {
+  /** The value that was thrown. It is not always an \`Error\` instance. */
+  error: unknown;
+  /** Clears the boundary and renders the route again. */
+  onRetry: () => void;
+}
+
+/** Fallback UI rendered by the app's error boundary when a route throws. */
+export default function RouteError(props: RouteErrorProps) {
+  // Error details are only shown in development.
+  const details = () =>
+    import.meta.env.DEV && props.error instanceof Error ? props.error : undefined;
+
+  return (
+    <main role="alert" class="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+      <h1 class="text-2xl font-semibold">Something went wrong</h1>
+      <p class="text-muted-foreground">
+        {details()?.message ?? "An unexpected error occurred. Please try again."}
+      </p>
+      <Show when={details()?.stack}>
+        {(stack) => (
+          <pre class="overflow-x-auto rounded-md border p-4 text-xs">
+            <code>{stack()}</code>
+          </pre>
+        )}
+      </Show>
+      <div>
+        <button type="button" class="rounded-md border px-3 py-1.5 text-sm" onClick={props.onRetry}>
+          Try again
+        </button>
+      </div>
+    </main>
   );
 }
 `],
@@ -37870,6 +37975,30 @@ export {};
 `],
   ["frontend/svelte/src/lib/index.ts", `// place files you want to import through the \`#lib\` alias in this folder.
 export {};
+`],
+  ["frontend/svelte/src/routes/+error.svelte", `<script lang="ts">
+	import { page } from '$app/state';
+
+	// SvelteKit replaces unexpected errors' messages with "Internal Error" in production.
+	const notFound = $derived(page.status === 404);
+	const showDetails = import.meta.env.DEV;
+</script>
+
+<main role="alert" class="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+	<h1 class="text-2xl font-semibold">{notFound ? 'Page not found' : 'Something went wrong'}</h1>
+	<p class="text-muted-foreground">
+		{#if notFound}
+			The page you are looking for does not exist.
+		{:else if showDetails && page.error}
+			{page.error.message}
+		{:else}
+			An unexpected error occurred. Please try again.
+		{/if}
+	</p>
+	<div>
+		<a href="/" class="underline underline-offset-4">Go home</a>
+	</div>
+</main>
 `],
   ["frontend/svelte/src/routes/+layout.svelte.hbs", `{{#if (eq backend "convex")}}
 <script lang="ts">
@@ -54766,4 +54895,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 902;
+export const TEMPLATE_COUNT = 907;
