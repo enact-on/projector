@@ -174,7 +174,7 @@ const ARCHITECTURE_LINT_PACKAGES = [
 
 type RootPackageJson = { devDependencies?: Record<string, string> };
 
-async function readArchitectureLintPackages(projectDir: string) {
+export async function readArchitectureLintPackages(projectDir: string) {
   const pkg = (await fs.readJson(path.join(projectDir, "package.json"))) as RootPackageJson;
   return ARCHITECTURE_LINT_PACKAGES.flatMap((name) => {
     const version = pkg.devDependencies?.[name];
@@ -182,7 +182,7 @@ async function readArchitectureLintPackages(projectDir: string) {
   });
 }
 
-async function restoreArchitectureLintPackages(
+export async function restoreArchitectureLintPackages(
   projectDir: string,
   packages: Awaited<ReturnType<typeof readArchitectureLintPackages>>,
 ) {
