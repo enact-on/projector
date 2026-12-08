@@ -1,5 +1,7 @@
 import {
   validateAddonCompatibility,
+  ROOT_SERVICE_WORKER_ADDONS,
+  ROOT_SERVICE_WORKER_CONFLICT_MESSAGE,
   validateSentryCompatibility,
   validateTurnstileCompatibility,
 } from "@better-t-stack/types";
@@ -23,6 +25,7 @@ import {
   processPortlessMode,
 } from "./processors";
 import { processEnvironment } from "./processors/env-config";
+import { processOneSignalWiring } from "./processors/onesignal";
 import { processTelemetryWiring } from "./processors/telemetry";
 import { createHttpShadcnRegistryClient, resolveShadcnTheme } from "./shadcn";
 import type { GenerationContext } from "./shadcn/context";
@@ -85,6 +88,7 @@ export async function runProjectPipeline(
   await processExtrasTemplates(vfs, templates, config);
   await processDeployTemplates(vfs, templates, config);
   processTelemetryWiring(vfs, config);
+  processOneSignalWiring(vfs, config);
 
   processPackageConfigs(vfs, config);
   processDependencies(vfs, config);
@@ -137,6 +141,13 @@ export async function generate(
             phase: "initialization",
           });
         }
+      }
+
+      if (ROOT_SERVICE_WORKER_ADDONS.every((addon) => config.addons.includes(addon))) {
+        throw new GeneratorError({
+          message: `onesignal addon: ${ROOT_SERVICE_WORKER_CONFLICT_MESSAGE}`,
+          phase: "initialization",
+        });
       }
 
       if (config.addons.includes("sentry")) {

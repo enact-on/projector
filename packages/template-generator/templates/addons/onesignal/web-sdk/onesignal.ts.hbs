@@ -1,0 +1,65 @@
+// Loads the OneSignal v16 web SDK and links push subscriptions to the signed-in user.
+// https://documentation.onesignal.com/docs/en/web-push-custom-code-setup
+
+type OneSignalSdk = {
+  init(options: { appId: string; allowLocalhostAsSecureOrigin?: boolean }): Promise<void>;
+  login(externalId: string): Promise<void>;
+  logout(): Promise<void>;
+  User: { externalId?: string | null };
+};
+
+declare global {
+  interface Window {
+    OneSignalDeferred?: ((oneSignal: OneSignalSdk) => void | Promise<void>)[];
+  }
+}
+
+const SDK_URL = "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js";
+
+let started = false;
+
+/** Loads the SDK once. OneSignal stays disabled until the app ID is set. */
+export function initOneSignal(appId: string | undefined) {
+  if (started || !appId || typeof window === "undefined") return;
+  started = true;
+
+  window.OneSignalDeferred ??= [];
+  window.OneSignalDeferred.push((oneSignal) =>
+    oneSignal.init({ appId, allowLocalhostAsSecureOrigin: location.hostname === "localhost" }),
+  );
+
+  const script = document.createElement("script");
+  script.src = SDK_URL;
+  script.defer = true;
+  document.head.append(script);
+}
+
+/**
+ * Links this browser's push subscription to the signed-in user, so the backend
+ * can target them by external_id, and unlinks it on sign-out.
+ */
+export function syncOneSignalUser(userId: string | null) {
+  if (!started) return;
+  window.OneSignalDeferred?.push(async (oneSignal) => {
+    const externalId = oneSignal.User.externalId;
+    if (userId && externalId !== userId) await oneSignal.login(userId);
+    else if (!userId && externalId) await oneSignal.logout();
+  });
+}
+{{#if (includes addons "posthog")}}
+
+type PostHogClient = {
+  __loaded?: boolean;
+  get_distinct_id(): string;
+  get_property(name: string): unknown;
+  identify(distinctId: string): void;
+  reset(): void;
+};
+
+/** Identifies the signed-in user in PostHog and resets it on sign-out. */
+export function syncPostHogUser(posthog: PostHogClient | undefined, userId: string | null) {
+  if (!posthog?.__loaded) return;
+  if (userId && posthog.get_distinct_id() !== userId) posthog.identify(userId);
+  else if (!userId && posthog.get_property("$user_state") === "identified") posthog.reset();
+}
+{{/if}}

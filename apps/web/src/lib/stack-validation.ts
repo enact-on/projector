@@ -21,6 +21,7 @@ import {
   validateAddonCompatibility,
   validateSentryCompatibility,
   validateTurnstileCompatibility,
+  ROOT_SERVICE_WORKER_ADDONS,
   supportsPrismaWebDeploy,
   hasCloudflareNextPostgresConflict,
   getDesktopDeployConflict,
@@ -172,6 +173,13 @@ function getAddonIssue(stack: StackState, addon: StackState["addons"][number]) {
     getStackBackend(stack.backend),
   );
   if (!result.isCompatible) return result.reason ?? "Incompatible addon";
+
+  if (
+    ROOT_SERVICE_WORKER_ADDONS.includes(addon) &&
+    ROOT_SERVICE_WORKER_ADDONS.every((value) => stack.addons.includes(value))
+  ) {
+    return "PWA and OneSignal cannot be used together because both register a service worker at the site root";
+  }
 
   if (addon === "sentry") {
     const deployResult = validateSentryCompatibility({ webDeploy: stack.webDeploy });

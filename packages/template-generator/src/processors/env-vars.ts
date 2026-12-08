@@ -231,6 +231,10 @@ function buildClientVars(
       { key: `${publicPrefix}POSTHOG_HOST`, value: "https://us.i.posthog.com", condition: true },
     );
   }
+  // OneSignal stays disabled while this is empty.
+  if (addons.includes("onesignal")) {
+    vars.push({ key: `${publicPrefix}ONESIGNAL_APP_ID`, value: "", condition: true });
+  }
 
   return vars;
 }
@@ -239,6 +243,7 @@ function buildNativeVars(
   frontend: string[],
   backend: ProjectConfig["backend"],
   auth: ProjectConfig["auth"],
+  addons: ProjectConfig["addons"],
 ): EnvVariable[] {
   const hasAstro = frontend.includes("astro");
   const hasSvelte = frontend.includes("svelte");
@@ -282,6 +287,11 @@ function buildNativeVars(
       value: CONVEX_SITE_URL_PLACEHOLDER,
       condition: true,
     });
+  }
+
+  // OneSignal stays disabled while this is empty.
+  if (addons.includes("onesignal")) {
+    vars.push({ key: "EXPO_PUBLIC_ONESIGNAL_APP_ID", value: "", condition: true });
   }
 
   return vars;
@@ -726,7 +736,7 @@ export function processEnvVariables(vfs: VirtualFileSystem, config: ProjectConfi
     const nativeDir = "apps/native";
     if (vfs.directoryExists(nativeDir)) {
       const envPath = `${nativeDir}/.env`;
-      const nativeVars = buildNativeVars(frontend, backend, auth);
+      const nativeVars = buildNativeVars(frontend, backend, auth, addons);
       writeEnvFile(vfs, envPath, nativeVars);
     }
   }

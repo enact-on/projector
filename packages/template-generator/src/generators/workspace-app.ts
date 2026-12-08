@@ -161,6 +161,9 @@ function appendCommand(existing: string | undefined, command: string): string {
  */
 const WEB_ONLY_ADDONS: readonly string[] = ["turnstile", "sentry", "posthog"];
 
+/** Addons that run in web and mobile apps, but not in a generated backend app. */
+const CLIENT_ONLY_ADDONS: readonly string[] = ["onesignal"];
+
 /**
  * A backend or mobile plan has no web frontend: nothing to deploy as a web app,
  * and no place for web-only addons (their server side lives in shared packages).
@@ -188,7 +191,14 @@ export function buildWorkspaceAppConfig(input: PlanWorkspaceAppInput): ProjectCo
     if (input.backend === undefined) {
       throw new Error('`backend` is required when `kind` is "backend"');
     }
-    return { ...withoutWebApp(base), frontend: [], backend: input.backend };
+    const backendConfig = withoutWebApp(base);
+    return {
+      ...backendConfig,
+      // OneSignal runs in web and mobile apps; a backend app has nowhere to mount it.
+      addons: backendConfig.addons.filter((addon) => !CLIENT_ONLY_ADDONS.includes(addon)),
+      frontend: [],
+      backend: input.backend,
+    };
   }
 
   if (input.frontend === undefined) {

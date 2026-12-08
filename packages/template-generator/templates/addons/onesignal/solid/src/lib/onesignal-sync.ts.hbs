@@ -1,0 +1,27 @@
+{{#if (eq auth "better-auth")}}
+import { authClient } from "./auth-client";
+{{/if}}
+import { initOneSignal{{#if (eq auth "better-auth")}}, syncOneSignalUser{{#if (includes addons "posthog")}}, syncPostHogUser{{/if}}{{/if}} } from "./onesignal";
+{{#if (and (eq auth "better-auth") (includes addons "posthog"))}}
+import posthog from "posthog-js";
+{{/if}}
+
+// The app renders on the server too; push notifications only run in the browser.
+if (typeof window !== "undefined") {
+  // OneSignal stays disabled until VITE_ONESIGNAL_APP_ID is set.
+  initOneSignal(import.meta.env.VITE_ONESIGNAL_APP_ID);
+{{#if (eq auth "better-auth")}}
+
+  // Links push subscriptions to the signed-in user and unlinks them on sign-out.
+  authClient.$store.atoms.session?.subscribe(
+    ({ data, isPending }: { data: { user: { id: string } } | null; isPending: boolean }) => {
+      if (isPending) return;
+      const userId = data?.user.id ?? null;
+      syncOneSignalUser(userId);
+{{#if (includes addons "posthog")}}
+      syncPostHogUser(posthog, userId);
+{{/if}}
+    },
+  );
+{{/if}}
+}

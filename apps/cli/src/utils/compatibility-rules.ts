@@ -24,6 +24,7 @@ import {
   isExampleTodoAllowed,
   NATIVE_FRONTENDS,
   PORTLESS_BLOCKED_ADDONS,
+  ROOT_SERVICE_WORKER_ADDONS,
   supportsPortlessMode,
   validateSentryCompatibility,
   validateTurnstileCompatibility,
@@ -31,6 +32,7 @@ import {
 export {
   TASK_RUNNER_ADDONS,
   OBSERVABILITY_ADDONS,
+  ROOT_SERVICE_WORKER_ADDONS,
   CONVEX_BETTER_AUTH_INCOMPATIBLE_FRONTENDS,
   CONVEX_BETTER_AUTH_SUPPORTED_FRONTENDS,
   supportsEvlogAddon,
@@ -556,6 +558,15 @@ export function getCompatibleAddons(
       return false;
     }
 
+    if (
+      ROOT_SERVICE_WORKER_ADDONS.includes(addon) &&
+      existingAddons.some(
+        (existing) => existing !== addon && ROOT_SERVICE_WORKER_ADDONS.includes(existing),
+      )
+    ) {
+      return false;
+    }
+
     if (addon === "eslint" && existingAddons.includes("vite-plus")) return false;
     if (addon === "vite-plus" && existingAddons.includes("eslint")) return false;
 
@@ -583,6 +594,12 @@ export function validateAddonsAgainstFrontends(
   if (addons.includes("eslint") && addons.includes("vite-plus")) {
     return validationErr(
       "Cannot combine 'eslint' and 'vite-plus' addons. Vite+ already provides linting and formatting.",
+    );
+  }
+
+  if (ROOT_SERVICE_WORKER_ADDONS.every((addon) => addons.includes(addon))) {
+    return validationErr(
+      "Cannot combine 'pwa' and 'onesignal' addons. Both register a service worker at the site root.",
     );
   }
 

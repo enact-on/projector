@@ -43,6 +43,19 @@ export const TELEMETRY_WEB_FRONTENDS: readonly Frontend[] = [
 /** Standalone servers Sentry instruments with its framework SDK on Bun or Node.js. */
 export const SENTRY_SERVER_BACKENDS: readonly Backend[] = ["hono", "express", "fastify", "elysia"];
 export const SENTRY_SERVER_RUNTIMES: readonly Runtime[] = ["bun", "node"];
+/** Expo frontends OneSignal wires up through react-native-onesignal and its Expo config plugin. */
+export const ONESIGNAL_NATIVE_FRONTENDS: readonly Frontend[] = [
+  "native-bare",
+  "native-uniwind",
+  "native-unistyles",
+];
+/**
+ * Addons that register a service worker at the site root. Browsers allow one active
+ * worker per scope, so the generated apps cannot use both yet.
+ */
+export const ROOT_SERVICE_WORKER_ADDONS: readonly Addons[] = ["pwa", "onesignal"];
+export const ROOT_SERVICE_WORKER_CONFLICT_MESSAGE =
+  "`pwa` and `onesignal` cannot be used together because both register a service worker at the site root";
 const TURNSTILE_NATIVE_FRONTENDS: readonly Frontend[] = [
   "native-bare",
   "native-uniwind",
@@ -134,6 +147,7 @@ export const ADDON_COMPATIBILITY = {
   axiom: [],
   sentry: [],
   posthog: [],
+  onesignal: [],
   turnstile: [],
   "cloudflare-durable-objects": [],
   "cloudflare-containers": [],
@@ -286,6 +300,20 @@ export function validateAddonCompatibility(
     return {
       isCompatible: false,
       reason: `The ${addon} addon requires a web frontend (${TELEMETRY_WEB_FRONTENDS.join(", ")}). Native-only projects are not supported yet.`,
+    };
+  }
+
+  if (
+    addon === "onesignal" &&
+    !frontend.some(
+      (value) =>
+        TELEMETRY_WEB_FRONTENDS.some((web) => web === value) ||
+        ONESIGNAL_NATIVE_FRONTENDS.some((native) => native === value),
+    )
+  ) {
+    return {
+      isCompatible: false,
+      reason: `The onesignal addon requires a web frontend (${TELEMETRY_WEB_FRONTENDS.join(", ")}) or a native frontend (${ONESIGNAL_NATIVE_FRONTENDS.join(", ")}).`,
     };
   }
 

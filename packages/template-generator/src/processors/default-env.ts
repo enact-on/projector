@@ -2,9 +2,12 @@ import type { ProjectConfig } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
 
-/** Sentry DSNs and PostHog settings are optional: the SDKs stay disabled until they are set. */
+/**
+ * Sentry DSNs, PostHog settings and the OneSignal app ID are optional: the SDKs stay
+ * disabled until they are set.
+ */
 export function isOptionalTelemetryEnvKey(key: string): boolean {
-  return /(^|_)SENTRY_DSN$|(^|_)POSTHOG_(PROJECT_TOKEN|HOST)$/.test(key);
+  return /(^|_)SENTRY_DSN$|(^|_)POSTHOG_(PROJECT_TOKEN|HOST)$|(^|_)ONESIGNAL_APP_ID$/.test(key);
 }
 
 export function writeDefaultPublicEnv(

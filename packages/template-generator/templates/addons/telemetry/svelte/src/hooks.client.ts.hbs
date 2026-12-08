@@ -4,7 +4,12 @@ import * as Sentry from "@sentry/sveltekit";
 {{#if (includes addons "posthog")}}
 import posthog from "posthog-js";
 {{/if}}
+{{#if (or (includes addons "sentry") (includes addons "posthog"))}}
 import { {{#if (includes addons "posthog")}}PUBLIC_POSTHOG_HOST, PUBLIC_POSTHOG_PROJECT_TOKEN{{#if (includes addons "sentry")}}, {{/if}}{{/if}}{{#if (includes addons "sentry")}}PUBLIC_SENTRY_DSN{{/if}} } from "$app/env/public";
+{{/if}}
+{{#if (includes addons "onesignal")}}
+import "#lib/onesignal-sync.ts";
+{{/if}}
 {{#if (includes addons "sentry")}}
 
 // Sentry stays disabled until PUBLIC_SENTRY_DSN is set.

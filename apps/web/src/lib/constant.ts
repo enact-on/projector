@@ -915,6 +915,14 @@ export const TECH_OPTIONS: TechOptions = {
       default: false,
     },
     {
+      id: "onesignal",
+      name: "OneSignal",
+      description: "Web and mobile push notifications, linked to signed-in users",
+      icon: "",
+      color: "from-red-500 to-rose-600",
+      default: false,
+    },
+    {
       id: "turnstile",
       name: "Cloudflare Turnstile",
       description: "CAPTCHA on Better Auth sign-in/sign-up, provisioned by Alchemy",

@@ -11,6 +11,7 @@ import {
 import { isProviderAddon, PROVIDER_ADDON_META } from "../types";
 import {
   OBSERVABILITY_ADDONS,
+  ROOT_SERVICE_WORKER_ADDONS,
   TASK_RUNNER_ADDONS,
   getCompatibleAddons,
   validateAddonCompatibility,
@@ -127,6 +128,10 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
       label = "PostHog";
       hint = "Product analytics, session recording, and feature flags";
       break;
+    case "onesignal":
+      label = "OneSignal";
+      hint = "Web and mobile push notifications, linked to signed-in users";
+      break;
     case "turnstile":
       label = "Cloudflare Turnstile";
       hint = "CAPTCHA on Better Auth sign-up and sign-in (Cloudflare + Alchemy)";
@@ -154,6 +159,7 @@ const ADDON_GROUPS = {
   "Platform Extensions": ["pwa", "tauri", "electrobun", "opentui", "wxt"],
   Observability: ["evlog", "axiom", "sentry"],
   Analytics: ["posthog"],
+  Notifications: ["onesignal"],
   Security: ["turnstile"],
   Configuration: ["varlock"],
   "AI & Agent Tools": ["skills", "mcp"],
@@ -198,6 +204,10 @@ function validateAddonSelection(selected: Addons[] | undefined) {
 
   if (selected?.includes("eslint") && selected.includes("vite-plus")) {
     return "Choose ESLint + Prettier or Vite+, not both. Vite+ already provides linting and formatting.";
+  }
+
+  if (ROOT_SERVICE_WORKER_ADDONS.every((addon) => selected?.includes(addon))) {
+    return "Choose PWA or OneSignal, not both. Each registers a service worker at the site root.";
   }
 
   const selectedObservabilityAddons =
@@ -252,7 +262,12 @@ export async function getAddonsChoice(
     options: groupedOptions,
     initialValues: initialValues,
     required: false,
-    exclusive: [TASK_RUNNER_ADDONS, OBSERVABILITY_ADDONS, ESLINT_VITE_PLUS_EXCLUSIVE],
+    exclusive: [
+      TASK_RUNNER_ADDONS,
+      OBSERVABILITY_ADDONS,
+      ESLINT_VITE_PLUS_EXCLUSIVE,
+      ROOT_SERVICE_WORKER_ADDONS,
+    ],
     validate: validateAddonSelection,
   });
 
@@ -274,6 +289,7 @@ export async function getAddonsToAdd(config: AddonProjectConfig) {
         addon !== "turnstile" &&
         addon !== "sentry" &&
         addon !== "posthog" &&
+        addon !== "onesignal" &&
         !isProviderAddon(addon) &&
         addon !== "varlock",
     ),
@@ -300,7 +316,12 @@ export async function getAddonsToAdd(config: AddonProjectConfig) {
     message: "Select addons to add",
     options: groupedOptions,
     required: false,
-    exclusive: [TASK_RUNNER_ADDONS, OBSERVABILITY_ADDONS, ESLINT_VITE_PLUS_EXCLUSIVE],
+    exclusive: [
+      TASK_RUNNER_ADDONS,
+      OBSERVABILITY_ADDONS,
+      ESLINT_VITE_PLUS_EXCLUSIVE,
+      ROOT_SERVICE_WORKER_ADDONS,
+    ],
     validate: validateAddonSelection,
   });
 

@@ -1,6 +1,11 @@
 import { z } from "zod";
 
-import { TASK_RUNNER_ADDONS, OBSERVABILITY_ADDONS } from "./compatibility";
+import {
+  TASK_RUNNER_ADDONS,
+  OBSERVABILITY_ADDONS,
+  ROOT_SERVICE_WORKER_ADDONS,
+  ROOT_SERVICE_WORKER_CONFLICT_MESSAGE,
+} from "./compatibility";
 import { ALL_PAYMENT_IDS } from "./payment-providers";
 
 export const DatabaseSchema = z
@@ -62,6 +67,7 @@ export const AddonsSchema = z
     "axiom",
     "sentry",
     "posthog",
+    "onesignal",
     "turnstile",
     "cloudflare-durable-objects",
     "cloudflare-containers",
@@ -114,6 +120,10 @@ const AddonsListSchema = z.array(AddonsSchema).superRefine((addons, ctx) => {
       code: z.ZodIssueCode.custom,
       message: "`evlog` and `axiom` cannot be used together because Axiom includes evlog",
     });
+  }
+
+  if (ROOT_SERVICE_WORKER_ADDONS.every((addon) => addons.includes(addon))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: ROOT_SERVICE_WORKER_CONFLICT_MESSAGE });
   }
 
   if (addons.includes("eslint") && addons.includes("vite-plus")) {
