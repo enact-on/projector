@@ -99,6 +99,7 @@ const VALUE_LABELS = {
   posthog: "PostHog",
   turnstile: "Cloudflare Turnstile",
   varlock: "Varlock",
+  "env-check": "Env check",
   todo: "Todo app",
   ai: "AI chat",
   turso: "Turso",

@@ -477,6 +477,15 @@ async function addHandlerInternal(
     addonsToAdd = promptResult.value;
   }
 
+  if (addonsToAdd.includes("env-check")) {
+    return Result.err(
+      new CLIError({
+        message:
+          "Select Env check during project creation: it generates each app's env spec from the variables the stack uses.",
+      }),
+    );
+  }
+
   if (addonsToAdd.includes("varlock")) {
     return Result.err(
       new CLIError({

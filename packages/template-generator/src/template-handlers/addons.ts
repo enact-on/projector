@@ -67,6 +67,9 @@ export async function processAddonTemplates(
       continue;
     }
 
+    // Varlock validates env itself; env-check then only adds `varlock load` scripts.
+    if (addon === "env-check" && config.addons.includes("varlock")) continue;
+
     // Sentry and PostHog write framework files below; the server and shared files are
     // emitted once after this loop so selecting both addons does not overwrite them.
     if (addon === "sentry" || addon === "posthog") continue;

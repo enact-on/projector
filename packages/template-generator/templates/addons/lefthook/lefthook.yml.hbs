@@ -4,6 +4,10 @@
 pre-commit:
   parallel: true
   jobs:
+{{#if (and (includes addons "env-check") (not (includes addons "varlock")))}}
+    - name: env-check
+      run: {{packageManager}} run env:check:examples
+{{/if}}
 {{#if (includes addons "biome")}}
     - name: biome
       glob: "*.{js,ts,cjs,mjs,d.cts,d.mts,jsx,tsx,json,jsonc}"

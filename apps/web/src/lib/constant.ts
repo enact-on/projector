@@ -881,6 +881,14 @@ export const TECH_OPTIONS: TechOptions = {
       default: false,
     },
     {
+      id: "env-check",
+      name: "Env check",
+      description: "Lint .env files against a Zod spec with env:check",
+      icon: "",
+      color: "from-lime-500 to-green-700",
+      default: false,
+    },
+    {
       id: "varlock",
       name: "Varlock",
       description: "Environment schemas, validation, and typed accessors",

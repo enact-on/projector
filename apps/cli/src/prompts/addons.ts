@@ -131,6 +131,10 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
       label = "Cloudflare Turnstile";
       hint = "CAPTCHA on Better Auth sign-up and sign-in (Cloudflare + Alchemy)";
       break;
+    case "env-check":
+      label = "Env check";
+      hint = "Lint .env files against a Zod spec with env:check";
+      break;
     case "varlock":
       label = "Varlock";
       hint = "Validate environment variables and generate typed accessors";
@@ -155,7 +159,7 @@ const ADDON_GROUPS = {
   Observability: ["evlog", "axiom", "sentry"],
   Analytics: ["posthog"],
   Security: ["turnstile"],
-  Configuration: ["varlock"],
+  Configuration: ["varlock", "env-check"],
   "AI & Agent Tools": ["skills", "mcp"],
 };
 
@@ -275,7 +279,8 @@ export async function getAddonsToAdd(config: AddonProjectConfig) {
         addon !== "sentry" &&
         addon !== "posthog" &&
         !isProviderAddon(addon) &&
-        addon !== "varlock",
+        addon !== "varlock" &&
+        addon !== "env-check",
     ),
     frontendArray,
     config.addons,

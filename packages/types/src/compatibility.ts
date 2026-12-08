@@ -167,6 +167,7 @@ export const ADDON_COMPATIBILITY = {
   "neon-buckets": [],
   "prisma-buckets": [],
   varlock: [],
+  "env-check": [],
   none: [],
 } as const;
 

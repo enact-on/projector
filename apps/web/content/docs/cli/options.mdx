@@ -480,6 +480,7 @@ Additional features to include:
 - `skills`: Install AI agent skills for coding assistants (Cursor, Claude Code, GitHub Copilot, etc.)
 - `evlog`: Structured request logging for Hono, Express, Fastify, Elysia, or fullstack web backends
 - `varlock`: Environment schemas, validation, and typed accessors (select during project creation)
+- `env-check`: Zod spec per app and an `env:check` script that lints `.env` files against it (select during project creation)
 - `axiom`: Managed Axiom observability through Evlog and Alchemy (select during project creation)
 - `sentry`: Sentry error monitoring, tracing, and session replay through Sentry's framework SDKs (select during project creation)
 - `posthog`: PostHog product analytics, session recording, and feature flags (select during project creation)
@@ -510,6 +511,19 @@ The `posthog` addon initializes PostHog in the browser with its official SDKs: `
 Set `<public prefix>POSTHOG_PROJECT_TOKEN` in `apps/web/.env`; PostHog stays disabled while it is empty. `<public prefix>POSTHOG_HOST` defaults to the US cloud (`https://us.i.posthog.com`). The addon requires a web frontend and is creation-only.
 
 An app added with `generate app` inherits both addons when it is a web app; backend and mobile apps skip them.
+
+### Env check
+
+The `env-check` addon writes `src/env.schema.ts` in each app: a Zod object that declares every variable the stack uses, with types (URLs, a 32-character minimum for `BETTER_AUTH_SECRET`, optional telemetry keys). The server's `src/env.runtime.ts` validates each variable against it on first read.
+
+`env:check` lints each app's `.env`, `.env.local` and `.env.example` against the spec. It reports:
+
+- missing and undeclared variables;
+- values that fail the schema;
+- dotenv formatting problems: spaces around `=`, duplicate keys, lowercase keys, unquoted values with spaces, trailing whitespace;
+- non-public values committed to `.env.example`.
+
+`env:check:examples` skips the real values, so it also runs in CI and in the Husky or Lefthook pre-commit hook. With `varlock`, `env:check` runs `varlock load` against each app's `.env.schema` instead. The addon is creation-only.
 
 ## Examples
 

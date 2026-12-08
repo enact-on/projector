@@ -95,6 +95,7 @@ export const AddonsSchema = z
     "neon-buckets",
     "prisma-buckets",
     "varlock",
+    "env-check",
     "none",
   ])
   .describe("Additional addons");

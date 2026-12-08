@@ -275,6 +275,7 @@ Bun's automatic env loading is disabled in \`bunfig.toml\`; the framework integr
 Run standalone Node/Bun tools that use Varlock from the owning app directory so they load that app's schema and env files. \`env:generate\` only generates TypeScript files; it does not initialize environment values in a subsequent command.`
     : "Each app owns its environment variables. Use its `.env.example` as a reference and put local values in the ignored `.env` file. Browser values use the framework’s public env API. Supply server values through your deployment environment or the app’s env files."
 }
+${generateEnvCheckSection(addons, packageManagerRunCmd)}
 
 ${
   addons.includes("pwa") && hasReactRouter
@@ -1352,4 +1353,23 @@ function getVercelScriptNames(
     deployProd: `${deploy}:prod`,
     deployCheck: "deploy:check",
   };
+}
+
+function generateEnvCheckSection(addons: ProjectConfig["addons"], runCmd: string): string {
+  if (!addons.includes("env-check")) return "";
+  if (addons.includes("varlock")) {
+    return `
+Run \`${runCmd} env:check\` to validate every app's resolved environment against its \`.env.schema\` with \`varlock load\`.
+`;
+  }
+  return `
+### Env check
+
+Each app declares its variables in \`src/env.schema.ts\`, a Zod object. Server code reads them through \`src/env.runtime.ts\`, which validates each variable the first time it is used.
+
+- \`${runCmd} env:check\` lints \`.env\`, \`.env.local\` and \`.env.example\`. It reports missing, undeclared, malformed or duplicate variables, and secrets committed to \`.env.example\`.
+- \`${runCmd} env:check:examples\` checks only \`.env.example\` and formatting, so it runs where \`.env\` is absent (git hooks and CI).
+
+When you add a variable, declare it in \`src/env.schema.ts\` and add it to \`.env.example\` with an empty value.
+`;
 }

@@ -9,6 +9,7 @@ import {
   writeDefaultPublicEnv,
   writeDefaultServerEnv,
 } from "./default-env";
+import { hasEnvCheck, writeEnvCheckScripts, writeEnvSpec } from "./env-check";
 
 type Package = {
   scripts?: Record<string, string>;
@@ -253,6 +254,7 @@ export function processEnvironment(
   const server = config.backend === "self" ? "apps/web" : "apps/server";
   const hasVarlock = config.addons.includes("varlock");
   const commands: string[] = [];
+  const varlockApps: string[] = [];
   const allKeys = new Set([
     "NODE_ENV",
     "CI",
@@ -285,6 +287,7 @@ export function processEnvironment(
       vfs.writeFile(`${app}/.env.example`, [...keys].map((key) => `${key}=\n`).join(""));
       vfs.writeFile(ignore, `${vfs.readFile(ignore) ?? ""}\n!.env.example\n`);
       writeDefaultPublicEnv(vfs, app, keys, config);
+      if (hasEnvCheck(config)) writeEnvSpec(vfs, app, keys, config);
       if (
         app === server &&
         config.backend !== "none" &&
@@ -304,6 +307,7 @@ export function processEnvironment(
     pkg.scripts = { ...pkg.scripts, "env:generate": "varlock codegen" };
     vfs.writeJson(`${app}/package.json`, pkg);
     commands.push(`varlock codegen --path ./${app}/`);
+    varlockApps.push(app);
     vfs.writeFile(ignore, `${vfs.readFile(ignore) ?? ""}\n!.env.schema\n/src/${envFile}\n`);
   }
   if (hasVarlock && vfs.exists("packages/db/package.json")) {
@@ -326,6 +330,7 @@ export function processEnvironment(
     processCloudflarePublicEnv(vfs, config);
     vfs.writeFile("bunfig.toml", `env = false\n${vfs.readFile("bunfig.toml") ?? ""}`);
   }
+  if (hasEnvCheck(config)) writeEnvCheckScripts(vfs, config, varlockApps);
   const root = vfs.readJson<Package>("package.json")!;
   root.scripts ??= {};
   if (commands.length) {
