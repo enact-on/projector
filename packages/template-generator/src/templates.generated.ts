@@ -17348,6 +17348,16 @@ const apiHandler = new OpenAPIHandler(appRouter, {
 {{/if}}
 		}),
 	)
+	.onError(({ code, error }) => {
+		if (code === "NOT_FOUND") {
+			return Response.json({ error: "Not Found" }, { status: 404 });
+		}
+		// Validation and parse errors keep Elysia's default 4xx responses.
+		if (code === "UNKNOWN" || code === "INTERNAL_SERVER_ERROR") {
+			console.error(error);
+			return Response.json({ error: "Internal Server Error" }, { status: 500 });
+		}
+	})
 {{#if (and (eq auth "better-auth") (eq payments "polar") (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")))}}
 	.get("{{apiPrefix webDeploy serverDeploy}}/polar/success", ({ request, status }) => {
 		const nativeAppUrl = "{{projectName}}://";
@@ -17656,12 +17666,27 @@ app.get("/", (_req, res) => {
 	res.status(200).send("OK");
 });
 
+// Registered after every route: unmatched requests get a JSON 404.
+app.use((_req, res) => {
+	res.status(404).json({ error: "Not Found" });
+});
+
+const errorHandler: express.ErrorRequestHandler = (error, _req, res, next) => {
+	if (res.headersSent) {
+		next(error);
+		return;
+	}
+	console.error(error);
+	res.status(500).json({ error: "Internal Server Error" });
+};
+app.use(errorHandler);
+
 app.listen({{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}}, () => {
 	console.log("Server is running on http://localhost:3000");
 });
 `],
   ["backend/server/fastify/src/index.ts.hbs", `{{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}import { desktopOrigins, ENV } from "./env.server";{{else}}import { ENV } from "./env.server";{{/if}}
-import Fastify from "fastify";
+import Fastify, { type FastifyError } from "fastify";
 import fastifyCors from "@fastify/cors";
 
 {{#if (eq api "trpc")}}
@@ -17903,6 +17928,21 @@ fastify.get('/', async () => {
 	return 'OK';
 });
 
+fastify.setNotFoundHandler((_request, reply) => {
+	reply.code(404).send({ error: "Not Found" });
+});
+
+fastify.setErrorHandler<FastifyError>((error, request, reply) => {
+	const statusCode = error.statusCode ?? 500;
+	if (statusCode >= 500) {
+		request.log.error(error);
+		reply.code(statusCode).send({ error: "Internal Server Error" });
+		return;
+	}
+	// Client errors (validation, bad JSON, 4xx thrown on purpose) keep their message.
+	reply.code(statusCode).send({ error: error.message });
+});
+
 fastify.listen({ port: {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}}{{#if (or (eq serverDeploy "docker") (eq serverDeploy "prisma"))}}, host: "0.0.0.0"{{/if}} }, (err) => {
 	if (err) {
 		fastify.log.error(err);
@@ -17943,6 +17983,7 @@ import { sentry } from "@sentry/hono/bun";
 {{/if}}
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { HTTPException } from "hono/http-exception";
 import { logger } from "hono/logger";
 {{#if (and (eq runtime "workers") (includes addons "cloudflare-queues"))}}
 import { handleQueue } from "./cloudflare/queue";
@@ -18155,6 +18196,17 @@ app.post("{{apiPrefix webDeploy serverDeploy}}/ai", async (c) => {
 
 app.get("/", (c) => {
 	return c.text("OK");
+});
+
+app.notFound((c) => c.json({ error: "Not Found" }, 404));
+
+app.onError((error, c) => {
+	// Errors thrown on purpose (\`throw new HTTPException(401)\`) carry their own response.
+	if (error instanceof HTTPException) {
+		return error.getResponse();
+	}
+	console.error(error);
+	return c.json({ error: "Internal Server Error" }, 500);
 });
 
 {{#if (eq runtime "lambda")}}
@@ -34398,7 +34450,41 @@ initOpenNextCloudflareForDev();
 
 export default config;
 `],
+  ["frontend/react/next/src/app/error.tsx.hbs", `"use client";
+
+import { useEffect } from "react";
+
+import RouteError from "@/components/route-error";
+
+// Error boundary for every route segment below the root layout.
+export default function ErrorPage({ error, retry }: { error: unknown; retry: () => void }) {
+  useEffect(() => {
+    console.error(error);
+  }, [error]);
+
+  return <RouteError error={error} onRetry={retry} />;
+}
+`],
   ["frontend/react/next/src/app/favicon.ico", `[Binary file]`],
+  ["frontend/react/next/src/app/global-error.tsx.hbs", `"use client";
+
+import "../index.css";
+
+// Rendered when the root layout itself throws. It replaces the root layout,
+// so it renders its own <html> and <body>.
+export default function GlobalError({ retry }: { error: unknown; retry: () => void }) {
+  return (
+    <html lang="en">
+      <body className="flex min-h-svh flex-col items-center justify-center gap-4 p-4 antialiased">
+        <h1 className="text-2xl font-semibold">Something went wrong</h1>
+        <button type="button" className="underline underline-offset-4" onClick={() => retry()}>
+          Try again
+        </button>
+      </body>
+    </html>
+  );
+}
+`],
   ["frontend/react/next/src/app/layout.tsx.hbs", `import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "../index.css";
@@ -34506,6 +34592,12 @@ export default function RootLayout({
 	);
 }
 {{/if}}
+`],
+  ["frontend/react/next/src/app/not-found.tsx.hbs", `import NotFound from "@/components/not-found";
+
+export default function NotFoundPage() {
+  return <NotFound />;
+}
 `],
   ["frontend/react/next/src/app/page.tsx.hbs", `"use client"
 {{#if (eq backend "convex")}}
@@ -34905,6 +34997,8 @@ export { useTheme } from "@wrksz/themes/client";
 import type { Route } from "./+types/root";
 import "./index.css";
 import Header from "./components/header";
+import NotFound from "./components/not-found";
+import RouteError from "./components/route-error";
 import { ThemeProvider } from "./components/theme-provider";
 import { ThemeScript } from "@wrksz/themes/script";
 import { Toaster } from "@{{projectName}}/ui/components/sonner";
@@ -35186,30 +35280,13 @@ export default function App() {
 {{/if}}
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
-  let message = "Oops!";
-  let details = "An unexpected error occurred.";
-  let stack: string | undefined;
-  if (isRouteErrorResponse(error)) {
-    message = error.status === 404 ? "404" : "Error";
-    details =
-      error.status === 404
-        ? "The requested page could not be found."
-        : error.statusText || details;
-  } else if (import.meta.env.DEV && error && error instanceof Error) {
-    details = error.message;
-    stack = error.stack;
+  if (isRouteErrorResponse(error) && error.status === 404) {
+    return <NotFound />;
   }
-  return (
-    <main className="pt-16 p-4 container mx-auto">
-      <h1>{message}</h1>
-      <p>{details}</p>
-      {stack && (
-        <pre className="w-full p-4 overflow-x-auto">
-          <code>{stack}</code>
-        </pre>
-      )}
-    </main>
-  );
+  const thrown = isRouteErrorResponse(error)
+    ? new Error(error.statusText || \`Request failed with status \${error.status}\`)
+    : error;
+  return <RouteError error={thrown} onRetry={() => window.location.reload()} />;
 }
 `],
   ["frontend/react/react-router/src/routes.ts", `import { type RouteConfig } from "@react-router/dev/routes";
@@ -35491,6 +35568,8 @@ import { useEffect } from "react";
 import { setClerkAuthTokenGetter } from "@/utils/clerk-auth";
 {{/if}}
 import Loader from "./components/loader";
+import NotFound from "./components/not-found";
+import { RouterErrorComponent } from "./components/route-error";
 {{#if (includes addons "posthog")}}
 import { posthog } from "./lib/posthog";
 {{/if}}
@@ -35544,6 +35623,8 @@ const router = createRouter({
   defaultPreload: "intent",
   scrollRestoration: true,
   defaultPendingComponent: () => <Loader />,
+  defaultErrorComponent: RouterErrorComponent,
+  defaultNotFoundComponent: NotFound,
   {{#if (eq api "orpc")}}
   context: { orpc, queryClient },
   Wrap: function WrapComponent({ children }: { children: React.ReactNode }) {
@@ -35961,10 +36042,14 @@ import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query
 import { ConvexQueryClient } from "@convex-dev/react-query";
 import { routeTree } from "./routeTree.gen";
 import Loader from "./components/loader";
+import NotFound from "./components/not-found";
+import { RouterErrorComponent } from "./components/route-error";
 import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{else}}
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import Loader from "./components/loader";
+import NotFound from "./components/not-found";
+import { RouterErrorComponent } from "./components/route-error";
 import { routeTree } from "./routeTree.gen";
 {{#if (eq api "trpc")}}
 import { QueryCache, QueryClient } from "@tanstack/react-query";
@@ -36015,7 +36100,8 @@ export function getRouter() {
 		routeTree,
 		defaultPreload: "intent",
 		defaultPendingComponent: () => <Loader />,
-		defaultNotFoundComponent: () => <div>Not Found</div>,
+		defaultErrorComponent: RouterErrorComponent,
+		defaultNotFoundComponent: NotFound,
 		context: { queryClient, convexQueryClient },
 	});
 
@@ -36115,7 +36201,8 @@ export const getRouter = () => {
 		context: {},
 {{/if}}
 		defaultPendingComponent: () => <Loader />,
-		defaultNotFoundComponent: () => <div>Not Found</div>,
+		defaultErrorComponent: RouterErrorComponent,
+		defaultNotFoundComponent: NotFound,
 {{#if (eq api "trpc")}}
 		Wrap: ({ children }) => (
 			<TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
@@ -36797,6 +36884,92 @@ export default function Loader() {
     </div>
   );
 }
+`],
+  ["frontend/react/web-base/src/components/not-found.tsx.hbs", `{{#if (includes frontend "next")}}
+import Link from "next/link";
+{{else if (includes frontend "react-router")}}
+import { Link } from "react-router";
+{{else}}
+import { Link } from "@tanstack/react-router";
+{{/if}}
+
+/** Rendered when no route matches the requested URL. */
+export default function NotFound() {
+  return (
+    <main className="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+      <h1 className="text-2xl font-semibold">Page not found</h1>
+      <p className="text-muted-foreground">The page you are looking for does not exist.</p>
+      <div>
+        <Link {{#if (includes frontend "next")}}href{{else}}to{{/if}}="/" className="underline underline-offset-4">
+          Go home
+        </Link>
+      </div>
+    </main>
+  );
+}
+`],
+  ["frontend/react/web-base/src/components/route-error.tsx.hbs", `{{#if (includes frontend "next")}}
+"use client";
+
+{{/if}}
+{{#if (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}
+import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
+{{/if}}
+import { Button } from "@{{projectName}}/ui/components/button";
+
+type RouteErrorProps = {
+  /** The value that was thrown. It is not always an \`Error\` instance. */
+  error: unknown;
+  /** Re-runs the failed route (refetches its data and re-renders it). */
+  onRetry?: () => void;
+};
+
+function describeError(error: unknown) {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "string") return error;
+  return "An unexpected error occurred.";
+}
+
+/** Fallback UI rendered by the router's error boundary when a route throws. */
+export default function RouteError({ error, onRetry }: RouteErrorProps) {
+  const isDev = {{#if (includes frontend "next")}}process.env.NODE_ENV !== "production"{{else}}import.meta.env.DEV{{/if}};
+  const stack = isDev && error instanceof Error ? error.stack : undefined;
+
+  return (
+    <main role="alert" className="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+      <h1 className="text-2xl font-semibold">Something went wrong</h1>
+      <p className="text-muted-foreground">
+        {isDev ? describeError(error) : "An unexpected error occurred. Please try again."}
+      </p>
+      {stack && (
+        <pre className="overflow-x-auto rounded-md border p-4 text-xs">
+          <code>{stack}</code>
+        </pre>
+      )}
+      {onRetry && (
+        <div>
+          <Button onClick={onRetry}>Try again</Button>
+        </div>
+      )}
+    </main>
+  );
+}
+{{#if (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}
+
+/** Router-wide \`defaultErrorComponent\`: retrying clears the boundary and reloads route data. */
+export function RouterErrorComponent({ error, reset }: ErrorComponentProps) {
+  const router = useRouter();
+  return (
+    <RouteError
+      error={error}
+      onRetry={() => {
+        reset();
+        void router.invalidate();
+      }}
+    />
+  );
+}
+{{/if}}
 `],
   ["frontend/react/web-base/src/index.css.hbs", `@import '@{{projectName}}/ui/globals.css';
 {{#if (includes examples "ai")}}
@@ -54210,4 +54383,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 891;
+export const TEMPLATE_COUNT = 896;

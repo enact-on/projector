@@ -1,0 +1,62 @@
+{{#if (includes frontend "next")}}
+"use client";
+
+{{/if}}
+{{#if (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}
+import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
+{{/if}}
+import { Button } from "@{{projectName}}/ui/components/button";
+
+type RouteErrorProps = {
+  /** The value that was thrown. It is not always an `Error` instance. */
+  error: unknown;
+  /** Re-runs the failed route (refetches its data and re-renders it). */
+  onRetry?: () => void;
+};
+
+function describeError(error: unknown) {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "string") return error;
+  return "An unexpected error occurred.";
+}
+
+/** Fallback UI rendered by the router's error boundary when a route throws. */
+export default function RouteError({ error, onRetry }: RouteErrorProps) {
+  const isDev = {{#if (includes frontend "next")}}process.env.NODE_ENV !== "production"{{else}}import.meta.env.DEV{{/if}};
+  const stack = isDev && error instanceof Error ? error.stack : undefined;
+
+  return (
+    <main role="alert" className="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+      <h1 className="text-2xl font-semibold">Something went wrong</h1>
+      <p className="text-muted-foreground">
+        {isDev ? describeError(error) : "An unexpected error occurred. Please try again."}
+      </p>
+      {stack && (
+        <pre className="overflow-x-auto rounded-md border p-4 text-xs">
+          <code>{stack}</code>
+        </pre>
+      )}
+      {onRetry && (
+        <div>
+          <Button onClick={onRetry}>Try again</Button>
+        </div>
+      )}
+    </main>
+  );
+}
+{{#if (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}
+
+/** Router-wide `defaultErrorComponent`: retrying clears the boundary and reloads route data. */
+export function RouterErrorComponent({ error, reset }: ErrorComponentProps) {
+  const router = useRouter();
+  return (
+    <RouteError
+      error={error}
+      onRetry={() => {
+        reset();
+        void router.invalidate();
+      }}
+    />
+  );
+}
+{{/if}}

@@ -11,6 +11,8 @@ import { useEffect } from "react";
 import { setClerkAuthTokenGetter } from "@/utils/clerk-auth";
 {{/if}}
 import Loader from "./components/loader";
+import NotFound from "./components/not-found";
+import { RouterErrorComponent } from "./components/route-error";
 {{#if (includes addons "posthog")}}
 import { posthog } from "./lib/posthog";
 {{/if}}
@@ -64,6 +66,8 @@ const router = createRouter({
   defaultPreload: "intent",
   scrollRestoration: true,
   defaultPendingComponent: () => <Loader />,
+  defaultErrorComponent: RouterErrorComponent,
+  defaultNotFoundComponent: NotFound,
   {{#if (eq api "orpc")}}
   context: { orpc, queryClient },
   Wrap: function WrapComponent({ children }: { children: React.ReactNode }) {

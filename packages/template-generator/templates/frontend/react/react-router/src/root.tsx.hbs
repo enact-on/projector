@@ -9,6 +9,8 @@ import {
 import type { Route } from "./+types/root";
 import "./index.css";
 import Header from "./components/header";
+import NotFound from "./components/not-found";
+import RouteError from "./components/route-error";
 import { ThemeProvider } from "./components/theme-provider";
 import { ThemeScript } from "@wrksz/themes/script";
 import { Toaster } from "@{{projectName}}/ui/components/sonner";
@@ -290,28 +292,11 @@ export default function App() {
 {{/if}}
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
-  let message = "Oops!";
-  let details = "An unexpected error occurred.";
-  let stack: string | undefined;
-  if (isRouteErrorResponse(error)) {
-    message = error.status === 404 ? "404" : "Error";
-    details =
-      error.status === 404
-        ? "The requested page could not be found."
-        : error.statusText || details;
-  } else if (import.meta.env.DEV && error && error instanceof Error) {
-    details = error.message;
-    stack = error.stack;
+  if (isRouteErrorResponse(error) && error.status === 404) {
+    return <NotFound />;
   }
-  return (
-    <main className="pt-16 p-4 container mx-auto">
-      <h1>{message}</h1>
-      <p>{details}</p>
-      {stack && (
-        <pre className="w-full p-4 overflow-x-auto">
-          <code>{stack}</code>
-        </pre>
-      )}
-    </main>
-  );
+  const thrown = isRouteErrorResponse(error)
+    ? new Error(error.statusText || `Request failed with status ${error.status}`)
+    : error;
+  return <RouteError error={thrown} onRetry={() => window.location.reload()} />;
 }
