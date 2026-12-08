@@ -469,6 +469,7 @@ Additional features to include:
 - `lefthook`: Git hooks with Lefthook
 - `husky`: Git hooks with Husky
 - `commitlint`: Conventional Commits checked in the commit-msg hook (requires `husky` or `lefthook`)
+- `boundaries`: JS Boundaries architecture rules for the monorepo, run with `lint:architecture`
 - `turborepo`: Turborepo monorepo setup
 - `nx`: Nx monorepo setup
 - `vite-plus`: Vite+ unified toolchain, workspace task runner, linting, formatting, and optional native Git hooks
@@ -512,6 +513,17 @@ The `posthog` addon initializes PostHog in the browser with its official SDKs: `
 Set `<public prefix>POSTHOG_PROJECT_TOKEN` in `apps/web/.env`; PostHog stays disabled while it is empty. `<public prefix>POSTHOG_HOST` defaults to the US cloud (`https://us.i.posthog.com`). The addon requires a web frontend and is creation-only.
 
 An app added with `generate app` inherits both addons when it is a web app; backend and mobile apps skip them.
+
+### JS Boundaries
+
+The `boundaries` addon writes `eslint.architecture.config.js` and a `lint:architecture` script. They use [JS Boundaries](https://www.jsboundaries.dev) (`eslint-plugin-boundaries`) to enforce the monorepo's architecture:
+
+- Apps never import each other, and packages never import apps.
+- Packages are layered: `ui` and `db` are leaves, `auth` may use `db`, `api` may use `auth` and `db`, and server packages never import `ui`.
+- Code that runs on the client imports `api`, `auth`, `db` and `email` with `import type` only. Runtime imports are allowed only from client-safe entries: `api/schemas/*` for the shared Zod schemas and `auth/client`. Client code means the web app when the backend is separate, the native app, and components of a fullstack web app.
+- Inside an app, components never import route modules, and `lib/`, `utils/` and `hooks/` import neither.
+
+The config is standalone and runs next to Biome, Oxlint, Ultracite or the ESLint addon without changing their setup. It checks TypeScript files; `.vue`, `.svelte` and `.astro` files are not parsed.
 
 ### commitlint
 

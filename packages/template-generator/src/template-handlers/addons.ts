@@ -5,6 +5,7 @@ import {
 } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
+import { writeArchitectureLintConfig } from "../processors/architecture-lint";
 import { type TemplateData, processTemplatesFromPrefix } from "./utils";
 
 export async function processAddonTemplates(
@@ -64,6 +65,11 @@ export async function processAddonTemplates(
       if (config.frontend.includes("nuxt")) {
         processTemplatesFromPrefix(vfs, templates, "addons/turnstile/nuxt", "", config);
       }
+      continue;
+    }
+
+    if (addon === "boundaries") {
+      writeArchitectureLintConfig(vfs, config);
       continue;
     }
 

@@ -169,6 +169,7 @@ export const ADDON_COMPATIBILITY = {
   varlock: [],
   "env-check": [],
   commitlint: [],
+  boundaries: [],
   none: [],
 } as const;
 

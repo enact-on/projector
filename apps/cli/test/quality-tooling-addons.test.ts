@@ -129,3 +129,73 @@ describe("commitlint addon", () => {
     expect(await fs.pathExists(join(projectDir, "commitlint.config.js"))).toBe(false);
   });
 });
+
+describe("boundaries addon", () => {
+  it("writes the architecture config with the project scope and plugin placeholders", async () => {
+    const files = await generate({ addons: ["turborepo", "boundaries"] });
+    const architecture = file(files, "eslint.architecture.config.js");
+    expect(architecture).toContain('const SCOPE = "@quality-test";');
+    // Handlebars must not consume the plugin's own placeholders.
+    expect(architecture).toContain('"!{{ from.element.captured.app }}"');
+    expect(architecture).toContain("{{ dependency.source }}");
+    const pkg = JSON.parse(file(files, "package.json")) as {
+      scripts: Record<string, string>;
+      devDependencies: Record<string, string>;
+    };
+    expect(pkg.scripts["lint:architecture"]).toBe(
+      "eslint --config eslint.architecture.config.js .",
+    );
+    expect(Object.keys(pkg.devDependencies)).toEqual(
+      expect.arrayContaining([
+        "eslint",
+        "@typescript-eslint/parser",
+        "eslint-plugin-boundaries",
+        "eslint-import-resolver-typescript",
+      ]),
+    );
+  });
+
+  it("treats the web app as client code only when the backend is separate", async () => {
+    const separate = file(
+      await generate({ addons: ["turborepo", "boundaries"] }),
+      "eslint.architecture.config.js",
+    );
+    expect(separate).toContain('const CLIENT_APPS = "web";');
+    expect(separate).not.toContain('type: "app-components", captured: { app: "web" }');
+
+    const fullstack = file(
+      await generate({
+        frontend: ["next"],
+        backend: "self",
+        runtime: "none",
+        addons: ["turborepo", "boundaries"],
+      }),
+      "eslint.architecture.config.js",
+    );
+    expect(fullstack).toContain('const CLIENT_APPS = "__none__";');
+    expect(fullstack).toContain('type: "app-components", captured: { app: "web" }');
+
+    const withNative = file(
+      await generate({
+        frontend: ["tanstack-router", "native-bare"],
+        addons: ["turborepo", "boundaries"],
+      }),
+      "eslint.architecture.config.js",
+    );
+    expect(withNative).toContain('const CLIENT_APPS = "{web,native}";');
+  });
+
+  it("is added to an existing project with the right client apps", async () => {
+    const projectDir = await createOnDisk("boundaries-add", ["turborepo"]);
+    const added = await add({ projectDir, addons: ["boundaries"], install: false });
+    expect(added.success).toBe(true);
+    const architecture = await fs.readFile(
+      join(projectDir, "eslint.architecture.config.js"),
+      "utf8",
+    );
+    expect(architecture).toContain('const CLIENT_APPS = "web";');
+    const pkg = await fs.readJson(join(projectDir, "package.json"));
+    expect(pkg.scripts["lint:architecture"]).toBeDefined();
+    expect(pkg.devDependencies["eslint-plugin-boundaries"]).toBeDefined();
+  });
+});

@@ -97,6 +97,7 @@ export const AddonsSchema = z
     "varlock",
     "env-check",
     "commitlint",
+    "boundaries",
     "none",
   ])
   .describe("Additional addons");

@@ -129,6 +129,9 @@ export const dependencyVersionMap = {
   globals: "^17.12.0",
 
   husky: "^9.1.7",
+  "@typescript-eslint/parser": "^8.70.1",
+  "eslint-plugin-boundaries": "^7.4.5",
+  "eslint-import-resolver-typescript": "^4.4.6",
   "@commitlint/cli": "^21.3.0",
   "@commitlint/config-conventional": "^21.3.0",
   lefthook: "^2.2.2",

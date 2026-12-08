@@ -490,6 +490,23 @@ const buildSamples: BuildSample[] = [
     },
   },
   {
+    name: "tanstack-router-hono-quality-tooling",
+    packageManagers: ["bun"],
+    config: {
+      ...baseConfig,
+      frontend: ["tanstack-router"],
+      backend: "hono",
+      runtime: "bun",
+      database: "sqlite",
+      orm: "drizzle",
+      api: "orpc",
+      auth: "better-auth",
+      payments: "none",
+      addons: ["turborepo", "boundaries", "env-check", "husky", "commitlint"],
+      examples: ["todo"],
+    },
+  },
+  {
     name: "next-self-prisma",
     checks: ["auth-generate"],
     config: {
@@ -502,7 +519,7 @@ const buildSamples: BuildSample[] = [
       api: "trpc",
       auth: "better-auth",
       payments: "none",
-      addons: ["turborepo"],
+      addons: ["turborepo", "boundaries"],
       examples: [],
     },
   },

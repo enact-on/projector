@@ -139,6 +139,10 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
       label = "commitlint";
       hint = "Enforce Conventional Commits on every commit message";
       break;
+    case "boundaries":
+      label = "JS Boundaries";
+      hint = "Enforce monorepo architecture rules with lint:architecture";
+      break;
     case "varlock":
       label = "Varlock";
       hint = "Validate environment variables and generate typed accessors";
@@ -157,7 +161,16 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
 
 const ADDON_GROUPS = {
   "Monorepo & Tasks": ["turborepo", "nx", "vite-plus"],
-  "Code Quality": ["biome", "oxlint", "eslint", "ultracite", "husky", "lefthook", "commitlint"],
+  "Code Quality": [
+    "biome",
+    "oxlint",
+    "eslint",
+    "ultracite",
+    "husky",
+    "lefthook",
+    "commitlint",
+    "boundaries",
+  ],
   Documentation: ["starlight", "fumadocs"],
   "Platform Extensions": ["pwa", "tauri", "electrobun", "opentui", "wxt"],
   Observability: ["evlog", "axiom", "sentry"],

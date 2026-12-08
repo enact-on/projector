@@ -897,6 +897,14 @@ export const TECH_OPTIONS: TechOptions = {
       default: false,
     },
     {
+      id: "boundaries",
+      name: "JS Boundaries",
+      description: "Enforce monorepo architecture rules with lint:architecture",
+      icon: "",
+      color: "from-indigo-500 to-blue-700",
+      default: false,
+    },
+    {
       id: "varlock",
       name: "Varlock",
       description: "Environment schemas, validation, and typed accessors",

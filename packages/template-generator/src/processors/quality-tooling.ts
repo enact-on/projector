@@ -1,7 +1,18 @@
 import type { ProjectConfig } from "@better-t-stack/types";
 
+import type { JsonValue } from "../core/json-types";
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { addPackageDependency } from "../utils/add-deps";
+import { ARCHITECTURE_CONFIG_FILE } from "./architecture-lint";
+
+type RootPackageJson = { scripts?: Record<string, string>; [key: string]: JsonValue | undefined };
+
+function addRootScripts(vfs: VirtualFileSystem, scripts: Record<string, string>): void {
+  const pkg = vfs.readJson<RootPackageJson>("package.json");
+  if (!pkg) return;
+  pkg.scripts = { ...pkg.scripts, ...scripts };
+  vfs.writeJson("package.json", pkg);
+}
 
 /**
  * Dependencies and scripts for the code-quality addons (commitlint, JS Boundaries,
@@ -14,6 +25,22 @@ export function processQualityToolingDeps(vfs: VirtualFileSystem, config: Projec
       vfs,
       packagePath: "package.json",
       devDependencies: ["@commitlint/cli", "@commitlint/config-conventional"],
+    });
+  }
+
+  if (config.addons.includes("boundaries")) {
+    addPackageDependency({
+      vfs,
+      packagePath: "package.json",
+      devDependencies: [
+        "eslint",
+        "@typescript-eslint/parser",
+        "eslint-plugin-boundaries",
+        "eslint-import-resolver-typescript",
+      ],
+    });
+    addRootScripts(vfs, {
+      "lint:architecture": `eslint --config ${ARCHITECTURE_CONFIG_FILE} .`,
     });
   }
 }

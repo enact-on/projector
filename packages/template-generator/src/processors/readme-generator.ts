@@ -294,7 +294,7 @@ ${generateDeploymentCommands(
   dbSetup,
   addons,
 )}
-${generateGitHooksSection(packageManagerRunCmd, addons)}
+${generateGitHooksSection(packageManagerRunCmd, addons)}${generateArchitectureSection(packageManagerRunCmd, addons)}
 
 ## Project Structure
 
@@ -728,6 +728,7 @@ function generateFeaturesList(
     sentry: "- **Sentry** - Error monitoring, tracing, and session replay",
     posthog: "- **PostHog** - Product analytics, session recording, and feature flags",
     commitlint: "- **commitlint** - Conventional Commits checked on every commit message",
+    boundaries: "- **JS Boundaries** - Architecture rules between apps, packages and layers",
     "env-check": "- **Env check** - `.env` files linted against each app's Zod spec",
   } satisfies Record<string, string>;
 
@@ -1379,5 +1380,21 @@ Each app declares its variables in \`src/env.schema.ts\`, a Zod object. Server c
 - \`${runCmd} env:check:examples\` checks only \`.env.example\` and formatting, so it runs where \`.env\` is absent (git hooks and CI).
 
 When you add a variable, declare it in \`src/env.schema.ts\` and add it to \`.env.example\` with an empty value.
+`;
+}
+
+function generateArchitectureSection(runCmd: string, addons: ProjectConfig["addons"]): string {
+  if (!addons.includes("boundaries")) return "";
+  return `## Architecture Rules
+
+\`${runCmd} lint:architecture\` checks imports against the rules in \`eslint.architecture.config.js\`, using [JS Boundaries](https://www.jsboundaries.dev):
+
+- Apps never import each other, and packages never import apps.
+- \`packages/ui\` and \`packages/db\` are leaves. \`packages/auth\` may use \`db\`, and \`packages/api\` may use \`auth\` and \`db\`. Server packages never import \`ui\`.
+- Client code imports server packages with \`import type\` only. The exceptions are client-safe entries such as \`@<project>/api/schemas/*\` and \`@<project>/auth/client\`.
+- Inside an app, components never import routes, and \`lib/\`, \`utils/\` and \`hooks/\` import neither.
+
+Run it in CI. Edit the policies in the config to fit your architecture. Only TypeScript files are checked; \`.vue\`, \`.svelte\` and \`.astro\` files are not parsed.
+
 `;
 }
