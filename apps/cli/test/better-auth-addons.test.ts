@@ -145,6 +145,8 @@ describe("Better Auth plugin addons", () => {
     expect(webPackage.dependencies).toHaveProperty("react-qr-code");
     const authPackage = JSON.parse(files.get("packages/auth/package.json") ?? "{}");
     expect(authPackage.dependencies).toHaveProperty("@better-auth/passkey");
+    // createAuth's declarations reference its types, so packages/auth must resolve it directly.
+    expect(authPackage.dependencies).toHaveProperty("@simplewebauthn/server");
 
     const serverEnv = files.get("apps/server/.env") ?? "";
     expect(serverEnv).toContain("RECAPTCHA_SECRET_KEY=");

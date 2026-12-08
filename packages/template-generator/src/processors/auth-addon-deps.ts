@@ -14,7 +14,11 @@ export function processAuthAddonDeps(vfs: VirtualFileSystem, config: ProjectConf
 
   if (vfs.exists(AUTH_PACKAGE)) {
     const dependencies: AvailableDependencies[] = [];
-    if (addons.includes("auth-passkey")) dependencies.push("@better-auth/passkey");
+    if (addons.includes("auth-passkey")) {
+      // createAuth's inferred type names @simplewebauthn/server types. Declaring it lets
+      // `tsc -b` emit declarations under isolated installs, where it is otherwise unreachable.
+      dependencies.push("@better-auth/passkey", "@simplewebauthn/server");
+    }
     const usesEmailPackage =
       addons.some((addon) => AUTH_EMAIL_ADDONS.includes(addon)) &&
       vfs.exists(EMAIL_PACKAGE) &&
