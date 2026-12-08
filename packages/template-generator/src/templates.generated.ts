@@ -43684,7 +43684,9 @@ dev-dist
 import Link from "next/link";
 {{else if (includes frontend "react-router")}}
 import { NavLink } from "react-router";
-{{else if (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}
+{{else if (includes frontend "tanstack-start")}}
+import { ClientOnly, Link } from "@tanstack/react-router";
+{{else if (includes frontend "tanstack-router")}}
 import { Link } from "@tanstack/react-router";
 {{/if}}
 import { ModeToggle } from "./mode-toggle";
@@ -43749,7 +43751,14 @@ export default function Header() {
           })}
         </nav>
         <div className="flex items-center gap-2">
+          {{#if (includes frontend "tanstack-start")}}
+          {/* The menu renders only in the browser: server-rendering it breaks SSR. */}
+          <ClientOnly fallback={<div className="size-8" />}>
+            <ModeToggle />
+          </ClientOnly>
+          {{else}}
           <ModeToggle />
+          {{/if}}
           {{#if (and (eq auth "better-auth") (ne backend "convex"))}}
           <UserMenu />
           {{/if}}

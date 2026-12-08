@@ -166,7 +166,11 @@ describe("theme provider migration to @wrksz/themes", () => {
       expect(root).toContain("suppressHydrationWarning");
       expect(root).not.toContain('className="dark"');
 
-      expect(files.get("apps/web/src/components/header.tsx")).toContain("<ModeToggle />");
+      // Base UI's menu breaks Nitro SSR (a second React copy), so the toggle
+      // renders only in the browser.
+      const header = files.get("apps/web/src/components/header.tsx");
+      expect(header).toContain("<ClientOnly");
+      expect(header).toContain("<ModeToggle />");
       expect(files.get("apps/web/src/components/mode-toggle.tsx")).toBeDefined();
 
       expectNoNextThemes(files);
