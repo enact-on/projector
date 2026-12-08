@@ -18,6 +18,7 @@ import {
   processEnvVariables,
   processPortlessMode,
 } from "./processors";
+import { processDesignSystem } from "./processors/design-md-generator";
 import { processEnvironment } from "./processors/env-config";
 import { createHttpShadcnRegistryClient, resolveShadcnTheme } from "./shadcn";
 import type { GenerationContext } from "./shadcn/context";
@@ -163,6 +164,9 @@ export async function generate(
         resolvedShadcn === undefined ? {} : { shadcn: resolvedShadcn };
 
       await runProjectPipeline(vfs, templates, config, context);
+      // Fresh projects only: `generate app` reuses the pipeline on an existing
+      // project and must not overwrite a DESIGN.md the user has edited.
+      processDesignSystem(vfs, templates, config);
       processCatalogs(vfs, config);
       processVercelConfig(vfs, config);
       processReadme(vfs, config);

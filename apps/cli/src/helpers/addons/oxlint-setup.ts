@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { DESIGN_CHECK_COMMAND, DESIGN_CHECK_SCRIPT_PATH } from "@better-t-stack/template-generator";
 import { Result } from "better-result";
 import { $ } from "execa";
 import fs from "fs-extra";
@@ -26,9 +27,14 @@ export async function setupOxlint(
       if (await fs.pathExists(packageJsonPath)) {
         const packageJson = await fs.readJson(packageJsonPath);
 
+        // Projects with the shared UI package get a DESIGN.md token check; run it
+        // last so it sees the formatted file.
+        const hasDesignCheck = await fs.pathExists(path.join(projectDir, DESIGN_CHECK_SCRIPT_PATH));
         packageJson.scripts = {
           ...packageJson.scripts,
-          check: "oxlint && oxfmt --write",
+          check: hasDesignCheck
+            ? `oxlint && oxfmt --write && ${DESIGN_CHECK_COMMAND}`
+            : "oxlint && oxfmt --write",
         };
 
         await fs.writeJson(packageJsonPath, packageJson, { spaces: 2 });
