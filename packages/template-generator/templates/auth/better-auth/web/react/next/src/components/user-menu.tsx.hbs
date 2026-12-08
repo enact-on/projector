@@ -41,6 +41,27 @@ export default function UserMenu() {
           <DropdownMenuLabel>My Account</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem>{session.user.email}</DropdownMenuItem>
+{{#if (hasAuthPlugin addons)}}
+          <DropdownMenuItem onClick={() => router.push("/settings")}>Settings</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+          <DropdownMenuItem onClick={() => router.push("/organization")}>Organization</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+          {session.user.role?.split(",").includes("admin") ? (
+            <DropdownMenuItem onClick={() => router.push("/admin")}>Admin</DropdownMenuItem>
+          ) : null}
+          {session.session.impersonatedBy ? (
+            <DropdownMenuItem
+              onClick={async () => {
+                await authClient.admin.stopImpersonating();
+                window.location.assign("/admin");
+              }}
+            >
+              Stop impersonating
+            </DropdownMenuItem>
+          ) : null}
+{{/if}}
           <DropdownMenuItem
             variant="destructive"
             onClick={() => {

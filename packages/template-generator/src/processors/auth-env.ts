@@ -1,0 +1,57 @@
+import { AUTH_EMAIL_ADDONS, type ProjectConfig } from "@better-t-stack/types";
+
+/** Google's published reCAPTCHA v2 test keys: every check passes, for local development only. */
+export const RECAPTCHA_TEST_SITE_KEY = "6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI";
+export const RECAPTCHA_TEST_SECRET_KEY = "6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe";
+
+type AuthEnvConfig = Pick<ProjectConfig, "auth" | "addons" | "payments" | "emailDeploy">;
+
+export type AuthAddonEnvVar = {
+  key: string;
+  value: string;
+  /** Optional keys switch a feature off while empty instead of failing startup. */
+  optional: boolean;
+};
+
+/** Server environment variables the Better Auth plugin addons read. */
+export function getAuthAddonServerEnv(config: AuthEnvConfig): AuthAddonEnvVar[] {
+  if (config.auth !== "better-auth") return [];
+  const { addons } = config;
+  const vars: AuthAddonEnvVar[] = [];
+
+  if (addons.includes("recaptcha")) {
+    vars.push({ key: "RECAPTCHA_SECRET_KEY", value: RECAPTCHA_TEST_SECRET_KEY, optional: false });
+  }
+  if (addons.includes("auth-social")) {
+    for (const key of [
+      "GOOGLE_CLIENT_ID",
+      "GOOGLE_CLIENT_SECRET",
+      "GITHUB_CLIENT_ID",
+      "GITHUB_CLIENT_SECRET",
+    ]) {
+      vars.push({ key, value: "", optional: true });
+    }
+  }
+  if (addons.includes("auth-admin")) {
+    vars.push({ key: "ADMIN_EMAILS", value: "", optional: true });
+  }
+  if (addons.some((addon) => AUTH_EMAIL_ADDONS.includes(addon))) {
+    vars.push({ key: "RESEND_API_KEY", value: "", optional: true });
+    // Email deploy targets already require EMAIL_FROM.
+    if (config.emailDeploy === "none") vars.push({ key: "EMAIL_FROM", value: "", optional: true });
+  }
+  if (addons.includes("auth-organization") && config.payments === "stripe") {
+    vars.push({ key: "STRIPE_PRO_PRICE_ID", value: "", optional: true });
+    vars.push({ key: "STRIPE_TEAM_PRICE_ID", value: "", optional: true });
+  }
+  return vars;
+}
+
+/** Keys the generated server env exposes as optional (`process.env.KEY`, varlock `@required=false`). */
+export function getOptionalAuthEnvKeys(config: AuthEnvConfig): Set<string> {
+  return new Set(
+    getAuthAddonServerEnv(config)
+      .filter((entry) => entry.optional)
+      .map((entry) => entry.key),
+  );
+}

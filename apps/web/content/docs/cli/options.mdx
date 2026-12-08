@@ -496,6 +496,15 @@ Additional features to include:
 - `assistant-ui`: Chat page built from assistant-ui primitives (select during project creation)
 - `copilotkit`: CopilotKit chat page and runtime endpoint (select during project creation)
 - `turnstile`: Cloudflare Turnstile CAPTCHA on Better Auth sign-in/sign-up (select during project creation)
+- `recaptcha`: Google reCAPTCHA on Better Auth sign-in, sign-up, and password reset (select during project creation)
+- `auth-organization`: Better Auth organizations with roles, invitations, and per-organization Stripe plans
+- `auth-emails`: Email verification and password reset
+- `auth-social`: Google and GitHub sign-in
+- `auth-two-factor`: TOTP two-factor authentication with backup codes
+- `auth-passkey`: Passkey (WebAuthn) sign-in
+- `auth-magic-link`: Passwordless magic-link sign-in
+- `auth-email-otp`: One-time sign-in codes by email
+- `auth-admin`: User roles, bans, and impersonation
 
 ```bash
 create-better-t-stack --addons pwa biome husky
@@ -628,6 +637,27 @@ The `assistant-ui` and `copilotkit` addons add a chat page to a React web app (N
 - `copilotkit` renders `/copilot` with [CopilotKit](https://docs.copilotkit.ai)'s chat and adds a `/copilotkit` runtime endpoint. It serves your Mastra agents over AG-UI when `mastra` is selected, and CopilotKit's built-in Gemini agent otherwise.
 
 The chat UIs run on a Hono backend (Bun or Node.js runtime) or `--backend self` with Next.js or TanStack Start. Set `GOOGLE_GENERATIVE_AI_API_KEY` in the `.env` of the app that hosts the endpoints. These addons are creation-only, do not support Cloudflare Workers deploys yet, and are not copied onto apps added with `generate app`.
+
+### Google reCAPTCHA
+
+The `recaptcha` addon adds a Google reCAPTCHA v2 checkbox to Better Auth sign-in and sign-up, and to the forgot-password form when `auth-emails` is selected. It requires `--auth better-auth`, a React web frontend (`next`, `tanstack-router`, `tanstack-start`, or `react-router`), and a non-Convex backend. Choose either `turnstile` or `recaptcha`, not both. Generated env files use Google's always-pass test keys; replace `RECAPTCHA_SECRET_KEY` and the public `RECAPTCHA_SITE_KEY` before deploying.
+
+### Better Auth plugins
+
+The `auth-*` addons configure Better Auth plugins on the server and generate React pages for them. They require `--auth better-auth`, a React web frontend (`next`, `tanstack-router`, `tanstack-start`, or `react-router`), a non-Convex backend, and a database with an ORM. They must be selected during project creation.
+
+- `auth-emails` requires a verified email before sign-in, sends reset links, and adds `/forgot-password` and `/reset-password`.
+- `auth-organization` adds `/organization` (create, switch, members, roles, invitations) and `/accept-invitation/<id>`. With `--payments stripe`, subscriptions belong to organizations: owners and admins change the plan, and member limits follow it. Set `STRIPE_PRO_PRICE_ID` and `STRIPE_TEAM_PRICE_ID`.
+- `auth-two-factor` adds a `/two-factor` sign-in step and authenticator setup in `/settings`.
+- `auth-passkey`, `auth-magic-link`, `auth-email-otp`, and `auth-social` add sign-in options; set `GOOGLE_*` and `GITHUB_*` credentials for social providers.
+- `auth-admin` adds `/admin`. Emails listed in `ADMIN_EMAILS` become admins when they sign up.
+
+Auth emails send through Resend when `RESEND_API_KEY` is set, or through Amazon SES with `--email-deploy ses`; in development without a provider they print to the server console. Projects with these addons rate-limit auth endpoints in production and store the counters in the database.
+
+```bash
+create-better-t-stack --frontend tanstack-router --backend hono --database sqlite --orm drizzle \
+  --auth better-auth --payments stripe --addons auth-organization auth-emails auth-two-factor recaptcha
+```
 
 ## Examples
 

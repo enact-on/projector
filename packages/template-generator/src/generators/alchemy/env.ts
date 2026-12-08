@@ -90,6 +90,9 @@ function commonRuntimeEntries(plan: AlchemyDeploymentPlan, includeCorsOrigin = t
   if (plan.hasTurnstileServerRuntime) {
     entries.push("...turnstileSecretBindings,");
   }
+  if (auth === "better-auth" && plan.config.addons.includes("recaptcha")) {
+    entries.push('RECAPTCHA_SECRET_KEY: Config.Redacted("RECAPTCHA_SECRET_KEY"),');
+  }
 
   return entries;
 }

@@ -5,7 +5,11 @@ import type {
   I18nConfigInput,
   ProjectConfig,
 } from "@better-t-stack/types";
-import { validateI18nCompatibility } from "@better-t-stack/types";
+import {
+  BETTER_AUTH_PLUGIN_ADDONS,
+  CAPTCHA_ADDONS,
+  validateI18nCompatibility,
+} from "@better-t-stack/types";
 import { Result } from "better-result";
 
 import { VirtualFileSystem } from "../core/virtual-fs";
@@ -156,10 +160,16 @@ function appendCommand(existing: string | undefined, command: string): string {
 }
 
 /**
- * Addons that need a web app: the Turnstile widget, and Sentry and PostHog, which
- * require a web frontend. A generated backend or mobile app leaves them out.
+ * Addons whose app-level output is web UI: captcha widgets, the Better Auth plugin pages,
+ * and Sentry and PostHog, which require a web frontend. A generated backend or mobile app
+ * leaves them out; their server side lives in shared packages such as packages/auth.
  */
-const WEB_ONLY_ADDONS: readonly string[] = ["turnstile", "sentry", "posthog"];
+const WEB_ONLY_ADDONS: readonly string[] = [
+  ...CAPTCHA_ADDONS,
+  ...BETTER_AUTH_PLUGIN_ADDONS,
+  "sentry",
+  "posthog",
+];
 
 /** Addons that run in web and mobile apps, but not in a generated backend app. */
 const CLIENT_ONLY_ADDONS: readonly string[] = ["onesignal"];

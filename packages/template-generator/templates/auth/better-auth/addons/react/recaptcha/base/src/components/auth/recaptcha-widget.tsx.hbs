@@ -1,0 +1,109 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+
+const RECAPTCHA_ONLOAD = "__onRecaptchaLoad";
+const RECAPTCHA_SCRIPT_SRC = `https://www.google.com/recaptcha/api.js?render=explicit&onload=${RECAPTCHA_ONLOAD}`;
+
+type RecaptchaWidgetId = number;
+
+interface RecaptchaRenderOptions {
+  sitekey: string;
+  action?: string;
+  callback: (token: string) => void;
+  "expired-callback": () => void;
+  "error-callback": () => void;
+}
+
+interface RecaptchaApi {
+  render: (container: HTMLElement, options: RecaptchaRenderOptions) => RecaptchaWidgetId;
+  reset: (widgetId?: RecaptchaWidgetId) => void;
+}
+
+declare global {
+  interface Window {
+    grecaptcha?: RecaptchaApi;
+    __onRecaptchaLoad?: () => void;
+  }
+}
+
+interface RecaptchaWidgetProps {
+  siteKey: string;
+  action?: string;
+  onToken: (token: string | null) => void;
+  resetKey?: number;
+}
+
+let recaptchaScriptPromise: Promise<void> | null = null;
+
+function loadRecaptchaScript(): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  if (window.grecaptcha?.render) return Promise.resolve();
+  if (recaptchaScriptPromise) return recaptchaScriptPromise;
+
+  recaptchaScriptPromise = new Promise<void>((resolve, reject) => {
+    window[RECAPTCHA_ONLOAD] = () => resolve();
+    const script = document.createElement("script");
+    script.src = RECAPTCHA_SCRIPT_SRC;
+    script.async = true;
+    script.defer = true;
+    script.addEventListener("error", () => {
+      recaptchaScriptPromise = null;
+      reject(new Error("Failed to load the reCAPTCHA script"));
+    });
+    document.head.appendChild(script);
+  });
+
+  return recaptchaScriptPromise;
+}
+
+/**
+ * Google reCAPTCHA v2 checkbox. Better Auth's captcha plugin reads the token from the
+ * `x-captcha-response` header and verifies it with RECAPTCHA_SECRET_KEY.
+ */
+export function RecaptchaWidget({ siteKey, action, onToken, resetKey }: RecaptchaWidgetProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const widgetIdRef = useRef<RecaptchaWidgetId | null>(null);
+  const onTokenRef = useRef(onToken);
+  const previousResetKeyRef = useRef(resetKey);
+
+  useEffect(() => {
+    onTokenRef.current = onToken;
+  }, [onToken]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const container = containerRef.current;
+
+    loadRecaptchaScript()
+      .then(() => {
+        if (cancelled || !container || !window.grecaptcha) return;
+        // reCAPTCHA renders into an empty element only once per element.
+        const target = document.createElement("div");
+        container.replaceChildren(target);
+        widgetIdRef.current = window.grecaptcha.render(target, {
+          sitekey: siteKey,
+          action,
+          callback: (token) => onTokenRef.current(token),
+          "expired-callback": () => onTokenRef.current(null),
+          "error-callback": () => onTokenRef.current(null),
+        });
+      })
+      .catch(() => onTokenRef.current(null));
+
+    return () => {
+      cancelled = true;
+      widgetIdRef.current = null;
+      container?.replaceChildren();
+    };
+  }, [siteKey, action]);
+
+  useEffect(() => {
+    if (previousResetKeyRef.current === resetKey) return;
+    previousResetKeyRef.current = resetKey;
+    onTokenRef.current(null);
+    if (widgetIdRef.current !== null) window.grecaptcha?.reset(widgetIdRef.current);
+  }, [resetKey]);
+
+  return <div ref={containerRef} />;
+}

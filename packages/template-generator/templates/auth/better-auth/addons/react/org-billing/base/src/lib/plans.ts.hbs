@@ -1,0 +1,18 @@
+/**
+ * Plans shown in the billing UI. Names and member limits must match `PLANS` in
+ * packages/auth/src/plans.ts, which the server enforces; prices are display-only and come from
+ * the Stripe prices behind STRIPE_PRO_PRICE_ID and STRIPE_TEAM_PRICE_ID.
+ */
+export const PLANS = [
+  { name: "free", label: "Free", price: "$0", members: 3, description: "For trying things out" },
+  { name: "pro", label: "Pro", price: "$20 / month", members: 10, description: "For small teams" },
+  {
+    name: "team",
+    label: "Team",
+    price: "$99 / month",
+    members: 100,
+    description: "For growing organizations",
+  },
+] as const;
+
+export type PlanName = (typeof PLANS)[number]["name"];

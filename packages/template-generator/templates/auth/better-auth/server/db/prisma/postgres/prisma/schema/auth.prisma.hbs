@@ -6,8 +6,30 @@ model User {
   image         String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+{{#if (includes addons "auth-admin")}}
+  role             String?
+  banned           Boolean?     @default(false)
+  banReason        String?
+  banExpires       DateTime?
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twoFactorEnabled Boolean?     @default(false)
+{{/if}}
+{{#if (eq payments "stripe")}}
+  stripeCustomerId String?
+{{/if}}
   sessions      Session[]
   accounts      Account[]
+{{#if (includes addons "auth-organization")}}
+  members          Member[]
+  invitations      Invitation[]
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twofactors       TwoFactor[]
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+  passkeys         Passkey[]
+{{/if}}
 
   @@unique([email])
   @@map("user")
@@ -23,6 +45,12 @@ model Session {
   userAgent String?
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+{{#if (includes addons "auth-organization")}}
+  activeOrganizationId String?
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+  impersonatedBy       String?
+{{/if}}
 
   @@unique([token])
   @@index([userId])
@@ -59,4 +87,130 @@ model Verification {
 
   @@index([identifier])
   @@map("verification")
+}
+
+{{#if (includes addons "auth-organization")}}
+model Organization {
+  id               String       @id
+  name             String
+  slug             String
+  logo             String?
+  createdAt        DateTime
+  metadata         String?
+{{#if (hasOrgBilling addons payments)}}
+  stripeCustomerId String?
+{{/if}}
+  members          Member[]
+  invitations      Invitation[]
+
+  @@unique([slug])
+  @@map("organization")
+}
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+model Member {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           String       @default("member")
+  createdAt      DateTime
+
+  @@index([organizationId])
+  @@index([userId])
+  @@map("member")
+}
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+model Invitation {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String
+  role           String?
+  status         String       @default("pending")
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+  inviterId      String
+  user           User         @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([email])
+  @@map("invitation")
+}
+{{/if}}
+
+{{#if (includes addons "auth-two-factor")}}
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret])
+  @@index([userId])
+  @@map("twoFactor")
+}
+{{/if}}
+
+{{#if (includes addons "auth-passkey")}}
+model Passkey {
+  id           String    @id
+  name         String?
+  publicKey    String
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialID String
+  counter      Int
+  deviceType   String
+  backedUp     Boolean
+  transports   String?
+  createdAt    DateTime?
+  aaguid       String?
+
+  @@index([userId])
+  @@index([credentialID])
+  @@map("passkey")
+}
+{{/if}}
+
+{{#if (eq payments "stripe")}}
+model Subscription {
+  id                   String    @id
+  plan                 String
+  referenceId          String
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  status               String    @default("incomplete")
+  periodStart          DateTime?
+  periodEnd            DateTime?
+  trialStart           DateTime?
+  trialEnd             DateTime?
+  cancelAtPeriodEnd    Boolean?  @default(false)
+  cancelAt             DateTime?
+  canceledAt           DateTime?
+  endedAt              DateTime?
+  seats                Int?
+  billingInterval      String?
+  stripeScheduleId     String?
+
+  @@map("subscription")
+}
+{{/if}}
+
+model RateLimit {
+  id          String @id
+  key         String
+  count       Int
+  lastRequest BigInt
+
+  @@unique([key])
+  @@map("rateLimit")
 }

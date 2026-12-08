@@ -1,0 +1,168 @@
+{{#if (eq emailDeploy "ses")}}
+import { createSesEmailSender } from "@{{projectName}}/email";
+{{/if}}
+{{#if (eq emailRenderer "react-email")}}
+import { renderResetPasswordEmail, renderVerifyEmail } from "@{{projectName}}/email";
+{{/if}}
+
+export type AuthEmailConfig = {
+  /** Sender address, for example `Acme <auth@acme.com>`. */
+  EMAIL_FROM?: string;
+  /** Resend API key. Without a provider, development logs each email to the server console. */
+  RESEND_API_KEY?: string;
+};
+
+export type AuthEmail =
+  | { kind: "verify-email"; to: string; name: string; url: string }
+  | { kind: "reset-password"; to: string; name: string; url: string }
+  | { kind: "magic-link"; to: string; url: string }
+  | {
+      kind: "otp";
+      to: string;
+      otp: string;
+      purpose: "sign-in" | "email-verification" | "forget-password" | "change-email";
+    }
+  | {
+      kind: "invitation";
+      to: string;
+      url: string;
+      organizationName: string;
+      inviterName: string;
+    };
+
+type ComposedEmail = { subject: string; html: string; text: string };
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function layout(heading: string, body: string, action?: { label: string; url: string }): string {
+  const button = action
+    ? `<p><a href="${escapeHtml(action.url)}" style="display:inline-block;padding:10px 16px;background:#111;color:#fff;border-radius:6px;text-decoration:none">${escapeHtml(action.label)}</a></p><p style="color:#666;font-size:12px">Or open this link: ${escapeHtml(action.url)}</p>`
+    : "";
+  return `<!doctype html><html><body style="font-family:system-ui,sans-serif;line-height:1.5;color:#111"><h1 style="font-size:20px">${escapeHtml(heading)}</h1><p>${escapeHtml(body)}</p>${button}<p style="color:#666;font-size:12px">If you did not request this, you can ignore this email.</p></body></html>`;
+}
+
+const OTP_SUBJECTS = {
+  "sign-in": "Your sign-in code",
+  "email-verification": "Your verification code",
+  "forget-password": "Your password reset code",
+  "change-email": "Your email change code",
+} as const;
+
+async function compose(email: AuthEmail): Promise<ComposedEmail> {
+  switch (email.kind) {
+    case "verify-email": {
+      const subject = "Verify your email address";
+{{#if (eq emailRenderer "react-email")}}
+      return { subject, ...(await renderVerifyEmail({ name: email.name, url: email.url })) };
+{{else}}
+      const body = `Hi ${email.name}, confirm your email address to finish setting up your account.`;
+      return {
+        subject,
+        html: layout(subject, body, { label: "Verify email", url: email.url }),
+        text: `${body}\n\n${email.url}`,
+      };
+{{/if}}
+    }
+    case "reset-password": {
+      const subject = "Reset your password";
+{{#if (eq emailRenderer "react-email")}}
+      return { subject, ...(await renderResetPasswordEmail({ name: email.name, url: email.url })) };
+{{else}}
+      const body = `Hi ${email.name}, use the link below to choose a new password. It expires in one hour.`;
+      return {
+        subject,
+        html: layout(subject, body, { label: "Reset password", url: email.url }),
+        text: `${body}\n\n${email.url}`,
+      };
+{{/if}}
+    }
+    case "magic-link": {
+      const subject = "Your sign-in link";
+      const body = "Use the link below to sign in. It expires in 10 minutes and works once.";
+      return {
+        subject,
+        html: layout(subject, body, { label: "Sign in", url: email.url }),
+        text: `${body}\n\n${email.url}`,
+      };
+    }
+    case "otp": {
+      const subject = OTP_SUBJECTS[email.purpose];
+      const body = `Your code is ${email.otp}. It expires in 10 minutes.`;
+      return { subject, html: layout(subject, body), text: body };
+    }
+    case "invitation": {
+      const subject = `Join ${email.organizationName}`;
+      const body = `${email.inviterName} invited you to join ${email.organizationName}.`;
+      return {
+        subject,
+        html: layout(subject, body, { label: "Accept invitation", url: email.url }),
+        text: `${body}\n\n${email.url}`,
+      };
+    }
+  }
+}
+
+function isProduction(): boolean {
+  const runtime = globalThis as { process?: { env?: Record<string, string | undefined> } };
+  return runtime.process?.env?.NODE_ENV === "production";
+}
+
+async function sendWithResend(
+  config: AuthEmailConfig & { RESEND_API_KEY: string },
+  to: string,
+  message: ComposedEmail,
+): Promise<void> {
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${config.RESEND_API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: config.EMAIL_FROM || "onboarding@resend.dev",
+      to: [to],
+      subject: message.subject,
+      html: message.html,
+      text: message.text,
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(`Resend rejected the email (${response.status}): ${await response.text()}`);
+  }
+}
+
+/**
+ * Sends Better Auth email: verification, password reset, magic links, one-time codes, and
+ * organization invitations.
+{{#if (eq emailDeploy "ses")}}
+ * Amazon SES sends when `EMAIL_FROM` is set, then Resend when `RESEND_API_KEY` is set.
+{{else}}
+ * Resend sends when `RESEND_API_KEY` is set.
+{{/if}}
+ * Development falls back to logging the email; production refuses to drop it.
+ */
+export async function sendAuthEmail(config: AuthEmailConfig, email: AuthEmail): Promise<void> {
+  const message = await compose(email);
+{{#if (eq emailDeploy "ses")}}
+  if (config.EMAIL_FROM) {
+    await createSesEmailSender({ from: config.EMAIL_FROM }).send({ to: email.to, ...message });
+    return;
+  }
+{{/if}}
+  if (config.RESEND_API_KEY) {
+    await sendWithResend({ ...config, RESEND_API_KEY: config.RESEND_API_KEY }, email.to, message);
+    return;
+  }
+  if (isProduction()) {
+    throw new Error(
+      "No email provider is configured for auth email. Set RESEND_API_KEY{{#if (eq emailDeploy "ses")}} or EMAIL_FROM for SES{{/if}}.",
+    );
+  }
+  console.info(`[auth email] ${message.subject} -> ${email.to}\n${message.text}`);
+}

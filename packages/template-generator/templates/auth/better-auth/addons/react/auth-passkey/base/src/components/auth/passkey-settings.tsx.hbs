@@ -1,0 +1,83 @@
+"use client";
+
+import { useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { authClient } from "@/lib/auth-client";
+
+/** Lists, registers, and removes the passkeys on the signed-in account. */
+export function PasskeySettings() {
+  const { data: passkeys, isPending, refetch } = authClient.useListPasskeys();
+  const [name, setName] = useState("");
+  const [pending, setPending] = useState(false);
+
+  const addPasskey = async () => {
+    setPending(true);
+    const result = await authClient.passkey.addPasskey({ name: name.trim() || undefined });
+    setPending(false);
+    if (result?.error) {
+      toast.error(result.error.message || "Could not add the passkey");
+      return;
+    }
+    setName("");
+    toast.success("Passkey added");
+    refetch();
+  };
+
+  const removePasskey = async (id: string) => {
+    const { error } = await authClient.passkey.deletePasskey({ id });
+    if (error) {
+      toast.error(error.message || "Could not remove the passkey");
+      return;
+    }
+    toast.success("Passkey removed");
+    refetch();
+  };
+
+  return (
+    <section className="space-y-4 border p-4">
+      <div>
+        <h2 className="font-semibold">Passkeys</h2>
+        <p className="text-muted-foreground text-sm">
+          Sign in with your fingerprint, face, or device PIN instead of a password.
+        </p>
+      </div>
+      {isPending ? (
+        <p className="text-muted-foreground text-sm">Loading passkeys...</p>
+      ) : passkeys && passkeys.length > 0 ? (
+        <ul className="divide-y border">
+          {passkeys.map((passkey) => (
+            <li key={passkey.id} className="flex items-center justify-between gap-2 p-2 text-sm">
+              <span>
+                {passkey.name || "Unnamed passkey"}
+                {passkey.createdAt ? (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    added {new Date(passkey.createdAt).toLocaleDateString()}
+                  </span>
+                ) : null}
+              </span>
+              <Button size="sm" variant="outline" onClick={() => removePasskey(passkey.id)}>
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-muted-foreground text-sm">No passkeys yet.</p>
+      )}
+      <div className="flex gap-2">
+        <Input
+          placeholder="Name, e.g. MacBook Touch ID"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <Button disabled={pending} onClick={addPasskey}>
+          {pending ? "Waiting..." : "Add passkey"}
+        </Button>
+      </div>
+    </section>
+  );
+}

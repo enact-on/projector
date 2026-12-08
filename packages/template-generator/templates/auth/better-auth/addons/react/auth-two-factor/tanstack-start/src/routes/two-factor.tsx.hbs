@@ -1,0 +1,7 @@
+import { createFileRoute } from "@tanstack/react-router";
+
+import { TwoFactorVerify } from "@/components/auth/two-factor-verify";
+
+export const Route = createFileRoute("/two-factor")({
+  component: TwoFactorVerify,
+});

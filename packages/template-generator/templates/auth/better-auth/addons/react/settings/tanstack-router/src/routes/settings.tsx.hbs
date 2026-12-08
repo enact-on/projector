@@ -1,0 +1,7 @@
+import { createFileRoute } from "@tanstack/react-router";
+
+import { AccountSettings } from "@/components/auth/account-settings";
+
+export const Route = createFileRoute("/settings")({
+  component: AccountSettings,
+});

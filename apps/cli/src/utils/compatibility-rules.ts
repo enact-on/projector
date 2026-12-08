@@ -30,6 +30,7 @@ import {
   validateSentryCompatibility,
   validateTurnstileCompatibility,
   validateAiAgentDeployCompatibility,
+  validateBetterAuthPluginDatabase,
 } from "@better-t-stack/types";
 export {
   TASK_RUNNER_ADDONS,
@@ -51,6 +52,10 @@ export {
   validateSentryCompatibility,
   validateTurnstileCompatibility,
   validateAiAgentDeployCompatibility,
+  validateBetterAuthPluginDatabase,
+  CAPTCHA_ADDONS,
+  BETTER_AUTH_PLUGIN_ADDONS,
+  isBetterAuthPluginAddon,
   type AddonCompatibility,
 } from "@better-t-stack/types";
 import { Result } from "better-result";
@@ -676,6 +681,11 @@ export function validateAddonsAgainstConfig(
     serverDeploy: config.serverDeploy,
   });
   if (!aiAgent.isCompatible) return validationErr(aiAgent.reason);
+
+  for (const addon of addons) {
+    const database = validateBetterAuthPluginDatabase(addon, config);
+    if (!database.isCompatible) return validationErr(database.reason);
+  }
 
   const cloudflareResult = validateCloudflareWebDeployKnownIssues(config);
   if (cloudflareResult.isErr()) return cloudflareResult;

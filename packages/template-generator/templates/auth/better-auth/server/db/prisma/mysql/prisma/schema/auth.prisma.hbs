@@ -6,8 +6,30 @@ model User {
   image         String?   @db.Text
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+{{#if (includes addons "auth-admin")}}
+  role             String?      @db.Text
+  banned           Boolean?     @default(false)
+  banReason        String?      @db.Text
+  banExpires       DateTime?
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twoFactorEnabled Boolean?     @default(false)
+{{/if}}
+{{#if (eq payments "stripe")}}
+  stripeCustomerId String?      @db.Text
+{{/if}}
   sessions      Session[]
   accounts      Account[]
+{{#if (includes addons "auth-organization")}}
+  members          Member[]
+  invitations      Invitation[]
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twofactors       TwoFactor[]
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+  passkeys         Passkey[]
+{{/if}}
 
   @@unique([email])
   @@map("user")
@@ -23,6 +45,12 @@ model Session {
   userAgent String?  @db.Text
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+{{#if (includes addons "auth-organization")}}
+  activeOrganizationId String?  @db.Text
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+  impersonatedBy       String?  @db.Text
+{{/if}}
 
   @@unique([token])
   @@index([userId(length: 191)])
@@ -59,4 +87,130 @@ model Verification {
 
   @@index([identifier(length: 191)])
   @@map("verification")
+}
+
+{{#if (includes addons "auth-organization")}}
+model Organization {
+  id               String       @id
+  name             String       @db.Text
+  slug             String
+  logo             String?      @db.Text
+  createdAt        DateTime
+  metadata         String?      @db.Text
+{{#if (hasOrgBilling addons payments)}}
+  stripeCustomerId String?      @db.Text
+{{/if}}
+  members          Member[]
+  invitations      Invitation[]
+
+  @@unique([slug])
+  @@map("organization")
+}
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+model Member {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           String       @db.Text
+  createdAt      DateTime
+
+  @@index([organizationId(length: 191)])
+  @@index([userId(length: 191)])
+  @@map("member")
+}
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+model Invitation {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String       @db.Text
+  role           String?      @db.Text
+  status         String       @db.Text
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+  inviterId      String
+  user           User         @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId(length: 191)])
+  @@index([email(length: 191)])
+  @@map("invitation")
+}
+{{/if}}
+
+{{#if (includes addons "auth-two-factor")}}
+model TwoFactor {
+  id                      String    @id
+  secret                  String    @db.Text
+  backupCodes             String    @db.Text
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret(length: 191)])
+  @@index([userId(length: 191)])
+  @@map("twoFactor")
+}
+{{/if}}
+
+{{#if (includes addons "auth-passkey")}}
+model Passkey {
+  id           String    @id
+  name         String?   @db.Text
+  publicKey    String    @db.Text
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialID String    @db.Text
+  counter      Int
+  deviceType   String    @db.Text
+  backedUp     Boolean
+  transports   String?   @db.Text
+  createdAt    DateTime?
+  aaguid       String?   @db.Text
+
+  @@index([userId(length: 191)])
+  @@index([credentialID(length: 191)])
+  @@map("passkey")
+}
+{{/if}}
+
+{{#if (eq payments "stripe")}}
+model Subscription {
+  id                   String    @id
+  plan                 String    @db.Text
+  referenceId          String    @db.Text
+  stripeCustomerId     String?   @db.Text
+  stripeSubscriptionId String?   @db.Text
+  status               String    @db.Text
+  periodStart          DateTime?
+  periodEnd            DateTime?
+  trialStart           DateTime?
+  trialEnd             DateTime?
+  cancelAtPeriodEnd    Boolean?  @default(false)
+  cancelAt             DateTime?
+  canceledAt           DateTime?
+  endedAt              DateTime?
+  seats                Int?
+  billingInterval      String?   @db.Text
+  stripeScheduleId     String?   @db.Text
+
+  @@map("subscription")
+}
+{{/if}}
+
+model RateLimit {
+  id          String @id
+  key         String
+  count       Int
+  lastRequest BigInt
+
+  @@unique([key])
+  @@map("rateLimit")
 }

@@ -20,6 +20,8 @@ export const dependencyVersionMap = {
   "@better-auth/core": "1.7.29",
   "@better-auth/drizzle-adapter": "1.7.29",
   "@better-auth/expo": "1.7.29",
+  "@better-auth/passkey": "1.7.29",
+  "react-qr-code": "^2.2.0",
   "@lingui/core": "6.9.1",
   "@lingui/react": "6.9.1",
   "@lingui/solid": "6.9.1",

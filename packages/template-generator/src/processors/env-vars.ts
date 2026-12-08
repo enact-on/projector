@@ -8,6 +8,7 @@ import {
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { isDatabaseConsumedByDocker } from "../utils/docker-database";
+import { getAuthAddonServerEnv, RECAPTCHA_TEST_SITE_KEY } from "./auth-env";
 
 export interface EnvVariable {
   key: string;
@@ -239,6 +240,13 @@ function buildClientVars(
   // OneSignal stays disabled while this is empty.
   if (addons.includes("onesignal")) {
     vars.push({ key: `${publicPrefix}ONESIGNAL_APP_ID`, value: "", condition: true });
+  }
+  if (auth === "better-auth" && addons.includes("recaptcha")) {
+    vars.push({
+      key: `${hasNextJs ? "NEXT_PUBLIC_" : "VITE_"}RECAPTCHA_SITE_KEY`,
+      value: RECAPTCHA_TEST_SITE_KEY,
+      condition: true,
+    });
   }
 
   return vars;
@@ -651,6 +659,11 @@ function buildServerVars(
       value: "1x0000000000000000000000000000000AA",
       condition: addons.includes("turnstile"),
     },
+    ...getAuthAddonServerEnv({ auth, addons, payments, emailDeploy }).map((entry) => ({
+      key: entry.key,
+      value: entry.value,
+      condition: true,
+    })),
   ];
 }
 

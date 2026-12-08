@@ -5646,6 +5646,1987 @@ export const trpc = createTRPCOptionsProxy<AppRouter>({
 });
 {{/if}}
 `],
+  ["auth/better-auth/addons/react/alt-sign-in/base/src/components/auth/alternative-sign-in.tsx.hbs", `"use client";
+
+{{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp") (includes addons "auth-passkey"))}}
+import { useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+{{/if}}
+{{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp"))}}
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+{{/if}}
+{{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp") (includes addons "auth-passkey"))}}
+import { authClient } from "@/lib/auth-client";
+{{/if}}
+{{#if (includes addons "auth-social")}}
+import { SocialSignIn } from "./social-sign-in";
+{{/if}}
+
+{{#if (includes addons "auth-passkey")}}
+function PasskeySignIn() {
+  const [pending, setPending] = useState(false);
+
+  const signIn = async () => {
+    setPending(true);
+    const result = await authClient.signIn.passkey();
+    if (result?.error) {
+      toast.error(result.error.message || "Passkey sign-in failed");
+      setPending(false);
+      return;
+    }
+    window.location.assign("/dashboard");
+  };
+
+  return (
+    <Button type="button" variant="outline" className="w-full" disabled={pending} onClick={signIn}>
+      {pending ? "Waiting for passkey..." : "Sign in with a passkey"}
+    </Button>
+  );
+}
+{{/if}}
+
+{{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp"))}}
+function PasswordlessSignIn() {
+  const [email, setEmail] = useState("");
+  const [pending, setPending] = useState(false);
+{{#if (includes addons "auth-magic-link")}}
+  const [linkSent, setLinkSent] = useState(false);
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+  const [codeSent, setCodeSent] = useState(false);
+  const [code, setCode] = useState("");
+{{/if}}
+
+{{#if (includes addons "auth-magic-link")}}
+  const sendLink = async () => {
+    setPending(true);
+    const { error } = await authClient.signIn.magicLink({
+      email,
+      callbackURL: \`\${window.location.origin}/dashboard\`,
+      errorCallbackURL: \`\${window.location.origin}/login\`,
+    });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Could not send the sign-in link");
+      return;
+    }
+    setLinkSent(true);
+    toast.success("Check your inbox for a sign-in link");
+  };
+{{/if}}
+
+{{#if (includes addons "auth-email-otp")}}
+  const sendCode = async () => {
+    setPending(true);
+    const { error } = await authClient.emailOtp.sendVerificationOtp({ email, type: "sign-in" });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Could not send the code");
+      return;
+    }
+    setCodeSent(true);
+    toast.success("We emailed you a 6-digit code");
+  };
+
+  const verifyCode = async () => {
+    setPending(true);
+    const { error } = await authClient.signIn.emailOtp({ email, otp: code });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Invalid or expired code");
+      return;
+    }
+    window.location.assign("/dashboard");
+  };
+{{/if}}
+
+{{#if (includes addons "auth-magic-link")}}
+  if (linkSent) {
+    return (
+      <p className="text-muted-foreground text-center text-sm">
+        We sent a sign-in link to {email}. It expires in 10 minutes.
+      </p>
+    );
+  }
+{{/if}}
+
+  return (
+    <div className="space-y-2">
+      <Label htmlFor="passwordless-email">Sign in without a password</Label>
+      <Input
+        id="passwordless-email"
+        type="email"
+        placeholder="you@example.com"
+        value={email}
+        onChange={(event) => setEmail(event.target.value)}
+      />
+{{#if (includes addons "auth-email-otp")}}
+      {codeSent ? (
+        <div className="space-y-2">
+          <Input
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="6-digit code"
+            maxLength={6}
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+          />
+          <Button
+            type="button"
+            className="w-full"
+            disabled={pending || code.length !== 6}
+            onClick={verifyCode}
+          >
+            Verify code
+          </Button>
+        </div>
+      ) : null}
+{{/if}}
+      <div className="grid grid-cols-{{#if (and (includes addons "auth-magic-link") (includes addons "auth-email-otp"))}}2{{else}}1{{/if}} gap-2">
+{{#if (includes addons "auth-magic-link")}}
+        <Button type="button" variant="outline" disabled={pending || !email} onClick={sendLink}>
+          Email me a link
+        </Button>
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+        <Button type="button" variant="outline" disabled={pending || !email} onClick={sendCode}>
+          {codeSent ? "Resend code" : "Email me a code"}
+        </Button>
+{{/if}}
+      </div>
+    </div>
+  );
+}
+{{/if}}
+
+/** Sign-in methods besides email and password, shown under the sign-in form. */
+export function AlternativeSignIn() {
+  return (
+    <div className="mt-6 space-y-4">
+{{#if (includes addons "auth-passkey")}}
+      <PasskeySignIn />
+{{/if}}
+{{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp"))}}
+      <PasswordlessSignIn />
+{{/if}}
+{{#if (includes addons "auth-social")}}
+      <SocialSignIn />
+{{/if}}
+    </div>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/auth-admin/base/src/components/auth/admin-users.tsx.hbs", `"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { authClient } from "@/lib/auth-client";
+
+const PAGE_SIZE = 20;
+
+type AdminUser = {
+  id: string;
+  name: string;
+  email: string;
+  role?: string | null;
+  banned?: boolean | null;
+  banReason?: string | null;
+};
+
+async function report(
+  promise: Promise<{ error: { message?: string } | null }>,
+  success: string,
+): Promise<boolean> {
+  const { error } = await promise;
+  if (error) {
+    toast.error(error.message || "Something went wrong");
+    return false;
+  }
+  toast.success(success);
+  return true;
+}
+
+/** Admin console: search users, change roles, ban, and impersonate. Requires the admin role. */
+export function AdminUsers() {
+  const { data: session, isPending } = authClient.useSession();
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
+  const [search, setSearch] = useState("");
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const isAdmin = session?.user.role?.split(",").includes("admin") ?? false;
+
+  const load = useCallback(async () => {
+    const { data, error } = await authClient.admin.listUsers({
+      query: {
+        limit: PAGE_SIZE,
+        offset: page * PAGE_SIZE,
+        sortBy: "createdAt",
+        sortDirection: "desc",
+        ...(search ? { searchValue: search, searchField: "email", searchOperator: "contains" } : {}),
+      },
+    });
+    if (error) {
+      setLoadError(error.message || "Could not load users");
+      return;
+    }
+    setLoadError(null);
+    setUsers(data.users);
+    setTotal(data.total);
+  }, [page, search]);
+
+  useEffect(() => {
+    if (isAdmin) load();
+  }, [isAdmin, load]);
+
+  if (isPending) {
+    return <p className="text-muted-foreground p-6">Loading...</p>;
+  }
+
+  if (!session) {
+    return (
+      <div className="p-6">
+        <a href="/login" className="underline-offset-4 hover:underline">
+          Sign in
+        </a>
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
+    return (
+      <div className="p-6">
+        <h1 className="mb-2 text-2xl font-bold">Admin</h1>
+        <p className="text-muted-foreground">
+          This page needs the admin role. Add your email to ADMIN_EMAILS before signing up, or ask
+          an existing admin to promote you.
+        </p>
+      </div>
+    );
+  }
+
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  return (
+    <div className="mx-auto w-full max-w-4xl space-y-4 p-6">
+      <h1 className="text-2xl font-bold">Users</h1>
+      <Input
+        placeholder="Search by email"
+        value={search}
+        onChange={(event) => {
+          setPage(0);
+          setSearch(event.target.value);
+        }}
+      />
+      {loadError ? <p className="text-destructive text-sm">{loadError}</p> : null}
+      <ul className="divide-y border">
+        {users.map((user) => {
+          const isSelf = user.id === session.user.id;
+          const userIsAdmin = user.role?.split(",").includes("admin") ?? false;
+          return (
+            <li key={user.id} className="flex flex-wrap items-center justify-between gap-2 p-2 text-sm">
+              <span>
+                {user.name} <span className="text-muted-foreground">{user.email}</span>
+                {user.banned ? <span className="text-destructive"> (banned)</span> : null}
+              </span>
+              {isSelf ? (
+                <span className="text-muted-foreground">you</span>
+              ) : (
+                <span className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={async () => {
+                      const ok = await report(
+                        authClient.admin.setRole({
+                          userId: user.id,
+                          role: userIsAdmin ? "user" : "admin",
+                        }),
+                        userIsAdmin ? "Admin role removed" : "Promoted to admin",
+                      );
+                      if (ok) load();
+                    }}
+                  >
+                    {userIsAdmin ? "Make user" : "Make admin"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={async () => {
+                      const ok = user.banned
+                        ? await report(authClient.admin.unbanUser({ userId: user.id }), "User unbanned")
+                        : await report(
+                            authClient.admin.banUser({ userId: user.id, banReason: "Banned by an admin" }),
+                            "User banned and signed out",
+                          );
+                      if (ok) load();
+                    }}
+                  >
+                    {user.banned ? "Unban" : "Ban"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={Boolean(user.banned)}
+                    onClick={async () => {
+                      const ok = await report(
+                        authClient.admin.impersonateUser({ userId: user.id }),
+                        \`Signed in as \${user.email}\`,
+                      );
+                      if (ok) window.location.assign("/dashboard");
+                    }}
+                  >
+                    Impersonate
+                  </Button>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex items-center justify-between text-sm">
+        <span className="text-muted-foreground">
+          {total} users, page {page + 1} of {pages}
+        </span>
+        <span className="flex gap-2">
+          <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>
+            Previous
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={page + 1 >= pages}
+            onClick={() => setPage(page + 1)}
+          >
+            Next
+          </Button>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+`],
+  ["auth/better-auth/addons/react/auth-admin/next/src/app/admin/page.tsx.hbs", `import { AdminUsers } from "@/components/auth/admin-users";
+
+export default function AdminPage() {
+  return <AdminUsers />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-admin/react-router/src/routes/admin.tsx.hbs", `import { AdminUsers } from "@/components/auth/admin-users";
+
+export default function AdminRoute() {
+  return <AdminUsers />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-admin/tanstack-router/src/routes/admin.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { AdminUsers } from "@/components/auth/admin-users";
+
+export const Route = createFileRoute("/admin")({
+  component: AdminUsers,
+});
+`],
+  ["auth/better-auth/addons/react/auth-admin/tanstack-start/src/routes/admin.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { AdminUsers } from "@/components/auth/admin-users";
+
+export const Route = createFileRoute("/admin")({
+  component: AdminUsers,
+});
+`],
+  ["auth/better-auth/addons/react/auth-emails/base/src/components/auth/forgot-password-form.tsx.hbs", `"use client";
+
+import { type FormEvent, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { authClient } from "@/lib/auth-client";
+{{#if (includes addons "recaptcha")}}
+import { RecaptchaWidget } from "./recaptcha-widget";
+{{/if}}
+
+export function ForgotPasswordForm() {
+  const [email, setEmail] = useState("");
+  const [pending, setPending] = useState(false);
+  const [sent, setSent] = useState(false);
+{{#if (includes addons "recaptcha")}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+{{/if}}
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPending(true);
+    const { error } = await authClient.requestPasswordReset(
+      { email, redirectTo: \`\${window.location.origin}/reset-password\` },
+{{#if (includes addons "recaptcha")}}
+      { headers: captchaToken ? { "x-captcha-response": captchaToken } : {} },
+{{/if}}
+    );
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Could not send the reset email");
+{{#if (includes addons "recaptcha")}}
+      setCaptchaResetKey((key) => key + 1);
+{{/if}}
+      return;
+    }
+    // The response is the same whether or not the account exists.
+    setSent(true);
+  };
+
+  return (
+    <div className="mx-auto mt-10 w-full max-w-md p-6">
+      <h1 className="mb-2 text-center text-3xl font-bold">Forgot password</h1>
+      {sent ? (
+        <p className="text-muted-foreground text-center">
+          If an account exists for {email}, a reset link is on its way. It expires in one hour.
+        </p>
+      ) : (
+        <form onSubmit={submit} className="space-y-4">
+          <p className="text-muted-foreground text-center text-sm">
+            Enter your email and we will send you a link to choose a new password.
+          </p>
+          <div className="space-y-2">
+            <Label htmlFor="email">Email</Label>
+            <Input
+              id="email"
+              type="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          </div>
+{{#if (includes addons "recaptcha")}}
+          <RecaptchaWidget
+            siteKey={ {{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!{{else}}import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""{{/if}} }
+            action="forgot-password"
+            onToken={setCaptchaToken}
+            resetKey={captchaResetKey}
+          />
+{{/if}}
+          <Button
+            type="submit"
+            className="w-full"
+{{#if (includes addons "recaptcha")}}
+            disabled={pending || !email || !captchaToken}
+{{else}}
+            disabled={pending || !email}
+{{/if}}
+          >
+            {pending ? "Sending..." : "Send reset link"}
+          </Button>
+        </form>
+      )}
+      <div className="mt-4 text-center">
+        <a href="/login" className="text-sm underline-offset-4 hover:underline">
+          Back to sign in
+        </a>
+      </div>
+    </div>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/auth-emails/base/src/components/auth/reset-password-form.tsx.hbs", `"use client";
+
+import { type FormEvent, useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { authClient } from "@/lib/auth-client";
+
+/** Landing page for the emailed reset link; Better Auth appends \`?token=\` or \`?error=\`. */
+export function ResetPasswordForm() {
+  const [token, setToken] = useState<string | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setToken(params.get("token"));
+    setLinkError(params.get("error"));
+    setReady(true);
+  }, []);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!token) return;
+    if (password.length < 8) {
+      toast.error("Password must be at least 8 characters");
+      return;
+    }
+    if (password !== confirm) {
+      toast.error("Passwords do not match");
+      return;
+    }
+    setPending(true);
+    const { error } = await authClient.resetPassword({ newPassword: password, token });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "This reset link is invalid or has expired");
+      return;
+    }
+    toast.success("Password updated. Sign in with your new password.");
+    window.location.assign("/login");
+  };
+
+  if (ready && (linkError || !token)) {
+    return (
+      <div className="mx-auto mt-10 w-full max-w-md p-6 text-center">
+        <h1 className="mb-2 text-3xl font-bold">Link expired</h1>
+        <p className="text-muted-foreground mb-4">This reset link is invalid or has expired.</p>
+        <a href="/forgot-password" className="underline-offset-4 hover:underline">
+          Request a new link
+        </a>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto mt-10 w-full max-w-md p-6">
+      <h1 className="mb-6 text-center text-3xl font-bold">Choose a new password</h1>
+      <form onSubmit={submit} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="password">New password</Label>
+          <Input
+            id="password"
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="confirm">Confirm password</Label>
+          <Input
+            id="confirm"
+            type="password"
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(event) => setConfirm(event.target.value)}
+          />
+        </div>
+        <Button type="submit" className="w-full" disabled={pending || !token}>
+          {pending ? "Saving..." : "Update password"}
+        </Button>
+      </form>
+      <p className="text-muted-foreground mt-4 text-center text-xs">
+        Updating your password signs you out on every other device.
+      </p>
+    </div>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/auth-emails/next/src/app/forgot-password/page.tsx.hbs", `import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
+
+export default function ForgotPasswordPage() {
+  return <ForgotPasswordForm />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-emails/next/src/app/reset-password/page.tsx.hbs", `import { ResetPasswordForm } from "@/components/auth/reset-password-form";
+
+export default function ResetPasswordPage() {
+  return <ResetPasswordForm />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-emails/react-router/src/routes/forgot-password.tsx.hbs", `import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
+
+export default function ForgotPasswordRoute() {
+  return <ForgotPasswordForm />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-emails/react-router/src/routes/reset-password.tsx.hbs", `import { ResetPasswordForm } from "@/components/auth/reset-password-form";
+
+export default function ResetPasswordRoute() {
+  return <ResetPasswordForm />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-emails/tanstack-router/src/routes/forgot-password.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
+
+export const Route = createFileRoute("/forgot-password")({
+  component: ForgotPasswordForm,
+});
+`],
+  ["auth/better-auth/addons/react/auth-emails/tanstack-router/src/routes/reset-password.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { ResetPasswordForm } from "@/components/auth/reset-password-form";
+
+export const Route = createFileRoute("/reset-password")({
+  component: ResetPasswordForm,
+});
+`],
+  ["auth/better-auth/addons/react/auth-emails/tanstack-start/src/routes/forgot-password.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
+
+export const Route = createFileRoute("/forgot-password")({
+  component: ForgotPasswordForm,
+});
+`],
+  ["auth/better-auth/addons/react/auth-emails/tanstack-start/src/routes/reset-password.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { ResetPasswordForm } from "@/components/auth/reset-password-form";
+
+export const Route = createFileRoute("/reset-password")({
+  component: ResetPasswordForm,
+});
+`],
+  ["auth/better-auth/addons/react/auth-organization/base/src/components/auth/accept-invitation.tsx.hbs", `"use client";
+
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { authClient } from "@/lib/auth-client";
+
+type InvitationDetails = {
+  id: string;
+  email: string;
+  role: string;
+  status: string;
+  organizationName: string;
+  inviterEmail: string;
+};
+
+/** Landing page for the emailed invitation link. */
+export function AcceptInvitation({ invitationId }: { invitationId: string }) {
+  const { data: session, isPending } = authClient.useSession();
+  const [invitation, setInvitation] = useState<InvitationDetails | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    if (!session) return;
+    let cancelled = false;
+    authClient.organization
+      .getInvitation({ query: { id: invitationId } })
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error || !data) setLoadError(error?.message || "This invitation could not be found");
+        else setInvitation(data);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [invitationId, session]);
+
+  if (isPending) {
+    return <p className="text-muted-foreground p-6">Loading...</p>;
+  }
+
+  if (!session) {
+    return (
+      <div className="mx-auto mt-10 w-full max-w-md space-y-4 p-6 text-center">
+        <h1 className="text-2xl font-bold">You have been invited</h1>
+        <p className="text-muted-foreground">
+          Sign in or create an account with the invited email address, then open this invitation
+          link again to join.
+        </p>
+        <a href="/login" className="underline-offset-4 hover:underline">
+          Sign in or sign up
+        </a>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="mx-auto mt-10 w-full max-w-md p-6 text-center">
+        <h1 className="mb-2 text-2xl font-bold">Invitation unavailable</h1>
+        <p className="text-muted-foreground">{loadError}</p>
+        <p className="text-muted-foreground mt-2 text-sm">
+          Invitations expire after 7 days and only work for the invited email address
+          ({session.user.email} is signed in).
+        </p>
+      </div>
+    );
+  }
+
+  if (!invitation) {
+    return <p className="text-muted-foreground p-6">Loading invitation...</p>;
+  }
+
+  const respond = async (accept: boolean) => {
+    setPending(true);
+    const { error } = accept
+      ? await authClient.organization.acceptInvitation({ invitationId })
+      : await authClient.organization.rejectInvitation({ invitationId });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Could not update the invitation");
+      return;
+    }
+    if (accept) {
+      toast.success(\`You joined \${invitation.organizationName}\`);
+      window.location.assign("/organization");
+    } else {
+      toast.success("Invitation declined");
+      window.location.assign("/dashboard");
+    }
+  };
+
+  return (
+    <div className="mx-auto mt-10 w-full max-w-md space-y-4 p-6 text-center">
+      <h1 className="text-2xl font-bold">Join {invitation.organizationName}</h1>
+      <p className="text-muted-foreground">
+        {invitation.inviterEmail} invited you to join as {invitation.role}.
+      </p>
+      <div className="flex justify-center gap-2">
+        <Button disabled={pending} onClick={() => respond(true)}>
+          Accept
+        </Button>
+        <Button variant="outline" disabled={pending} onClick={() => respond(false)}>
+          Decline
+        </Button>
+      </div>
+    </div>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/auth-organization/base/src/components/auth/organization-settings.tsx.hbs", `"use client";
+
+import { type FormEvent, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { authClient } from "@/lib/auth-client";
+{{#if (hasOrgBilling addons payments)}}
+import { OrganizationBilling } from "./organization-billing";
+{{/if}}
+
+const ROLES = ["member", "admin", "owner"] as const;
+type Role = (typeof ROLES)[number];
+
+function slugify(name: string): string {
+  const base = name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+  return \`\${base || "org"}-\${Math.random().toString(36).slice(2, 6)}\`;
+}
+
+function hasRole(role: string, ...allowed: Role[]): boolean {
+  return role.split(",").some((value) => allowed.includes(value.trim() as Role));
+}
+
+async function report(
+  promise: Promise<{ error: { message?: string } | null }>,
+  success: string,
+): Promise<boolean> {
+  const { error } = await promise;
+  if (error) {
+    toast.error(error.message || "Something went wrong");
+    return false;
+  }
+  toast.success(success);
+  return true;
+}
+
+function CreateOrganization({ onCreated }: { onCreated: () => void }) {
+  const [name, setName] = useState("");
+  const [pending, setPending] = useState(false);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPending(true);
+    const ok = await report(
+      authClient.organization.create({ name: name.trim(), slug: slugify(name) }),
+      "Organization created",
+    );
+    setPending(false);
+    if (ok) {
+      setName("");
+      onCreated();
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-2 border p-4">
+      <h2 className="font-semibold">Create an organization</h2>
+      <Label htmlFor="organization-name">Name</Label>
+      <div className="flex gap-2">
+        <Input
+          id="organization-name"
+          placeholder="Acme Inc."
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <Button type="submit" disabled={pending || name.trim().length < 2}>
+          Create
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function InviteMember({ organizationId, onInvited }: { organizationId: string; onInvited: () => void }) {
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<Role>("member");
+  const [pending, setPending] = useState(false);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPending(true);
+    const ok = await report(
+      authClient.organization.inviteMember({ email: email.trim(), role, organizationId }),
+      \`Invitation sent to \${email}\`,
+    );
+    setPending(false);
+    if (ok) {
+      setEmail("");
+      onInvited();
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
+      <div className="min-w-56 flex-1 space-y-1">
+        <Label htmlFor="invite-email">Invite by email</Label>
+        <Input
+          id="invite-email"
+          type="email"
+          placeholder="teammate@example.com"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+      </div>
+      <select
+        aria-label="Role"
+        className="h-8 border bg-transparent px-2 text-sm"
+        value={role}
+        onChange={(event) => setRole(event.target.value as Role)}
+      >
+        {ROLES.map((value) => (
+          <option key={value} value={value}>
+            {value}
+          </option>
+        ))}
+      </select>
+      <Button type="submit" disabled={pending || !email}>
+        Send invite
+      </Button>
+    </form>
+  );
+}
+
+export function OrganizationSwitcher() {
+  const { data: organizations } = authClient.useListOrganizations();
+  const { data: active } = authClient.useActiveOrganization();
+
+  if (!organizations || organizations.length === 0) return null;
+
+  return (
+    <select
+      aria-label="Active organization"
+      className="h-8 border bg-transparent px-2 text-sm"
+      value={active?.id ?? ""}
+      onChange={async (event) => {
+        await report(
+          authClient.organization.setActive({ organizationId: event.target.value }),
+          "Switched organization",
+        );
+      }}
+    >
+      {!active ? <option value="">Select an organization</option> : null}
+      {organizations.map((organization) => (
+        <option key={organization.id} value={organization.id}>
+          {organization.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** Organization home: switch, create, manage members and invitations{{#if (hasOrgBilling addons payments)}}, and billing{{/if}}. */
+export function OrganizationSettings() {
+  const { data: session, isPending: sessionPending } = authClient.useSession();
+  const { data: organizations, refetch: refetchOrganizations } = authClient.useListOrganizations();
+  const { data: active, isPending: activePending, refetch } = authClient.useActiveOrganization();
+  const [showCreate, setShowCreate] = useState(false);
+
+  if (sessionPending || activePending) {
+    return <p className="text-muted-foreground p-6">Loading...</p>;
+  }
+
+  if (!session) {
+    return (
+      <div className="p-6">
+        <p className="mb-2">Sign in to manage your organizations.</p>
+        <a href="/login" className="underline-offset-4 hover:underline">
+          Sign in
+        </a>
+      </div>
+    );
+  }
+
+  const refresh = () => {
+    refetch();
+    refetchOrganizations();
+  };
+
+  if (!active) {
+    return (
+      <div className="mx-auto w-full max-w-2xl space-y-4 p-6">
+        <h1 className="text-2xl font-bold">Organizations</h1>
+        {organizations && organizations.length > 0 ? (
+          <div className="flex items-center gap-2">
+            <span className="text-sm">Choose an organization:</span>
+            <OrganizationSwitcher />
+          </div>
+        ) : (
+          <p className="text-muted-foreground">
+            Create an organization to invite your team{{#if (hasOrgBilling addons payments)}} and share a plan{{/if}}.
+          </p>
+        )}
+        <CreateOrganization onCreated={refresh} />
+      </div>
+    );
+  }
+
+  const currentMember = active.members.find((member) => member.userId === session.user.id);
+  const canManage = currentMember ? hasRole(currentMember.role, "owner", "admin") : false;
+  const isOwner = currentMember ? hasRole(currentMember.role, "owner") : false;
+  const pendingInvitations = active.invitations.filter(
+    (invitation) => invitation.status === "pending",
+  );
+
+  return (
+    <div className="mx-auto w-full max-w-3xl space-y-4 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-bold">{active.name}</h1>
+        <div className="flex items-center gap-2">
+          <OrganizationSwitcher />
+          <Button variant="outline" onClick={() => setShowCreate((value) => !value)}>
+            New organization
+          </Button>
+        </div>
+      </div>
+      {showCreate ? (
+        <CreateOrganization
+          onCreated={() => {
+            setShowCreate(false);
+            refresh();
+          }}
+        />
+      ) : null}
+
+{{#if (hasOrgBilling addons payments)}}
+      <OrganizationBilling organizationId={active.id} canManage={canManage} />
+
+{{/if}}
+      <section className="space-y-3 border p-4">
+        <h2 className="font-semibold">Members</h2>
+        <ul className="divide-y border">
+          {active.members.map((member) => (
+            <li key={member.id} className="flex flex-wrap items-center justify-between gap-2 p-2 text-sm">
+              <span>
+                {member.user.name} <span className="text-muted-foreground">{member.user.email}</span>
+              </span>
+              <span className="flex items-center gap-2">
+                {canManage && member.userId !== session.user.id ? (
+                  <>
+                    <select
+                      aria-label={\`Role for \${member.user.email}\`}
+                      className="h-7 border bg-transparent px-1 text-xs"
+                      value={member.role}
+                      disabled={hasRole(member.role, "owner") && !isOwner}
+                      onChange={async (event) => {
+                        const ok = await report(
+                          authClient.organization.updateMemberRole({
+                            memberId: member.id,
+                            role: event.target.value as Role,
+                            organizationId: active.id,
+                          }),
+                          "Role updated",
+                        );
+                        if (ok) refetch();
+                      }}
+                    >
+                      {ROLES.map((value) => (
+                        <option key={value} value={value} disabled={value === "owner" && !isOwner}>
+                          {value}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={hasRole(member.role, "owner") && !isOwner}
+                      onClick={async () => {
+                        const ok = await report(
+                          authClient.organization.removeMember({
+                            memberIdOrEmail: member.id,
+                            organizationId: active.id,
+                          }),
+                          "Member removed",
+                        );
+                        if (ok) refetch();
+                      }}
+                    >
+                      Remove
+                    </Button>
+                  </>
+                ) : (
+                  <span className="text-muted-foreground">{member.role}</span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {canManage ? <InviteMember organizationId={active.id} onInvited={refetch} /> : null}
+      </section>
+
+      {canManage && pendingInvitations.length > 0 ? (
+        <section className="space-y-3 border p-4">
+          <h2 className="font-semibold">Pending invitations</h2>
+          <ul className="divide-y border">
+            {pendingInvitations.map((invitation) => (
+              <li key={invitation.id} className="flex items-center justify-between gap-2 p-2 text-sm">
+                <span>
+                  {invitation.email} <span className="text-muted-foreground">as {invitation.role}</span>
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    const ok = await report(
+                      authClient.organization.cancelInvitation({ invitationId: invitation.id }),
+                      "Invitation canceled",
+                    );
+                    if (ok) refetch();
+                  }}
+                >
+                  Cancel
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {!isOwner ? (
+        <Button
+          variant="destructive"
+          onClick={async () => {
+            const ok = await report(
+              authClient.organization.leave({ organizationId: active.id }),
+              \`You left \${active.name}\`,
+            );
+            if (ok) refresh();
+          }}
+        >
+          Leave organization
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/auth-organization/next/src/app/accept-invitation/[id]/page.tsx.hbs", `import { AcceptInvitation } from "@/components/auth/accept-invitation";
+
+export default async function AcceptInvitationPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  return <AcceptInvitation invitationId={id} />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-organization/next/src/app/organization/page.tsx.hbs", `import { OrganizationSettings } from "@/components/auth/organization-settings";
+
+export default function OrganizationPage() {
+  return <OrganizationSettings />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-organization/react-router/src/routes/accept-invitation.$id.tsx.hbs", `import { useParams } from "react-router";
+
+import { AcceptInvitation } from "@/components/auth/accept-invitation";
+
+export default function AcceptInvitationRoute() {
+  const { id = "" } = useParams();
+  return <AcceptInvitation invitationId={id} />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-organization/react-router/src/routes/organization.tsx.hbs", `import { OrganizationSettings } from "@/components/auth/organization-settings";
+
+export default function OrganizationRoute() {
+  return <OrganizationSettings />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-organization/tanstack-router/src/routes/accept-invitation.$id.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { AcceptInvitation } from "@/components/auth/accept-invitation";
+
+export const Route = createFileRoute("/accept-invitation/$id")({
+  component: RouteComponent,
+});
+
+function RouteComponent() {
+  const { id } = Route.useParams();
+  return <AcceptInvitation invitationId={id} />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-organization/tanstack-router/src/routes/organization.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { OrganizationSettings } from "@/components/auth/organization-settings";
+
+export const Route = createFileRoute("/organization")({
+  component: OrganizationSettings,
+});
+`],
+  ["auth/better-auth/addons/react/auth-organization/tanstack-start/src/routes/accept-invitation.$id.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { AcceptInvitation } from "@/components/auth/accept-invitation";
+
+export const Route = createFileRoute("/accept-invitation/$id")({
+  component: RouteComponent,
+});
+
+function RouteComponent() {
+  const { id } = Route.useParams();
+  return <AcceptInvitation invitationId={id} />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-organization/tanstack-start/src/routes/organization.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { OrganizationSettings } from "@/components/auth/organization-settings";
+
+export const Route = createFileRoute("/organization")({
+  component: OrganizationSettings,
+});
+`],
+  ["auth/better-auth/addons/react/auth-passkey/base/src/components/auth/passkey-settings.tsx.hbs", `"use client";
+
+import { useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { authClient } from "@/lib/auth-client";
+
+/** Lists, registers, and removes the passkeys on the signed-in account. */
+export function PasskeySettings() {
+  const { data: passkeys, isPending, refetch } = authClient.useListPasskeys();
+  const [name, setName] = useState("");
+  const [pending, setPending] = useState(false);
+
+  const addPasskey = async () => {
+    setPending(true);
+    const result = await authClient.passkey.addPasskey({ name: name.trim() || undefined });
+    setPending(false);
+    if (result?.error) {
+      toast.error(result.error.message || "Could not add the passkey");
+      return;
+    }
+    setName("");
+    toast.success("Passkey added");
+    refetch();
+  };
+
+  const removePasskey = async (id: string) => {
+    const { error } = await authClient.passkey.deletePasskey({ id });
+    if (error) {
+      toast.error(error.message || "Could not remove the passkey");
+      return;
+    }
+    toast.success("Passkey removed");
+    refetch();
+  };
+
+  return (
+    <section className="space-y-4 border p-4">
+      <div>
+        <h2 className="font-semibold">Passkeys</h2>
+        <p className="text-muted-foreground text-sm">
+          Sign in with your fingerprint, face, or device PIN instead of a password.
+        </p>
+      </div>
+      {isPending ? (
+        <p className="text-muted-foreground text-sm">Loading passkeys...</p>
+      ) : passkeys && passkeys.length > 0 ? (
+        <ul className="divide-y border">
+          {passkeys.map((passkey) => (
+            <li key={passkey.id} className="flex items-center justify-between gap-2 p-2 text-sm">
+              <span>
+                {passkey.name || "Unnamed passkey"}
+                {passkey.createdAt ? (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    added {new Date(passkey.createdAt).toLocaleDateString()}
+                  </span>
+                ) : null}
+              </span>
+              <Button size="sm" variant="outline" onClick={() => removePasskey(passkey.id)}>
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-muted-foreground text-sm">No passkeys yet.</p>
+      )}
+      <div className="flex gap-2">
+        <Input
+          placeholder="Name, e.g. MacBook Touch ID"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <Button disabled={pending} onClick={addPasskey}>
+          {pending ? "Waiting..." : "Add passkey"}
+        </Button>
+      </div>
+    </section>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/auth-social/base/src/components/auth/social-sign-in.tsx.hbs", `"use client";
+
+import { useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { authClient } from "@/lib/auth-client";
+
+const PROVIDERS = [
+  { id: "google", label: "Google" },
+  { id: "github", label: "GitHub" },
+] as const;
+
+type Provider = (typeof PROVIDERS)[number]["id"];
+
+/** Google and GitHub sign-in. A provider stays unavailable until its client ID and secret are set. */
+export function SocialSignIn() {
+  const [pending, setPending] = useState<Provider | null>(null);
+
+  const signIn = async (provider: Provider) => {
+    setPending(provider);
+    const { error } = await authClient.signIn.social({
+      provider,
+      callbackURL: \`\${window.location.origin}/dashboard\`,
+      errorCallbackURL: \`\${window.location.origin}/login\`,
+    });
+    if (error) {
+      toast.error(error.message || \`\${provider} sign-in is not configured\`);
+      setPending(null);
+    }
+  };
+
+  return (
+    <div className="mt-6 space-y-2">
+      <p className="text-muted-foreground text-center text-xs uppercase">Or continue with</p>
+      <div className="grid grid-cols-2 gap-2">
+        {PROVIDERS.map((provider) => (
+          <Button
+            key={provider.id}
+            type="button"
+            variant="outline"
+            disabled={pending !== null}
+            onClick={() => signIn(provider.id)}
+          >
+            {pending === provider.id ? "Redirecting..." : provider.label}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/auth-two-factor/base/src/components/auth/two-factor-settings.tsx.hbs", `"use client";
+
+import { useState } from "react";
+import QRCode from "react-qr-code";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { authClient } from "@/lib/auth-client";
+
+type Enrollment = { totpURI: string; backupCodes: string[] };
+
+/** Enables TOTP two-factor authentication, shows backup codes, and turns it off again. */
+export function TwoFactorSettings({ enabled }: { enabled: boolean }) {
+  const [password, setPassword] = useState("");
+  const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
+  const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
+  const [code, setCode] = useState("");
+  const [pending, setPending] = useState(false);
+
+  const run = async (action: () => Promise<{ error: { message?: string } | null }>) => {
+    setPending(true);
+    const { error } = await action();
+    setPending(false);
+    if (error) toast.error(error.message || "Something went wrong");
+    return !error;
+  };
+
+  const startEnrollment = () =>
+    run(async () => {
+      const { data, error } = await authClient.twoFactor.enable({ password });
+      if (data && "totpURI" in data) setEnrollment(data);
+      return { error };
+    });
+
+  const confirmEnrollment = () =>
+    run(async () => {
+      const { error } = await authClient.twoFactor.verifyTotp({ code: code.trim() });
+      if (!error) {
+        toast.success("Two-factor authentication is on");
+        window.location.reload();
+      }
+      return { error };
+    });
+
+  const disable = () =>
+    run(async () => {
+      const { error } = await authClient.twoFactor.disable({ password });
+      if (!error) {
+        toast.success("Two-factor authentication is off");
+        window.location.reload();
+      }
+      return { error };
+    });
+
+  const regenerateBackupCodes = () =>
+    run(async () => {
+      const { data, error } = await authClient.twoFactor.generateBackupCodes({ password });
+      if (data) setBackupCodes(data.backupCodes);
+      return { error };
+    });
+
+  const codes = enrollment?.backupCodes ?? backupCodes;
+
+  return (
+    <section className="space-y-4 border p-4">
+      <div>
+        <h2 className="font-semibold">Two-factor authentication</h2>
+        <p className="text-muted-foreground text-sm">
+          {enabled
+            ? "Sign-in asks for a code from your authenticator app."
+            : "Protect your account with an authenticator app such as 1Password or Google Authenticator."}
+        </p>
+      </div>
+
+      {enrollment ? (
+        <div className="space-y-3">
+          <p className="text-sm">Scan this QR code with your authenticator app, then enter the code it shows.</p>
+          <div className="w-fit bg-white p-3">
+            <QRCode value={enrollment.totpURI} size={160} />
+          </div>
+          <Input
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="6-digit code"
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+          />
+          <Button disabled={pending || code.trim().length !== 6} onClick={confirmEnrollment}>
+            Confirm and turn on
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <Label htmlFor="two-factor-password">Confirm your password</Label>
+          <Input
+            id="two-factor-password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+          <div className="flex flex-wrap gap-2">
+            {enabled ? (
+              <>
+                <Button variant="outline" disabled={pending || !password} onClick={regenerateBackupCodes}>
+                  New backup codes
+                </Button>
+                <Button variant="destructive" disabled={pending || !password} onClick={disable}>
+                  Turn off
+                </Button>
+              </>
+            ) : (
+              <Button disabled={pending || !password} onClick={startEnrollment}>
+                Set up two-factor
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {codes ? (
+        <div className="space-y-2">
+          <p className="text-sm font-medium">
+            Backup codes. Store them somewhere safe; each one works once if you lose your device.
+          </p>
+          <ul className="grid grid-cols-2 gap-1 font-mono text-sm">
+            {codes.map((backupCode) => (
+              <li key={backupCode}>{backupCode}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/auth-two-factor/base/src/components/auth/two-factor-verify.tsx.hbs", `"use client";
+
+import { type FormEvent, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { authClient } from "@/lib/auth-client";
+
+/** Second sign-in step for accounts with two-factor authentication enabled. */
+export function TwoFactorVerify() {
+  const [code, setCode] = useState("");
+  const [useBackupCode, setUseBackupCode] = useState(false);
+  const [trustDevice, setTrustDevice] = useState(true);
+  const [pending, setPending] = useState(false);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPending(true);
+    const { error } = useBackupCode
+      ? await authClient.twoFactor.verifyBackupCode({ code: code.trim(), trustDevice })
+      : await authClient.twoFactor.verifyTotp({ code: code.trim(), trustDevice });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Invalid code");
+      return;
+    }
+    window.location.assign("/dashboard");
+  };
+
+  return (
+    <div className="mx-auto mt-10 w-full max-w-md p-6">
+      <h1 className="mb-2 text-center text-3xl font-bold">Two-factor authentication</h1>
+      <p className="text-muted-foreground mb-6 text-center text-sm">
+        {useBackupCode
+          ? "Enter one of your backup codes. Each code works once."
+          : "Enter the 6-digit code from your authenticator app."}
+      </p>
+      <form onSubmit={submit} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="code">{useBackupCode ? "Backup code" : "Authentication code"}</Label>
+          <Input
+            id="code"
+            autoFocus
+            autoComplete="one-time-code"
+            inputMode={useBackupCode ? "text" : "numeric"}
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+          />
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={trustDevice}
+            onChange={(event) => setTrustDevice(event.target.checked)}
+          />
+          Trust this device for 30 days
+        </label>
+        <Button type="submit" className="w-full" disabled={pending || !code}>
+          {pending ? "Verifying..." : "Verify"}
+        </Button>
+      </form>
+      <div className="mt-4 text-center">
+        <Button
+          variant="link"
+          onClick={() => {
+            setUseBackupCode((value) => !value);
+            setCode("");
+          }}
+        >
+          {useBackupCode ? "Use your authenticator app" : "Use a backup code"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/auth-two-factor/next/src/app/two-factor/page.tsx.hbs", `import { TwoFactorVerify } from "@/components/auth/two-factor-verify";
+
+export default function TwoFactorPage() {
+  return <TwoFactorVerify />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-two-factor/react-router/src/routes/two-factor.tsx.hbs", `import { TwoFactorVerify } from "@/components/auth/two-factor-verify";
+
+export default function TwoFactorRoute() {
+  return <TwoFactorVerify />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-two-factor/tanstack-router/src/routes/two-factor.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { TwoFactorVerify } from "@/components/auth/two-factor-verify";
+
+export const Route = createFileRoute("/two-factor")({
+  component: TwoFactorVerify,
+});
+`],
+  ["auth/better-auth/addons/react/auth-two-factor/tanstack-start/src/routes/two-factor.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { TwoFactorVerify } from "@/components/auth/two-factor-verify";
+
+export const Route = createFileRoute("/two-factor")({
+  component: TwoFactorVerify,
+});
+`],
+  ["auth/better-auth/addons/react/org-billing/base/src/components/auth/organization-billing.tsx.hbs", `"use client";
+
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { authClient } from "@/lib/auth-client";
+import { PLANS, type PlanName } from "@/lib/plans";
+
+type ActiveSubscription = {
+  plan: string;
+  status: string;
+  periodEnd?: Date | string | null;
+  cancelAtPeriodEnd?: boolean | null;
+};
+
+const ACTIVE_STATUSES = ["active", "trialing"];
+
+/** The organization's Stripe plan. Owners and admins upgrade or open the billing portal. */
+export function OrganizationBilling({
+  organizationId,
+  canManage,
+}: {
+  organizationId: string;
+  canManage: boolean;
+}) {
+  const [subscription, setSubscription] = useState<ActiveSubscription | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    authClient.subscription
+      .list({ query: { referenceId: organizationId, customerType: "organization" } })
+      .then(({ data }) => {
+        if (cancelled) return;
+        setSubscription(
+          data?.find((item) => ACTIVE_STATUSES.includes(item.status)) ?? null,
+        );
+        setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [organizationId]);
+
+  const currentPlan: PlanName =
+    (PLANS.find((plan) => plan.name === subscription?.plan)?.name as PlanName | undefined) ??
+    "free";
+
+  const upgrade = async (plan: PlanName) => {
+    setPending(true);
+    const returnUrl = \`\${window.location.origin}/organization\`;
+    const { error } = await authClient.subscription.upgrade({
+      plan,
+      referenceId: organizationId,
+      customerType: "organization",
+      successUrl: returnUrl,
+      cancelUrl: returnUrl,
+    });
+    setPending(false);
+    if (error) toast.error(error.message || "Could not start checkout");
+  };
+
+  const openPortal = async () => {
+    setPending(true);
+    const { error } = await authClient.subscription.billingPortal({
+      referenceId: organizationId,
+      customerType: "organization",
+      returnUrl: \`\${window.location.origin}/organization\`,
+    });
+    setPending(false);
+    if (error) toast.error(error.message || "Could not open the billing portal");
+  };
+
+  return (
+    <section className="space-y-3 border p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-semibold">Plan</h2>
+          <p className="text-muted-foreground text-sm">
+            {loading
+              ? "Loading plan..."
+              : subscription?.cancelAtPeriodEnd && subscription.periodEnd
+                ? \`Cancels on \${new Date(subscription.periodEnd).toLocaleDateString()}\`
+                : "Plans apply to everyone in this organization."}
+          </p>
+        </div>
+        {canManage && subscription ? (
+          <Button variant="outline" disabled={pending} onClick={openPortal}>
+            Manage billing
+          </Button>
+        ) : null}
+      </div>
+      <div className="grid gap-2 sm:grid-cols-3">
+        {PLANS.map((plan) => {
+          const isCurrent = plan.name === currentPlan;
+          return (
+            <div key={plan.name} className={\`space-y-1 border p-3 \${isCurrent ? "border-primary" : ""}\`}>
+              <p className="font-medium">
+                {plan.label} {isCurrent ? <span className="text-muted-foreground text-xs">(current)</span> : null}
+              </p>
+              <p className="text-sm">{plan.price}</p>
+              <p className="text-muted-foreground text-xs">
+                {plan.description}. Up to {plan.members} members.
+              </p>
+              {canManage && !subscription && plan.name !== "free" ? (
+                <Button size="sm" className="mt-2" disabled={pending || loading} onClick={() => upgrade(plan.name)}>
+                  Upgrade
+                </Button>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+      {!canManage ? (
+        <p className="text-muted-foreground text-xs">Ask an owner or admin to change the plan.</p>
+      ) : null}
+    </section>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/org-billing/base/src/lib/plans.ts.hbs", `/**
+ * Plans shown in the billing UI. Names and member limits must match \`PLANS\` in
+ * packages/auth/src/plans.ts, which the server enforces; prices are display-only and come from
+ * the Stripe prices behind STRIPE_PRO_PRICE_ID and STRIPE_TEAM_PRICE_ID.
+ */
+export const PLANS = [
+  { name: "free", label: "Free", price: "$0", members: 3, description: "For trying things out" },
+  { name: "pro", label: "Pro", price: "$20 / month", members: 10, description: "For small teams" },
+  {
+    name: "team",
+    label: "Team",
+    price: "$99 / month",
+    members: 100,
+    description: "For growing organizations",
+  },
+] as const;
+
+export type PlanName = (typeof PLANS)[number]["name"];
+`],
+  ["auth/better-auth/addons/react/recaptcha/base/src/components/auth/recaptcha-widget.tsx.hbs", `"use client";
+
+import { useEffect, useRef } from "react";
+
+const RECAPTCHA_ONLOAD = "__onRecaptchaLoad";
+const RECAPTCHA_SCRIPT_SRC = \`https://www.google.com/recaptcha/api.js?render=explicit&onload=\${RECAPTCHA_ONLOAD}\`;
+
+type RecaptchaWidgetId = number;
+
+interface RecaptchaRenderOptions {
+  sitekey: string;
+  action?: string;
+  callback: (token: string) => void;
+  "expired-callback": () => void;
+  "error-callback": () => void;
+}
+
+interface RecaptchaApi {
+  render: (container: HTMLElement, options: RecaptchaRenderOptions) => RecaptchaWidgetId;
+  reset: (widgetId?: RecaptchaWidgetId) => void;
+}
+
+declare global {
+  interface Window {
+    grecaptcha?: RecaptchaApi;
+    __onRecaptchaLoad?: () => void;
+  }
+}
+
+interface RecaptchaWidgetProps {
+  siteKey: string;
+  action?: string;
+  onToken: (token: string | null) => void;
+  resetKey?: number;
+}
+
+let recaptchaScriptPromise: Promise<void> | null = null;
+
+function loadRecaptchaScript(): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  if (window.grecaptcha?.render) return Promise.resolve();
+  if (recaptchaScriptPromise) return recaptchaScriptPromise;
+
+  recaptchaScriptPromise = new Promise<void>((resolve, reject) => {
+    window[RECAPTCHA_ONLOAD] = () => resolve();
+    const script = document.createElement("script");
+    script.src = RECAPTCHA_SCRIPT_SRC;
+    script.async = true;
+    script.defer = true;
+    script.addEventListener("error", () => {
+      recaptchaScriptPromise = null;
+      reject(new Error("Failed to load the reCAPTCHA script"));
+    });
+    document.head.appendChild(script);
+  });
+
+  return recaptchaScriptPromise;
+}
+
+/**
+ * Google reCAPTCHA v2 checkbox. Better Auth's captcha plugin reads the token from the
+ * \`x-captcha-response\` header and verifies it with RECAPTCHA_SECRET_KEY.
+ */
+export function RecaptchaWidget({ siteKey, action, onToken, resetKey }: RecaptchaWidgetProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const widgetIdRef = useRef<RecaptchaWidgetId | null>(null);
+  const onTokenRef = useRef(onToken);
+  const previousResetKeyRef = useRef(resetKey);
+
+  useEffect(() => {
+    onTokenRef.current = onToken;
+  }, [onToken]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const container = containerRef.current;
+
+    loadRecaptchaScript()
+      .then(() => {
+        if (cancelled || !container || !window.grecaptcha) return;
+        // reCAPTCHA renders into an empty element only once per element.
+        const target = document.createElement("div");
+        container.replaceChildren(target);
+        widgetIdRef.current = window.grecaptcha.render(target, {
+          sitekey: siteKey,
+          action,
+          callback: (token) => onTokenRef.current(token),
+          "expired-callback": () => onTokenRef.current(null),
+          "error-callback": () => onTokenRef.current(null),
+        });
+      })
+      .catch(() => onTokenRef.current(null));
+
+    return () => {
+      cancelled = true;
+      widgetIdRef.current = null;
+      container?.replaceChildren();
+    };
+  }, [siteKey, action]);
+
+  useEffect(() => {
+    if (previousResetKeyRef.current === resetKey) return;
+    previousResetKeyRef.current = resetKey;
+    onTokenRef.current(null);
+    if (widgetIdRef.current !== null) window.grecaptcha?.reset(widgetIdRef.current);
+  }, [resetKey]);
+
+  return <div ref={containerRef} />;
+}
+`],
+  ["auth/better-auth/addons/react/settings/base/src/components/auth/account-settings.tsx.hbs", `"use client";
+
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { authClient } from "@/lib/auth-client";
+{{#if (includes addons "auth-passkey")}}
+import { PasskeySettings } from "./passkey-settings";
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+import { TwoFactorSettings } from "./two-factor-settings";
+{{/if}}
+
+function ProfileSection({ name: initialName }: { name: string }) {
+  const [name, setName] = useState(initialName);
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => setName(initialName), [initialName]);
+
+  const save = async () => {
+    setPending(true);
+    const { error } = await authClient.updateUser({ name: name.trim() });
+    setPending(false);
+    if (error) toast.error(error.message || "Could not update your profile");
+    else toast.success("Profile updated");
+  };
+
+  return (
+    <section className="space-y-2 border p-4">
+      <h2 className="font-semibold">Profile</h2>
+      <Label htmlFor="profile-name">Name</Label>
+      <div className="flex gap-2">
+        <Input id="profile-name" value={name} onChange={(event) => setName(event.target.value)} />
+        <Button disabled={pending || name.trim().length < 2} onClick={save}>
+          Save
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function PasswordSection() {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [pending, setPending] = useState(false);
+
+  const save = async () => {
+    setPending(true);
+    const { error } = await authClient.changePassword({
+      currentPassword,
+      newPassword,
+      revokeOtherSessions: true,
+    });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Could not change your password");
+      return;
+    }
+    setCurrentPassword("");
+    setNewPassword("");
+    toast.success("Password changed. Other devices were signed out.");
+  };
+
+  return (
+    <section className="space-y-2 border p-4">
+      <h2 className="font-semibold">Password</h2>
+      <Label htmlFor="current-password">Current password</Label>
+      <Input
+        id="current-password"
+        type="password"
+        autoComplete="current-password"
+        value={currentPassword}
+        onChange={(event) => setCurrentPassword(event.target.value)}
+      />
+      <Label htmlFor="new-password">New password</Label>
+      <Input
+        id="new-password"
+        type="password"
+        autoComplete="new-password"
+        value={newPassword}
+        onChange={(event) => setNewPassword(event.target.value)}
+      />
+      <Button disabled={pending || !currentPassword || newPassword.length < 8} onClick={save}>
+        Change password
+      </Button>
+    </section>
+  );
+}
+
+function SessionsSection() {
+  const [pending, setPending] = useState(false);
+
+  const signOutOthers = async () => {
+    setPending(true);
+    const { error } = await authClient.revokeOtherSessions();
+    setPending(false);
+    if (error) toast.error(error.message || "Could not sign out other devices");
+    else toast.success("Signed out on every other device");
+  };
+
+  return (
+    <section className="space-y-2 border p-4">
+      <h2 className="font-semibold">Sessions</h2>
+      <p className="text-muted-foreground text-sm">
+        Signed in somewhere you do not recognize? End every session except this one.
+      </p>
+      <Button variant="outline" disabled={pending} onClick={signOutOthers}>
+        Sign out other devices
+      </Button>
+    </section>
+  );
+}
+
+export function AccountSettings() {
+  const { data: session, isPending } = authClient.useSession();
+
+  if (isPending) {
+    return <p className="text-muted-foreground p-6">Loading...</p>;
+  }
+
+  if (!session) {
+    return (
+      <div className="p-6">
+        <p className="mb-2">Sign in to manage your account.</p>
+        <a href="/login" className="underline-offset-4 hover:underline">
+          Sign in
+        </a>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-2xl space-y-4 p-6">
+      <h1 className="text-2xl font-bold">Account settings</h1>
+      <ProfileSection name={session.user.name} />
+      <PasswordSection />
+{{#if (includes addons "auth-two-factor")}}
+      <TwoFactorSettings enabled={Boolean(session.user.twoFactorEnabled)} />
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+      <PasskeySettings />
+{{/if}}
+      <SessionsSection />
+    </div>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/settings/next/src/app/settings/page.tsx.hbs", `import { AccountSettings } from "@/components/auth/account-settings";
+
+export default function SettingsPage() {
+  return <AccountSettings />;
+}
+`],
+  ["auth/better-auth/addons/react/settings/react-router/src/routes/settings.tsx.hbs", `import { AccountSettings } from "@/components/auth/account-settings";
+
+export default function SettingsRoute() {
+  return <AccountSettings />;
+}
+`],
+  ["auth/better-auth/addons/react/settings/tanstack-router/src/routes/settings.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { AccountSettings } from "@/components/auth/account-settings";
+
+export const Route = createFileRoute("/settings")({
+  component: AccountSettings,
+});
+`],
+  ["auth/better-auth/addons/react/settings/tanstack-start/src/routes/settings.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { AccountSettings } from "@/components/auth/account-settings";
+
+export const Route = createFileRoute("/settings")({
+  component: AccountSettings,
+});
+`],
   ["auth/better-auth/client/solid/src/client.ts.hbs", `import { createAuthClient } from "better-auth/client";
 {{#if (eq payments "polar")}}
 import { polarClient } from "@polar-sh/better-auth/client";
@@ -11245,6 +13226,233 @@ export function SignUp() {
   );
 }
 `],
+  ["auth/better-auth/server/addons/billing/src/plans.ts.hbs", `import type { AuthContext } from "better-auth";
+
+/**
+ * Plan catalog for organization billing. Stripe prices map to \`pro\` and \`team\` through
+ * STRIPE_PRO_PRICE_ID and STRIPE_TEAM_PRICE_ID; organizations without an active subscription
+ * get the \`free\` limits. Keep the web app's plan list in sync with these names.
+ */
+export type PlanName = "free" | "pro" | "team";
+
+export type PlanLimits = {
+  /** Members, including pending invitations, an organization can hold. */
+  members: number;
+  /** Example app-level quota; enforce it in your API with \`getActivePlan\`. */
+  projects: number;
+};
+
+export type Plan = {
+  name: PlanName;
+  label: string;
+  limits: PlanLimits;
+};
+
+export const PLANS = {
+  free: { name: "free", label: "Free", limits: { members: 3, projects: 3 } },
+  pro: { name: "pro", label: "Pro", limits: { members: 10, projects: 50 } },
+  team: { name: "team", label: "Team", limits: { members: 100, projects: 500 } },
+} as const satisfies Record<PlanName, Plan>;
+
+/** Subscription statuses that grant a plan's limits. */
+export const ACTIVE_SUBSCRIPTION_STATUSES: readonly string[] = ["active", "trialing"];
+
+function isPlanName(value: string): value is PlanName {
+  return Object.hasOwn(PLANS, value);
+}
+
+/** Owners and admins manage billing; a member can hold several comma-separated roles. */
+export function canManageBilling(role: string): boolean {
+  return role
+    .split(",")
+    .map((value) => value.trim())
+    .some((value) => value === "owner" || value === "admin");
+}
+
+/** Resolves the plan for an organization (or user) id from its Stripe subscriptions. */
+export async function getActivePlan(
+  adapter: Pick<AuthContext["adapter"], "findMany">,
+  referenceId: string,
+): Promise<Plan> {
+  const subscriptions = await adapter.findMany<{ plan: string; status: string }>({
+    model: "subscription",
+    where: [{ field: "referenceId", value: referenceId }],
+  });
+  const active = subscriptions.find((subscription) =>
+    ACTIVE_SUBSCRIPTION_STATUSES.includes(subscription.status),
+  );
+  return active && isPlanName(active.plan) ? PLANS[active.plan] : PLANS.free;
+}
+`],
+  ["auth/better-auth/server/addons/email/src/lib/email.ts.hbs", `{{#if (eq emailDeploy "ses")}}
+import { createSesEmailSender } from "@{{projectName}}/email";
+{{/if}}
+{{#if (eq emailRenderer "react-email")}}
+import { renderResetPasswordEmail, renderVerifyEmail } from "@{{projectName}}/email";
+{{/if}}
+
+export type AuthEmailConfig = {
+  /** Sender address, for example \`Acme <auth@acme.com>\`. */
+  EMAIL_FROM?: string;
+  /** Resend API key. Without a provider, development logs each email to the server console. */
+  RESEND_API_KEY?: string;
+};
+
+export type AuthEmail =
+  | { kind: "verify-email"; to: string; name: string; url: string }
+  | { kind: "reset-password"; to: string; name: string; url: string }
+  | { kind: "magic-link"; to: string; url: string }
+  | {
+      kind: "otp";
+      to: string;
+      otp: string;
+      purpose: "sign-in" | "email-verification" | "forget-password" | "change-email";
+    }
+  | {
+      kind: "invitation";
+      to: string;
+      url: string;
+      organizationName: string;
+      inviterName: string;
+    };
+
+type ComposedEmail = { subject: string; html: string; text: string };
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function layout(heading: string, body: string, action?: { label: string; url: string }): string {
+  const button = action
+    ? \`<p><a href="\${escapeHtml(action.url)}" style="display:inline-block;padding:10px 16px;background:#111;color:#fff;border-radius:6px;text-decoration:none">\${escapeHtml(action.label)}</a></p><p style="color:#666;font-size:12px">Or open this link: \${escapeHtml(action.url)}</p>\`
+    : "";
+  return \`<!doctype html><html><body style="font-family:system-ui,sans-serif;line-height:1.5;color:#111"><h1 style="font-size:20px">\${escapeHtml(heading)}</h1><p>\${escapeHtml(body)}</p>\${button}<p style="color:#666;font-size:12px">If you did not request this, you can ignore this email.</p></body></html>\`;
+}
+
+const OTP_SUBJECTS = {
+  "sign-in": "Your sign-in code",
+  "email-verification": "Your verification code",
+  "forget-password": "Your password reset code",
+  "change-email": "Your email change code",
+} as const;
+
+async function compose(email: AuthEmail): Promise<ComposedEmail> {
+  switch (email.kind) {
+    case "verify-email": {
+      const subject = "Verify your email address";
+{{#if (eq emailRenderer "react-email")}}
+      return { subject, ...(await renderVerifyEmail({ name: email.name, url: email.url })) };
+{{else}}
+      const body = \`Hi \${email.name}, confirm your email address to finish setting up your account.\`;
+      return {
+        subject,
+        html: layout(subject, body, { label: "Verify email", url: email.url }),
+        text: \`\${body}\\n\\n\${email.url}\`,
+      };
+{{/if}}
+    }
+    case "reset-password": {
+      const subject = "Reset your password";
+{{#if (eq emailRenderer "react-email")}}
+      return { subject, ...(await renderResetPasswordEmail({ name: email.name, url: email.url })) };
+{{else}}
+      const body = \`Hi \${email.name}, use the link below to choose a new password. It expires in one hour.\`;
+      return {
+        subject,
+        html: layout(subject, body, { label: "Reset password", url: email.url }),
+        text: \`\${body}\\n\\n\${email.url}\`,
+      };
+{{/if}}
+    }
+    case "magic-link": {
+      const subject = "Your sign-in link";
+      const body = "Use the link below to sign in. It expires in 10 minutes and works once.";
+      return {
+        subject,
+        html: layout(subject, body, { label: "Sign in", url: email.url }),
+        text: \`\${body}\\n\\n\${email.url}\`,
+      };
+    }
+    case "otp": {
+      const subject = OTP_SUBJECTS[email.purpose];
+      const body = \`Your code is \${email.otp}. It expires in 10 minutes.\`;
+      return { subject, html: layout(subject, body), text: body };
+    }
+    case "invitation": {
+      const subject = \`Join \${email.organizationName}\`;
+      const body = \`\${email.inviterName} invited you to join \${email.organizationName}.\`;
+      return {
+        subject,
+        html: layout(subject, body, { label: "Accept invitation", url: email.url }),
+        text: \`\${body}\\n\\n\${email.url}\`,
+      };
+    }
+  }
+}
+
+function isProduction(): boolean {
+  const runtime = globalThis as { process?: { env?: Record<string, string | undefined> } };
+  return runtime.process?.env?.NODE_ENV === "production";
+}
+
+async function sendWithResend(
+  config: AuthEmailConfig & { RESEND_API_KEY: string },
+  to: string,
+  message: ComposedEmail,
+): Promise<void> {
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: \`Bearer \${config.RESEND_API_KEY}\`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: config.EMAIL_FROM || "onboarding@resend.dev",
+      to: [to],
+      subject: message.subject,
+      html: message.html,
+      text: message.text,
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(\`Resend rejected the email (\${response.status}): \${await response.text()}\`);
+  }
+}
+
+/**
+ * Sends Better Auth email: verification, password reset, magic links, one-time codes, and
+ * organization invitations.
+{{#if (eq emailDeploy "ses")}}
+ * Amazon SES sends when \`EMAIL_FROM\` is set, then Resend when \`RESEND_API_KEY\` is set.
+{{else}}
+ * Resend sends when \`RESEND_API_KEY\` is set.
+{{/if}}
+ * Development falls back to logging the email; production refuses to drop it.
+ */
+export async function sendAuthEmail(config: AuthEmailConfig, email: AuthEmail): Promise<void> {
+  const message = await compose(email);
+{{#if (eq emailDeploy "ses")}}
+  if (config.EMAIL_FROM) {
+    await createSesEmailSender({ from: config.EMAIL_FROM }).send({ to: email.to, ...message });
+    return;
+  }
+{{/if}}
+  if (config.RESEND_API_KEY) {
+    await sendWithResend({ ...config, RESEND_API_KEY: config.RESEND_API_KEY }, email.to, message);
+    return;
+  }
+  if (isProduction()) {
+    throw new Error(
+      "No email provider is configured for auth email. Set RESEND_API_KEY{{#if (eq emailDeploy "ses")}} or EMAIL_FROM for SES{{/if}}.",
+    );
+  }
+  console.info(\`[auth email] \${message.subject} -> \${email.to}\\n\${message.text}\`);
+}
+`],
   ["auth/better-auth/server/base/_gitignore", `# dependencies (bun install)
 node_modules
 
@@ -11298,8 +13506,35 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
   "devDependencies": {}
 }`],
   ["auth/better-auth/server/base/src/index.ts.hbs", `import { betterAuth } from "better-auth";
-{{#if (includes addons "turnstile")}}
+{{#if (hasOrgBilling addons payments)}}
+import type { AuthContext } from "better-auth";
+{{/if}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { captcha } from "better-auth/plugins";
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+import { organization } from "better-auth/plugins/organization";
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+import { admin } from "better-auth/plugins/admin";
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+import { twoFactor } from "better-auth/plugins/two-factor";
+{{/if}}
+{{#if (includes addons "auth-magic-link")}}
+import { magicLink } from "better-auth/plugins/magic-link";
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+import { emailOTP } from "better-auth/plugins/email-otp";
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+import { passkey } from "@better-auth/passkey";
+{{/if}}
+{{#if (hasAuthEmail addons)}}
+import { sendAuthEmail, type AuthEmailConfig } from "./lib/email";
+{{/if}}
+{{#if (hasOrgBilling addons payments)}}
+import { canManageBilling, getActivePlan, PLANS } from "./plans";
 {{/if}}
 {{#if (eq orm "prisma")}}
 import { prismaAdapter } from "better-auth/adapters/prisma";
@@ -11377,7 +13612,24 @@ export type AuthConfig = {
 {{#if (includes addons "turnstile")}}
   TURNSTILE_SECRET_KEY: string;
 {{/if}}
-};
+{{#if (includes addons "recaptcha")}}
+  RECAPTCHA_SECRET_KEY: string;
+{{/if}}
+{{#if (includes addons "auth-social")}}
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  GITHUB_CLIENT_ID?: string;
+  GITHUB_CLIENT_SECRET?: string;
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+  /** Comma-separated emails that become admins when they sign up. */
+  ADMIN_EMAILS?: string;
+{{/if}}
+{{#if (hasOrgBilling addons payments)}}
+  STRIPE_PRO_PRICE_ID?: string;
+  STRIPE_TEAM_PRICE_ID?: string;
+{{/if}}
+}{{#if (hasAuthEmail addons)}} & AuthEmailConfig{{/if}};
 
 export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database: Database{{/if}}{{#if (ne backend "self")}}, desktopOrigins: readonly string[] = []{{/if}}) {
 {{#if (eq payments "stripe")}}
@@ -11400,7 +13652,27 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{#if (eq payments "commet")}}
   const commetClient = new Commet({ apiKey: env.COMMET_API_KEY });
 {{/if}}
+{{#if (or (includes addons "auth-organization") (includes addons "auth-passkey"))}}
+  /** Origin of the web app; invitation links point here and passkeys are bound to it. */
+  const appUrl = {{#if (eq backend "self")}}new URL(env.BETTER_AUTH_URL).origin{{else}}env.CORS_ORIGIN{{/if}};
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+  const adminEmails = new Set(
+    (env.ADMIN_EMAILS ?? "")
+      .split(",")
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean),
+  );
+{{/if}}
+{{#if (hasOrgBilling addons payments)}}
+  // Organization limits read subscriptions through the auth adapter once the instance exists.
+  let billingAdapter: Promise<Pick<AuthContext["adapter"], "findMany">> | undefined;
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+  const auth = betterAuth({
+{{else}}
   return betterAuth({
+{{/if}}
 {{#if (eq orm "prisma")}}
     database: prismaAdapter(database, {
       provider: "{{#if (eq database "postgres")}}postgresql{{else}}{{database}}{{/if}}",
@@ -11422,16 +13694,142 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
       "http://localhost:8081",
 {{/if}}
     ],
+{{#if (includes addons "auth-emails")}}
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification: true,
+      revokeSessionsOnPasswordReset: true,
+      resetPasswordTokenExpiresIn: 60 * 60,
+      sendResetPassword: async ({ user, url }) => {
+        await sendAuthEmail(env, {
+          kind: "reset-password",
+          to: user.email,
+          name: user.name,
+          url,
+        });
+      },
+    },
+{{else}}
     emailAndPassword: { enabled: true },
+{{/if}}
+{{#if (includes addons "auth-emails")}}
+    emailVerification: {
+      sendOnSignUp: true,
+      sendOnSignIn: true,
+      autoSignInAfterVerification: true,
+      expiresIn: 60 * 60 * 24,
+      sendVerificationEmail: async ({ user, url }) => {
+        await sendAuthEmail(env, {
+          kind: "verify-email",
+          to: user.email,
+          name: user.name,
+          url,
+        });
+      },
+    },
+{{/if}}
+{{#if (includes addons "auth-social")}}
+    socialProviders: {
+      ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+        ? {
+            google: {
+              clientId: env.GOOGLE_CLIENT_ID,
+              clientSecret: env.GOOGLE_CLIENT_SECRET,
+            },
+          }
+        : {}),
+      ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+        ? {
+            github: {
+              clientId: env.GITHUB_CLIENT_ID,
+              clientSecret: env.GITHUB_CLIENT_SECRET,
+            },
+          }
+        : {}),
+    },
+    account: {
+      accountLinking: {
+        enabled: true,
+        // Google and GitHub verify email ownership, so their accounts can link to an existing user.
+        trustedProviders: ["google", "github"],
+      },
+    },
+{{/if}}
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
-{{#if (ne backend "self")}}
+    session: {
+      expiresIn: 60 * 60 * 24 * 7,
+      updateAge: 60 * 60 * 24,
+      freshAge: 60 * 60 * 24,
+    },
+    // Rate limits apply in production. Better Auth already caps sign-in, sign-up, and reset
+    // requests (3 per 10s and 3 per 60s); these rules tighten the remaining sensitive endpoints.
+    rateLimit: {
+      window: 60,
+      max: 100,
+{{#if (ne database "none")}}
+      // Shared storage keeps limits consistent across serverless instances and replicas.
+      storage: "database",
+{{/if}}
+      customRules: {
+        "/get-session": false,
+{{#if (includes addons "auth-two-factor")}}
+        "/two-factor/*": { window: 60, max: 5 },
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+        "/sign-in/email-otp": { window: 60, max: 5 },
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+        "/organization/invite-member": { window: 60, max: 10 },
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+        "/passkey/*": { window: 60, max: 10 },
+{{/if}}
+      },
+    },
+{{#if (or (ne backend "self") (eq runtime "workers") (eq serverDeploy "cloudflare") (eq webDeploy "cloudflare"))}}
     advanced: {
+{{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}}
+      // Cloudflare sets cf-connecting-ip and strips client-supplied values.
+      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
+{{/if}}
+{{#if (ne backend "self")}}
       defaultCookieAttributes: {
         sameSite: "none",
         secure: true,
         httpOnly: true,
       },
+{{/if}}
+    },
+{{/if}}
+{{#if (or (includes addons "auth-admin") (includes addons "auth-organization"))}}
+    databaseHooks: {
+{{#if (includes addons "auth-admin")}}
+      user: {
+        create: {
+          before: async (user) => {
+            if (!adminEmails.has(user.email.toLowerCase())) return;
+            return { data: { ...user, role: "admin" } };
+          },
+        },
+      },
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+      session: {
+        create: {
+          // Start each session in the user's first organization so org-scoped APIs work right away.
+          before: async (session, ctx) => {
+            if (!ctx) return;
+            const membership = await ctx.context.adapter.findOne<{ organizationId: string }>({
+              model: "member",
+              where: [{ field: "userId", value: session.userId }],
+            });
+            if (!membership) return;
+            return { data: { ...session, activeOrganizationId: membership.organizationId } };
+          },
+        },
+      },
+{{/if}}
     },
 {{/if}}
     plugins: [
@@ -11440,6 +13838,78 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         provider: "cloudflare-turnstile",
         secretKey: env.TURNSTILE_SECRET_KEY,
         endpoints: ["/sign-in/email", "/sign-up/email"],
+      }),
+{{/if}}
+{{#if (includes addons "recaptcha")}}
+      captcha({
+        provider: "google-recaptcha",
+        secretKey: env.RECAPTCHA_SECRET_KEY,
+        endpoints: ["/sign-in/email", "/sign-up/email"{{#if (includes addons "auth-emails")}}, "/request-password-reset"{{/if}}],
+      }),
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+      admin({
+        defaultRole: "user",
+        adminRoles: ["admin"],
+        impersonationSessionDuration: 60 * 60,
+      }),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+      twoFactor({
+        issuer: "{{projectName}}",
+        backupCodeOptions: { amount: 10, length: 10 },
+      }),
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+      passkey({
+        rpID: new URL(appUrl).hostname,
+        rpName: "{{projectName}}",
+        origin: appUrl,
+      }),
+{{/if}}
+{{#if (includes addons "auth-magic-link")}}
+      magicLink({
+        expiresIn: 60 * 10,
+        sendMagicLink: async ({ email, url }) => {
+          await sendAuthEmail(env, { kind: "magic-link", to: email, url });
+        },
+      }),
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+      emailOTP({
+        otpLength: 6,
+        expiresIn: 60 * 10,
+        allowedAttempts: 5,
+        sendVerificationOTP: async ({ email, otp, type }) => {
+          await sendAuthEmail(env, { kind: "otp", to: email, otp, purpose: type });
+        },
+      }),
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+      organization({
+        creatorRole: "owner",
+        organizationLimit: 10,
+        invitationExpiresIn: 60 * 60 * 24 * 7,
+        cancelPendingInvitationsOnReInvite: true,
+        requireEmailVerificationOnInvitation: {{#if (includes addons "auth-emails")}}true{{else}}false{{/if}},
+{{#if (hasOrgBilling addons payments)}}
+        membershipLimit: async (_user, organization) => {
+          if (!billingAdapter) return PLANS.free.limits.members;
+          const plan = await getActivePlan(await billingAdapter, organization.id);
+          return plan.limits.members;
+        },
+{{else}}
+        membershipLimit: 100,
+{{/if}}
+        sendInvitationEmail: async ({ id, email, organization, inviter }) => {
+          await sendAuthEmail(env, {
+            kind: "invitation",
+            to: email,
+            url: \`\${appUrl}/accept-invitation/\${id}\`,
+            organizationName: organization.name,
+            inviterName: inviter.user.name,
+          });
+        },
       }),
 {{/if}}
 {{#if (eq payments "polar")}}
@@ -11461,6 +13931,38 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         stripeClient,
         stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET,
         createCustomerOnSignUp: true,
+{{#if (hasOrgBilling addons payments)}}
+        // Organizations own their Stripe customer, so a plan covers everyone in the workspace.
+        organization: { enabled: true },
+        subscription: {
+          enabled: true,
+          plans: [
+            {
+              name: PLANS.pro.name,
+              priceId: env.STRIPE_PRO_PRICE_ID ?? "price_...",
+              limits: PLANS.pro.limits,
+            },
+            {
+              name: PLANS.team.name,
+              priceId: env.STRIPE_TEAM_PRICE_ID ?? "price_...",
+              limits: PLANS.team.limits,
+            },
+          ],
+          authorizeReference: async ({ user, referenceId, action }, ctx) => {
+            if (referenceId === user.id) return true;
+            const membership = await ctx.context.adapter.findOne<{ role: string }>({
+              model: "member",
+              where: [
+                { field: "userId", value: user.id },
+                { field: "organizationId", value: referenceId },
+              ],
+            });
+            if (!membership) return false;
+            // Any member can see the plan; owners and admins change or pay for it.
+            return action === "list-subscription" || canManageBilling(membership.role);
+          },
+        },
+{{else}}
         subscription: {
           enabled: true,
           plans: [
@@ -11471,6 +13973,7 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
             },
           ],
         },
+{{/if}}
       }),
 {{/if}}
 {{#if (eq payments "autumn")}}
@@ -11530,6 +14033,12 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
     ],
   });
+{{#if (includes addons "auth-organization")}}
+{{#if (hasOrgBilling addons payments)}}
+  billingAdapter = auth.$context.then((context) => context.adapter);
+{{/if}}
+  return auth;
+{{/if}}
 }
 
 export type Session = ReturnType<typeof createAuth>["$Infer"]["Session"];
@@ -11561,6 +14070,10 @@ import {
   timestamp,
   boolean,
   index,
+  bigint,
+{{#if (or (includes addons "auth-two-factor") (includes addons "auth-passkey") (eq payments "stripe"))}}
+  int,
+{{/if}}
 } from "drizzle-orm/mysql-core";
 
 export const user = mysqlTable("user", {
@@ -11574,6 +14087,18 @@ export const user = mysqlTable("user", {
     .defaultNow()
     .$onUpdate(() => /* @__PURE__ */ new Date())
     .notNull(),
+{{#if (includes addons "auth-admin")}}
+  role: text("role"),
+  banned: boolean("banned").default(false),
+  banReason: text("ban_reason"),
+  banExpires: timestamp("ban_expires", { fsp: 3 }),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twoFactorEnabled: boolean("two_factor_enabled").default(false),
+{{/if}}
+{{#if (eq payments "stripe")}}
+  stripeCustomerId: text("stripe_customer_id"),
+{{/if}}
 });
 
 export const session = mysqlTable(
@@ -11591,6 +14116,12 @@ export const session = mysqlTable(
     userId: varchar("user_id", { length: 36 })
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+{{#if (includes addons "auth-organization")}}
+    activeOrganizationId: text("active_organization_id"),
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+    impersonatedBy: text("impersonated_by"),
+{{/if}}
   },
   (table) => [index("session_userId_idx").on(table.userId)],
 );
@@ -11635,8 +14166,158 @@ export const verification = mysqlTable(
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
 
+{{#if (includes addons "auth-organization")}}
+export const organization = mysqlTable("organization", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  slug: varchar("slug", { length: 255 }).notNull().unique(),
+  logo: text("logo"),
+  createdAt: timestamp("created_at", { fsp: 3 }).notNull(),
+  metadata: text("metadata"),
+{{#if (hasOrgBilling addons payments)}}
+  stripeCustomerId: text("stripe_customer_id"),
+{{/if}}
+});
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+export const member = mysqlTable(
+  "member",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    organizationId: varchar("organization_id", { length: 36 })
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    userId: varchar("user_id", { length: 36 })
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: varchar("role", { length: 255 }).default("member").notNull(),
+    createdAt: timestamp("created_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    index("member_organizationId_idx").on(table.organizationId),
+    index("member_userId_idx").on(table.userId),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+export const invitation = mysqlTable(
+  "invitation",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    organizationId: varchar("organization_id", { length: 36 })
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    email: varchar("email", { length: 255 }).notNull(),
+    role: varchar("role", { length: 255 }),
+    status: varchar("status", { length: 255 }).default("pending").notNull(),
+    expiresAt: timestamp("expires_at", { fsp: 3 }).notNull(),
+    createdAt: timestamp("created_at", { fsp: 3 }).defaultNow().notNull(),
+    inviterId: varchar("inviter_id", { length: 36 })
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    index("invitation_organizationId_idx").on(table.organizationId),
+    index("invitation_email_idx").on(table.email),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-two-factor")}}
+export const twoFactor = mysqlTable(
+  "two_factor",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    secret: varchar("secret", { length: 255 }).notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    userId: varchar("user_id", { length: 36 })
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    verified: boolean("verified").default(true),
+    failedVerificationCount: int("failed_verification_count").default(0),
+    lockedUntil: timestamp("locked_until", { fsp: 3 }),
+  },
+  (table) => [
+    index("twoFactor_secret_idx").on(table.secret),
+    index("twoFactor_userId_idx").on(table.userId),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-passkey")}}
+export const passkey = mysqlTable(
+  "passkey",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    name: text("name"),
+    publicKey: text("public_key").notNull(),
+    userId: varchar("user_id", { length: 36 })
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    credentialID: varchar("credential_id", { length: 255 }).notNull(),
+    counter: int("counter").notNull(),
+    deviceType: text("device_type").notNull(),
+    backedUp: boolean("backed_up").notNull(),
+    transports: text("transports"),
+    createdAt: timestamp("created_at", { fsp: 3 }),
+    aaguid: text("aaguid"),
+  },
+  (table) => [
+    index("passkey_userId_idx").on(table.userId),
+    index("passkey_credentialID_idx").on(table.credentialID),
+  ],
+);
+{{/if}}
+
+{{#if (eq payments "stripe")}}
+export const subscription = mysqlTable("subscription", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  plan: text("plan").notNull(),
+  referenceId: text("reference_id").notNull(),
+  stripeCustomerId: text("stripe_customer_id"),
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  status: text("status").default("incomplete").notNull(),
+  periodStart: timestamp("period_start", { fsp: 3 }),
+  periodEnd: timestamp("period_end", { fsp: 3 }),
+  trialStart: timestamp("trial_start", { fsp: 3 }),
+  trialEnd: timestamp("trial_end", { fsp: 3 }),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").default(false),
+  cancelAt: timestamp("cancel_at", { fsp: 3 }),
+  canceledAt: timestamp("canceled_at", { fsp: 3 }),
+  endedAt: timestamp("ended_at", { fsp: 3 }),
+  seats: int("seats"),
+  billingInterval: text("billing_interval"),
+  stripeScheduleId: text("stripe_schedule_id"),
+});
+{{/if}}
+
+export const rateLimit = mysqlTable("rate_limit", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  key: varchar("key", { length: 255 }).notNull().unique(),
+  count: int("count").notNull(),
+  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+});
+
 export const authRelations = defineRelationsPart(
-  { user, session, account, verification },
+  {
+    user,
+    session,
+    account,
+    verification,
+{{#if (includes addons "auth-organization")}}
+    organization,
+    member,
+    invitation,
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+    twoFactor,
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+    passkey,
+{{/if}}
+  },
   (r) => ({
     user: {
       sessions: r.many.session({
@@ -11647,6 +14328,28 @@ export const authRelations = defineRelationsPart(
         from: r.user.id,
         to: r.account.userId,
       }),
+{{#if (includes addons "auth-organization")}}
+      members: r.many.member({
+        from: r.user.id,
+        to: r.member.userId,
+      }),
+      invitations: r.many.invitation({
+        from: r.user.id,
+        to: r.invitation.inviterId,
+      }),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+      twoFactors: r.many.twoFactor({
+        from: r.user.id,
+        to: r.twoFactor.userId,
+      }),
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+      passkeys: r.many.passkey({
+        from: r.user.id,
+        to: r.passkey.userId,
+      }),
+{{/if}}
     },
     session: {
       user: r.one.user({
@@ -11660,11 +14363,69 @@ export const authRelations = defineRelationsPart(
         to: r.user.id,
       }),
     },
+{{#if (includes addons "auth-organization")}}
+    organization: {
+      members: r.many.member({
+        from: r.organization.id,
+        to: r.member.organizationId,
+      }),
+      invitations: r.many.invitation({
+        from: r.organization.id,
+        to: r.invitation.organizationId,
+      }),
+    },
+    member: {
+      organization: r.one.organization({
+        from: r.member.organizationId,
+        to: r.organization.id,
+      }),
+      user: r.one.user({
+        from: r.member.userId,
+        to: r.user.id,
+      }),
+    },
+    invitation: {
+      organization: r.one.organization({
+        from: r.invitation.organizationId,
+        to: r.organization.id,
+      }),
+      inviter: r.one.user({
+        from: r.invitation.inviterId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+    twoFactor: {
+      user: r.one.user({
+        from: r.twoFactor.userId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+    passkey: {
+      user: r.one.user({
+        from: r.passkey.userId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
   }),
 );
 `],
   ["auth/better-auth/server/db/drizzle/postgres/src/schema/auth.ts.hbs", `import { defineRelationsPart } from "drizzle-orm";
-import { pgTable, text, timestamp, boolean, index } from "drizzle-orm/pg-core";
+import {
+  pgTable,
+  text,
+  timestamp,
+  boolean,
+  index,
+  bigint,
+{{#if (or (includes addons "auth-two-factor") (includes addons "auth-passkey") (eq payments "stripe"))}}
+  integer,
+{{/if}}
+} from "drizzle-orm/pg-core";
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -11677,6 +14438,18 @@ export const user = pgTable("user", {
     .defaultNow()
     .$onUpdate(() => /* @__PURE__ */ new Date())
     .notNull(),
+{{#if (includes addons "auth-admin")}}
+  role: text("role"),
+  banned: boolean("banned").default(false),
+  banReason: text("ban_reason"),
+  banExpires: timestamp("ban_expires"),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twoFactorEnabled: boolean("two_factor_enabled").default(false),
+{{/if}}
+{{#if (eq payments "stripe")}}
+  stripeCustomerId: text("stripe_customer_id"),
+{{/if}}
 });
 
 export const session = pgTable(
@@ -11694,6 +14467,12 @@ export const session = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+{{#if (includes addons "auth-organization")}}
+    activeOrganizationId: text("active_organization_id"),
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+    impersonatedBy: text("impersonated_by"),
+{{/if}}
   },
   (table) => [index("session_userId_idx").on(table.userId)],
 );
@@ -11738,8 +14517,158 @@ export const verification = pgTable(
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
 
+{{#if (includes addons "auth-organization")}}
+export const organization = pgTable("organization", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  logo: text("logo"),
+  createdAt: timestamp("created_at").notNull(),
+  metadata: text("metadata"),
+{{#if (hasOrgBilling addons payments)}}
+  stripeCustomerId: text("stripe_customer_id"),
+{{/if}}
+});
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+export const member = pgTable(
+  "member",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role").default("member").notNull(),
+    createdAt: timestamp("created_at").notNull(),
+  },
+  (table) => [
+    index("member_organizationId_idx").on(table.organizationId),
+    index("member_userId_idx").on(table.userId),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+export const invitation = pgTable(
+  "invitation",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: text("role"),
+    status: text("status").default("pending").notNull(),
+    expiresAt: timestamp("expires_at").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    inviterId: text("inviter_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    index("invitation_organizationId_idx").on(table.organizationId),
+    index("invitation_email_idx").on(table.email),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-two-factor")}}
+export const twoFactor = pgTable(
+  "two_factor",
+  {
+    id: text("id").primaryKey(),
+    secret: text("secret").notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    verified: boolean("verified").default(true),
+    failedVerificationCount: integer("failed_verification_count").default(0),
+    lockedUntil: timestamp("locked_until"),
+  },
+  (table) => [
+    index("twoFactor_secret_idx").on(table.secret),
+    index("twoFactor_userId_idx").on(table.userId),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-passkey")}}
+export const passkey = pgTable(
+  "passkey",
+  {
+    id: text("id").primaryKey(),
+    name: text("name"),
+    publicKey: text("public_key").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    credentialID: text("credential_id").notNull(),
+    counter: integer("counter").notNull(),
+    deviceType: text("device_type").notNull(),
+    backedUp: boolean("backed_up").notNull(),
+    transports: text("transports"),
+    createdAt: timestamp("created_at"),
+    aaguid: text("aaguid"),
+  },
+  (table) => [
+    index("passkey_userId_idx").on(table.userId),
+    index("passkey_credentialID_idx").on(table.credentialID),
+  ],
+);
+{{/if}}
+
+{{#if (eq payments "stripe")}}
+export const subscription = pgTable("subscription", {
+  id: text("id").primaryKey(),
+  plan: text("plan").notNull(),
+  referenceId: text("reference_id").notNull(),
+  stripeCustomerId: text("stripe_customer_id"),
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  status: text("status").default("incomplete").notNull(),
+  periodStart: timestamp("period_start"),
+  periodEnd: timestamp("period_end"),
+  trialStart: timestamp("trial_start"),
+  trialEnd: timestamp("trial_end"),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").default(false),
+  cancelAt: timestamp("cancel_at"),
+  canceledAt: timestamp("canceled_at"),
+  endedAt: timestamp("ended_at"),
+  seats: integer("seats"),
+  billingInterval: text("billing_interval"),
+  stripeScheduleId: text("stripe_schedule_id"),
+});
+{{/if}}
+
+export const rateLimit = pgTable("rate_limit", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+});
+
 export const authRelations = defineRelationsPart(
-  { user, session, account, verification },
+  {
+    user,
+    session,
+    account,
+    verification,
+{{#if (includes addons "auth-organization")}}
+    organization,
+    member,
+    invitation,
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+    twoFactor,
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+    passkey,
+{{/if}}
+  },
   (r) => ({
     user: {
       sessions: r.many.session({
@@ -11750,6 +14679,28 @@ export const authRelations = defineRelationsPart(
         from: r.user.id,
         to: r.account.userId,
       }),
+{{#if (includes addons "auth-organization")}}
+      members: r.many.member({
+        from: r.user.id,
+        to: r.member.userId,
+      }),
+      invitations: r.many.invitation({
+        from: r.user.id,
+        to: r.invitation.inviterId,
+      }),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+      twoFactors: r.many.twoFactor({
+        from: r.user.id,
+        to: r.twoFactor.userId,
+      }),
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+      passkeys: r.many.passkey({
+        from: r.user.id,
+        to: r.passkey.userId,
+      }),
+{{/if}}
     },
     session: {
       user: r.one.user({
@@ -11763,6 +14714,54 @@ export const authRelations = defineRelationsPart(
         to: r.user.id,
       }),
     },
+{{#if (includes addons "auth-organization")}}
+    organization: {
+      members: r.many.member({
+        from: r.organization.id,
+        to: r.member.organizationId,
+      }),
+      invitations: r.many.invitation({
+        from: r.organization.id,
+        to: r.invitation.organizationId,
+      }),
+    },
+    member: {
+      organization: r.one.organization({
+        from: r.member.organizationId,
+        to: r.organization.id,
+      }),
+      user: r.one.user({
+        from: r.member.userId,
+        to: r.user.id,
+      }),
+    },
+    invitation: {
+      organization: r.one.organization({
+        from: r.invitation.organizationId,
+        to: r.organization.id,
+      }),
+      inviter: r.one.user({
+        from: r.invitation.inviterId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+    twoFactor: {
+      user: r.one.user({
+        from: r.twoFactor.userId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+    passkey: {
+      user: r.one.user({
+        from: r.passkey.userId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
   }),
 );
 `],
@@ -11784,6 +14783,20 @@ export const user = sqliteTable("user", {
     .default(sql\`(cast(unixepoch('subsecond') * 1000 as integer))\`)
     .$onUpdate(() => /* @__PURE__ */ new Date())
     .notNull(),
+{{#if (includes addons "auth-admin")}}
+  role: text("role"),
+  banned: integer("banned", { mode: "boolean" }).default(false),
+  banReason: text("ban_reason"),
+  banExpires: integer("ban_expires", { mode: "timestamp_ms" }),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twoFactorEnabled: integer("two_factor_enabled", { mode: "boolean" }).default(
+    false,
+  ),
+{{/if}}
+{{#if (eq payments "stripe")}}
+  stripeCustomerId: text("stripe_customer_id"),
+{{/if}}
 });
 
 export const session = sqliteTable(
@@ -11803,6 +14816,12 @@ export const session = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+{{#if (includes addons "auth-organization")}}
+    activeOrganizationId: text("active_organization_id"),
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+    impersonatedBy: text("impersonated_by"),
+{{/if}}
   },
   (table) => [index("session_userId_idx").on(table.userId)],
 );
@@ -11855,8 +14874,162 @@ export const verification = sqliteTable(
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
 
+{{#if (includes addons "auth-organization")}}
+export const organization = sqliteTable("organization", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  logo: text("logo"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  metadata: text("metadata"),
+{{#if (hasOrgBilling addons payments)}}
+  stripeCustomerId: text("stripe_customer_id"),
+{{/if}}
+});
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+export const member = sqliteTable(
+  "member",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role").default("member").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    index("member_organizationId_idx").on(table.organizationId),
+    index("member_userId_idx").on(table.userId),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+export const invitation = sqliteTable(
+  "invitation",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: text("role"),
+    status: text("status").default("pending").notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql\`(cast(unixepoch('subsecond') * 1000 as integer))\`)
+      .notNull(),
+    inviterId: text("inviter_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    index("invitation_organizationId_idx").on(table.organizationId),
+    index("invitation_email_idx").on(table.email),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-two-factor")}}
+export const twoFactor = sqliteTable(
+  "two_factor",
+  {
+    id: text("id").primaryKey(),
+    secret: text("secret").notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    verified: integer("verified", { mode: "boolean" }).default(true),
+    failedVerificationCount: integer("failed_verification_count").default(0),
+    lockedUntil: integer("locked_until", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    index("twoFactor_secret_idx").on(table.secret),
+    index("twoFactor_userId_idx").on(table.userId),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-passkey")}}
+export const passkey = sqliteTable(
+  "passkey",
+  {
+    id: text("id").primaryKey(),
+    name: text("name"),
+    publicKey: text("public_key").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    credentialID: text("credential_id").notNull(),
+    counter: integer("counter").notNull(),
+    deviceType: text("device_type").notNull(),
+    backedUp: integer("backed_up", { mode: "boolean" }).notNull(),
+    transports: text("transports"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }),
+    aaguid: text("aaguid"),
+  },
+  (table) => [
+    index("passkey_userId_idx").on(table.userId),
+    index("passkey_credentialID_idx").on(table.credentialID),
+  ],
+);
+{{/if}}
+
+{{#if (eq payments "stripe")}}
+export const subscription = sqliteTable("subscription", {
+  id: text("id").primaryKey(),
+  plan: text("plan").notNull(),
+  referenceId: text("reference_id").notNull(),
+  stripeCustomerId: text("stripe_customer_id"),
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  status: text("status").default("incomplete").notNull(),
+  periodStart: integer("period_start", { mode: "timestamp_ms" }),
+  periodEnd: integer("period_end", { mode: "timestamp_ms" }),
+  trialStart: integer("trial_start", { mode: "timestamp_ms" }),
+  trialEnd: integer("trial_end", { mode: "timestamp_ms" }),
+  cancelAtPeriodEnd: integer("cancel_at_period_end", {
+    mode: "boolean",
+  }).default(false),
+  cancelAt: integer("cancel_at", { mode: "timestamp_ms" }),
+  canceledAt: integer("canceled_at", { mode: "timestamp_ms" }),
+  endedAt: integer("ended_at", { mode: "timestamp_ms" }),
+  seats: integer("seats"),
+  billingInterval: text("billing_interval"),
+  stripeScheduleId: text("stripe_schedule_id"),
+});
+{{/if}}
+
+export const rateLimit = sqliteTable("rate_limit", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  lastRequest: integer("last_request").notNull(),
+});
+
 export const authRelations = defineRelationsPart(
-  { user, session, account, verification },
+  {
+    user,
+    session,
+    account,
+    verification,
+{{#if (includes addons "auth-organization")}}
+    organization,
+    member,
+    invitation,
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+    twoFactor,
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+    passkey,
+{{/if}}
+  },
   (r) => ({
     user: {
       sessions: r.many.session({
@@ -11867,6 +15040,28 @@ export const authRelations = defineRelationsPart(
         from: r.user.id,
         to: r.account.userId,
       }),
+{{#if (includes addons "auth-organization")}}
+      members: r.many.member({
+        from: r.user.id,
+        to: r.member.userId,
+      }),
+      invitations: r.many.invitation({
+        from: r.user.id,
+        to: r.invitation.inviterId,
+      }),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+      twoFactors: r.many.twoFactor({
+        from: r.user.id,
+        to: r.twoFactor.userId,
+      }),
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+      passkeys: r.many.passkey({
+        from: r.user.id,
+        to: r.passkey.userId,
+      }),
+{{/if}}
     },
     session: {
       user: r.one.user({
@@ -11880,6 +15075,54 @@ export const authRelations = defineRelationsPart(
         to: r.user.id,
       }),
     },
+{{#if (includes addons "auth-organization")}}
+    organization: {
+      members: r.many.member({
+        from: r.organization.id,
+        to: r.member.organizationId,
+      }),
+      invitations: r.many.invitation({
+        from: r.organization.id,
+        to: r.invitation.organizationId,
+      }),
+    },
+    member: {
+      organization: r.one.organization({
+        from: r.member.organizationId,
+        to: r.organization.id,
+      }),
+      user: r.one.user({
+        from: r.member.userId,
+        to: r.user.id,
+      }),
+    },
+    invitation: {
+      organization: r.one.organization({
+        from: r.invitation.organizationId,
+        to: r.organization.id,
+      }),
+      inviter: r.one.user({
+        from: r.invitation.inviterId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+    twoFactor: {
+      user: r.one.user({
+        from: r.twoFactor.userId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+    passkey: {
+      user: r.one.user({
+        from: r.passkey.userId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
   }),
 );
 `],
@@ -11965,8 +15208,30 @@ export { User, Session, Account, Verification };
   image         String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+{{#if (includes addons "auth-admin")}}
+  role             String?
+  banned           Boolean?     @default(false)
+  banReason        String?
+  banExpires       DateTime?
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twoFactorEnabled Boolean?     @default(false)
+{{/if}}
+{{#if (eq payments "stripe")}}
+  stripeCustomerId String?
+{{/if}}
   sessions      Session[]
   accounts      Account[]
+{{#if (includes addons "auth-organization")}}
+  members          Member[]
+  invitations      Invitation[]
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twofactors       TwoFactor[]
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+  passkeys         Passkey[]
+{{/if}}
 
   @@unique([email])
   @@map("user")
@@ -11982,6 +15247,12 @@ model Session {
   userAgent String?
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+{{#if (includes addons "auth-organization")}}
+  activeOrganizationId String?
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+  impersonatedBy       String?
+{{/if}}
 
   @@unique([token])
   @@index([userId])
@@ -12019,6 +15290,132 @@ model Verification {
   @@index([identifier])
   @@map("verification")
 }
+
+{{#if (includes addons "auth-organization")}}
+model Organization {
+  id               String       @id @map("_id")
+  name             String
+  slug             String
+  logo             String?
+  createdAt        DateTime
+  metadata         String?
+{{#if (hasOrgBilling addons payments)}}
+  stripeCustomerId String?
+{{/if}}
+  members          Member[]
+  invitations      Invitation[]
+
+  @@unique([slug])
+  @@map("organization")
+}
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+model Member {
+  id             String       @id @map("_id")
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           String       @default("member")
+  createdAt      DateTime
+
+  @@index([organizationId])
+  @@index([userId])
+  @@map("member")
+}
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+model Invitation {
+  id             String       @id @map("_id")
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String
+  role           String?
+  status         String       @default("pending")
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+  inviterId      String
+  user           User         @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([email])
+  @@map("invitation")
+}
+{{/if}}
+
+{{#if (includes addons "auth-two-factor")}}
+model TwoFactor {
+  id                      String    @id @map("_id")
+  secret                  String
+  backupCodes             String
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret])
+  @@index([userId])
+  @@map("twoFactor")
+}
+{{/if}}
+
+{{#if (includes addons "auth-passkey")}}
+model Passkey {
+  id           String    @id @map("_id")
+  name         String?
+  publicKey    String
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialID String
+  counter      Int
+  deviceType   String
+  backedUp     Boolean
+  transports   String?
+  createdAt    DateTime?
+  aaguid       String?
+
+  @@index([userId])
+  @@index([credentialID])
+  @@map("passkey")
+}
+{{/if}}
+
+{{#if (eq payments "stripe")}}
+model Subscription {
+  id                   String    @id @map("_id")
+  plan                 String
+  referenceId          String
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  status               String    @default("incomplete")
+  periodStart          DateTime?
+  periodEnd            DateTime?
+  trialStart           DateTime?
+  trialEnd             DateTime?
+  cancelAtPeriodEnd    Boolean?  @default(false)
+  cancelAt             DateTime?
+  canceledAt           DateTime?
+  endedAt              DateTime?
+  seats                Int?
+  billingInterval      String?
+  stripeScheduleId     String?
+
+  @@map("subscription")
+}
+{{/if}}
+
+model RateLimit {
+  id          String @id @map("_id")
+  key         String
+  count       Int
+  lastRequest BigInt
+
+  @@unique([key])
+  @@map("rateLimit")
+}
 `],
   ["auth/better-auth/server/db/prisma/mysql/prisma/schema/auth.prisma.hbs", `model User {
   id            String    @id
@@ -12028,8 +15425,30 @@ model Verification {
   image         String?   @db.Text
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+{{#if (includes addons "auth-admin")}}
+  role             String?      @db.Text
+  banned           Boolean?     @default(false)
+  banReason        String?      @db.Text
+  banExpires       DateTime?
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twoFactorEnabled Boolean?     @default(false)
+{{/if}}
+{{#if (eq payments "stripe")}}
+  stripeCustomerId String?      @db.Text
+{{/if}}
   sessions      Session[]
   accounts      Account[]
+{{#if (includes addons "auth-organization")}}
+  members          Member[]
+  invitations      Invitation[]
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twofactors       TwoFactor[]
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+  passkeys         Passkey[]
+{{/if}}
 
   @@unique([email])
   @@map("user")
@@ -12045,6 +15464,12 @@ model Session {
   userAgent String?  @db.Text
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+{{#if (includes addons "auth-organization")}}
+  activeOrganizationId String?  @db.Text
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+  impersonatedBy       String?  @db.Text
+{{/if}}
 
   @@unique([token])
   @@index([userId(length: 191)])
@@ -12082,6 +15507,132 @@ model Verification {
   @@index([identifier(length: 191)])
   @@map("verification")
 }
+
+{{#if (includes addons "auth-organization")}}
+model Organization {
+  id               String       @id
+  name             String       @db.Text
+  slug             String
+  logo             String?      @db.Text
+  createdAt        DateTime
+  metadata         String?      @db.Text
+{{#if (hasOrgBilling addons payments)}}
+  stripeCustomerId String?      @db.Text
+{{/if}}
+  members          Member[]
+  invitations      Invitation[]
+
+  @@unique([slug])
+  @@map("organization")
+}
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+model Member {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           String       @db.Text
+  createdAt      DateTime
+
+  @@index([organizationId(length: 191)])
+  @@index([userId(length: 191)])
+  @@map("member")
+}
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+model Invitation {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String       @db.Text
+  role           String?      @db.Text
+  status         String       @db.Text
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+  inviterId      String
+  user           User         @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId(length: 191)])
+  @@index([email(length: 191)])
+  @@map("invitation")
+}
+{{/if}}
+
+{{#if (includes addons "auth-two-factor")}}
+model TwoFactor {
+  id                      String    @id
+  secret                  String    @db.Text
+  backupCodes             String    @db.Text
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret(length: 191)])
+  @@index([userId(length: 191)])
+  @@map("twoFactor")
+}
+{{/if}}
+
+{{#if (includes addons "auth-passkey")}}
+model Passkey {
+  id           String    @id
+  name         String?   @db.Text
+  publicKey    String    @db.Text
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialID String    @db.Text
+  counter      Int
+  deviceType   String    @db.Text
+  backedUp     Boolean
+  transports   String?   @db.Text
+  createdAt    DateTime?
+  aaguid       String?   @db.Text
+
+  @@index([userId(length: 191)])
+  @@index([credentialID(length: 191)])
+  @@map("passkey")
+}
+{{/if}}
+
+{{#if (eq payments "stripe")}}
+model Subscription {
+  id                   String    @id
+  plan                 String    @db.Text
+  referenceId          String    @db.Text
+  stripeCustomerId     String?   @db.Text
+  stripeSubscriptionId String?   @db.Text
+  status               String    @db.Text
+  periodStart          DateTime?
+  periodEnd            DateTime?
+  trialStart           DateTime?
+  trialEnd             DateTime?
+  cancelAtPeriodEnd    Boolean?  @default(false)
+  cancelAt             DateTime?
+  canceledAt           DateTime?
+  endedAt              DateTime?
+  seats                Int?
+  billingInterval      String?   @db.Text
+  stripeScheduleId     String?   @db.Text
+
+  @@map("subscription")
+}
+{{/if}}
+
+model RateLimit {
+  id          String @id
+  key         String
+  count       Int
+  lastRequest BigInt
+
+  @@unique([key])
+  @@map("rateLimit")
+}
 `],
   ["auth/better-auth/server/db/prisma/postgres/prisma/schema/auth.prisma.hbs", `model User {
   id            String    @id
@@ -12091,8 +15642,30 @@ model Verification {
   image         String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+{{#if (includes addons "auth-admin")}}
+  role             String?
+  banned           Boolean?     @default(false)
+  banReason        String?
+  banExpires       DateTime?
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twoFactorEnabled Boolean?     @default(false)
+{{/if}}
+{{#if (eq payments "stripe")}}
+  stripeCustomerId String?
+{{/if}}
   sessions      Session[]
   accounts      Account[]
+{{#if (includes addons "auth-organization")}}
+  members          Member[]
+  invitations      Invitation[]
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twofactors       TwoFactor[]
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+  passkeys         Passkey[]
+{{/if}}
 
   @@unique([email])
   @@map("user")
@@ -12108,6 +15681,12 @@ model Session {
   userAgent String?
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+{{#if (includes addons "auth-organization")}}
+  activeOrganizationId String?
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+  impersonatedBy       String?
+{{/if}}
 
   @@unique([token])
   @@index([userId])
@@ -12144,6 +15723,132 @@ model Verification {
 
   @@index([identifier])
   @@map("verification")
+}
+
+{{#if (includes addons "auth-organization")}}
+model Organization {
+  id               String       @id
+  name             String
+  slug             String
+  logo             String?
+  createdAt        DateTime
+  metadata         String?
+{{#if (hasOrgBilling addons payments)}}
+  stripeCustomerId String?
+{{/if}}
+  members          Member[]
+  invitations      Invitation[]
+
+  @@unique([slug])
+  @@map("organization")
+}
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+model Member {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           String       @default("member")
+  createdAt      DateTime
+
+  @@index([organizationId])
+  @@index([userId])
+  @@map("member")
+}
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+model Invitation {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String
+  role           String?
+  status         String       @default("pending")
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+  inviterId      String
+  user           User         @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([email])
+  @@map("invitation")
+}
+{{/if}}
+
+{{#if (includes addons "auth-two-factor")}}
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret])
+  @@index([userId])
+  @@map("twoFactor")
+}
+{{/if}}
+
+{{#if (includes addons "auth-passkey")}}
+model Passkey {
+  id           String    @id
+  name         String?
+  publicKey    String
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialID String
+  counter      Int
+  deviceType   String
+  backedUp     Boolean
+  transports   String?
+  createdAt    DateTime?
+  aaguid       String?
+
+  @@index([userId])
+  @@index([credentialID])
+  @@map("passkey")
+}
+{{/if}}
+
+{{#if (eq payments "stripe")}}
+model Subscription {
+  id                   String    @id
+  plan                 String
+  referenceId          String
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  status               String    @default("incomplete")
+  periodStart          DateTime?
+  periodEnd            DateTime?
+  trialStart           DateTime?
+  trialEnd             DateTime?
+  cancelAtPeriodEnd    Boolean?  @default(false)
+  cancelAt             DateTime?
+  canceledAt           DateTime?
+  endedAt              DateTime?
+  seats                Int?
+  billingInterval      String?
+  stripeScheduleId     String?
+
+  @@map("subscription")
+}
+{{/if}}
+
+model RateLimit {
+  id          String @id
+  key         String
+  count       Int
+  lastRequest BigInt
+
+  @@unique([key])
+  @@map("rateLimit")
 }
 `],
   ["auth/better-auth/server/db/prisma/sqlite/prisma/schema/auth.prisma.hbs", `model User {
@@ -12154,8 +15859,30 @@ model Verification {
   image         String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+{{#if (includes addons "auth-admin")}}
+  role             String?
+  banned           Boolean?     @default(false)
+  banReason        String?
+  banExpires       DateTime?
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twoFactorEnabled Boolean?     @default(false)
+{{/if}}
+{{#if (eq payments "stripe")}}
+  stripeCustomerId String?
+{{/if}}
   sessions      Session[]
   accounts      Account[]
+{{#if (includes addons "auth-organization")}}
+  members          Member[]
+  invitations      Invitation[]
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twofactors       TwoFactor[]
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+  passkeys         Passkey[]
+{{/if}}
 
   @@unique([email])
   @@map("user")
@@ -12171,6 +15898,12 @@ model Session {
   userAgent String?
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+{{#if (includes addons "auth-organization")}}
+  activeOrganizationId String?
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+  impersonatedBy       String?
+{{/if}}
 
   @@unique([token])
   @@index([userId])
@@ -12207,6 +15940,132 @@ model Verification {
 
   @@index([identifier])
   @@map("verification")
+}
+
+{{#if (includes addons "auth-organization")}}
+model Organization {
+  id               String       @id
+  name             String
+  slug             String
+  logo             String?
+  createdAt        DateTime
+  metadata         String?
+{{#if (hasOrgBilling addons payments)}}
+  stripeCustomerId String?
+{{/if}}
+  members          Member[]
+  invitations      Invitation[]
+
+  @@unique([slug])
+  @@map("organization")
+}
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+model Member {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           String       @default("member")
+  createdAt      DateTime
+
+  @@index([organizationId])
+  @@index([userId])
+  @@map("member")
+}
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+model Invitation {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String
+  role           String?
+  status         String       @default("pending")
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+  inviterId      String
+  user           User         @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([email])
+  @@map("invitation")
+}
+{{/if}}
+
+{{#if (includes addons "auth-two-factor")}}
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret])
+  @@index([userId])
+  @@map("twoFactor")
+}
+{{/if}}
+
+{{#if (includes addons "auth-passkey")}}
+model Passkey {
+  id           String    @id
+  name         String?
+  publicKey    String
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialID String
+  counter      Int
+  deviceType   String
+  backedUp     Boolean
+  transports   String?
+  createdAt    DateTime?
+  aaguid       String?
+
+  @@index([userId])
+  @@index([credentialID])
+  @@map("passkey")
+}
+{{/if}}
+
+{{#if (eq payments "stripe")}}
+model Subscription {
+  id                   String    @id
+  plan                 String
+  referenceId          String
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  status               String    @default("incomplete")
+  periodStart          DateTime?
+  periodEnd            DateTime?
+  trialStart           DateTime?
+  trialEnd             DateTime?
+  cancelAtPeriodEnd    Boolean?  @default(false)
+  cancelAt             DateTime?
+  canceledAt           DateTime?
+  endedAt              DateTime?
+  seats                Int?
+  billingInterval      String?
+  stripeScheduleId     String?
+
+  @@map("subscription")
+}
+{{/if}}
+
+model RateLimit {
+  id          String @id
+  key         String
+  count       Int
+  lastRequest BigInt
+
+  @@unique([key])
+  @@map("rateLimit")
 }
 `],
   ["auth/better-auth/web/astro/src/components/SignInForm.astro.hbs", `---
@@ -13252,6 +17111,28 @@ import { chargebeeClient } from "@chargebee/better-auth/client";
 {{#if (eq payments "commet")}}
 import { commetClient } from "@commet/better-auth/client";
 {{/if}}
+{{#if (or (includes addons "auth-organization") (includes addons "auth-admin") (includes addons "auth-two-factor") (includes addons "auth-magic-link") (includes addons "auth-email-otp"))}}
+import {
+{{#if (includes addons "auth-admin")}}
+	adminClient,
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+	emailOTPClient,
+{{/if}}
+{{#if (includes addons "auth-magic-link")}}
+	magicLinkClient,
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+	organizationClient,
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+	twoFactorClient,
+{{/if}}
+} from "better-auth/client/plugins";
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+import { passkeyClient } from "@better-auth/passkey/client";
+{{/if}}
 {{#unless (eq backend "self")}}
 {{#unless (includes frontend "next")}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
@@ -13271,24 +17152,48 @@ export const authClient = createAuthClient({
   baseURL: {{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_SERVER_URL!{{else}}ENV.VITE_SERVER_URL{{/if}},
 {{/if}}
 {{/unless}}
+	plugins: [
 {{#if (eq payments "polar")}}
-	plugins: [polarClient()]
+		polarClient(),
 {{/if}}
 {{#if (eq payments "stripe")}}
-	plugins: [stripeClient({ subscription: true })]
+		stripeClient({ subscription: true }),
 {{/if}}
 {{#if (eq payments "dodo")}}
-	plugins: [dodopaymentsClient()]
+		dodopaymentsClient(),
 {{/if}}
 {{#if (eq payments "creem")}}
-	plugins: [creemClient()]
+		creemClient(),
 {{/if}}
 {{#if (eq payments "chargebee")}}
-	plugins: [chargebeeClient({ subscription: true })]
+		chargebeeClient({ subscription: true }),
 {{/if}}
 {{#if (eq payments "commet")}}
-	plugins: [commetClient()]
+		commetClient(),
 {{/if}}
+{{#if (includes addons "auth-organization")}}
+		organizationClient(),
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+		adminClient(),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+		twoFactorClient({
+			onTwoFactorRedirect() {
+				window.location.href = "/two-factor";
+			},
+		}),
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+		passkeyClient(),
+{{/if}}
+{{#if (includes addons "auth-magic-link")}}
+		magicLinkClient(),
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+		emailOTPClient(),
+{{/if}}
+	],
 });
 `],
   ["auth/better-auth/web/react/next/src/app/dashboard/dashboard.tsx.hbs", `"use client";
@@ -13490,10 +17395,17 @@ import Loader from "./loader";
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
+{{#if (hasAltSignIn addons)}}
+import { AlternativeSignIn } from "@/components/auth/alternative-sign-in";
+{{/if}}
 import { useRouter } from "next/navigation";
-{{#if (includes addons "turnstile")}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { useState } from "react";
-import { TurnstileWidget } from "./turnstile-widget";
+{{#if (includes addons "turnstile")}}
+import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
+{{else}}
+import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
+{{/if}}
 {{/if}}
 
 export default function SignInForm({
@@ -13503,9 +17415,9 @@ export default function SignInForm({
 }) {
   const router = useRouter()
   const { isPending } = authClient.useSession();
-{{#if (includes addons "turnstile")}}
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 {{/if}}
 
   const form = useForm({
@@ -13518,20 +17430,29 @@ export default function SignInForm({
         {
           email: value.email,
           password: value.password,
+{{#if (includes addons "auth-emails")}}
+          callbackURL: \`\${window.location.origin}/dashboard\`,
+{{/if}}
         },
         {
-{{#if (includes addons "turnstile")}}
-          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+          headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
+{{#if (includes addons "auth-two-factor")}}
+          onSuccess: (context) => {
+            // Two-factor accounts finish on /two-factor; the client plugin redirects there.
+            if (context.data?.twoFactorRedirect) return;
+{{else}}
           onSuccess: () => {
+{{/if}}
             router.push("/dashboard")
             toast.success("Sign in successful");
           },
           onError: (error) => {
             toast.error(error.error.message || error.error.statusText);
-{{#if (includes addons "turnstile")}}
-            setTurnstileToken(null);
-            setTurnstileResetKey((key) => key + 1);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+            setCaptchaToken(null);
+            setCaptchaResetKey((key) => key + 1);
 {{/if}}
           },
         },
@@ -13607,12 +17528,16 @@ export default function SignInForm({
           </form.Field>
         </div>
 
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+        <CaptchaWidget
 {{#if (includes addons "turnstile")}}
-        <TurnstileWidget
           siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY!}
+{{else}}
+          siteKey={process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!}
+{{/if}}
           action="sign-in"
-          onToken={setTurnstileToken}
-          resetKey={turnstileResetKey}
+          onToken={setCaptchaToken}
+          resetKey={captchaResetKey}
         />
 {{/if}}
         <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting })}>
@@ -13620,8 +17545,8 @@ export default function SignInForm({
             <Button
               type="submit"
               className="w-full"
-{{#if (includes addons "turnstile")}}
-              disabled={!canSubmit || isSubmitting || !turnstileToken}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+              disabled={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
               disabled={!canSubmit || isSubmitting}
 {{/if}}
@@ -13631,6 +17556,16 @@ export default function SignInForm({
           )}
         </form.Subscribe>
       </form>
+{{#if (includes addons "auth-emails")}}
+      <div className="mt-2 text-right">
+        <a href="/forgot-password" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
+          Forgot password?
+        </a>
+      </div>
+{{/if}}
+{{#if (hasAltSignIn addons)}}
+      <AlternativeSignIn />
+{{/if}}
 
       <div className="mt-4 text-center">
         <Button
@@ -13652,10 +17587,19 @@ import Loader from "./loader";
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
+{{#if (includes addons "auth-social")}}
+import { SocialSignIn } from "@/components/auth/social-sign-in";
+{{/if}}
+{{#unless (includes addons "auth-emails")}}
 import { useRouter } from "next/navigation";
-{{#if (includes addons "turnstile")}}
+{{/unless}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { useState } from "react";
-import { TurnstileWidget } from "./turnstile-widget";
+{{#if (includes addons "turnstile")}}
+import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
+{{else}}
+import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
+{{/if}}
 {{/if}}
 
 export default function SignUpForm({
@@ -13663,11 +17607,13 @@ export default function SignUpForm({
 }: {
   onSwitchToSignIn: () => void;
 }) {
+{{#unless (includes addons "auth-emails")}}
   const router = useRouter();
+{{/unless}}
   const { isPending } = authClient.useSession();
-{{#if (includes addons "turnstile")}}
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 {{/if}}
 
   const form = useForm({
@@ -13682,20 +17628,30 @@ export default function SignUpForm({
           email: value.email,
           password: value.password,
           name: value.name,
+{{#if (includes addons "auth-emails")}}
+          callbackURL: \`\${window.location.origin}/dashboard\`,
+{{/if}}
         },
         {
-{{#if (includes addons "turnstile")}}
-          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+          headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
+{{#if (includes addons "auth-emails")}}
+          onSuccess: () => {
+            toast.success("Check your inbox to verify your email, then sign in.");
+            onSwitchToSignIn();
+          },
+{{else}}
           onSuccess: () => {
             router.push("/dashboard");
             toast.success("Sign up successful");
           },
+{{/if}}
           onError: (error) => {
             toast.error(error.error.message || error.error.statusText);
-{{#if (includes addons "turnstile")}}
-            setTurnstileToken(null);
-            setTurnstileResetKey((key) => key + 1);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+            setCaptchaToken(null);
+            setCaptchaResetKey((key) => key + 1);
 {{/if}}
           },
         },
@@ -13794,12 +17750,16 @@ export default function SignUpForm({
           </form.Field>
         </div>
 
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+        <CaptchaWidget
 {{#if (includes addons "turnstile")}}
-        <TurnstileWidget
           siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY!}
+{{else}}
+          siteKey={process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!}
+{{/if}}
           action="sign-up"
-          onToken={setTurnstileToken}
-          resetKey={turnstileResetKey}
+          onToken={setCaptchaToken}
+          resetKey={captchaResetKey}
         />
 {{/if}}
         <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting })}>
@@ -13807,8 +17767,8 @@ export default function SignUpForm({
             <Button
               type="submit"
               className="w-full"
-{{#if (includes addons "turnstile")}}
-              disabled={!canSubmit || isSubmitting || !turnstileToken}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+              disabled={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
               disabled={!canSubmit || isSubmitting}
 {{/if}}
@@ -13818,6 +17778,9 @@ export default function SignUpForm({
           )}
         </form.Subscribe>
       </form>
+{{#if (includes addons "auth-social")}}
+      <SocialSignIn />
+{{/if}}
 
       <div className="mt-4 text-center">
         <Button
@@ -13874,6 +17837,27 @@ export default function UserMenu() {
           <DropdownMenuLabel>My Account</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem>{session.user.email}</DropdownMenuItem>
+{{#if (hasAuthPlugin addons)}}
+          <DropdownMenuItem onClick={() => router.push("/settings")}>Settings</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+          <DropdownMenuItem onClick={() => router.push("/organization")}>Organization</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+          {session.user.role?.split(",").includes("admin") ? (
+            <DropdownMenuItem onClick={() => router.push("/admin")}>Admin</DropdownMenuItem>
+          ) : null}
+          {session.session.impersonatedBy ? (
+            <DropdownMenuItem
+              onClick={async () => {
+                await authClient.admin.stopImpersonating();
+                window.location.assign("/admin");
+              }}
+            >
+              Stop impersonating
+            </DropdownMenuItem>
+          ) : null}
+{{/if}}
           <DropdownMenuItem
             variant="destructive"
             onClick={() => {
@@ -13903,9 +17887,16 @@ import Loader from "./loader";
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
-{{#if (includes addons "turnstile")}}
+{{#if (hasAltSignIn addons)}}
+import { AlternativeSignIn } from "@/components/auth/alternative-sign-in";
+{{/if}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { useState } from "react";
-import { TurnstileWidget } from "./turnstile-widget";
+{{#if (includes addons "turnstile")}}
+import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
+{{else}}
+import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
+{{/if}}
 {{/if}}
 
 export default function SignInForm({
@@ -13915,9 +17906,9 @@ export default function SignInForm({
 }) {
   const navigate = useNavigate();
   const { isPending, refetch } = authClient.useSession();
-{{#if (includes addons "turnstile")}}
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 {{/if}}
 
   const form = useForm({
@@ -13930,21 +17921,30 @@ export default function SignInForm({
         {
           email: value.email,
           password: value.password,
+{{#if (includes addons "auth-emails")}}
+          callbackURL: \`\${window.location.origin}/dashboard\`,
+{{/if}}
         },
         {
-{{#if (includes addons "turnstile")}}
-          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+          headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
+{{#if (includes addons "auth-two-factor")}}
+          onSuccess: async (context) => {
+            // Two-factor accounts finish on /two-factor; the client plugin redirects there.
+            if (context.data?.twoFactorRedirect) return;
+{{else}}
           onSuccess: async () => {
+{{/if}}
             await refetch();
             navigate("/dashboard");
             toast.success("Sign in successful");
           },
           onError: (error) => {
             toast.error(error.error.message || error.error.statusText);
-{{#if (includes addons "turnstile")}}
-            setTurnstileToken(null);
-            setTurnstileResetKey((key) => key + 1);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+            setCaptchaToken(null);
+            setCaptchaResetKey((key) => key + 1);
 {{/if}}
           },
         }
@@ -14020,12 +18020,16 @@ export default function SignInForm({
           </form.Field>
         </div>
 
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+        <CaptchaWidget
 {{#if (includes addons "turnstile")}}
-        <TurnstileWidget
-          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
+{{else}}
+          siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{/if}}
           action="sign-in"
-          onToken={setTurnstileToken}
-          resetKey={turnstileResetKey}
+          onToken={setCaptchaToken}
+          resetKey={captchaResetKey}
         />
 {{/if}}
         <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting })}>
@@ -14033,8 +18037,8 @@ export default function SignInForm({
             <Button
               type="submit"
               className="w-full"
-{{#if (includes addons "turnstile")}}
-              disabled={!canSubmit || isSubmitting || !turnstileToken}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+              disabled={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
               disabled={!canSubmit || isSubmitting}
 {{/if}}
@@ -14044,6 +18048,16 @@ export default function SignInForm({
           )}
         </form.Subscribe>
       </form>
+{{#if (includes addons "auth-emails")}}
+      <div className="mt-2 text-right">
+        <a href="/forgot-password" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
+          Forgot password?
+        </a>
+      </div>
+{{/if}}
+{{#if (hasAltSignIn addons)}}
+      <AlternativeSignIn />
+{{/if}}
 
       <div className="mt-4 text-center">
         <Button
@@ -14059,16 +18073,25 @@ export default function SignInForm({
 `],
   ["auth/better-auth/web/react/react-router/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
 import { useForm } from "@tanstack/react-form";
+{{#unless (includes addons "auth-emails")}}
 import { useNavigate } from "react-router";
+{{/unless}}
 import { toast } from "sonner";
 import z from "zod";
 import Loader from "./loader";
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
-{{#if (includes addons "turnstile")}}
+{{#if (includes addons "auth-social")}}
+import { SocialSignIn } from "@/components/auth/social-sign-in";
+{{/if}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { useState } from "react";
-import { TurnstileWidget } from "./turnstile-widget";
+{{#if (includes addons "turnstile")}}
+import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
+{{else}}
+import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
+{{/if}}
 {{/if}}
 
 export default function SignUpForm({
@@ -14076,11 +18099,17 @@ export default function SignUpForm({
 }: {
   onSwitchToSignIn: () => void;
 }) {
+{{#unless (includes addons "auth-emails")}}
   const navigate = useNavigate();
+{{/unless}}
+{{#if (includes addons "auth-emails")}}
+  const { isPending } = authClient.useSession();
+{{else}}
   const { isPending, refetch } = authClient.useSession();
-{{#if (includes addons "turnstile")}}
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+{{/if}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 {{/if}}
 
   const form = useForm({
@@ -14095,21 +18124,31 @@ export default function SignUpForm({
           email: value.email,
           password: value.password,
           name: value.name,
+{{#if (includes addons "auth-emails")}}
+          callbackURL: \`\${window.location.origin}/dashboard\`,
+{{/if}}
         },
         {
-{{#if (includes addons "turnstile")}}
-          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+          headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
+{{#if (includes addons "auth-emails")}}
+          onSuccess: () => {
+            toast.success("Check your inbox to verify your email, then sign in.");
+            onSwitchToSignIn();
+          },
+{{else}}
           onSuccess: async () => {
             await refetch();
             navigate("/dashboard");
             toast.success("Sign up successful");
           },
+{{/if}}
           onError: (error) => {
             toast.error(error.error.message || error.error.statusText);
-{{#if (includes addons "turnstile")}}
-            setTurnstileToken(null);
-            setTurnstileResetKey((key) => key + 1);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+            setCaptchaToken(null);
+            setCaptchaResetKey((key) => key + 1);
 {{/if}}
           },
         }
@@ -14208,12 +18247,16 @@ export default function SignUpForm({
           </form.Field>
         </div>
 
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+        <CaptchaWidget
 {{#if (includes addons "turnstile")}}
-        <TurnstileWidget
-          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
+{{else}}
+          siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{/if}}
           action="sign-up"
-          onToken={setTurnstileToken}
-          resetKey={turnstileResetKey}
+          onToken={setCaptchaToken}
+          resetKey={captchaResetKey}
         />
 {{/if}}
         <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting })}>
@@ -14221,8 +18264,8 @@ export default function SignUpForm({
             <Button
               type="submit"
               className="w-full"
-{{#if (includes addons "turnstile")}}
-              disabled={!canSubmit || isSubmitting || !turnstileToken}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+              disabled={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
               disabled={!canSubmit || isSubmitting}
 {{/if}}
@@ -14232,6 +18275,9 @@ export default function SignUpForm({
           )}
         </form.Subscribe>
       </form>
+{{#if (includes addons "auth-social")}}
+      <SocialSignIn />
+{{/if}}
 
       <div className="mt-4 text-center">
         <Button
@@ -14287,6 +18333,27 @@ export default function UserMenu() {
           <DropdownMenuLabel>My Account</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem>{session.user.email}</DropdownMenuItem>
+{{#if (hasAuthPlugin addons)}}
+          <DropdownMenuItem onClick={() => navigate("/settings")}>Settings</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+          <DropdownMenuItem onClick={() => navigate("/organization")}>Organization</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+          {session.user.role?.split(",").includes("admin") ? (
+            <DropdownMenuItem onClick={() => navigate("/admin")}>Admin</DropdownMenuItem>
+          ) : null}
+          {session.session.impersonatedBy ? (
+            <DropdownMenuItem
+              onClick={async () => {
+                await authClient.admin.stopImpersonating();
+                window.location.assign("/admin");
+              }}
+            >
+              Stop impersonating
+            </DropdownMenuItem>
+          ) : null}
+{{/if}}
           <DropdownMenuItem
             variant="destructive"
             onClick={() => {
@@ -14423,9 +18490,16 @@ import Loader from "./loader";
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
-{{#if (includes addons "turnstile")}}
+{{#if (hasAltSignIn addons)}}
+import { AlternativeSignIn } from "@/components/auth/alternative-sign-in";
+{{/if}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { useState } from "react";
-import { TurnstileWidget } from "./turnstile-widget";
+{{#if (includes addons "turnstile")}}
+import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
+{{else}}
+import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
+{{/if}}
 {{/if}}
 
 export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () => void }) {
@@ -14433,9 +18507,9 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
     from: "/",
   });
   const { isPending } = authClient.useSession();
-{{#if (includes addons "turnstile")}}
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 {{/if}}
 
   const form = useForm({
@@ -14448,12 +18522,21 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
         {
           email: value.email,
           password: value.password,
+{{#if (includes addons "auth-emails")}}
+          callbackURL: \`\${window.location.origin}/dashboard\`,
+{{/if}}
         },
         {
-{{#if (includes addons "turnstile")}}
-          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+          headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
+{{#if (includes addons "auth-two-factor")}}
+          onSuccess: (context) => {
+            // Two-factor accounts finish on /two-factor; the client plugin redirects there.
+            if (context.data?.twoFactorRedirect) return;
+{{else}}
           onSuccess: () => {
+{{/if}}
             navigate({
               to: "/dashboard",
             });
@@ -14461,9 +18544,9 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
           },
           onError: (error) => {
             toast.error(error.error.message || error.error.statusText);
-{{#if (includes addons "turnstile")}}
-            setTurnstileToken(null);
-            setTurnstileResetKey((key) => key + 1);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+            setCaptchaToken(null);
+            setCaptchaResetKey((key) => key + 1);
 {{/if}}
           },
         },
@@ -14539,12 +18622,16 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
           </form.Field>
         </div>
 
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+        <CaptchaWidget
 {{#if (includes addons "turnstile")}}
-        <TurnstileWidget
-          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
+{{else}}
+          siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{/if}}
           action="sign-in"
-          onToken={setTurnstileToken}
-          resetKey={turnstileResetKey}
+          onToken={setCaptchaToken}
+          resetKey={captchaResetKey}
         />
 {{/if}}
         <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting })}>
@@ -14552,8 +18639,8 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
             <Button
               type="submit"
               className="w-full"
-{{#if (includes addons "turnstile")}}
-              disabled={!canSubmit || isSubmitting || !turnstileToken}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+              disabled={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
               disabled={!canSubmit || isSubmitting}
 {{/if}}
@@ -14563,6 +18650,16 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
           )}
         </form.Subscribe>
       </form>
+{{#if (includes addons "auth-emails")}}
+      <div className="mt-2 text-right">
+        <a href="/forgot-password" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
+          Forgot password?
+        </a>
+      </div>
+{{/if}}
+{{#if (hasAltSignIn addons)}}
+      <AlternativeSignIn />
+{{/if}}
 
       <div className="mt-4 text-center">
         <Button
@@ -14578,26 +18675,37 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
 `],
   ["auth/better-auth/web/react/tanstack-router/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
 import { useForm } from "@tanstack/react-form";
+{{#unless (includes addons "auth-emails")}}
 import { useNavigate } from "@tanstack/react-router";
+{{/unless}}
 import { toast } from "sonner";
 import z from "zod";
 import Loader from "./loader";
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
-{{#if (includes addons "turnstile")}}
+{{#if (includes addons "auth-social")}}
+import { SocialSignIn } from "@/components/auth/social-sign-in";
+{{/if}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { useState } from "react";
-import { TurnstileWidget } from "./turnstile-widget";
+{{#if (includes addons "turnstile")}}
+import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
+{{else}}
+import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
+{{/if}}
 {{/if}}
 
 export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () => void }) {
+{{#unless (includes addons "auth-emails")}}
   const navigate = useNavigate({
     from: "/",
   });
+{{/unless}}
   const { isPending } = authClient.useSession();
-{{#if (includes addons "turnstile")}}
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 {{/if}}
 
   const form = useForm({
@@ -14612,22 +18720,32 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
           email: value.email,
           password: value.password,
           name: value.name,
+{{#if (includes addons "auth-emails")}}
+          callbackURL: \`\${window.location.origin}/dashboard\`,
+{{/if}}
         },
         {
-{{#if (includes addons "turnstile")}}
-          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+          headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
+{{#if (includes addons "auth-emails")}}
+          onSuccess: () => {
+            toast.success("Check your inbox to verify your email, then sign in.");
+            onSwitchToSignIn();
+          },
+{{else}}
           onSuccess: () => {
             navigate({
               to: "/dashboard",
             });
             toast.success("Sign up successful");
           },
+{{/if}}
           onError: (error) => {
             toast.error(error.error.message || error.error.statusText);
-{{#if (includes addons "turnstile")}}
-            setTurnstileToken(null);
-            setTurnstileResetKey((key) => key + 1);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+            setCaptchaToken(null);
+            setCaptchaResetKey((key) => key + 1);
 {{/if}}
           },
         },
@@ -14726,12 +18844,16 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
           </form.Field>
         </div>
 
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+        <CaptchaWidget
 {{#if (includes addons "turnstile")}}
-        <TurnstileWidget
-          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
+{{else}}
+          siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{/if}}
           action="sign-up"
-          onToken={setTurnstileToken}
-          resetKey={turnstileResetKey}
+          onToken={setCaptchaToken}
+          resetKey={captchaResetKey}
         />
 {{/if}}
         <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting })}>
@@ -14739,8 +18861,8 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
             <Button
               type="submit"
               className="w-full"
-{{#if (includes addons "turnstile")}}
-              disabled={!canSubmit || isSubmitting || !turnstileToken}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+              disabled={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
               disabled={!canSubmit || isSubmitting}
 {{/if}}
@@ -14750,6 +18872,9 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
           )}
         </form.Subscribe>
       </form>
+{{#if (includes addons "auth-social")}}
+      <SocialSignIn />
+{{/if}}
 
       <div className="mt-4 text-center">
         <Button
@@ -14805,6 +18930,27 @@ export default function UserMenu() {
           <DropdownMenuLabel>My Account</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem>{session.user.email}</DropdownMenuItem>
+{{#if (hasAuthPlugin addons)}}
+          <DropdownMenuItem onClick={() => navigate({ to: "/settings" })}>Settings</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+          <DropdownMenuItem onClick={() => navigate({ to: "/organization" })}>Organization</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+          {session.user.role?.split(",").includes("admin") ? (
+            <DropdownMenuItem onClick={() => navigate({ to: "/admin" })}>Admin</DropdownMenuItem>
+          ) : null}
+          {session.session.impersonatedBy ? (
+            <DropdownMenuItem
+              onClick={async () => {
+                await authClient.admin.stopImpersonating();
+                window.location.assign("/admin");
+              }}
+            >
+              Stop impersonating
+            </DropdownMenuItem>
+          ) : null}
+{{/if}}
           <DropdownMenuItem
             variant="destructive"
             onClick={() => {
@@ -14951,9 +19097,16 @@ import Loader from "./loader";
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
-{{#if (includes addons "turnstile")}}
+{{#if (hasAltSignIn addons)}}
+import { AlternativeSignIn } from "@/components/auth/alternative-sign-in";
+{{/if}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { useState } from "react";
-import { TurnstileWidget } from "./turnstile-widget";
+{{#if (includes addons "turnstile")}}
+import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
+{{else}}
+import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
+{{/if}}
 {{/if}}
 
 export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () => void }) {
@@ -14961,9 +19114,9 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
     from: "/",
   });
   const { isPending } = authClient.useSession();
-{{#if (includes addons "turnstile")}}
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 {{/if}}
 
   const form = useForm({
@@ -14976,12 +19129,21 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
         {
           email: value.email,
           password: value.password,
+{{#if (includes addons "auth-emails")}}
+          callbackURL: \`\${window.location.origin}/dashboard\`,
+{{/if}}
         },
         {
-{{#if (includes addons "turnstile")}}
-          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+          headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
+{{#if (includes addons "auth-two-factor")}}
+          onSuccess: (context) => {
+            // Two-factor accounts finish on /two-factor; the client plugin redirects there.
+            if (context.data?.twoFactorRedirect) return;
+{{else}}
           onSuccess: () => {
+{{/if}}
             navigate({
               to: "/dashboard",
             });
@@ -14989,9 +19151,9 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
           },
           onError: (error) => {
             toast.error(error.error.message || error.error.statusText);
-{{#if (includes addons "turnstile")}}
-            setTurnstileToken(null);
-            setTurnstileResetKey((key) => key + 1);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+            setCaptchaToken(null);
+            setCaptchaResetKey((key) => key + 1);
 {{/if}}
           },
         },
@@ -15067,12 +19229,16 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
           </form.Field>
         </div>
 
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+        <CaptchaWidget
 {{#if (includes addons "turnstile")}}
-        <TurnstileWidget
-          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
+{{else}}
+          siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{/if}}
           action="sign-in"
-          onToken={setTurnstileToken}
-          resetKey={turnstileResetKey}
+          onToken={setCaptchaToken}
+          resetKey={captchaResetKey}
         />
 {{/if}}
         <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting })}>
@@ -15080,8 +19246,8 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
             <Button
               type="submit"
               className="w-full"
-{{#if (includes addons "turnstile")}}
-              disabled={!canSubmit || isSubmitting || !turnstileToken}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+              disabled={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
               disabled={!canSubmit || isSubmitting}
 {{/if}}
@@ -15091,6 +19257,16 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
           )}
         </form.Subscribe>
       </form>
+{{#if (includes addons "auth-emails")}}
+      <div className="mt-2 text-right">
+        <a href="/forgot-password" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
+          Forgot password?
+        </a>
+      </div>
+{{/if}}
+{{#if (hasAltSignIn addons)}}
+      <AlternativeSignIn />
+{{/if}}
 
       <div className="mt-4 text-center">
         <Button
@@ -15106,26 +19282,37 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
 `],
   ["auth/better-auth/web/react/tanstack-start/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
 import { useForm } from "@tanstack/react-form";
+{{#unless (includes addons "auth-emails")}}
 import { useNavigate } from "@tanstack/react-router";
+{{/unless}}
 import { toast } from "sonner";
 import z from "zod";
 import Loader from "./loader";
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
-{{#if (includes addons "turnstile")}}
+{{#if (includes addons "auth-social")}}
+import { SocialSignIn } from "@/components/auth/social-sign-in";
+{{/if}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { useState } from "react";
-import { TurnstileWidget } from "./turnstile-widget";
+{{#if (includes addons "turnstile")}}
+import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
+{{else}}
+import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
+{{/if}}
 {{/if}}
 
 export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () => void }) {
+{{#unless (includes addons "auth-emails")}}
   const navigate = useNavigate({
     from: "/",
   });
+{{/unless}}
   const { isPending } = authClient.useSession();
-{{#if (includes addons "turnstile")}}
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 {{/if}}
 
   const form = useForm({
@@ -15140,22 +19327,32 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
           email: value.email,
           password: value.password,
           name: value.name,
+{{#if (includes addons "auth-emails")}}
+          callbackURL: \`\${window.location.origin}/dashboard\`,
+{{/if}}
         },
         {
-{{#if (includes addons "turnstile")}}
-          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+          headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
+{{#if (includes addons "auth-emails")}}
+          onSuccess: () => {
+            toast.success("Check your inbox to verify your email, then sign in.");
+            onSwitchToSignIn();
+          },
+{{else}}
           onSuccess: () => {
             navigate({
               to: "/dashboard",
             });
             toast.success("Sign up successful");
           },
+{{/if}}
           onError: (error) => {
             toast.error(error.error.message || error.error.statusText);
-{{#if (includes addons "turnstile")}}
-            setTurnstileToken(null);
-            setTurnstileResetKey((key) => key + 1);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+            setCaptchaToken(null);
+            setCaptchaResetKey((key) => key + 1);
 {{/if}}
           },
         },
@@ -15254,12 +19451,16 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
           </form.Field>
         </div>
 
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+        <CaptchaWidget
 {{#if (includes addons "turnstile")}}
-        <TurnstileWidget
-          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
+{{else}}
+          siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{/if}}
           action="sign-up"
-          onToken={setTurnstileToken}
-          resetKey={turnstileResetKey}
+          onToken={setCaptchaToken}
+          resetKey={captchaResetKey}
         />
 {{/if}}
         <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting })}>
@@ -15267,8 +19468,8 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
             <Button
               type="submit"
               className="w-full"
-{{#if (includes addons "turnstile")}}
-              disabled={!canSubmit || isSubmitting || !turnstileToken}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+              disabled={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
               disabled={!canSubmit || isSubmitting}
 {{/if}}
@@ -15278,6 +19479,9 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
           )}
         </form.Subscribe>
       </form>
+{{#if (includes addons "auth-social")}}
+      <SocialSignIn />
+{{/if}}
 
       <div className="mt-4 text-center">
         <Button
@@ -15333,6 +19537,27 @@ export default function UserMenu() {
           <DropdownMenuLabel>My Account</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem>{session.user.email}</DropdownMenuItem>
+{{#if (hasAuthPlugin addons)}}
+          <DropdownMenuItem onClick={() => navigate({ to: "/settings" })}>Settings</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+          <DropdownMenuItem onClick={() => navigate({ to: "/organization" })}>Organization</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+          {session.user.role?.split(",").includes("admin") ? (
+            <DropdownMenuItem onClick={() => navigate({ to: "/admin" })}>Admin</DropdownMenuItem>
+          ) : null}
+          {session.session.impersonatedBy ? (
+            <DropdownMenuItem
+              onClick={async () => {
+                await authClient.admin.stopImpersonating();
+                window.location.assign("/admin");
+              }}
+            >
+              Stop impersonating
+            </DropdownMenuItem>
+          ) : null}
+{{/if}}
           <DropdownMenuItem
             variant="destructive"
             onClick={() => {
@@ -51687,10 +55912,10 @@ export function Textarea({ value, placeholder, rows = 4, style }: TextareaProps)
 }
 `],
   ["packages/email/render/src/render.ts.hbs", `import { render, toPlainText } from "react-email";
-import type { ReactElement } from "react";
+import { createElement, type ReactElement } from "react";
 
-import { ResetPasswordEmail } from "./templates/reset-password";
-import { VerifyEmail } from "./templates/verify-email";
+import { ResetPasswordEmail, type ResetPasswordEmailProps } from "./templates/reset-password";
+import { VerifyEmail, type VerifyEmailProps } from "./templates/verify-email";
 import { WelcomeEmail } from "./templates/welcome";
 
 export { render, toPlainText };
@@ -51704,6 +55929,16 @@ export async function renderEmail(element: ReactElement): Promise<RenderedEmail>
   const html = await render(element);
   const text = await render(element, { plainText: true });
   return { html, text };
+}
+
+/** Renders the verify-email template for Better Auth's \`sendVerificationEmail\` callback. */
+export function renderVerifyEmail(props: VerifyEmailProps): Promise<RenderedEmail> {
+  return renderEmail(createElement(VerifyEmail, props));
+}
+
+/** Renders the reset-password template for Better Auth's \`sendResetPassword\` callback. */
+export function renderResetPasswordEmail(props: ResetPasswordEmailProps): Promise<RenderedEmail> {
+  return renderEmail(createElement(ResetPasswordEmail, props));
 }
 
 export function renderHtml(element: ReactElement): Promise<string> {
@@ -55538,12 +59773,32 @@ export function usePayment(): {
 } {
   const [isActive, setIsActive] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+{{#if (hasOrgBilling addons payments)}}
+  // Plans belong to the active organization; see /organization for the full billing view.
+  const { data: activeOrganization, isPending: organizationPending } =
+    authClient.useActiveOrganization();
+  const referenceId = activeOrganization?.id;
+{{/if}}
 
   useEffect(() => {
     let cancelled = false;
+{{#if (hasOrgBilling addons payments)}}
+    if (organizationPending) return;
+    if (!referenceId) {
+      setIsActive(false);
+      setIsLoading(false);
+      return;
+    }
+{{/if}}
 
     async function load() {
+{{#if (hasOrgBilling addons payments)}}
+      const { data, error } = await authClient.subscription.list({
+        query: { referenceId, customerType: "organization" },
+      });
+{{else}}
       const { data, error } = await authClient.subscription.list();
+{{/if}}
       if (cancelled) return;
       setIsActive(
         !error &&
@@ -55560,11 +59815,21 @@ export function usePayment(): {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [{{#if (hasOrgBilling addons payments)}}referenceId, organizationPending{{/if}}]);
 
   const checkout = async () => {
+{{#if (hasOrgBilling addons payments)}}
+    if (!referenceId) {
+      window.location.assign("/organization");
+      return;
+    }
+{{/if}}
     const { error } = await authClient.subscription.upgrade({
       plan: "pro",
+{{#if (hasOrgBilling addons payments)}}
+      referenceId,
+      customerType: "organization",
+{{/if}}
       successUrl: "/success",
       cancelUrl: "/dashboard",
     });
@@ -55572,7 +59837,14 @@ export function usePayment(): {
   };
 
   const portal = async () => {
+{{#if (hasOrgBilling addons payments)}}
+    if (!referenceId) return;
+{{/if}}
     const { error } = await authClient.subscription.billingPortal({
+{{#if (hasOrgBilling addons payments)}}
+      referenceId,
+      customerType: "organization",
+{{/if}}
       returnUrl: "/dashboard",
     });
     if (error) return;
@@ -55699,4 +59971,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 934;
+export const TEMPLATE_COUNT = 978;

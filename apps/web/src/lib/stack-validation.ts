@@ -25,6 +25,9 @@ import {
   ROOT_SERVICE_WORKER_ADDONS,
   validateAiAgentDeployCompatibility,
   AI_AGENT_ADDONS,
+  validateBetterAuthPluginDatabase,
+  isBetterAuthPluginAddon,
+  CAPTCHA_ADDONS,
   supportsPrismaWebDeploy,
   hasCloudflareNextPostgresConflict,
   getDesktopDeployConflict,
@@ -233,6 +236,22 @@ function getAddonIssue(stack: StackState, addon: StackState["addons"][number]) {
       backend: getStackBackend(stack.backend),
     });
     if (!deployResult.isCompatible) return deployResult.reason ?? "Incompatible addon";
+  }
+
+  if (isBetterAuthPluginAddon(addon)) {
+    const databaseResult = validateBetterAuthPluginDatabase(addon, {
+      database: stack.database,
+      orm: stack.orm,
+    });
+    if (!databaseResult.isCompatible) return databaseResult.reason ?? "Incompatible addon";
+  }
+
+  const captchaAddons: readonly string[] = CAPTCHA_ADDONS;
+  if (
+    captchaAddons.includes(addon) &&
+    stack.addons.some((selected) => selected !== addon && captchaAddons.includes(selected))
+  ) {
+    return "Choose one CAPTCHA addon";
   }
 
   if (

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   AI_CHAT_UI_ADDONS,
+  CAPTCHA_ADDONS,
   TASK_RUNNER_ADDONS,
   OBSERVABILITY_ADDONS,
   ROOT_SERVICE_WORKER_ADDONS,
@@ -75,6 +76,15 @@ export const AddonsSchema = z
     "assistant-ui",
     "copilotkit",
     "turnstile",
+    "recaptcha",
+    "auth-organization",
+    "auth-admin",
+    "auth-two-factor",
+    "auth-passkey",
+    "auth-magic-link",
+    "auth-email-otp",
+    "auth-social",
+    "auth-emails",
     "cloudflare-durable-objects",
     "cloudflare-containers",
     "cloudflare-sandboxes",
@@ -151,6 +161,14 @@ const AddonsListSchema = z.array(AddonsSchema).superRefine((addons, ctx) => {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: "`assistant-ui` and `copilotkit` cannot be used together; pick one chat UI",
+    });
+  }
+
+  const captchaAddons = addons.filter((addon) => CAPTCHA_ADDONS.includes(addon));
+  if (captchaAddons.length > 1) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "`turnstile` and `recaptcha` cannot be used together; choose one captcha provider",
     });
   }
 

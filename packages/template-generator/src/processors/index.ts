@@ -5,6 +5,7 @@ import { processAddonsDeps } from "./addons-deps";
 import { processAiAddonDeps } from "./ai-addons";
 import { processAlchemyPlugins } from "./alchemy-plugins";
 import { processApiDeps } from "./api-deps";
+import { processAuthAddonDeps } from "./auth-addon-deps";
 import { processAuthDeps } from "./auth-deps";
 import { processAuthPlugins } from "./auth-plugins";
 import { processBackendDeps } from "./backend-deps";
@@ -41,6 +42,7 @@ export function processDependencies(vfs: VirtualFileSystem, config: ProjectConfi
   processApiDeps(vfs, config);
   processAuthDeps(vfs, config);
   processPaymentsDeps(vfs, config);
+  processAuthAddonDeps(vfs, config);
   processI18nDeps(vfs, config);
   processDeployDeps(vfs, config);
   processAddonsDeps(vfs, config);
@@ -68,6 +70,7 @@ export {
   processI18nDeps,
   processInfraDeps,
   processPaymentsDeps,
+  processAuthAddonDeps,
   processPortlessMode,
   processNxConfig,
   processOxlintConfig,

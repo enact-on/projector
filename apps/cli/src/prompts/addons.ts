@@ -10,10 +10,12 @@ import {
 } from "../types";
 import { isProviderAddon, PROVIDER_ADDON_META } from "../types";
 import {
+  CAPTCHA_ADDONS,
   OBSERVABILITY_ADDONS,
   ROOT_SERVICE_WORKER_ADDONS,
   AI_CHAT_UI_ADDONS,
   TASK_RUNNER_ADDONS,
+  isBetterAuthPluginAddon,
   getCompatibleAddons,
   validateAddonCompatibility,
 } from "../utils/compatibility-rules";
@@ -181,6 +183,42 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
       label = "Bundle Analyzer";
       hint = "Client bundle treemaps with analyze and size budgets with size";
       break;
+    case "recaptcha":
+      label = "Google reCAPTCHA";
+      hint = "reCAPTCHA v3 on Better Auth sign-up, sign-in, and password reset";
+      break;
+    case "auth-organization":
+      label = "Organizations";
+      hint = "Multi-tenant workspaces, roles, invitations, and per-organization Stripe plans";
+      break;
+    case "auth-admin":
+      label = "Admin";
+      hint = "App-wide admin role, user management, bans, and impersonation";
+      break;
+    case "auth-two-factor":
+      label = "Two-factor auth";
+      hint = "TOTP authenticator apps with backup codes and trusted devices";
+      break;
+    case "auth-passkey":
+      label = "Passkeys";
+      hint = "Passwordless sign-in with WebAuthn passkeys";
+      break;
+    case "auth-magic-link":
+      label = "Magic link";
+      hint = "Passwordless sign-in through an emailed link";
+      break;
+    case "auth-email-otp":
+      label = "Email OTP";
+      hint = "Passwordless sign-in through a one-time email code";
+      break;
+    case "auth-social":
+      label = "Social login";
+      hint = "Google and GitHub sign-in with account linking";
+      break;
+    case "auth-emails":
+      label = "Email verification & password reset";
+      hint = "Verify emails on sign-up and reset forgotten passwords";
+      break;
     case "varlock":
       label = "Varlock";
       hint = "Validate environment variables and generate typed accessors";
@@ -218,7 +256,17 @@ const ADDON_GROUPS = {
   Observability: ["evlog", "axiom", "sentry"],
   Analytics: ["posthog"],
   Notifications: ["onesignal"],
-  Security: ["turnstile"],
+  Authentication: [
+    "auth-organization",
+    "auth-emails",
+    "auth-social",
+    "auth-two-factor",
+    "auth-passkey",
+    "auth-magic-link",
+    "auth-email-otp",
+    "auth-admin",
+  ],
+  Security: ["turnstile", "recaptcha"],
   Configuration: ["varlock", "env-check"],
   "AI & Agent Tools": ["mastra", "assistant-ui", "copilotkit", "skills", "mcp"],
 };
@@ -271,6 +319,11 @@ function validateAddonSelection(selected: Addons[] | undefined) {
 
   if (ROOT_SERVICE_WORKER_ADDONS.every((addon) => selected?.includes(addon))) {
     return "Choose PWA or OneSignal, not both. Each registers a service worker at the site root.";
+  }
+
+  const selectedCaptchaAddons = selected?.filter((addon) => CAPTCHA_ADDONS.includes(addon)) ?? [];
+  if (selectedCaptchaAddons.length > 1) {
+    return "Choose Cloudflare Turnstile or Google reCAPTCHA, not both.";
   }
 
   const selectedObservabilityAddons =
@@ -337,6 +390,7 @@ export async function getAddonsChoice(
       VITEST_VITE_PLUS_EXCLUSIVE,
       ROOT_SERVICE_WORKER_ADDONS,
       AI_CHAT_UI_ADDONS,
+      CAPTCHA_ADDONS,
     ],
     validate: validateAddonSelection,
   });
@@ -365,7 +419,9 @@ export async function getAddonsToAdd(config: AddonProjectConfig) {
         addon !== "copilotkit" &&
         !isProviderAddon(addon) &&
         addon !== "varlock" &&
-        addon !== "env-check",
+        addon !== "env-check" &&
+        addon !== "recaptcha" &&
+        !isBetterAuthPluginAddon(addon),
     ),
     frontendArray,
     config.addons,
@@ -397,6 +453,7 @@ export async function getAddonsToAdd(config: AddonProjectConfig) {
       VITEST_VITE_PLUS_EXCLUSIVE,
       ROOT_SERVICE_WORKER_ADDONS,
       AI_CHAT_UI_ADDONS,
+      CAPTCHA_ADDONS,
     ],
     validate: validateAddonSelection,
   });

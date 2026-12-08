@@ -4,6 +4,7 @@ import { dirname, relative } from "pathe";
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { processSingleTemplate, type TemplateData } from "../template-handlers/utils";
 import { addPackageDependency } from "../utils/add-deps";
+import { getOptionalAuthEnvKeys } from "./auth-env";
 import {
   isOptionalTelemetryEnvKey,
   writeDefaultPublicEnv,
@@ -91,8 +92,18 @@ function schema(keys: Set<string>, config: ProjectConfig, envFile: string, app: 
       "",
     );
   }
+  const optionalAuthKeys = getOptionalAuthEnvKeys(config);
   for (const key of keys) {
     if (key === "NODE_ENV") continue;
+    if (optionalAuthKeys.has(key)) {
+      lines.push(
+        "# Optional; leave empty to turn the feature off.",
+        "# @required=false",
+        `${key}=`,
+        "",
+      );
+      continue;
+    }
     if (key.startsWith("AXIOM_")) {
       lines.push(
         "# Supplied by Alchemy at runtime; builds do not need ingest credentials.",

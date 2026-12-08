@@ -1,0 +1,77 @@
+"use client";
+
+import { type FormEvent, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { authClient } from "@/lib/auth-client";
+
+/** Second sign-in step for accounts with two-factor authentication enabled. */
+export function TwoFactorVerify() {
+  const [code, setCode] = useState("");
+  const [useBackupCode, setUseBackupCode] = useState(false);
+  const [trustDevice, setTrustDevice] = useState(true);
+  const [pending, setPending] = useState(false);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPending(true);
+    const { error } = useBackupCode
+      ? await authClient.twoFactor.verifyBackupCode({ code: code.trim(), trustDevice })
+      : await authClient.twoFactor.verifyTotp({ code: code.trim(), trustDevice });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Invalid code");
+      return;
+    }
+    window.location.assign("/dashboard");
+  };
+
+  return (
+    <div className="mx-auto mt-10 w-full max-w-md p-6">
+      <h1 className="mb-2 text-center text-3xl font-bold">Two-factor authentication</h1>
+      <p className="text-muted-foreground mb-6 text-center text-sm">
+        {useBackupCode
+          ? "Enter one of your backup codes. Each code works once."
+          : "Enter the 6-digit code from your authenticator app."}
+      </p>
+      <form onSubmit={submit} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="code">{useBackupCode ? "Backup code" : "Authentication code"}</Label>
+          <Input
+            id="code"
+            autoFocus
+            autoComplete="one-time-code"
+            inputMode={useBackupCode ? "text" : "numeric"}
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+          />
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={trustDevice}
+            onChange={(event) => setTrustDevice(event.target.checked)}
+          />
+          Trust this device for 30 days
+        </label>
+        <Button type="submit" className="w-full" disabled={pending || !code}>
+          {pending ? "Verifying..." : "Verify"}
+        </Button>
+      </form>
+      <div className="mt-4 text-center">
+        <Button
+          variant="link"
+          onClick={() => {
+            setUseBackupCode((value) => !value);
+            setCode("");
+          }}
+        >
+          {useBackupCode ? "Use your authenticator app" : "Use a backup code"}
+        </Button>
+      </div>
+    </div>
+  );
+}

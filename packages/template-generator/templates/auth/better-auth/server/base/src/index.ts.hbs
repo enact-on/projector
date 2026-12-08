@@ -1,6 +1,33 @@
 import { betterAuth } from "better-auth";
-{{#if (includes addons "turnstile")}}
+{{#if (hasOrgBilling addons payments)}}
+import type { AuthContext } from "better-auth";
+{{/if}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { captcha } from "better-auth/plugins";
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+import { organization } from "better-auth/plugins/organization";
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+import { admin } from "better-auth/plugins/admin";
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+import { twoFactor } from "better-auth/plugins/two-factor";
+{{/if}}
+{{#if (includes addons "auth-magic-link")}}
+import { magicLink } from "better-auth/plugins/magic-link";
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+import { emailOTP } from "better-auth/plugins/email-otp";
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+import { passkey } from "@better-auth/passkey";
+{{/if}}
+{{#if (hasAuthEmail addons)}}
+import { sendAuthEmail, type AuthEmailConfig } from "./lib/email";
+{{/if}}
+{{#if (hasOrgBilling addons payments)}}
+import { canManageBilling, getActivePlan, PLANS } from "./plans";
 {{/if}}
 {{#if (eq orm "prisma")}}
 import { prismaAdapter } from "better-auth/adapters/prisma";
@@ -78,7 +105,24 @@ export type AuthConfig = {
 {{#if (includes addons "turnstile")}}
   TURNSTILE_SECRET_KEY: string;
 {{/if}}
-};
+{{#if (includes addons "recaptcha")}}
+  RECAPTCHA_SECRET_KEY: string;
+{{/if}}
+{{#if (includes addons "auth-social")}}
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  GITHUB_CLIENT_ID?: string;
+  GITHUB_CLIENT_SECRET?: string;
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+  /** Comma-separated emails that become admins when they sign up. */
+  ADMIN_EMAILS?: string;
+{{/if}}
+{{#if (hasOrgBilling addons payments)}}
+  STRIPE_PRO_PRICE_ID?: string;
+  STRIPE_TEAM_PRICE_ID?: string;
+{{/if}}
+}{{#if (hasAuthEmail addons)}} & AuthEmailConfig{{/if}};
 
 export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database: Database{{/if}}{{#if (ne backend "self")}}, desktopOrigins: readonly string[] = []{{/if}}) {
 {{#if (eq payments "stripe")}}
@@ -101,7 +145,27 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{#if (eq payments "commet")}}
   const commetClient = new Commet({ apiKey: env.COMMET_API_KEY });
 {{/if}}
+{{#if (or (includes addons "auth-organization") (includes addons "auth-passkey"))}}
+  /** Origin of the web app; invitation links point here and passkeys are bound to it. */
+  const appUrl = {{#if (eq backend "self")}}new URL(env.BETTER_AUTH_URL).origin{{else}}env.CORS_ORIGIN{{/if}};
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+  const adminEmails = new Set(
+    (env.ADMIN_EMAILS ?? "")
+      .split(",")
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean),
+  );
+{{/if}}
+{{#if (hasOrgBilling addons payments)}}
+  // Organization limits read subscriptions through the auth adapter once the instance exists.
+  let billingAdapter: Promise<Pick<AuthContext["adapter"], "findMany">> | undefined;
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+  const auth = betterAuth({
+{{else}}
   return betterAuth({
+{{/if}}
 {{#if (eq orm "prisma")}}
     database: prismaAdapter(database, {
       provider: "{{#if (eq database "postgres")}}postgresql{{else}}{{database}}{{/if}}",
@@ -123,16 +187,142 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
       "http://localhost:8081",
 {{/if}}
     ],
+{{#if (includes addons "auth-emails")}}
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification: true,
+      revokeSessionsOnPasswordReset: true,
+      resetPasswordTokenExpiresIn: 60 * 60,
+      sendResetPassword: async ({ user, url }) => {
+        await sendAuthEmail(env, {
+          kind: "reset-password",
+          to: user.email,
+          name: user.name,
+          url,
+        });
+      },
+    },
+{{else}}
     emailAndPassword: { enabled: true },
+{{/if}}
+{{#if (includes addons "auth-emails")}}
+    emailVerification: {
+      sendOnSignUp: true,
+      sendOnSignIn: true,
+      autoSignInAfterVerification: true,
+      expiresIn: 60 * 60 * 24,
+      sendVerificationEmail: async ({ user, url }) => {
+        await sendAuthEmail(env, {
+          kind: "verify-email",
+          to: user.email,
+          name: user.name,
+          url,
+        });
+      },
+    },
+{{/if}}
+{{#if (includes addons "auth-social")}}
+    socialProviders: {
+      ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+        ? {
+            google: {
+              clientId: env.GOOGLE_CLIENT_ID,
+              clientSecret: env.GOOGLE_CLIENT_SECRET,
+            },
+          }
+        : {}),
+      ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+        ? {
+            github: {
+              clientId: env.GITHUB_CLIENT_ID,
+              clientSecret: env.GITHUB_CLIENT_SECRET,
+            },
+          }
+        : {}),
+    },
+    account: {
+      accountLinking: {
+        enabled: true,
+        // Google and GitHub verify email ownership, so their accounts can link to an existing user.
+        trustedProviders: ["google", "github"],
+      },
+    },
+{{/if}}
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
-{{#if (ne backend "self")}}
+    session: {
+      expiresIn: 60 * 60 * 24 * 7,
+      updateAge: 60 * 60 * 24,
+      freshAge: 60 * 60 * 24,
+    },
+    // Rate limits apply in production. Better Auth already caps sign-in, sign-up, and reset
+    // requests (3 per 10s and 3 per 60s); these rules tighten the remaining sensitive endpoints.
+    rateLimit: {
+      window: 60,
+      max: 100,
+{{#if (ne database "none")}}
+      // Shared storage keeps limits consistent across serverless instances and replicas.
+      storage: "database",
+{{/if}}
+      customRules: {
+        "/get-session": false,
+{{#if (includes addons "auth-two-factor")}}
+        "/two-factor/*": { window: 60, max: 5 },
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+        "/sign-in/email-otp": { window: 60, max: 5 },
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+        "/organization/invite-member": { window: 60, max: 10 },
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+        "/passkey/*": { window: 60, max: 10 },
+{{/if}}
+      },
+    },
+{{#if (or (ne backend "self") (eq runtime "workers") (eq serverDeploy "cloudflare") (eq webDeploy "cloudflare"))}}
     advanced: {
+{{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}}
+      // Cloudflare sets cf-connecting-ip and strips client-supplied values.
+      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
+{{/if}}
+{{#if (ne backend "self")}}
       defaultCookieAttributes: {
         sameSite: "none",
         secure: true,
         httpOnly: true,
       },
+{{/if}}
+    },
+{{/if}}
+{{#if (or (includes addons "auth-admin") (includes addons "auth-organization"))}}
+    databaseHooks: {
+{{#if (includes addons "auth-admin")}}
+      user: {
+        create: {
+          before: async (user) => {
+            if (!adminEmails.has(user.email.toLowerCase())) return;
+            return { data: { ...user, role: "admin" } };
+          },
+        },
+      },
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+      session: {
+        create: {
+          // Start each session in the user's first organization so org-scoped APIs work right away.
+          before: async (session, ctx) => {
+            if (!ctx) return;
+            const membership = await ctx.context.adapter.findOne<{ organizationId: string }>({
+              model: "member",
+              where: [{ field: "userId", value: session.userId }],
+            });
+            if (!membership) return;
+            return { data: { ...session, activeOrganizationId: membership.organizationId } };
+          },
+        },
+      },
+{{/if}}
     },
 {{/if}}
     plugins: [
@@ -141,6 +331,78 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         provider: "cloudflare-turnstile",
         secretKey: env.TURNSTILE_SECRET_KEY,
         endpoints: ["/sign-in/email", "/sign-up/email"],
+      }),
+{{/if}}
+{{#if (includes addons "recaptcha")}}
+      captcha({
+        provider: "google-recaptcha",
+        secretKey: env.RECAPTCHA_SECRET_KEY,
+        endpoints: ["/sign-in/email", "/sign-up/email"{{#if (includes addons "auth-emails")}}, "/request-password-reset"{{/if}}],
+      }),
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+      admin({
+        defaultRole: "user",
+        adminRoles: ["admin"],
+        impersonationSessionDuration: 60 * 60,
+      }),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+      twoFactor({
+        issuer: "{{projectName}}",
+        backupCodeOptions: { amount: 10, length: 10 },
+      }),
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+      passkey({
+        rpID: new URL(appUrl).hostname,
+        rpName: "{{projectName}}",
+        origin: appUrl,
+      }),
+{{/if}}
+{{#if (includes addons "auth-magic-link")}}
+      magicLink({
+        expiresIn: 60 * 10,
+        sendMagicLink: async ({ email, url }) => {
+          await sendAuthEmail(env, { kind: "magic-link", to: email, url });
+        },
+      }),
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+      emailOTP({
+        otpLength: 6,
+        expiresIn: 60 * 10,
+        allowedAttempts: 5,
+        sendVerificationOTP: async ({ email, otp, type }) => {
+          await sendAuthEmail(env, { kind: "otp", to: email, otp, purpose: type });
+        },
+      }),
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+      organization({
+        creatorRole: "owner",
+        organizationLimit: 10,
+        invitationExpiresIn: 60 * 60 * 24 * 7,
+        cancelPendingInvitationsOnReInvite: true,
+        requireEmailVerificationOnInvitation: {{#if (includes addons "auth-emails")}}true{{else}}false{{/if}},
+{{#if (hasOrgBilling addons payments)}}
+        membershipLimit: async (_user, organization) => {
+          if (!billingAdapter) return PLANS.free.limits.members;
+          const plan = await getActivePlan(await billingAdapter, organization.id);
+          return plan.limits.members;
+        },
+{{else}}
+        membershipLimit: 100,
+{{/if}}
+        sendInvitationEmail: async ({ id, email, organization, inviter }) => {
+          await sendAuthEmail(env, {
+            kind: "invitation",
+            to: email,
+            url: `${appUrl}/accept-invitation/${id}`,
+            organizationName: organization.name,
+            inviterName: inviter.user.name,
+          });
+        },
       }),
 {{/if}}
 {{#if (eq payments "polar")}}
@@ -162,6 +424,38 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         stripeClient,
         stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET,
         createCustomerOnSignUp: true,
+{{#if (hasOrgBilling addons payments)}}
+        // Organizations own their Stripe customer, so a plan covers everyone in the workspace.
+        organization: { enabled: true },
+        subscription: {
+          enabled: true,
+          plans: [
+            {
+              name: PLANS.pro.name,
+              priceId: env.STRIPE_PRO_PRICE_ID ?? "price_...",
+              limits: PLANS.pro.limits,
+            },
+            {
+              name: PLANS.team.name,
+              priceId: env.STRIPE_TEAM_PRICE_ID ?? "price_...",
+              limits: PLANS.team.limits,
+            },
+          ],
+          authorizeReference: async ({ user, referenceId, action }, ctx) => {
+            if (referenceId === user.id) return true;
+            const membership = await ctx.context.adapter.findOne<{ role: string }>({
+              model: "member",
+              where: [
+                { field: "userId", value: user.id },
+                { field: "organizationId", value: referenceId },
+              ],
+            });
+            if (!membership) return false;
+            // Any member can see the plan; owners and admins change or pay for it.
+            return action === "list-subscription" || canManageBilling(membership.role);
+          },
+        },
+{{else}}
         subscription: {
           enabled: true,
           plans: [
@@ -172,6 +466,7 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
             },
           ],
         },
+{{/if}}
       }),
 {{/if}}
 {{#if (eq payments "autumn")}}
@@ -231,6 +526,12 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
     ],
   });
+{{#if (includes addons "auth-organization")}}
+{{#if (hasOrgBilling addons payments)}}
+  billingAdapter = auth.$context.then((context) => context.adapter);
+{{/if}}
+  return auth;
+{{/if}}
 }
 
 export type Session = ReturnType<typeof createAuth>["$Infer"]["Session"];

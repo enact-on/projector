@@ -1,0 +1,149 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { authClient } from "@/lib/auth-client";
+{{#if (includes addons "auth-passkey")}}
+import { PasskeySettings } from "./passkey-settings";
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+import { TwoFactorSettings } from "./two-factor-settings";
+{{/if}}
+
+function ProfileSection({ name: initialName }: { name: string }) {
+  const [name, setName] = useState(initialName);
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => setName(initialName), [initialName]);
+
+  const save = async () => {
+    setPending(true);
+    const { error } = await authClient.updateUser({ name: name.trim() });
+    setPending(false);
+    if (error) toast.error(error.message || "Could not update your profile");
+    else toast.success("Profile updated");
+  };
+
+  return (
+    <section className="space-y-2 border p-4">
+      <h2 className="font-semibold">Profile</h2>
+      <Label htmlFor="profile-name">Name</Label>
+      <div className="flex gap-2">
+        <Input id="profile-name" value={name} onChange={(event) => setName(event.target.value)} />
+        <Button disabled={pending || name.trim().length < 2} onClick={save}>
+          Save
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function PasswordSection() {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [pending, setPending] = useState(false);
+
+  const save = async () => {
+    setPending(true);
+    const { error } = await authClient.changePassword({
+      currentPassword,
+      newPassword,
+      revokeOtherSessions: true,
+    });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Could not change your password");
+      return;
+    }
+    setCurrentPassword("");
+    setNewPassword("");
+    toast.success("Password changed. Other devices were signed out.");
+  };
+
+  return (
+    <section className="space-y-2 border p-4">
+      <h2 className="font-semibold">Password</h2>
+      <Label htmlFor="current-password">Current password</Label>
+      <Input
+        id="current-password"
+        type="password"
+        autoComplete="current-password"
+        value={currentPassword}
+        onChange={(event) => setCurrentPassword(event.target.value)}
+      />
+      <Label htmlFor="new-password">New password</Label>
+      <Input
+        id="new-password"
+        type="password"
+        autoComplete="new-password"
+        value={newPassword}
+        onChange={(event) => setNewPassword(event.target.value)}
+      />
+      <Button disabled={pending || !currentPassword || newPassword.length < 8} onClick={save}>
+        Change password
+      </Button>
+    </section>
+  );
+}
+
+function SessionsSection() {
+  const [pending, setPending] = useState(false);
+
+  const signOutOthers = async () => {
+    setPending(true);
+    const { error } = await authClient.revokeOtherSessions();
+    setPending(false);
+    if (error) toast.error(error.message || "Could not sign out other devices");
+    else toast.success("Signed out on every other device");
+  };
+
+  return (
+    <section className="space-y-2 border p-4">
+      <h2 className="font-semibold">Sessions</h2>
+      <p className="text-muted-foreground text-sm">
+        Signed in somewhere you do not recognize? End every session except this one.
+      </p>
+      <Button variant="outline" disabled={pending} onClick={signOutOthers}>
+        Sign out other devices
+      </Button>
+    </section>
+  );
+}
+
+export function AccountSettings() {
+  const { data: session, isPending } = authClient.useSession();
+
+  if (isPending) {
+    return <p className="text-muted-foreground p-6">Loading...</p>;
+  }
+
+  if (!session) {
+    return (
+      <div className="p-6">
+        <p className="mb-2">Sign in to manage your account.</p>
+        <a href="/login" className="underline-offset-4 hover:underline">
+          Sign in
+        </a>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-2xl space-y-4 p-6">
+      <h1 className="text-2xl font-bold">Account settings</h1>
+      <ProfileSection name={session.user.name} />
+      <PasswordSection />
+{{#if (includes addons "auth-two-factor")}}
+      <TwoFactorSettings enabled={Boolean(session.user.twoFactorEnabled)} />
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+      <PasskeySettings />
+{{/if}}
+      <SessionsSection />
+    </div>
+  );
+}
