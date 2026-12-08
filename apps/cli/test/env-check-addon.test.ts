@@ -53,6 +53,17 @@ describe("env-check addon", () => {
     expect(web).toContain('publicEnvKeys = ["VITE_SERVER_URL"]');
   });
 
+  it("marks Better Auth plugin keys that switch features off as optional", async () => {
+    const files = await generate({
+      addons: ["turborepo", "env-check", "auth-social", "recaptcha"],
+    });
+    const server = file(files, "apps/server/src/env.schema.ts");
+    expect(server).toContain("GOOGLE_CLIENT_ID: z.string().min(1).optional()");
+    expect(server).toContain("GITHUB_CLIENT_SECRET: z.string().min(1).optional()");
+    // reCAPTCHA ships with test keys, so its secret stays required.
+    expect(server).toContain("RECAPTCHA_SECRET_KEY: z.string().min(1),");
+  });
+
   it("validates server variables on first read", async () => {
     const files = await generate();
     const runtime = file(files, "apps/server/src/env.runtime.ts");

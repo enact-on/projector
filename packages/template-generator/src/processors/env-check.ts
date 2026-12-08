@@ -2,6 +2,7 @@ import type { ProjectConfig } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { addPackageDependency } from "../utils/add-deps";
+import { getOptionalAuthEnvKeys } from "./auth-env";
 import { isOptionalTelemetryEnvKey } from "./default-env";
 
 /** Prefixes frameworks use to expose a variable to browser or mobile bundles. */
@@ -26,6 +27,8 @@ function zodTypeFor(key: string, config: ProjectConfig): string {
   if (isOptionalTelemetryEnvKey(key)) {
     return key.endsWith("_HOST") ? "z.url().optional()" : "z.string().min(1).optional()";
   }
+  // Better Auth plugin keys that switch a feature off while empty (social providers, Stripe prices).
+  if (getOptionalAuthEnvKeys(config).has(key)) return "z.string().min(1).optional()";
   // On Vercel these fall back to the deployment URL when unset.
   const vercelFallback =
     usesVercelOrigin(config) && (key === "BETTER_AUTH_URL" || key === "CORS_ORIGIN");
