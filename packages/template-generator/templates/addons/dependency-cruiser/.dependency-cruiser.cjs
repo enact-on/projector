@@ -1,3 +1,5 @@
+"use strict";
+
 // Dependency rules for every workspace in this monorepo, checked by dependency-cruiser.
 // `lint:deps` runs it once per app and package, with that workspace's tsconfig and
 // package.json. Docs: https://github.com/sverweij/dependency-cruiser/blob/main/doc/rules-reference.md

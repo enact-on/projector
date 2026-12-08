@@ -4,15 +4,16 @@
 {{/if}}
 {{#if (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}
 import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
+import { useCallback } from "react";
 {{/if}}
 import { Button } from "@{{projectName}}/ui/components/button";
 
-type RouteErrorProps = {
+interface RouteErrorProps {
   /** The value that was thrown. It is not always an `Error` instance. */
   error: unknown;
   /** Re-runs the failed route (refetches its data and re-renders it). */
   onRetry?: () => void;
-};
+}
 
 function describeError(error: unknown) {
   if (error instanceof Error) return error.message;
@@ -31,16 +32,16 @@ function describeError(error: unknown) {
       <p className="text-muted-foreground">
         {isDev ? describeError(error) : "An unexpected error occurred. Please try again."}
       </p>
-      {stack && (
+      {stack ? (
         <pre className="overflow-x-auto rounded-md border p-4 text-xs">
           <code>{stack}</code>
         </pre>
-      )}
-      {onRetry && (
+      ) : null}
+      {onRetry ? (
         <div>
           <Button onClick={onRetry}>Try again</Button>
         </div>
-      )}
+      ) : null}
     </main>
   );
 }
@@ -49,14 +50,10 @@ function describeError(error: unknown) {
 /** Router-wide `defaultErrorComponent`: retrying clears the boundary and reloads route data. */
 export function RouterErrorComponent({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
-  return (
-    <RouteError
-      error={error}
-      onRetry={() => {
-        reset();
-        void router.invalidate();
-      }}
-    />
-  );
+  const retry = useCallback(async () => {
+    reset();
+    await router.invalidate();
+  }, [reset, router]);
+  return <RouteError error={error} onRetry={retry} />;
 }
 {{/if}}

@@ -124,7 +124,10 @@ import {
 import viteConfig from "./vite.config";
 
 /** Resolves the app's config, whether vite.config.ts exports an object or a function. */
-async function resolveAppConfig(config: UserConfigExport, env: ConfigEnv): Promise<UserConfig> {
+function resolveAppConfig(
+  config: UserConfigExport,
+  env: ConfigEnv,
+): UserConfig | Promise<UserConfig> {
   return typeof config === "function" ? config(env) : config;
 }
 
