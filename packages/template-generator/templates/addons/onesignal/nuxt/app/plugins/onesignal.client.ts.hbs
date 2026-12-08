@@ -1,0 +1,20 @@
+import { initOneSignal{{#if (eq auth "better-auth")}}, syncOneSignalUser{{#if (includes addons "posthog")}}, syncPostHogUser{{/if}}{{/if}} } from "../lib/onesignal";
+
+// Starts OneSignal web push in the browser. It stays disabled until NUXT_PUBLIC_ONESIGNAL_APP_ID is set.
+export default defineNuxtPlugin(({{#if (eq auth "better-auth")}}nuxtApp{{/if}}) => {
+  initOneSignal(useRuntimeConfig().public.onesignalAppId);
+{{#if (eq auth "better-auth")}}
+
+  // Links push subscriptions to the signed-in user and unlinks them on sign-out.
+  nuxtApp.$authClient.$store.atoms.session?.subscribe(
+    {{#if (includes addons "posthog")}}async {{/if}}({ data, isPending }: { data: { user: { id: string } } | null; isPending: boolean }) => {
+      if (isPending) return;
+      const userId = data?.user.id ?? null;
+      syncOneSignalUser(userId);
+{{#if (includes addons "posthog")}}
+      syncPostHogUser(await nuxtApp.runWithContext(usePostHog), userId);
+{{/if}}
+    },
+  );
+{{/if}}
+});

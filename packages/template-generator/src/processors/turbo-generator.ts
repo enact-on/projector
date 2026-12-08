@@ -13,6 +13,7 @@ import {
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { getDbScriptSupport, type DbScriptSupport } from "../utils/db-scripts";
 import { hasI18n, I18N_SCRIPT_NAMES } from "../utils/i18n";
+import { getTestingTurboTasks } from "./testing";
 
 interface TurboTask {
   dependsOn?: string[];
@@ -58,6 +59,13 @@ export function generateTurboConfig(config: ProjectConfig): TurboConfig {
     tasks["check-types"] = { ...tasks["check-types"], outputs: ["dist/**"] };
   }
 
+  if (config.addons.includes("sentry") && tasks.build) {
+    // Sentry's build plugins read these to upload source maps; they must not change the cache key.
+    tasks.build = {
+      ...tasks.build,
+      passThroughEnv: ["SENTRY_ORG", "SENTRY_PROJECT", "SENTRY_AUTH_TOKEN", "CI"],
+    };
+  }
   if (config.addons.includes("electrobun")) Object.assign(tasks, getElectrobunTasks());
   if (isConvex) Object.assign(tasks, getConvexTasks());
   if (!isConvex && hasDatabase) Object.assign(tasks, getDatabaseTasks(dbSupport, config.orm));
@@ -138,6 +146,7 @@ function getBaseTasks(
       // Runtime configuration comes from the host, so pass it all through; it never affects the build hash
       passThroughEnv: ["*"],
     },
+    ...getTestingTurboTasks(addons),
   };
 }
 

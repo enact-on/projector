@@ -4,7 +4,13 @@ import { dirname, relative } from "pathe";
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { processSingleTemplate, type TemplateData } from "../template-handlers/utils";
 import { addPackageDependency } from "../utils/add-deps";
-import { writeDefaultPublicEnv, writeDefaultServerEnv } from "./default-env";
+import { getOptionalAuthEnvKeys } from "./auth-env";
+import {
+  isOptionalTelemetryEnvKey,
+  writeDefaultPublicEnv,
+  writeDefaultServerEnv,
+} from "./default-env";
+import { hasEnvCheck, writeEnvCheckScripts, writeEnvSpec } from "./env-check";
 
 type Package = {
   scripts?: Record<string, string>;
@@ -86,12 +92,34 @@ function schema(keys: Set<string>, config: ProjectConfig, envFile: string, app: 
       "",
     );
   }
+  const optionalAuthKeys = getOptionalAuthEnvKeys(config);
   for (const key of keys) {
     if (key === "NODE_ENV") continue;
+    if (optionalAuthKeys.has(key)) {
+      lines.push(
+        "# Optional; leave empty to turn the feature off.",
+        "# @required=false",
+        `${key}=`,
+        "",
+      );
+      continue;
+    }
     if (key.startsWith("AXIOM_")) {
       lines.push(
         "# Supplied by Alchemy at runtime; builds do not need ingest credentials.",
         `# @dynamic @required=false @type=${key === "AXIOM_EDGE_URL" ? "url" : "string(minLength=1)"}`,
+        `${key}=`,
+        "",
+      );
+      continue;
+    }
+    if (isOptionalTelemetryEnvKey(key)) {
+      const isPublicKey = /^(VITE_|NEXT_PUBLIC_|NUXT_PUBLIC_|PUBLIC_|EXPO_PUBLIC_)/.test(key);
+      lines.push(
+        key.endsWith("ONESIGNAL_APP_ID")
+          ? "# OneSignal stays disabled until this is set."
+          : "# Sentry and PostHog stay disabled until this is set.",
+        `# ${isPublicKey ? "@public " : ""}@required=false @type=${key.endsWith("_HOST") ? "url" : "string(minLength=1)"}`,
         `${key}=`,
         "",
       );
@@ -239,6 +267,7 @@ export function processEnvironment(
   const server = config.backend === "self" ? "apps/web" : "apps/server";
   const hasVarlock = config.addons.includes("varlock");
   const commands: string[] = [];
+  const varlockApps: string[] = [];
   const allKeys = new Set([
     "NODE_ENV",
     "CI",
@@ -271,6 +300,7 @@ export function processEnvironment(
       vfs.writeFile(`${app}/.env.example`, [...keys].map((key) => `${key}=\n`).join(""));
       vfs.writeFile(ignore, `${vfs.readFile(ignore) ?? ""}\n!.env.example\n`);
       writeDefaultPublicEnv(vfs, app, keys, config);
+      if (hasEnvCheck(config)) writeEnvSpec(vfs, app, keys, config);
       if (
         app === server &&
         config.backend !== "none" &&
@@ -290,6 +320,7 @@ export function processEnvironment(
     pkg.scripts = { ...pkg.scripts, "env:generate": "varlock codegen" };
     vfs.writeJson(`${app}/package.json`, pkg);
     commands.push(`varlock codegen --path ./${app}/`);
+    varlockApps.push(app);
     vfs.writeFile(ignore, `${vfs.readFile(ignore) ?? ""}\n!.env.schema\n/src/${envFile}\n`);
   }
   if (hasVarlock && vfs.exists("packages/db/package.json")) {
@@ -312,6 +343,7 @@ export function processEnvironment(
     processCloudflarePublicEnv(vfs, config);
     vfs.writeFile("bunfig.toml", `env = false\n${vfs.readFile("bunfig.toml") ?? ""}`);
   }
+  if (hasEnvCheck(config)) writeEnvCheckScripts(vfs, config, varlockApps);
   const root = vfs.readJson<Package>("package.json")!;
   root.scripts ??= {};
   if (commands.length) {

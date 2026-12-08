@@ -61,7 +61,32 @@ export default defineNuxtConfig({
     {{#if (eq backend "convex")}},
     'convex-nuxt'
     {{/if}}
+    {{#if (includes addons "sentry")}},
+    '@sentry/nuxt/module'
+    {{/if}}
+    {{#if (includes addons "posthog")}},
+    '@posthog/nuxt'
+    {{/if}}
   ],
+  {{#if (includes addons "sentry")}}
+  // Source maps upload only when SENTRY_ORG, SENTRY_PROJECT and SENTRY_AUTH_TOKEN are set.
+  sentry: {
+    org: process.env.SENTRY_ORG,
+    project: process.env.SENTRY_PROJECT,
+    authToken: process.env.SENTRY_AUTH_TOKEN,
+  },
+  sourcemap: { client: "hidden" },
+  {{/if}}
+  {{#if (includes addons "posthog")}}
+  // PostHog stays disabled until NUXT_PUBLIC_POSTHOG_PROJECT_TOKEN is set.
+  posthogConfig: {
+    publicKey: process.env.NUXT_PUBLIC_POSTHOG_PROJECT_TOKEN ?? "",
+    host: process.env.NUXT_PUBLIC_POSTHOG_HOST,
+    clientConfig: {
+      defaults: "2026-08-30",
+    },
+  },
+  {{/if}}
   {{#if (and (includes addons "varlock") (ne webDeploy "cloudflare"))}}
   varlock: {
     ssrInjectMode: "{{#if (or (eq webDeploy "vercel") (eq webDeploy "prisma"))}}resolved-env{{else}}auto-load{{/if}}",
@@ -144,22 +169,27 @@ export default defineNuxtConfig({
   convex: {
     url: process.env.NUXT_PUBLIC_CONVEX_URL,
   },
-  {{else if (and (ne backend "self") (ne backend "none"))}}
+  {{/if}}
+  {{#if (or (and (ne backend "convex") (ne backend "self") (ne backend "none")) (includes addons "turnstile") (includes addons "sentry") (includes addons "onesignal"))}}
   runtimeConfig: {
+    {{#if (and (ne backend "convex") (ne backend "self") (ne backend "none"))}}
     // server-side override for SSR fetches (NUXT_SERVER_URL); falls back to the public URL
     serverUrl: "",
+    {{/if}}
     public: {
+      {{#if (and (ne backend "convex") (ne backend "self") (ne backend "none"))}}
       serverUrl: process.env.NUXT_PUBLIC_SERVER_URL ?? "",
+      {{/if}}
       {{#if (includes addons "turnstile")}}
       turnstileSiteKey: process.env.NUXT_PUBLIC_TURNSTILE_SITE_KEY ?? "",
       {{/if}}
-    }
-  },
-  {{/if}}
-  {{#if (and (includes addons "turnstile") (eq backend "self"))}}
-  runtimeConfig: {
-    public: {
-      turnstileSiteKey: process.env.NUXT_PUBLIC_TURNSTILE_SITE_KEY ?? "",
+      {{#if (includes addons "sentry")}}
+      sentryDsn: process.env.NUXT_PUBLIC_SENTRY_DSN ?? "",
+      {{/if}}
+      {{#if (includes addons "onesignal")}}
+      // OneSignal stays disabled until NUXT_PUBLIC_ONESIGNAL_APP_ID is set.
+      onesignalAppId: process.env.NUXT_PUBLIC_ONESIGNAL_APP_ID ?? "",
+      {{/if}}
     }
   },
   {{/if}}

@@ -44,7 +44,11 @@ import {
   validateWebDeployRequiresWebFrontend,
   validateWorkersCompatibility,
   validatePortlessCompatibility,
+  validateBundleAnalyzerCompatibility,
+  validateSentryCompatibility,
   validateTurnstileCompatibility,
+  validateAiAgentDeployCompatibility,
+  validateBetterAuthPluginDatabase,
 } from "./compatibility-rules";
 import { CLIError, ValidationError } from "./errors";
 import { validateI18nConfig } from "./i18n-cli";
@@ -57,7 +61,28 @@ function validationErr(message: string): ValidationResult {
   return Result.err(new ValidationError({ message }));
 }
 
-function turnstileDeployError(config: Partial<ProjectConfig>): ValidationResult | undefined {
+function addonDeployError(config: Partial<ProjectConfig>): ValidationResult | undefined {
+  if (config.addons?.includes("sentry")) {
+    const sentry = validateSentryCompatibility({
+      webDeploy: config.webDeploy,
+      frontend: config.frontend,
+    });
+    if (!sentry.isCompatible) return validationErr(sentry.reason);
+  }
+  if (config.addons?.includes("bundle-analyzer")) {
+    const analyzer = validateBundleAnalyzerCompatibility({
+      frontend: config.frontend,
+      webDeploy: config.webDeploy,
+    });
+    if (!analyzer.isCompatible) return validationErr(analyzer.reason);
+  }
+  const aiAgent = validateAiAgentDeployCompatibility({
+    addons: config.addons,
+    backend: config.backend,
+    webDeploy: config.webDeploy,
+    serverDeploy: config.serverDeploy,
+  });
+  if (!aiAgent.isCompatible) return validationErr(aiAgent.reason);
   if (!config.addons?.includes("turnstile")) return undefined;
   const turnstile = validateTurnstileCompatibility({
     webDeploy: config.webDeploy,
@@ -65,6 +90,16 @@ function turnstileDeployError(config: Partial<ProjectConfig>): ValidationResult 
     backend: config.backend,
   });
   return turnstile.isCompatible ? undefined : validationErr(turnstile.reason);
+}
+
+function betterAuthPluginDatabaseError(
+  config: Partial<ProjectConfig>,
+): ValidationResult | undefined {
+  for (const addon of config.addons ?? []) {
+    const database = validateBetterAuthPluginDatabase(addon, config);
+    if (!database.isCompatible) return validationErr(database.reason);
+  }
+  return undefined;
 }
 
 function hasResolvedWorkersD1Target(config: Partial<ProjectConfig>) {
@@ -553,8 +588,10 @@ export function validateFullConfig(
         config.runtime,
       );
 
-      const turnstileError = turnstileDeployError(config);
+      const turnstileError = addonDeployError(config);
       if (turnstileError) yield* turnstileError;
+      const authPluginError = betterAuthPluginDatabaseError(config);
+      if (authPluginError) yield* authPluginError;
       config.addons = [...new Set(config.addons)];
     }
 
@@ -612,8 +649,10 @@ export function validateConfigForProgrammaticUse(
         config.runtime,
       );
 
-      const turnstileError = turnstileDeployError(config);
+      const turnstileError = addonDeployError(config);
       if (turnstileError) yield* turnstileError;
+      const authPluginError = betterAuthPluginDatabaseError(config);
+      if (authPluginError) yield* authPluginError;
     }
 
     yield* validatePortlessCompatibility(config);

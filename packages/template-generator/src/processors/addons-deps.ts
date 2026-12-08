@@ -3,6 +3,7 @@ import type { ProjectConfig } from "@better-t-stack/types";
 import type { JsonValue } from "../core/json-types";
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { addPackageDependency } from "../utils/add-deps";
+import { processQualityToolingDeps } from "./quality-tooling";
 import { supportsShadcnLint } from "./shadcn-lint-config";
 
 type PackageJson = {
@@ -16,6 +17,8 @@ type PackageJson = {
 
 export function processAddonsDeps(vfs: VirtualFileSystem, config: ProjectConfig): void {
   if (!config.addons || config.addons.length === 0) return;
+
+  processQualityToolingDeps(vfs, config);
 
   const hasViteReactFrontend =
     config.frontend.includes("react-router") || config.frontend.includes("tanstack-router");

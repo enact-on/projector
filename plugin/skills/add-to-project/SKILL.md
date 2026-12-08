@@ -45,10 +45,10 @@ The hosted MCP server can't change an existing project.
 
 ## What can be added
 
-Addons: `pwa`, `tauri`, `electrobun`, `starlight`, `fumadocs`, `biome`, `oxlint`, `ultracite`, `husky`, `lefthook`, `turborepo`, `nx`, `vite-plus`, `mcp`, `skills`, `opentui`, `wxt`, `evlog`.
+Addons: `pwa`, `tauri`, `electrobun`, `starlight`, `fumadocs`, `biome`, `oxlint`, `ultracite`, `husky`, `lefthook`, `commitlint` (needs `husky` or `lefthook`), `boundaries`, `dependency-cruiser`, `knip`, `bundle-analyzer`, `turborepo`, `nx`, `vite-plus`, `vitest`, `playwright`, `mcp`, `skills`, `opentui`, `wxt`, `evlog`.
 
 - `turborepo`, `nx` and `vite-plus` are task runners. A project can have one.
-- Choose `axiom` and `varlock` during project creation. They configure deployment infrastructure or environment loading. Direct users to the scaffold flow for these choices.
+- Choose `axiom`, `sentry`, `posthog`, `onesignal`, `mastra`, `assistant-ui`, `copilotkit`, `turnstile`, `recaptcha`, the Better Auth plugin addons (`auth-organization`, `auth-admin`, `auth-two-factor`, `auth-passkey`, `auth-magic-link`, `auth-email-otp`, `auth-social`, `auth-emails`), `varlock`, and `env-check` during project creation. They wire app entry points, auth screens, server endpoints, deployment infrastructure or environment loading. Direct users to the scaffold flow for these choices.
 - A workspace package (`package: "shared"`, or `add --package shared`) scaffolds `packages/shared` with a manifest, the shared tsconfig and `src/index.ts`.
 
 ## Rules

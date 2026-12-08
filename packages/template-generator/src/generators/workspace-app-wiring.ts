@@ -7,8 +7,19 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
  * imports, and permission to call the existing API server.
  */
 
-/** Addons that attach to a specific web app and must not be copied onto a generated one. */
-export const APP_SCOPED_ADDONS = ["pwa", "tauri", "electrobun"] as const;
+/**
+ * Addons that attach to a specific app and must not be copied onto a generated one.
+ * The AI addons wire the agent into the project's server and its chat pages into the
+ * original web app, so a generated app leaves them out.
+ */
+export const APP_SCOPED_ADDONS = [
+  "pwa",
+  "tauri",
+  "electrobun",
+  "mastra",
+  "assistant-ui",
+  "copilotkit",
+] as const;
 
 /** Dev port each web framework template binds to when nothing overrides it. */
 const DEFAULT_WEB_PORT = new Map<Frontend, number>([

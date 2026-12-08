@@ -308,6 +308,53 @@ create-better-t-stack --addons eslint vite-plus
 create-better-t-stack --addons eslint
 ```
 
+### Testing
+
+- `vitest` and `vite-plus` are mutually exclusive, because Vite+ already runs Vitest through `vp test`
+- `playwright` requires a web frontend
+
+### Code Quality and Architecture
+
+- `commitlint` runs from a commit-msg hook, so it requires `husky` or `lefthook`
+- `boundaries`, `dependency-cruiser`, `knip`, and `env-check` work with any stack. `boundaries` checks TypeScript files only, so `.vue`, `.svelte`, and `.astro` files are not parsed
+- `bundle-analyzer` requires a web frontend. It does not support Astro with `--web-deploy cloudflare` or `--web-deploy prisma`, because Alchemy builds the site during deploy and there is no local client build to measure
+- `env-check` is creation-only
+
+```bash
+# ❌ Invalid - commitlint needs a Git hook manager
+create-better-t-stack --addons commitlint
+
+# ✅ Valid
+create-better-t-stack --addons husky commitlint
+```
+
+### Monitoring, Analytics, and Push Notifications
+
+- `sentry` and `posthog` require a web frontend and are creation-only
+- On `--web-deploy cloudflare`, Sentry runs inside the Worker for every web frontend except Astro
+- `onesignal` requires a web or native frontend and is creation-only
+- `pwa` and `onesignal` are mutually exclusive, because both register a service worker at the site root
+
+### AI Agents and Chat UIs
+
+- `mastra` requires a Hono backend on the Bun or Node.js runtime, or `--backend self` with Next.js
+- `assistant-ui` and `copilotkit` require a React web frontend (`next`, `tanstack-router`, `tanstack-start`, or `react-router`) and a Hono backend on Bun or Node.js, or `--backend self` with Next.js or TanStack Start
+- `assistant-ui` and `copilotkit` are mutually exclusive; pick one chat UI
+- None of them support Cloudflare Workers deploys yet, and all are creation-only
+
+### Better Auth Plugins and CAPTCHA
+
+- `auth-organization`, `auth-admin`, `auth-two-factor`, `auth-passkey`, `auth-magic-link`, `auth-email-otp`, `auth-social`, `auth-emails`, and `recaptcha` require `--auth better-auth`, a React web frontend (`next`, `tanstack-router`, `tanstack-start`, or `react-router`), and a backend other than Convex or `none`
+- The `auth-*` addons also require a database and an ORM, because Better Auth stores their tables
+- `turnstile` and `recaptcha` are mutually exclusive; choose one CAPTCHA provider
+- All of them are creation-only
+
+```bash
+# ✅ Valid - organizations with per-plan Stripe billing, 2FA, and reCAPTCHA
+create-better-t-stack --frontend tanstack-router --backend hono --database sqlite --orm drizzle \
+  --auth better-auth --payments stripe --addons auth-organization auth-emails auth-two-factor recaptcha
+```
+
 ### Web Deployment
 
 - `--web-deploy cloudflare`, `--web-deploy docker`, and `--web-deploy vercel` require a web frontend

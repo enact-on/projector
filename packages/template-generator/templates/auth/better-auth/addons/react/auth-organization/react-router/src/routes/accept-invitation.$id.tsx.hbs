@@ -1,0 +1,8 @@
+import { useParams } from "react-router";
+
+import { AcceptInvitation } from "@/components/auth/accept-invitation";
+
+export default function AcceptInvitationRoute() {
+  const { id = "" } = useParams();
+  return <AcceptInvitation invitationId={id} />;
+}

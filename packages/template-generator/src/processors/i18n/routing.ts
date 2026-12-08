@@ -578,7 +578,11 @@ function registerElysiaLocale(vfs: VirtualFileSystem, config: ProjectConfig): vo
     return;
   }
 
-  const bound = insertBeforeOnce(withImport, "new Elysia(", "const app = ");
+  // With Sentry the chain starts at `Sentry.withElysia(new Elysia())`; bind the whole expression.
+  const chainStart = withImport.includes("Sentry.withElysia(new Elysia(")
+    ? "Sentry.withElysia(new Elysia("
+    : "new Elysia(";
+  const bound = insertBeforeOnce(withImport, chainStart, "const app = ");
   if (bound === undefined) return;
 
   const updated = replaceOnce(
@@ -714,7 +718,7 @@ const CORS_EDITS = {
   },
   fastify: {
     path: SERVER_ENTRY_PATH,
-    importAnchor: 'import Fastify from "fastify";',
+    importAnchor: 'import fastifyCors from "@fastify/cors";',
     replacements: [
       [
         "origin: [ENV.CORS_ORIGIN, ...desktopOrigins],",

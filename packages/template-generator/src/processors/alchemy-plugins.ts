@@ -227,7 +227,7 @@ export default defineCloudflareConfig({});
     const wranglerConfigContent = `{
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "${config.projectName}-web",
-  "main": ".open-next/worker.js",
+  "main": "${config.addons.includes("sentry") ? "worker.ts" : ".open-next/worker.js"}",
   "compatibility_date": "2025-05-05",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": {

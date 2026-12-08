@@ -1,6 +1,13 @@
 import { z } from "zod";
 
-import { TASK_RUNNER_ADDONS, OBSERVABILITY_ADDONS } from "./compatibility";
+import {
+  AI_CHAT_UI_ADDONS,
+  CAPTCHA_ADDONS,
+  TASK_RUNNER_ADDONS,
+  OBSERVABILITY_ADDONS,
+  ROOT_SERVICE_WORKER_ADDONS,
+  ROOT_SERVICE_WORKER_CONFLICT_MESSAGE,
+} from "./compatibility";
 import { ALL_PAYMENT_IDS } from "./payment-providers";
 
 export const DatabaseSchema = z
@@ -51,6 +58,8 @@ export const AddonsSchema = z
     "turborepo",
     "nx",
     "vite-plus",
+    "vitest",
+    "playwright",
     "fumadocs",
     "ultracite",
     "oxlint",
@@ -60,7 +69,22 @@ export const AddonsSchema = z
     "skills",
     "evlog",
     "axiom",
+    "sentry",
+    "posthog",
+    "onesignal",
+    "mastra",
+    "assistant-ui",
+    "copilotkit",
     "turnstile",
+    "recaptcha",
+    "auth-organization",
+    "auth-admin",
+    "auth-two-factor",
+    "auth-passkey",
+    "auth-magic-link",
+    "auth-email-otp",
+    "auth-social",
+    "auth-emails",
     "cloudflare-durable-objects",
     "cloudflare-containers",
     "cloudflare-sandboxes",
@@ -93,6 +117,12 @@ export const AddonsSchema = z
     "neon-buckets",
     "prisma-buckets",
     "varlock",
+    "env-check",
+    "commitlint",
+    "boundaries",
+    "dependency-cruiser",
+    "knip",
+    "bundle-analyzer",
     "none",
   ])
   .describe("Additional addons");
@@ -111,6 +141,34 @@ const AddonsListSchema = z.array(AddonsSchema).superRefine((addons, ctx) => {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: "`evlog` and `axiom` cannot be used together because Axiom includes evlog",
+    });
+  }
+
+  if (addons.includes("vitest") && addons.includes("vite-plus")) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message:
+        "`vitest` and `vite-plus` cannot be used together because Vite+ bundles its own test runner (`vp test`)",
+    });
+  }
+
+  if (ROOT_SERVICE_WORKER_ADDONS.every((addon) => addons.includes(addon))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: ROOT_SERVICE_WORKER_CONFLICT_MESSAGE });
+  }
+
+  const chatUiAddons = addons.filter((addon) => AI_CHAT_UI_ADDONS.includes(addon));
+  if (chatUiAddons.length > 1) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "`assistant-ui` and `copilotkit` cannot be used together; pick one chat UI",
+    });
+  }
+
+  const captchaAddons = addons.filter((addon) => CAPTCHA_ADDONS.includes(addon));
+  if (captchaAddons.length > 1) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "`turnstile` and `recaptcha` cannot be used together; choose one captcha provider",
     });
   }
 

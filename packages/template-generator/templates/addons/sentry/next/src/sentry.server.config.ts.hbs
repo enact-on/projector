@@ -1,0 +1,9 @@
+// Sentry setup for the Next.js server runtime, loaded from instrumentation.ts.
+import * as Sentry from "@sentry/nextjs";
+
+// Sentry stays disabled until NEXT_PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+});

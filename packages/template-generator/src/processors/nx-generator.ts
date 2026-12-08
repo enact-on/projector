@@ -14,10 +14,12 @@ import type { VirtualFileSystem } from "../core/virtual-fs";
 import { getDbScriptSupport, type DbScriptSupport } from "../utils/db-scripts";
 import { getStackGeneratedIgnorePatterns } from "../utils/generated-ignore-patterns";
 import { hasI18n, I18N_SCRIPT_NAMES } from "../utils/i18n";
+import { getTestingNxTargets } from "./testing";
 
 type NxTargetDefaults = {
   dependsOn?: string[];
   inputs?: string[];
+  outputs?: string[];
   cache?: boolean;
   continuous?: boolean;
 };
@@ -68,6 +70,7 @@ export function generateNxConfig(config: ProjectConfig): NxConfig {
       cache: false,
       continuous: true,
     },
+    ...getTestingNxTargets(config.addons),
   };
 
   if (config.addons.includes("electrobun")) Object.assign(targetDefaults, getElectrobunTargets());

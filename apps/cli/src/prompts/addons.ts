@@ -10,8 +10,12 @@ import {
 } from "../types";
 import { isProviderAddon, PROVIDER_ADDON_META } from "../types";
 import {
+  CAPTCHA_ADDONS,
   OBSERVABILITY_ADDONS,
+  ROOT_SERVICE_WORKER_ADDONS,
+  AI_CHAT_UI_ADDONS,
   TASK_RUNNER_ADDONS,
+  isBetterAuthPluginAddon,
   getCompatibleAddons,
   validateAddonCompatibility,
 } from "../utils/compatibility-rules";
@@ -50,6 +54,14 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
     case "vite-plus":
       label = "Vite+";
       hint = "Unified Vite toolchain and workspace task runner";
+      break;
+    case "vitest":
+      label = "Vitest";
+      hint = "Unit tests with coverage for web, server, and API workspaces";
+      break;
+    case "playwright":
+      label = "Playwright";
+      hint = "Browser end-to-end tests for the web app";
       break;
     case "pwa":
       label = "PWA";
@@ -119,9 +131,93 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
       label = "Axiom";
       hint = "Managed production observability through evlog and Alchemy";
       break;
+    case "sentry":
+      label = "Sentry";
+      hint = "Error monitoring, tracing, and session replay with Sentry's framework SDKs";
+      break;
+    case "posthog":
+      label = "PostHog";
+      hint = "Product analytics, session recording, and feature flags";
+      break;
+    case "onesignal":
+      label = "OneSignal";
+      hint = "Web and mobile push notifications, linked to signed-in users";
+      break;
+    case "mastra":
+      label = "Mastra";
+      hint = "TypeScript AI agent framework with a Gemini agent, chat endpoint, and Studio";
+      break;
+    case "assistant-ui":
+      label = "assistant-ui";
+      hint = "ChatGPT-style chat page built from assistant-ui primitives";
+      break;
+    case "copilotkit":
+      label = "CopilotKit";
+      hint = "CopilotKit chat page and runtime endpoint (AG-UI)";
+      break;
     case "turnstile":
       label = "Cloudflare Turnstile";
       hint = "CAPTCHA on Better Auth sign-up and sign-in (Cloudflare + Alchemy)";
+      break;
+    case "env-check":
+      label = "Env check";
+      hint = "Lint .env files against a Zod spec with env:check";
+      break;
+    case "commitlint":
+      label = "commitlint";
+      hint = "Enforce Conventional Commits on every commit message";
+      break;
+    case "boundaries":
+      label = "JS Boundaries";
+      hint = "Enforce monorepo architecture rules with lint:architecture";
+      break;
+    case "dependency-cruiser":
+      label = "dependency-cruiser";
+      hint = "Catch circular, missing and undeclared imports with lint:deps";
+      break;
+    case "knip":
+      label = "knip";
+      hint = "Find unused files, exports and dependencies with lint:unused";
+      break;
+    case "bundle-analyzer":
+      label = "Bundle Analyzer";
+      hint = "Client bundle treemaps with analyze and size budgets with size";
+      break;
+    case "recaptcha":
+      label = "Google reCAPTCHA";
+      hint = "reCAPTCHA v3 on Better Auth sign-up, sign-in, and password reset";
+      break;
+    case "auth-organization":
+      label = "Organizations";
+      hint = "Multi-tenant workspaces, roles, invitations, and per-organization Stripe plans";
+      break;
+    case "auth-admin":
+      label = "Admin";
+      hint = "App-wide admin role, user management, bans, and impersonation";
+      break;
+    case "auth-two-factor":
+      label = "Two-factor auth";
+      hint = "TOTP authenticator apps with backup codes and trusted devices";
+      break;
+    case "auth-passkey":
+      label = "Passkeys";
+      hint = "Passwordless sign-in with WebAuthn passkeys";
+      break;
+    case "auth-magic-link":
+      label = "Magic link";
+      hint = "Passwordless sign-in through an emailed link";
+      break;
+    case "auth-email-otp":
+      label = "Email OTP";
+      hint = "Passwordless sign-in through a one-time email code";
+      break;
+    case "auth-social":
+      label = "Social login";
+      hint = "Google and GitHub sign-in with account linking";
+      break;
+    case "auth-emails":
+      label = "Email verification & password reset";
+      hint = "Verify emails on sign-up and reset forgotten passwords";
       break;
     case "varlock":
       label = "Varlock";
@@ -141,16 +237,42 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
 
 const ADDON_GROUPS = {
   "Monorepo & Tasks": ["turborepo", "nx", "vite-plus"],
-  "Code Quality": ["biome", "oxlint", "eslint", "ultracite", "husky", "lefthook"],
+  "Code Quality": [
+    "biome",
+    "oxlint",
+    "eslint",
+    "ultracite",
+    "husky",
+    "lefthook",
+    "commitlint",
+    "boundaries",
+    "dependency-cruiser",
+    "knip",
+    "bundle-analyzer",
+  ],
+  Testing: ["vitest", "playwright"],
   Documentation: ["starlight", "fumadocs"],
   "Platform Extensions": ["pwa", "tauri", "electrobun", "opentui", "wxt"],
-  Observability: ["evlog", "axiom"],
-  Security: ["turnstile"],
-  Configuration: ["varlock"],
-  "AI & Agent Tools": ["skills", "mcp"],
+  Observability: ["evlog", "axiom", "sentry"],
+  Analytics: ["posthog"],
+  Notifications: ["onesignal"],
+  Authentication: [
+    "auth-organization",
+    "auth-emails",
+    "auth-social",
+    "auth-two-factor",
+    "auth-passkey",
+    "auth-magic-link",
+    "auth-email-otp",
+    "auth-admin",
+  ],
+  Security: ["turnstile", "recaptcha"],
+  Configuration: ["varlock", "env-check"],
+  "AI & Agent Tools": ["mastra", "assistant-ui", "copilotkit", "skills", "mcp"],
 };
 
 const ESLINT_VITE_PLUS_EXCLUSIVE = ["eslint", "vite-plus"] as const satisfies readonly Addons[];
+const VITEST_VITE_PLUS_EXCLUSIVE = ["vitest", "vite-plus"] as const satisfies readonly Addons[];
 
 function createGroupedOptions(): Record<string, AddonOption[]> {
   return Object.fromEntries(Object.keys(ADDON_GROUPS).map((group) => [group, [] as AddonOption[]]));
@@ -191,10 +313,28 @@ function validateAddonSelection(selected: Addons[] | undefined) {
     return "Choose ESLint + Prettier or Vite+, not both. Vite+ already provides linting and formatting.";
   }
 
+  if (selected?.includes("vitest") && selected.includes("vite-plus")) {
+    return "Choose Vitest or Vite+, not both. Vite+ already runs Vitest through `vp test`.";
+  }
+
+  if (ROOT_SERVICE_WORKER_ADDONS.every((addon) => selected?.includes(addon))) {
+    return "Choose PWA or OneSignal, not both. Each registers a service worker at the site root.";
+  }
+
+  const selectedCaptchaAddons = selected?.filter((addon) => CAPTCHA_ADDONS.includes(addon)) ?? [];
+  if (selectedCaptchaAddons.length > 1) {
+    return "Choose Cloudflare Turnstile or Google reCAPTCHA, not both.";
+  }
+
   const selectedObservabilityAddons =
     selected?.filter((addon) => OBSERVABILITY_ADDONS.includes(addon)) ?? [];
   if (selectedObservabilityAddons.length > 1) {
     return "Choose evlog or Axiom, not both. Axiom already includes evlog.";
+  }
+
+  const selectedChatUiAddons = selected?.filter((addon) => AI_CHAT_UI_ADDONS.includes(addon)) ?? [];
+  if (selectedChatUiAddons.length > 1) {
+    return "Choose assistant-ui or CopilotKit as your chat UI, not both.";
   }
 }
 
@@ -243,7 +383,15 @@ export async function getAddonsChoice(
     options: groupedOptions,
     initialValues: initialValues,
     required: false,
-    exclusive: [TASK_RUNNER_ADDONS, OBSERVABILITY_ADDONS, ESLINT_VITE_PLUS_EXCLUSIVE],
+    exclusive: [
+      TASK_RUNNER_ADDONS,
+      OBSERVABILITY_ADDONS,
+      ESLINT_VITE_PLUS_EXCLUSIVE,
+      VITEST_VITE_PLUS_EXCLUSIVE,
+      ROOT_SERVICE_WORKER_ADDONS,
+      AI_CHAT_UI_ADDONS,
+      CAPTCHA_ADDONS,
+    ],
     validate: validateAddonSelection,
   });
 
@@ -263,8 +411,17 @@ export async function getAddonsToAdd(config: AddonProjectConfig) {
         addon !== "none" &&
         addon !== "axiom" &&
         addon !== "turnstile" &&
+        addon !== "sentry" &&
+        addon !== "posthog" &&
+        addon !== "onesignal" &&
+        addon !== "mastra" &&
+        addon !== "assistant-ui" &&
+        addon !== "copilotkit" &&
         !isProviderAddon(addon) &&
-        addon !== "varlock",
+        addon !== "varlock" &&
+        addon !== "env-check" &&
+        addon !== "recaptcha" &&
+        !isBetterAuthPluginAddon(addon),
     ),
     frontendArray,
     config.addons,
@@ -289,7 +446,15 @@ export async function getAddonsToAdd(config: AddonProjectConfig) {
     message: "Select addons to add",
     options: groupedOptions,
     required: false,
-    exclusive: [TASK_RUNNER_ADDONS, OBSERVABILITY_ADDONS, ESLINT_VITE_PLUS_EXCLUSIVE],
+    exclusive: [
+      TASK_RUNNER_ADDONS,
+      OBSERVABILITY_ADDONS,
+      ESLINT_VITE_PLUS_EXCLUSIVE,
+      VITEST_VITE_PLUS_EXCLUSIVE,
+      ROOT_SERVICE_WORKER_ADDONS,
+      AI_CHAT_UI_ADDONS,
+      CAPTCHA_ADDONS,
+    ],
     validate: validateAddonSelection,
   });
 

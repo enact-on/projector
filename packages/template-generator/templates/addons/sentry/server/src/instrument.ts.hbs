@@ -1,0 +1,24 @@
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+// Loaded before the app ({{#if (eq runtime "bun")}}`bun --preload`{{else}}`node --import`{{/if}}) so Sentry can instrument the server.
+{{else}}
+// Imported first from index.ts so Sentry initializes before the app is created.
+{{/if}}
+{{#if (eq backend "elysia")}}
+import * as Sentry from "@sentry/elysia";
+{{else if (eq backend "hono")}}
+// Import from @sentry/hono/node, not @sentry/node.
+import * as Sentry from "@sentry/hono/node";
+{{else if (eq runtime "bun")}}
+import * as Sentry from "@sentry/bun";
+{{else}}
+import * as Sentry from "@sentry/node";
+{{/if}}
+
+import { ENV } from "./env.server";
+
+// Sentry stays disabled until SENTRY_DSN is set.
+Sentry.init({
+  dsn: ENV.SENTRY_DSN,
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+});

@@ -1,4 +1,8 @@
-import type { ProjectConfig } from "@better-t-stack/types";
+import {
+  AUTH_EMAIL_ADDONS,
+  BETTER_AUTH_PLUGIN_ADDONS,
+  type ProjectConfig,
+} from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { type TemplateData, processSingleTemplate, processTemplatesFromPrefix } from "./utils";
@@ -153,6 +157,27 @@ export async function processAuthTemplates(
       );
     }
 
+    if (authProvider === "better-auth") {
+      if (config.addons.some((addon) => AUTH_EMAIL_ADDONS.includes(addon))) {
+        processTemplatesFromPrefix(
+          vfs,
+          templates,
+          "auth/better-auth/server/addons/email",
+          "packages/auth",
+          config,
+        );
+      }
+      if (config.addons.includes("auth-organization") && config.payments === "stripe") {
+        processTemplatesFromPrefix(
+          vfs,
+          templates,
+          "auth/better-auth/server/addons/billing",
+          "packages/auth",
+          config,
+        );
+      }
+    }
+
     if (hasSolidWeb && authProvider === "better-auth") {
       processTemplatesFromPrefix(
         vfs,
@@ -185,6 +210,10 @@ export async function processAuthTemplates(
         "apps/web",
         config,
       );
+
+      if (authProvider === "better-auth" && config.backend !== "convex") {
+        processBetterAuthReactAddons(vfs, templates, config, reactFramework);
+      }
 
       if (
         config.backend === "self" &&
@@ -298,6 +327,56 @@ export async function processAuthTemplates(
         "apps/native",
         config,
       );
+    }
+  }
+}
+
+const ALT_SIGN_IN_ADDONS = ["auth-social", "auth-magic-link", "auth-email-otp", "auth-passkey"];
+
+/**
+ * Copies the React UI for the Better Auth addons: shared components from `<feature>/base` and,
+ * for features with pages, route wrappers from `<feature>/<router>`.
+ */
+function processBetterAuthReactAddons(
+  vfs: VirtualFileSystem,
+  templates: TemplateData,
+  config: ProjectConfig,
+  reactFramework: string,
+): void {
+  const { addons } = config;
+  const features: Array<{ name: string; enabled: boolean; hasRoutes: boolean }> = [
+    { name: "recaptcha", enabled: addons.includes("recaptcha"), hasRoutes: false },
+    { name: "auth-social", enabled: addons.includes("auth-social"), hasRoutes: false },
+    {
+      name: "alt-sign-in",
+      enabled: addons.some((addon) => ALT_SIGN_IN_ADDONS.includes(addon)),
+      hasRoutes: false,
+    },
+    { name: "auth-emails", enabled: addons.includes("auth-emails"), hasRoutes: true },
+    { name: "auth-two-factor", enabled: addons.includes("auth-two-factor"), hasRoutes: true },
+    { name: "auth-passkey", enabled: addons.includes("auth-passkey"), hasRoutes: false },
+    {
+      name: "settings",
+      enabled: addons.some((addon) =>
+        (BETTER_AUTH_PLUGIN_ADDONS as readonly string[]).includes(addon),
+      ),
+      hasRoutes: true,
+    },
+    { name: "auth-organization", enabled: addons.includes("auth-organization"), hasRoutes: true },
+    {
+      name: "org-billing",
+      enabled: addons.includes("auth-organization") && config.payments === "stripe",
+      hasRoutes: false,
+    },
+    { name: "auth-admin", enabled: addons.includes("auth-admin"), hasRoutes: true },
+  ];
+
+  for (const feature of features) {
+    if (!feature.enabled) continue;
+    const prefix = `auth/better-auth/addons/react/${feature.name}`;
+    processTemplatesFromPrefix(vfs, templates, `${prefix}/base`, "apps/web", config);
+    if (feature.hasRoutes) {
+      processTemplatesFromPrefix(vfs, templates, `${prefix}/${reactFramework}`, "apps/web", config);
     }
   }
 }

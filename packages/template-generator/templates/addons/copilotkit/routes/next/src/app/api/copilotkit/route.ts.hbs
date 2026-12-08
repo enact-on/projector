@@ -1,0 +1,7 @@
+import { handleCopilotKit } from "../../../ai/copilotkit";
+
+export const maxDuration = 30;
+
+export async function POST(request: Request) {
+  return handleCopilotKit(request);
+}

@@ -6,6 +6,10 @@ import {
   timestamp,
   boolean,
   index,
+  bigint,
+{{#if (or (includes addons "auth-two-factor") (includes addons "auth-passkey") (eq payments "stripe"))}}
+  int,
+{{/if}}
 } from "drizzle-orm/mysql-core";
 
 export const user = mysqlTable("user", {
@@ -19,6 +23,18 @@ export const user = mysqlTable("user", {
     .defaultNow()
     .$onUpdate(() => /* @__PURE__ */ new Date())
     .notNull(),
+{{#if (includes addons "auth-admin")}}
+  role: text("role"),
+  banned: boolean("banned").default(false),
+  banReason: text("ban_reason"),
+  banExpires: timestamp("ban_expires", { fsp: 3 }),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twoFactorEnabled: boolean("two_factor_enabled").default(false),
+{{/if}}
+{{#if (eq payments "stripe")}}
+  stripeCustomerId: text("stripe_customer_id"),
+{{/if}}
 });
 
 export const session = mysqlTable(
@@ -36,6 +52,12 @@ export const session = mysqlTable(
     userId: varchar("user_id", { length: 36 })
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+{{#if (includes addons "auth-organization")}}
+    activeOrganizationId: text("active_organization_id"),
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+    impersonatedBy: text("impersonated_by"),
+{{/if}}
   },
   (table) => [index("session_userId_idx").on(table.userId)],
 );
@@ -80,8 +102,158 @@ export const verification = mysqlTable(
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
 
+{{#if (includes addons "auth-organization")}}
+export const organization = mysqlTable("organization", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  slug: varchar("slug", { length: 255 }).notNull().unique(),
+  logo: text("logo"),
+  createdAt: timestamp("created_at", { fsp: 3 }).notNull(),
+  metadata: text("metadata"),
+{{#if (hasOrgBilling addons payments)}}
+  stripeCustomerId: text("stripe_customer_id"),
+{{/if}}
+});
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+export const member = mysqlTable(
+  "member",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    organizationId: varchar("organization_id", { length: 36 })
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    userId: varchar("user_id", { length: 36 })
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: varchar("role", { length: 255 }).default("member").notNull(),
+    createdAt: timestamp("created_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    index("member_organizationId_idx").on(table.organizationId),
+    index("member_userId_idx").on(table.userId),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+export const invitation = mysqlTable(
+  "invitation",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    organizationId: varchar("organization_id", { length: 36 })
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    email: varchar("email", { length: 255 }).notNull(),
+    role: varchar("role", { length: 255 }),
+    status: varchar("status", { length: 255 }).default("pending").notNull(),
+    expiresAt: timestamp("expires_at", { fsp: 3 }).notNull(),
+    createdAt: timestamp("created_at", { fsp: 3 }).defaultNow().notNull(),
+    inviterId: varchar("inviter_id", { length: 36 })
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    index("invitation_organizationId_idx").on(table.organizationId),
+    index("invitation_email_idx").on(table.email),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-two-factor")}}
+export const twoFactor = mysqlTable(
+  "two_factor",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    secret: varchar("secret", { length: 255 }).notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    userId: varchar("user_id", { length: 36 })
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    verified: boolean("verified").default(true),
+    failedVerificationCount: int("failed_verification_count").default(0),
+    lockedUntil: timestamp("locked_until", { fsp: 3 }),
+  },
+  (table) => [
+    index("twoFactor_secret_idx").on(table.secret),
+    index("twoFactor_userId_idx").on(table.userId),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-passkey")}}
+export const passkey = mysqlTable(
+  "passkey",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    name: text("name"),
+    publicKey: text("public_key").notNull(),
+    userId: varchar("user_id", { length: 36 })
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    credentialID: varchar("credential_id", { length: 255 }).notNull(),
+    counter: int("counter").notNull(),
+    deviceType: text("device_type").notNull(),
+    backedUp: boolean("backed_up").notNull(),
+    transports: text("transports"),
+    createdAt: timestamp("created_at", { fsp: 3 }),
+    aaguid: text("aaguid"),
+  },
+  (table) => [
+    index("passkey_userId_idx").on(table.userId),
+    index("passkey_credentialID_idx").on(table.credentialID),
+  ],
+);
+{{/if}}
+
+{{#if (eq payments "stripe")}}
+export const subscription = mysqlTable("subscription", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  plan: text("plan").notNull(),
+  referenceId: text("reference_id").notNull(),
+  stripeCustomerId: text("stripe_customer_id"),
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  status: text("status").default("incomplete").notNull(),
+  periodStart: timestamp("period_start", { fsp: 3 }),
+  periodEnd: timestamp("period_end", { fsp: 3 }),
+  trialStart: timestamp("trial_start", { fsp: 3 }),
+  trialEnd: timestamp("trial_end", { fsp: 3 }),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").default(false),
+  cancelAt: timestamp("cancel_at", { fsp: 3 }),
+  canceledAt: timestamp("canceled_at", { fsp: 3 }),
+  endedAt: timestamp("ended_at", { fsp: 3 }),
+  seats: int("seats"),
+  billingInterval: text("billing_interval"),
+  stripeScheduleId: text("stripe_schedule_id"),
+});
+{{/if}}
+
+export const rateLimit = mysqlTable("rate_limit", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  key: varchar("key", { length: 255 }).notNull().unique(),
+  count: int("count").notNull(),
+  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+});
+
 export const authRelations = defineRelationsPart(
-  { user, session, account, verification },
+  {
+    user,
+    session,
+    account,
+    verification,
+{{#if (includes addons "auth-organization")}}
+    organization,
+    member,
+    invitation,
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+    twoFactor,
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+    passkey,
+{{/if}}
+  },
   (r) => ({
     user: {
       sessions: r.many.session({
@@ -92,6 +264,28 @@ export const authRelations = defineRelationsPart(
         from: r.user.id,
         to: r.account.userId,
       }),
+{{#if (includes addons "auth-organization")}}
+      members: r.many.member({
+        from: r.user.id,
+        to: r.member.userId,
+      }),
+      invitations: r.many.invitation({
+        from: r.user.id,
+        to: r.invitation.inviterId,
+      }),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+      twoFactors: r.many.twoFactor({
+        from: r.user.id,
+        to: r.twoFactor.userId,
+      }),
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+      passkeys: r.many.passkey({
+        from: r.user.id,
+        to: r.passkey.userId,
+      }),
+{{/if}}
     },
     session: {
       user: r.one.user({
@@ -105,5 +299,53 @@ export const authRelations = defineRelationsPart(
         to: r.user.id,
       }),
     },
+{{#if (includes addons "auth-organization")}}
+    organization: {
+      members: r.many.member({
+        from: r.organization.id,
+        to: r.member.organizationId,
+      }),
+      invitations: r.many.invitation({
+        from: r.organization.id,
+        to: r.invitation.organizationId,
+      }),
+    },
+    member: {
+      organization: r.one.organization({
+        from: r.member.organizationId,
+        to: r.organization.id,
+      }),
+      user: r.one.user({
+        from: r.member.userId,
+        to: r.user.id,
+      }),
+    },
+    invitation: {
+      organization: r.one.organization({
+        from: r.invitation.organizationId,
+        to: r.organization.id,
+      }),
+      inviter: r.one.user({
+        from: r.invitation.inviterId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+    twoFactor: {
+      user: r.one.user({
+        from: r.twoFactor.userId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+    passkey: {
+      user: r.one.user({
+        from: r.passkey.userId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
   }),
 );

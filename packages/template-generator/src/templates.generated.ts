@@ -2,6 +2,204 @@
 // Run 'bun run generate-templates' to regenerate
 
 export const EMBEDDED_TEMPLATES: Map<string, string> = new Map([
+  ["addons/ai-chat/base/src/ai/chat.ts.hbs", `{{#if (includes addons "mastra")}}
+import { handleChatStream } from "@mastra/ai-sdk";
+import { createUIMessageStreamResponse } from "ai";
+
+import { mastra } from "../mastra";
+
+// The request body as handleChatStream expects it: \`{ messages }\` from the AI SDK client.
+type ChatParams = Parameters<typeof handleChatStream>[0]["params"];
+
+/** Streams the Mastra assistant agent as an AI SDK UI message stream. */
+export async function handleChat(request: Request): Promise<Response> {
+  const params = (await request.json()) as ChatParams;
+  const stream = await handleChatStream({
+    mastra,
+    agentId: "assistantAgent",
+    version: "v7",
+    params,
+  });
+  return createUIMessageStreamResponse({ stream });
+}
+{{else}}
+import { google } from "@ai-sdk/google";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+  type UIMessage,
+} from "ai";
+
+/** Streams a Gemini reply with the AI SDK as a UI message stream. */
+export async function handleChat(request: Request): Promise<Response> {
+  const { messages } = (await request.json()) as { messages: UIMessage[] };
+  const result = streamText({
+    model: google("gemini-2.5-flash"),
+    system: "You are a friendly, concise assistant. Answer clearly and use Markdown for lists and code.",
+    messages: await convertToModelMessages(messages),
+  });
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
+}
+{{/if}}
+`],
+  ["addons/ai-chat/routes/next/src/app/api/chat/route.ts.hbs", `import { handleChat } from "../../../ai/chat";
+
+// Allow streaming responses up to 30 seconds
+export const maxDuration = 30;
+
+export async function POST(request: Request) {
+  return handleChat(request);
+}
+`],
+  ["addons/ai-chat/routes/tanstack-start/src/routes/api/chat.ts.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { handleChat } from "../../ai/chat";
+
+export const Route = createFileRoute("/api/chat")({
+  server: {
+    handlers: {
+      POST: ({ request }) => handleChat(request),
+    },
+  },
+});
+`],
+  ["addons/assistant-ui/next/src/app/assistant/page.tsx.hbs", `import { AssistantThread } from "../../components/assistant-thread";
+{{#unless (eq backend "self")}}
+import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+export default function AssistantPage() {
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <AssistantThread api={ {{~#if (eq backend "self")}}"/api/chat"{{else}}\`\${ENV.NEXT_PUBLIC_SERVER_URL}/chat\`{{/if~}} } />
+    </div>
+  );
+}
+`],
+  ["addons/assistant-ui/react-router/src/routes/assistant.tsx.hbs", `import { AssistantThread } from "../components/assistant-thread";
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+
+export default function AssistantPage() {
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <AssistantThread api={\`\${ENV.VITE_SERVER_URL}/chat\`} />
+    </div>
+  );
+}
+`],
+  ["addons/assistant-ui/tanstack/src/routes/assistant.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { AssistantThread } from "../components/assistant-thread";
+{{#unless (eq backend "self")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+export const Route = createFileRoute("/assistant")({
+  component: AssistantPage,
+});
+
+function AssistantPage() {
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <AssistantThread api={ {{~#if (eq backend "self")}}"/api/chat"{{else}}\`\${ENV.VITE_SERVER_URL}/chat\`{{/if~}} } />
+    </div>
+  );
+}
+`],
+  ["addons/assistant-ui/web/src/components/assistant-thread.tsx.hbs", `{{#if (includes frontend "next")}}
+"use client";
+
+{{/if}}
+import { AssistantChatTransport, useChatRuntime } from "@assistant-ui/ai-sdk";
+import {
+  AssistantRuntimeProvider,
+  ComposerPrimitive,
+  MessagePrimitive,
+  ThreadPrimitive,
+} from "@assistant-ui/react";
+import { MarkdownTextPrimitive } from "@assistant-ui/react-markdown";
+import { ArrowUpIcon, SquareIcon } from "lucide-react";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+
+function MarkdownText() {
+  return (
+    <MarkdownTextPrimitive className="space-y-2 leading-relaxed [&_a]:underline [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_ul]:list-disc [&_ul]:pl-5" />
+  );
+}
+
+function UserMessage() {
+  return (
+    <MessagePrimitive.Root className="flex justify-end">
+      <div className="max-w-[80%] rounded-2xl bg-primary px-4 py-2 text-primary-foreground">
+        <MessagePrimitive.Parts />
+      </div>
+    </MessagePrimitive.Root>
+  );
+}
+
+function AssistantMessage() {
+  return (
+    <MessagePrimitive.Root className="flex">
+      <div className="max-w-[80%]">
+        <MessagePrimitive.Parts components=\\{{ Text: MarkdownText }} />
+        <MessagePrimitive.Error>
+          <p className="text-sm text-destructive">Something went wrong. Check the server logs.</p>
+        </MessagePrimitive.Error>
+      </div>
+    </MessagePrimitive.Root>
+  );
+}
+
+/** A chat thread built from assistant-ui primitives, streaming from an AI SDK endpoint. */
+export function AssistantThread({ api }: { api: string }) {
+  const runtime = useChatRuntime({
+    transport: new AssistantChatTransport({ api }),
+  });
+
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      <ThreadPrimitive.Root className="mx-auto flex h-full w-full max-w-3xl flex-col">
+        <ThreadPrimitive.Viewport className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+          <ThreadPrimitive.Empty>
+            <div className="flex flex-1 flex-col items-center justify-center gap-1 text-center">
+              <p className="text-lg font-medium">How can I help?</p>
+              <p className="text-sm text-muted-foreground">Ask anything to start a conversation.</p>
+            </div>
+          </ThreadPrimitive.Empty>
+          <ThreadPrimitive.Messages components=\\{{ UserMessage, AssistantMessage }} />
+        </ThreadPrimitive.Viewport>
+        <ComposerPrimitive.Root className="flex items-end gap-2 border-t p-4">
+          <ComposerPrimitive.Input
+            autoFocus
+            placeholder="Send a message..."
+            rows={1}
+            className="max-h-40 min-h-10 flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+          <ThreadPrimitive.If running={false}>
+            <ComposerPrimitive.Send asChild>
+              <Button size="icon" aria-label="Send message">
+                <ArrowUpIcon />
+              </Button>
+            </ComposerPrimitive.Send>
+          </ThreadPrimitive.If>
+          <ThreadPrimitive.If running>
+            <ComposerPrimitive.Cancel asChild>
+              <Button size="icon" variant="outline" aria-label="Stop generating">
+                <SquareIcon />
+              </Button>
+            </ComposerPrimitive.Cancel>
+          </ThreadPrimitive.If>
+        </ComposerPrimitive.Root>
+      </ThreadPrimitive.Root>
+    </AssistantRuntimeProvider>
+  );
+}
+`],
   ["addons/aws-bedrock/apps/server/src/aws/bedrock.ts", `import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
 import { generateText } from "ai";
 
@@ -370,6 +568,274 @@ export function askWorkersAI(prompt: string) {
   return generateText({ model: workersai("@cf/meta/llama-3.1-8b-instruct"), prompt });
 }
 `],
+  ["addons/commitlint/base/commitlint.config.js", `// Commit messages follow Conventional Commits: \`type(scope): subject\`.
+// https://commitlint.js.org/reference/rules.html
+/** @type {import("@commitlint/types").UserConfig} */
+export default {
+  extends: ["@commitlint/config-conventional"],
+};
+`],
+  ["addons/commitlint/husky/.husky/commit-msg.hbs", `{{#if (eq packageManager "bun")}}
+bun x commitlint --edit "$1"
+{{else if (eq packageManager "pnpm")}}
+pnpm exec commitlint --edit "$1"
+{{else}}
+npx --no -- commitlint --edit "$1"
+{{/if}}
+`],
+  ["addons/copilotkit/next/src/app/copilot/page.tsx.hbs", `import { CopilotChatPanel } from "../../components/copilot-chat";
+{{#unless (eq backend "self")}}
+import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+export default function CopilotPage() {
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <CopilotChatPanel runtimeUrl={ {{~#if (eq backend "self")}}"/api/copilotkit"{{else}}\`\${ENV.NEXT_PUBLIC_SERVER_URL}/copilotkit\`{{/if~}} } />
+    </div>
+  );
+}
+`],
+  ["addons/copilotkit/react-router/src/routes/copilot.tsx.hbs", `import { CopilotChatPanel } from "../components/copilot-chat";
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+
+export default function CopilotPage() {
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <CopilotChatPanel runtimeUrl={\`\${ENV.VITE_SERVER_URL}/copilotkit\`} />
+    </div>
+  );
+}
+`],
+  ["addons/copilotkit/routes/next/src/app/api/copilotkit/route.ts.hbs", `import { handleCopilotKit } from "../../../ai/copilotkit";
+
+export const maxDuration = 30;
+
+export async function POST(request: Request) {
+  return handleCopilotKit(request);
+}
+`],
+  ["addons/copilotkit/routes/tanstack-start/src/routes/api/copilotkit.ts.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { handleCopilotKit } from "../../ai/copilotkit";
+
+export const Route = createFileRoute("/api/copilotkit")({
+  server: {
+    handlers: {
+      POST: ({ request }) => handleCopilotKit(request),
+    },
+  },
+});
+`],
+  ["addons/copilotkit/server/src/ai/copilotkit.ts.hbs", `{{#if (includes addons "mastra")}}
+import { MastraAgent } from "@ag-ui/mastra";
+import { CopilotRuntime, createCopilotRuntimeHandler } from "@copilotkit/runtime/v2";
+
+import { mastra } from "../mastra";
+
+type RuntimeAgents = ConstructorParameters<typeof CopilotRuntime>[0]["agents"];
+
+// Every Mastra agent is exposed to CopilotKit under its key, e.g. "assistantAgent".
+// @copilotkit/runtime pins zod 3, so package managers can install its @ag-ui/client
+// separately from the one @ag-ui/mastra uses; the agents work the same at runtime.
+const runtime = new CopilotRuntime({
+  agents: MastraAgent.getLocalAgents({
+    mastra,
+    resourceId: "copilotkit",
+  }) as unknown as RuntimeAgents,
+});
+{{else}}
+import {
+  BuiltInAgent,
+  CopilotRuntime,
+  createCopilotRuntimeHandler,
+} from "@copilotkit/runtime/v2";
+
+const runtime = new CopilotRuntime({
+  agents: {
+    default: new BuiltInAgent({
+      model: "google/gemini-2.5-flash",
+      apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+      prompt: "You are a friendly, concise assistant. Answer clearly and use Markdown for lists and code.",
+    }),
+  },
+});
+{{/if}}
+
+/** CopilotKit runtime endpoint; the client connects with \`useSingleEndpoint\`. */
+export const handleCopilotKit = createCopilotRuntimeHandler({
+  runtime,
+  basePath: "{{#if (eq backend "self")}}/api{{else}}{{apiPrefix webDeploy serverDeploy}}{{/if}}/copilotkit",
+  mode: "single-route",
+});
+`],
+  ["addons/copilotkit/tanstack/src/routes/copilot.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { CopilotChatPanel } from "../components/copilot-chat";
+{{#unless (eq backend "self")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+export const Route = createFileRoute("/copilot")({
+  component: CopilotPage,
+});
+
+function CopilotPage() {
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <CopilotChatPanel runtimeUrl={ {{~#if (eq backend "self")}}"/api/copilotkit"{{else}}\`\${ENV.VITE_SERVER_URL}/copilotkit\`{{/if~}} } />
+    </div>
+  );
+}
+`],
+  ["addons/copilotkit/web/src/components/copilot-chat.tsx.hbs", `{{#if (includes frontend "next")}}
+"use client";
+
+{{/if}}
+import { CopilotChat, CopilotKit } from "@copilotkit/react-core/v2";
+import "@copilotkit/react-core/v2/styles.css";
+
+/** CopilotKit chat connected to the CopilotKit runtime endpoint. */
+export function CopilotChatPanel({ runtimeUrl }: { runtimeUrl: string }) {
+  return (
+    <CopilotKit runtimeUrl={runtimeUrl} useSingleEndpoint>
+      <CopilotChat
+        agentId="{{#if (includes addons "mastra")}}assistantAgent{{else}}default{{/if}}"
+        className="mx-auto h-full w-full max-w-3xl"
+      />
+    </CopilotKit>
+  );
+}
+`],
+  ["addons/dependency-cruiser/.dependency-cruiser.cjs", `"use strict";
+
+// Dependency rules for every workspace in this monorepo, checked by dependency-cruiser.
+// \`lint:deps\` runs it once per app and package, with that workspace's tsconfig and
+// package.json. Docs: https://github.com/sverweij/dependency-cruiser/blob/main/doc/rules-reference.md
+//
+// Bundled apps (everything in apps/ except the server) may import devDependencies,
+// because the bundler inlines them. Servers and packages load theirs from node_modules.
+const bundled = process.env.DEPCRUISE_BUNDLED === "1";
+
+// Modules that frameworks generate at dev/build time or provide virtually. They do not
+// exist in a fresh checkout, and the framework's own typecheck covers them.
+const GENERATED_OR_VIRTUAL = [
+  String.raw\`(^|/)routeTree\\.gen$\`, // TanStack Router
+  String.raw\`(^|/)\\+types/\`, // React Router typegen
+  "/prisma/generated/", // prisma generate
+  "/convex/_generated/", // convex dev
+  "^virtual:", // Vite plugins
+  String.raw\`^\\$app/|^\\$env/|(^|/)\\$types$\`, // SvelteKit
+  "^#|^~/", // Nuxt
+  "^astro:", // Astro
+];
+
+/** @type {import("dependency-cruiser").IConfiguration} */
+module.exports = {
+  forbidden: [
+    {
+      name: "no-circular",
+      severity: "error",
+      comment:
+        "Circular imports make module load order fragile and usually mean two modules should be merged or split. Type-only cycles are ignored.",
+      from: {},
+      to: { circular: true, viaOnly: { dependencyTypesNot: ["type-only"] } },
+    },
+    {
+      name: "not-to-unresolvable",
+      severity: "error",
+      comment:
+        "The import does not resolve: the file is missing, or the package is not installed for this workspace. Add it to this workspace's package.json.",
+      from: {},
+      to: { couldNotResolve: true, pathNot: GENERATED_OR_VIRTUAL },
+    },
+    {
+      name: "no-non-package-json",
+      severity: "error",
+      comment:
+        "The package resolves through hoisting but is not declared in this workspace's package.json. Add it there.",
+      from: {},
+      to: { dependencyTypes: ["npm-no-pkg", "npm-unknown"] },
+    },
+    ...(bundled
+      ? []
+      : [
+          {
+            name: "not-to-dev-dep",
+            severity: "error",
+            comment:
+              "Runtime code imports a devDependency, which is missing from production installs. Move it to dependencies, or use \`import type\`.",
+            from: { pathNot: String.raw\`\\.(test|spec)\\.[cm]?[jt]sx?$\` },
+            to: {
+              dependencyTypes: ["npm-dev"],
+              dependencyTypesNot: ["type-only"],
+              pathNot: "node_modules/@types/",
+            },
+          },
+        ]),
+    {
+      name: "no-duplicate-dep-types",
+      severity: "warn",
+      comment: "The package is listed in more than one dependency section of package.json.",
+      from: {},
+      to: { moreThanOneDependencyType: true, dependencyTypesNot: ["type-only", "npm-peer"] },
+    },
+  ],
+  options: {
+    // Sibling workspaces get their own run, so imports of them are recorded but not followed.
+    doNotFollow: { path: ["node_modules", String.raw\`^\\.\\./\\.\\./(apps|packages)/\`] },
+    tsPreCompilationDeps: true,
+    combinedDependencies: false,
+    enhancedResolveOptions: {
+      exportsFields: ["exports"],
+      conditionNames: ["import", "require", "node", "default", "types"],
+      mainFields: ["module", "main", "types", "typings"],
+      extensions: [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json"],
+    },
+  },
+};
+`],
+  ["addons/dependency-cruiser/scripts/check-deps.mjs", `// Runs dependency-cruiser in each app and package, with that workspace's own tsconfig
+// (for path aliases such as \`@/\`) and package.json (for declared dependencies).
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+
+const root = process.cwd();
+const config = join(root, ".dependency-cruiser.cjs");
+const cruiserDir = join(root, "node_modules", "dependency-cruiser");
+const manifest = JSON.parse(readFileSync(join(cruiserDir, "package.json"), "utf8"));
+const depcruise = join(cruiserDir, manifest.bin.depcruise);
+const SOURCE_DIRS = ["src", "app", "components", "lib", "utils", "hooks", "contexts", "server"];
+
+let failed = false;
+for (const group of ["apps", "packages"]) {
+  const groupDir = join(root, group);
+  if (!existsSync(groupDir)) continue;
+  for (const entry of readdirSync(groupDir, { withFileTypes: true })) {
+    const dir = join(groupDir, entry.name);
+    if (!entry.isDirectory() || !existsSync(join(dir, "package.json"))) continue;
+    const sources = SOURCE_DIRS.filter((name) => existsSync(join(dir, name)));
+    if (sources.length === 0) continue;
+
+    const args = [...sources, "--config", relative(dir, config), "--output-type", "err"];
+    if (existsSync(join(dir, "tsconfig.json"))) args.push("--ts-config", "tsconfig.json");
+
+    console.log(\`\\n\${group}/\${entry.name}\`);
+    const result = spawnSync(process.execPath, [depcruise, ...args], {
+      cwd: dir,
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        DEPCRUISE_BUNDLED: group === "apps" && entry.name !== "server" ? "1" : "0",
+      },
+    });
+    if (result.status !== 0) failed = true;
+  }
+}
+
+process.exit(failed ? 1 : 0);
+`],
   ["addons/electrobun/apps/desktop/.gitignore", `.hutch/
 /artifacts/
 /build/
@@ -477,6 +943,176 @@ console.log("Electrobun desktop shell started.");
   "include": ["src/**/*.ts", "electrobun.config.ts"]
 }
 `],
+  ["addons/env-check/scripts/check-env.ts", `// Lints each app's dotenv files against its spec in \`src/env.schema.ts\`.
+//
+//   env:check            .env.example sync, dotenv formatting, and the values in .env/.env.local
+//   env:check:examples   only .env.example sync and formatting (git hooks and CI, where .env is absent)
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+interface Issue {
+  file: string;
+  line?: number;
+  message: string;
+}
+
+type SafeParse = (values: Record<string, string>) => {
+  success: boolean;
+  error?: { issues: { path: PropertyKey[]; message: string }[] };
+};
+
+interface EnvSpec {
+  envSchema: { safeParse: SafeParse };
+  envKeys: readonly string[];
+  publicEnvKeys: readonly string[];
+}
+
+const APPS = ["apps/web", "apps/server", "apps/native"];
+const KEY_PATTERN = /^[A-Z][A-Z0-9_]*$/;
+const LINE_BREAK = /\\r?\\n/;
+const TRAILING_SPACE = /\\s$/;
+const LEADING_SPACE = /^\\s/;
+const EXPORT_PREFIX = /^export\\s+/;
+const INLINE_COMMENT = /\\s+#.*$/;
+const WHITESPACE = /\\s/;
+
+const root = resolve(import.meta.dirname, "..");
+const examplesOnly = process.argv.includes("--examples");
+const issues: Issue[] = [];
+
+function report(file: string, message: string, line?: number) {
+  issues.push({ file, line, message });
+}
+
+/** Strips quotes or an inline comment from a value, reporting what is malformed. */
+function readValue(file: string, key: string, value: string, line: number): string {
+  const [quote] = value;
+  if (quote === '"' || quote === "'") {
+    const end = value.indexOf(quote, 1);
+    if (end === -1) {
+      report(file, \`Close the \${quote} quote in \${key}.\`, line);
+      return value.slice(1);
+    }
+    return value.slice(1, end);
+  }
+  const unquoted = value.replace(INLINE_COMMENT, "").trim();
+  if (WHITESPACE.test(unquoted)) {
+    report(file, \`Quote the value of \${key}: it contains spaces.\`, line);
+  }
+  return unquoted;
+}
+
+/** Parses one KEY=value line, or returns undefined for blank lines, comments and bad keys. */
+function parseLine(file: string, raw: string, line: number): [string, string] | undefined {
+  const trimmed = raw.trim();
+  if (trimmed === "" || trimmed.startsWith("#")) return undefined;
+  if (TRAILING_SPACE.test(raw)) report(file, "Remove the trailing whitespace.", line);
+  const separator = raw.indexOf("=");
+  if (separator === -1) {
+    report(file, \`Expected KEY=value, found "\${trimmed}".\`, line);
+    return undefined;
+  }
+  const rawKey = raw.slice(0, separator);
+  const key = rawKey.replace(EXPORT_PREFIX, "").trim();
+  let value = raw.slice(separator + 1);
+  if (TRAILING_SPACE.test(rawKey) || LEADING_SPACE.test(value)) {
+    report(file, \`Remove the spaces around "=" in \${key}.\`, line);
+    value = value.trimStart();
+  }
+  if (!KEY_PATTERN.test(key)) {
+    report(file, \`"\${key}" must be UPPER_SNAKE_CASE.\`, line);
+    return undefined;
+  }
+  return [key, readValue(file, key, value, line)];
+}
+
+/** Parses KEY=value lines and reports formatting problems along the way. */
+function parseDotenv(file: string): Map<string, string> {
+  const values = new Map<string, string>();
+  const lines = readFileSync(join(root, file), "utf8").split(LINE_BREAK);
+  for (const [index, raw] of lines.entries()) {
+    const entry = parseLine(file, raw, index + 1);
+    if (!entry) continue;
+    const [key, value] = entry;
+    if (values.has(key)) report(file, \`\${key} is defined more than once.\`, index + 1);
+    values.set(key, value);
+  }
+  return values;
+}
+
+/** .env.example lists every declared variable, and only public ones may have values. */
+function checkExample(app: string, specFile: string, spec: EnvSpec) {
+  const exampleFile = \`\${app}/.env.example\`;
+  if (!existsSync(join(root, exampleFile))) {
+    report(exampleFile, \`Missing. List every variable from \${specFile} with an empty value.\`);
+    return;
+  }
+  const declared = new Set(spec.envKeys);
+  const example = parseDotenv(exampleFile);
+  for (const key of declared) {
+    if (!example.has(key)) report(exampleFile, \`Add \${key}= (it is declared in \${specFile}).\`);
+  }
+  for (const [key, value] of example) {
+    if (!declared.has(key)) {
+      report(exampleFile, \`\${key} is not declared in \${specFile}.\`);
+    } else if (value && !spec.publicEnvKeys.includes(key)) {
+      report(exampleFile, \`Leave \${key} empty: .env.example is committed, so keep secrets out.\`);
+    }
+  }
+}
+
+/** .env and .env.local only declare known variables, and together they satisfy the spec. */
+function checkValues(app: string, specFile: string, spec: EnvSpec) {
+  const declared = new Set(spec.envKeys);
+  const files = [".env", ".env.local"]
+    .map((name) => \`\${app}/\${name}\`)
+    .filter((file) => existsSync(join(root, file)));
+  if (files.length === 0) {
+    report(\`\${app}/.env\`, "Missing. Copy .env.example to .env and fill in the values.");
+    return;
+  }
+
+  const merged = new Map<string, string>();
+  for (const file of files) {
+    for (const [key, value] of parseDotenv(file)) {
+      if (!declared.has(key)) report(file, \`\${key} is not declared in \${specFile}.\`);
+      merged.set(key, value);
+    }
+  }
+
+  // Empty values count as unset, so required variables report as missing.
+  const input = Object.fromEntries([...merged].filter(([, value]) => value !== ""));
+  const result = spec.envSchema.safeParse(input);
+  for (const issue of result.error?.issues ?? []) {
+    const key = String(issue.path[0] ?? "");
+    const message = input[key] === undefined ? \`\${key} is required.\` : \`\${key}: \${issue.message}\`;
+    report(\`\${app}/.env\`, message);
+  }
+}
+
+async function checkApp(app: string) {
+  const specFile = \`\${app}/src/env.schema.ts\`;
+  if (!existsSync(join(root, specFile))) return;
+  const spec = (await import(pathToFileURL(join(root, specFile)).href)) as EnvSpec;
+  checkExample(app, specFile, spec);
+  if (!examplesOnly) checkValues(app, specFile, spec);
+}
+
+await Promise.all(APPS.map(checkApp));
+
+if (issues.length > 0) {
+  // Apps are checked concurrently. Sorting by file keeps the output stable, and the sort is
+  // stable, so each file's issues stay in line order.
+  issues.sort((a, b) => a.file.localeCompare(b.file));
+  console.error(\`env:check found \${issues.length} problem\${issues.length === 1 ? "" : "s"}:\\n\`);
+  for (const { file, line, message } of issues) {
+    console.error(\`  \${file}\${line ? \`:\${line}\` : ""}  \${message}\`);
+  }
+  process.exit(1);
+}
+console.log(\`env:check passed\${examplesOnly ? " (.env.example and formatting only)" : ""}.\`);
+`],
   ["addons/eslint/.prettierignore", `**/node_modules
 **/.next
 **/dist
@@ -559,7 +1195,10 @@ export default tseslint.config(
   eslintConfigPrettier,
 );
 `],
-  ["addons/husky/.husky/pre-commit", `lint-staged
+  ["addons/husky/.husky/pre-commit.hbs", `lint-staged
+{{#if (and (includes addons "env-check") (not (includes addons "varlock")))}}
+{{packageManager}} run env:check:examples
+{{/if}}
 `],
   ["addons/lefthook/lefthook.yml.hbs", `# Lefthook configuration
 # https://github.com/evilmartians/lefthook
@@ -567,6 +1206,10 @@ export default tseslint.config(
 pre-commit:
   parallel: true
   jobs:
+{{#if (and (includes addons "env-check") (not (includes addons "varlock")))}}
+    - name: env-check
+      run: {{packageManager}} run env:check:examples
+{{/if}}
 {{#if (includes addons "biome")}}
     - name: biome
       glob: "*.{js,ts,cjs,mjs,d.cts,d.mts,jsx,tsx,json,jsonc}"
@@ -595,8 +1238,44 @@ pre-commit:
     # Add your pre-commit commands here
     # Example:
     # - name: lint
-    #   run: {{packageManagerRunCmd}} lint
+    #   run: {{packageManager}} run lint
 {{/if}}
+{{#if (includes addons "commitlint")}}
+
+commit-msg:
+  jobs:
+    - name: commitlint
+{{#if (eq packageManager "bun")}}
+      run: bun x commitlint --edit {1}
+{{else if (eq packageManager "pnpm")}}
+      run: pnpm exec commitlint --edit {1}
+{{else}}
+      run: npx --no -- commitlint --edit {1}
+{{/if}}
+{{/if}}
+`],
+  ["addons/mastra/src/mastra/agents/assistant-agent.ts.hbs", `import { Agent } from "@mastra/core/agent";
+
+export const assistantAgent = new Agent({
+  id: "assistant-agent",
+  name: "Assistant",
+  instructions:
+    "You are a friendly, concise assistant. Answer clearly and use Markdown for lists and code.",
+  // Mastra's model router reads GOOGLE_GENERATIVE_AI_API_KEY for Google models.
+  model: "google/gemini-2.5-flash",
+});
+`],
+  ["addons/mastra/src/mastra/index.ts.hbs", `import { Mastra } from "@mastra/core/mastra";
+import { InMemoryStore } from "@mastra/core/storage";
+
+import { assistantAgent } from "./agents/assistant-agent";
+
+export const mastra = new Mastra({
+  agents: { assistantAgent },
+  // In-memory storage is lost on restart. Swap in a database store for production:
+  // https://mastra.ai/docs/storage
+  storage: new InMemoryStore(),
+});
 `],
   ["addons/neon-ai-gateway/apps/server/src/neon/ai-gateway.ts", `import { createNeon } from "@neon/ai-sdk-provider";
 import { generateText } from "ai";
@@ -630,6 +1309,401 @@ export function putAsset(key: string, value: string) {
     }),
   );
 }
+`],
+  ["addons/onesignal/astro/src/components/OneSignal.astro.hbs", `---
+// Starts OneSignal web push in the browser. Rendered from the <head> of Layout.astro.
+---
+
+<script>
+{{#if (eq auth "better-auth")}}
+  import { authClient } from "../lib/auth-client";
+{{/if}}
+  import { initOneSignal{{#if (eq auth "better-auth")}}, syncOneSignalUser{{#if (includes addons "posthog")}}, syncPostHogUser{{/if}}{{/if}} } from "../lib/onesignal";
+{{#if (and (eq auth "better-auth") (includes addons "posthog"))}}
+  import posthog from "posthog-js";
+{{/if}}
+
+  // OneSignal stays disabled until PUBLIC_ONESIGNAL_APP_ID is set.
+  initOneSignal(import.meta.env.PUBLIC_ONESIGNAL_APP_ID);
+{{#if (eq auth "better-auth")}}
+
+  // Links push subscriptions to the signed-in user and unlinks them on sign-out.
+  authClient.useSession.subscribe(({ data, isPending }) => {
+    if (isPending) return;
+    const userId = data?.user.id ?? null;
+    syncOneSignalUser(userId);
+{{#if (includes addons "posthog")}}
+    syncPostHogUser(posthog, userId);
+{{/if}}
+  });
+{{/if}}
+</script>
+`],
+  ["addons/onesignal/native/components/onesignal-sync.tsx.hbs", `import Constants, { ExecutionEnvironment } from "expo-constants";
+import { useEffect } from "react";
+import { Platform } from "react-native";
+{{#if (eq auth "better-auth")}}
+
+import { authClient } from "@/lib/auth-client";
+{{else if (eq auth "clerk")}}
+import { useAuth } from "@clerk/expo";
+{{/if}}
+
+type OneSignalApi = typeof import("react-native-onesignal").OneSignal;
+
+const appId = process.env.EXPO_PUBLIC_ONESIGNAL_APP_ID;
+
+// OneSignal's native module only exists in development and production builds.
+// Expo Go and the web build cannot load it, so OneSignal stays off there.
+const isSupported =
+  Platform.OS !== "web" && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient;
+
+let ready: Promise<OneSignalApi | undefined> | undefined;
+
+// Loaded on demand: importing react-native-onesignal throws where the native module is missing.
+function loadOneSignal(id: string) {
+  ready ??= import("react-native-onesignal").then(
+    ({ OneSignal }) => {
+      OneSignal.initialize(id);
+      // Shows the system prompt once; later calls resolve with the saved choice.
+      OneSignal.Notifications.requestPermission(true).catch((error: unknown) => {
+        console.error("OneSignal could not request notification permission", error);
+      });
+      return OneSignal;
+    },
+    (error: unknown) => {
+      console.error("OneSignal failed to load", error);
+      return undefined;
+    },
+  );
+  return ready;
+}
+{{#if (ne auth "none")}}
+
+// Links this device's push subscription to the signed-in user, so the backend
+// can target them by external_id, and unlinks it on sign-out.
+async function syncOneSignalUser(id: string, userId: string | null) {
+  const OneSignal = await loadOneSignal(id);
+  if (!OneSignal) return;
+  // Android reports a missing external ID as an empty string.
+  const externalId = (await OneSignal.User.getExternalId()) || null;
+  if (userId && externalId !== userId) OneSignal.login(userId);
+  else if (!userId && externalId) OneSignal.logout();
+}
+{{/if}}
+
+/** Starts OneSignal push notifications. OneSignal stays disabled until EXPO_PUBLIC_ONESIGNAL_APP_ID is set. */
+export function OneSignalSync() {
+{{#if (eq auth "better-auth")}}
+  const { data: session, isPending } = authClient.useSession();
+  // undefined while the session loads, null when signed out.
+  const userId = isPending ? undefined : (session?.user.id ?? null);
+{{else if (eq auth "clerk")}}
+  const { isLoaded, userId: clerkUserId } = useAuth();
+  // undefined while Clerk loads, null when signed out.
+  const userId = isLoaded ? (clerkUserId ?? null) : undefined;
+{{/if}}
+
+  useEffect(() => {
+    if (!appId || !isSupported) return;
+{{#if (ne auth "none")}}
+    if (userId === undefined) {
+      void loadOneSignal(appId);
+      return;
+    }
+    syncOneSignalUser(appId, userId).catch((error: unknown) => {
+      console.error("OneSignal failed to sync the signed-in user", error);
+    });
+  }, [userId]);
+{{else}}
+    void loadOneSignal(appId);
+  }, []);
+{{/if}}
+
+  return null;
+}
+`],
+  ["addons/onesignal/nuxt/app/plugins/onesignal.client.ts.hbs", `import { initOneSignal{{#if (eq auth "better-auth")}}, syncOneSignalUser{{#if (includes addons "posthog")}}, syncPostHogUser{{/if}}{{/if}} } from "../lib/onesignal";
+
+// Starts OneSignal web push in the browser. It stays disabled until NUXT_PUBLIC_ONESIGNAL_APP_ID is set.
+export default defineNuxtPlugin(({{#if (eq auth "better-auth")}}nuxtApp{{/if}}) => {
+  initOneSignal(useRuntimeConfig().public.onesignalAppId);
+{{#if (eq auth "better-auth")}}
+
+  // Links push subscriptions to the signed-in user and unlinks them on sign-out.
+  nuxtApp.$authClient.$store.atoms.session?.subscribe(
+    {{#if (includes addons "posthog")}}async {{/if}}({ data, isPending }: { data: { user: { id: string } } | null; isPending: boolean }) => {
+      if (isPending) return;
+      const userId = data?.user.id ?? null;
+      syncOneSignalUser(userId);
+{{#if (includes addons "posthog")}}
+      syncPostHogUser(await nuxtApp.runWithContext(usePostHog), userId);
+{{/if}}
+    },
+  );
+{{/if}}
+});
+`],
+  ["addons/onesignal/react/src/components/onesignal-sync.tsx.hbs", `{{#if (includes frontend "next")}}
+"use client";
+
+{{/if}}
+import { useEffect } from "react";
+import OneSignal from "react-onesignal";
+{{#if (includes addons "posthog")}}
+import posthog from "posthog-js";
+{{/if}}
+{{#if (eq auth "better-auth")}}
+
+import { authClient } from "@/lib/auth-client";
+{{else if (eq auth "clerk")}}
+{{#if (includes frontend "next")}}
+import { useAuth } from "@clerk/nextjs";
+{{else if (includes frontend "react-router")}}
+import { useAuth } from "@clerk/react-router";
+{{else if (includes frontend "tanstack-start")}}
+import { useAuth } from "@clerk/tanstack-react-start";
+{{else}}
+import { useAuth } from "@clerk/react";
+{{/if}}
+{{/if}}
+
+{{#if (includes frontend "next")}}
+const appId = process.env.NEXT_PUBLIC_ONESIGNAL_APP_ID;
+const isDev = process.env.NODE_ENV !== "production";
+{{else}}
+const appId = import.meta.env.VITE_ONESIGNAL_APP_ID as string | undefined;
+const isDev = import.meta.env.DEV;
+{{/if}}
+
+let ready: Promise<boolean> | undefined;
+
+// OneSignal.init() throws when it runs twice, so it runs once per page load.
+function initOneSignal(id: string) {
+  ready ??= OneSignal.init({ appId: id, allowLocalhostAsSecureOrigin: isDev }).then(
+    () => true,
+    (error: unknown) => {
+      // Rejects in browsers without web push support, such as Safari on iOS outside a home screen app.
+      console.warn("OneSignal is unavailable", error);
+      return false;
+    },
+  );
+  return ready;
+}
+{{#if (ne auth "none")}}
+
+// Links this browser's push subscription to the signed-in user, so the backend
+// can target them by external_id, and unlinks it on sign-out.
+async function syncOneSignalUser(id: string, userId: string | null) {
+  if (!(await initOneSignal(id))) return;
+  const externalId = OneSignal.User.externalId;
+  if (userId && externalId !== userId) await OneSignal.login(userId);
+  else if (!userId && externalId) await OneSignal.logout();
+}
+{{/if}}
+{{#if (and (includes addons "posthog") (ne auth "none"))}}
+
+function syncPostHogUser(userId: string | null) {
+  if (!posthog.__loaded) return;
+  if (userId && posthog.get_distinct_id() !== userId) posthog.identify(userId);
+  else if (!userId && posthog.get_property("$user_state") === "identified") posthog.reset();
+}
+{{/if}}
+
+/**
+ * Starts OneSignal web push. OneSignal stays disabled until
+ * {{#if (includes frontend "next")}}NEXT_PUBLIC_{{else}}VITE_{{/if}}ONESIGNAL_APP_ID is set.
+ */
+export function OneSignalSync() {
+{{#if (eq auth "better-auth")}}
+  const { data: session, isPending } = authClient.useSession();
+  // undefined while the session loads, null when signed out.
+  const userId = isPending ? undefined : (session?.user.id ?? null);
+{{else if (eq auth "clerk")}}
+  const { isLoaded, userId: clerkUserId } = useAuth();
+  // undefined while Clerk loads, null when signed out.
+  const userId = isLoaded ? (clerkUserId ?? null) : undefined;
+{{/if}}
+
+  useEffect(() => {
+    if (!appId) return;
+{{#if (ne auth "none")}}
+    if (userId === undefined) {
+      void initOneSignal(appId);
+      return;
+    }
+    syncOneSignalUser(appId, userId).catch((error: unknown) => {
+      console.error("OneSignal failed to sync the signed-in user", error);
+    });
+  }, [userId]);
+{{else}}
+    void initOneSignal(appId);
+  }, []);
+{{/if}}
+{{#if (and (includes addons "posthog") (ne auth "none"))}}
+
+  useEffect(() => {
+    if (userId !== undefined) syncPostHogUser(userId);
+  }, [userId]);
+{{/if}}
+
+  return null;
+}
+`],
+  ["addons/onesignal/solid/src/lib/onesignal-sync.ts.hbs", `{{#if (eq auth "better-auth")}}
+import { authClient } from "./auth-client";
+{{/if}}
+import { initOneSignal{{#if (eq auth "better-auth")}}, syncOneSignalUser{{#if (includes addons "posthog")}}, syncPostHogUser{{/if}}{{/if}} } from "./onesignal";
+{{#if (and (eq auth "better-auth") (includes addons "posthog"))}}
+import posthog from "posthog-js";
+{{/if}}
+
+// The app renders on the server too; push notifications only run in the browser.
+if (typeof window !== "undefined") {
+  // OneSignal stays disabled until VITE_ONESIGNAL_APP_ID is set.
+  initOneSignal(import.meta.env.VITE_ONESIGNAL_APP_ID);
+{{#if (eq auth "better-auth")}}
+
+  // Links push subscriptions to the signed-in user and unlinks them on sign-out.
+  authClient.$store.atoms.session?.subscribe(
+    ({ data, isPending }: { data: { user: { id: string } } | null; isPending: boolean }) => {
+      if (isPending) return;
+      const userId = data?.user.id ?? null;
+      syncOneSignalUser(userId);
+{{#if (includes addons "posthog")}}
+      syncPostHogUser(posthog, userId);
+{{/if}}
+    },
+  );
+{{/if}}
+}
+`],
+  ["addons/onesignal/svelte/src/lib/onesignal-sync.ts.hbs", `// Starts OneSignal web push in the browser. Imported from hooks.client.ts.
+import { PUBLIC_ONESIGNAL_APP_ID } from "$app/env/public";
+{{#if (eq auth "better-auth")}}
+import { authClient } from "#lib/auth-client.ts";
+{{/if}}
+import { initOneSignal{{#if (eq auth "better-auth")}}, syncOneSignalUser{{#if (includes addons "posthog")}}, syncPostHogUser{{/if}}{{/if}} } from "#lib/onesignal.ts";
+{{#if (and (eq auth "better-auth") (includes addons "posthog"))}}
+import posthog from "posthog-js";
+{{/if}}
+
+// OneSignal stays disabled until PUBLIC_ONESIGNAL_APP_ID is set.
+initOneSignal(PUBLIC_ONESIGNAL_APP_ID);
+{{#if (eq auth "better-auth")}}
+
+// Links push subscriptions to the signed-in user and unlinks them on sign-out.
+authClient.useSession().subscribe(({ data, isPending }) => {
+  if (isPending) return;
+  const userId = data?.user.id ?? null;
+  syncOneSignalUser(userId);
+{{#if (includes addons "posthog")}}
+  syncPostHogUser(posthog, userId);
+{{/if}}
+});
+{{/if}}
+`],
+  ["addons/onesignal/web-sdk/onesignal.ts.hbs", `// Loads the OneSignal v16 web SDK and links push subscriptions to the signed-in user.
+// https://documentation.onesignal.com/docs/en/web-push-custom-code-setup
+
+type OneSignalSdk = {
+  init(options: { appId: string; allowLocalhostAsSecureOrigin?: boolean }): Promise<void>;
+  login(externalId: string): Promise<void>;
+  logout(): Promise<void>;
+  User: { externalId?: string | null };
+};
+
+declare global {
+  interface Window {
+    OneSignalDeferred?: ((oneSignal: OneSignalSdk) => void | Promise<void>)[];
+  }
+}
+
+const SDK_URL = "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js";
+
+let started = false;
+
+/** Loads the SDK once. OneSignal stays disabled until the app ID is set. */
+export function initOneSignal(appId: string | undefined) {
+  if (started || !appId || typeof window === "undefined") return;
+  started = true;
+
+  window.OneSignalDeferred ??= [];
+  window.OneSignalDeferred.push((oneSignal) =>
+    oneSignal.init({ appId, allowLocalhostAsSecureOrigin: location.hostname === "localhost" }),
+  );
+
+  const script = document.createElement("script");
+  script.src = SDK_URL;
+  script.defer = true;
+  document.head.append(script);
+}
+
+/**
+ * Links this browser's push subscription to the signed-in user, so the backend
+ * can target them by external_id, and unlinks it on sign-out.
+ */
+export function syncOneSignalUser(userId: string | null) {
+  if (!started) return;
+  window.OneSignalDeferred?.push(async (oneSignal) => {
+    const externalId = oneSignal.User.externalId;
+    if (userId && externalId !== userId) await oneSignal.login(userId);
+    else if (!userId && externalId) await oneSignal.logout();
+  });
+}
+{{#if (includes addons "posthog")}}
+
+type PostHogClient = {
+  __loaded?: boolean;
+  get_distinct_id(): string;
+  get_property(name: string): unknown;
+  identify(distinctId: string): void;
+  reset(): void;
+};
+
+/** Identifies the signed-in user in PostHog and resets it on sign-out. */
+export function syncPostHogUser(posthog: PostHogClient | undefined, userId: string | null) {
+  if (!posthog?.__loaded) return;
+  if (userId && posthog.get_distinct_id() !== userId) posthog.identify(userId);
+  else if (!userId && posthog.get_property("$user_state") === "identified") posthog.reset();
+}
+{{/if}}
+`],
+  ["addons/onesignal/worker/OneSignalSDKWorker.js", `// OneSignal's web push service worker. It must be served from the site root.
+// https://documentation.onesignal.com/docs/en/onesignal-service-worker
+importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");
+`],
+  ["addons/posthog/astro/src/components/PostHog.astro.hbs", `---
+// Loads PostHog in the browser. Rendered from the <head> of Layout.astro.
+---
+
+<script>
+  import posthog from "posthog-js";
+
+  const token = import.meta.env.PUBLIC_POSTHOG_PROJECT_TOKEN;
+
+  // PostHog stays disabled until PUBLIC_POSTHOG_PROJECT_TOKEN is set.
+  if (token && !posthog.__loaded) {
+    posthog.init(token, {
+      api_host: import.meta.env.PUBLIC_POSTHOG_HOST,
+      defaults: "2026-08-30",
+    });
+  }
+</script>
+`],
+  ["addons/posthog/vite-react/src/lib/posthog.ts.hbs", `import posthog from "posthog-js";
+
+const token = import.meta.env.VITE_POSTHOG_PROJECT_TOKEN;
+
+// PostHog runs in the browser only and stays disabled until VITE_POSTHOG_PROJECT_TOKEN is set.
+if (typeof window !== "undefined" && token) {
+  posthog.init(token, {
+    api_host: import.meta.env.VITE_POSTHOG_HOST,
+    defaults: "2026-08-30",
+  });
+}
+
+export { posthog };
 `],
   ["addons/pwa/apps/web/next/public/favicon/apple-touch-icon.png", `[Binary file]`],
   ["addons/pwa/apps/web/next/public/favicon/favicon-96x96.png", `[Binary file]`],
@@ -817,6 +1891,385 @@ export default defineConfig({
   preset,
   images: ["public/logo.png"],
 });
+`],
+  ["addons/sentry/astro/sentry.client.config.ts.hbs", `import * as Sentry from "@sentry/astro";
+
+// Sentry stays disabled until PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: import.meta.env.PUBLIC_SENTRY_DSN,
+  integrations: [Sentry.browserTracingIntegration(), Sentry.replayIntegration()],
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+  // Record 10% of sessions, and every session that hits an error.
+  replaysSessionSampleRate: 0.1,
+  replaysOnErrorSampleRate: 1.0,
+});
+`],
+  ["addons/sentry/astro/sentry.server.config.ts.hbs", `import * as Sentry from "@sentry/astro";
+
+// Sentry stays disabled until PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: import.meta.env.PUBLIC_SENTRY_DSN,
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+});
+`],
+  ["addons/sentry/next-cloudflare/worker.ts.hbs", `// tsconfig.json excludes this file: \`.open-next/worker.js\` exists only after
+// \`opennextjs-cloudflare build\`, and it is the generated OpenNext Worker.
+import * as Sentry from "@sentry/nextjs/cloudflare";
+import handler from "./.open-next/worker.js";
+
+// The Cloudflare Worker entry: wraps the OpenNext handler so Sentry traces every request.
+// Sentry stays disabled until the NEXT_PUBLIC_SENTRY_DSN binding is set.
+export default Sentry.withSentry(
+  (env: Env) => ({
+    dsn: env.NEXT_PUBLIC_SENTRY_DSN,
+    // Sample 10% of traces; raise it while debugging.
+    tracesSampleRate: 0.1,
+  }),
+  handler,
+);
+`],
+  ["addons/sentry/next/src/app/global-error.tsx.hbs", `"use client";
+
+import * as Sentry from "@sentry/nextjs";
+import NextError from "next/error";
+import { useEffect } from "react";
+
+// Reports errors thrown while rendering the root layout.
+export default function GlobalError({ error }: { error: Error & { digest?: string } }) {
+  useEffect(() => {
+    Sentry.captureException(error);
+  }, [error]);
+
+  return (
+    <html lang="en">
+      <body>
+        {/* Next.js has no status code for App Router errors, so render the generic page. */}
+        <NextError statusCode={0} />
+      </body>
+    </html>
+  );
+}
+`],
+  ["addons/sentry/next/src/instrumentation.ts.hbs", `import * as Sentry from "@sentry/nextjs";
+{{#if (or (includes addons "evlog") (includes addons "axiom"))}}
+import { defineNodeInstrumentation } from "evlog/next/instrumentation";
+
+// Next.js loads one instrumentation file, so evlog's hooks run from here too.
+const evlog = defineNodeInstrumentation(() => import("./lib/evlog"));
+{{/if}}
+
+export async function register() {
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    await import("./sentry.server.config");
+  }
+
+  if (process.env.NEXT_RUNTIME === "edge") {
+    await import("./sentry.edge.config");
+  }
+{{#if (or (includes addons "evlog") (includes addons "axiom"))}}
+
+  await evlog.register();
+{{/if}}
+}
+
+// Captures errors from Server Components, route handlers, and proxies.
+{{#if (or (includes addons "evlog") (includes addons "axiom"))}}
+export const onRequestError: typeof evlog.onRequestError = async (...args) => {
+  Sentry.captureRequestError(...args);
+  await evlog.onRequestError(...args);
+};
+{{else}}
+export const onRequestError = Sentry.captureRequestError;
+{{/if}}
+`],
+  ["addons/sentry/next/src/sentry.edge.config.ts.hbs", `// Sentry setup for the Next.js edge runtime, loaded from instrumentation.ts.
+import * as Sentry from "@sentry/nextjs";
+
+// Sentry stays disabled until NEXT_PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+});
+`],
+  ["addons/sentry/next/src/sentry.server.config.ts.hbs", `// Sentry setup for the Next.js server runtime, loaded from instrumentation.ts.
+import * as Sentry from "@sentry/nextjs";
+
+// Sentry stays disabled until NEXT_PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+});
+`],
+  ["addons/sentry/nuxt-cloudflare/sentry.cloudflare.config.ts.hbs", `import { defineCloudflareOptions } from "@sentry/cloudflare";
+
+// Sentry setup for the Cloudflare Worker; @sentry/nuxt wraps the Worker entry with it.
+// \`nuxt dev\` runs on Node.js and uses sentry.server.config.ts instead.
+// Sentry stays disabled until the NUXT_PUBLIC_SENTRY_DSN binding is set.
+export default defineCloudflareOptions((env: Env) => ({
+  dsn: env.NUXT_PUBLIC_SENTRY_DSN,
+  // Sample 10% of traces; raise it while debugging.
+  tracesSampleRate: 0.1,
+}));
+`],
+  ["addons/sentry/nuxt/sentry.client.config.ts.hbs", `import * as Sentry from "@sentry/nuxt";
+
+// Sentry stays disabled until NUXT_PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: useRuntimeConfig().public.sentryDsn,
+  integrations: [Sentry.replayIntegration()],
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.dev ? 1.0 : 0.1,
+  // Record 10% of sessions, and every session that hits an error.
+  replaysSessionSampleRate: 0.1,
+  replaysOnErrorSampleRate: 1.0,
+});
+`],
+  ["addons/sentry/nuxt/sentry.server.config.ts.hbs", `import * as Sentry from "@sentry/nuxt";
+
+// Sentry stays disabled until NUXT_PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: process.env.NUXT_PUBLIC_SENTRY_DSN,
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+});
+`],
+  ["addons/sentry/server/src/instrument.ts.hbs", `{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+// Loaded before the app ({{#if (eq runtime "bun")}}\`bun --preload\`{{else}}\`node --import\`{{/if}}) so Sentry can instrument the server.
+{{else}}
+// Imported first from index.ts so Sentry initializes before the app is created.
+{{/if}}
+{{#if (eq backend "elysia")}}
+import * as Sentry from "@sentry/elysia";
+{{else if (eq backend "hono")}}
+// Import from @sentry/hono/node, not @sentry/node.
+import * as Sentry from "@sentry/hono/node";
+{{else if (eq runtime "bun")}}
+import * as Sentry from "@sentry/bun";
+{{else}}
+import * as Sentry from "@sentry/node";
+{{/if}}
+
+import { ENV } from "./env.server";
+
+// Sentry stays disabled until SENTRY_DSN is set.
+Sentry.init({
+  dsn: ENV.SENTRY_DSN,
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+});
+`],
+  ["addons/sentry/svelte/src/instrumentation.server.ts.hbs", `// SvelteKit loads this file before the rest of the server.
+import * as Sentry from "@sentry/sveltekit";
+import { PUBLIC_SENTRY_DSN } from "$app/env/public";
+
+// Sentry stays disabled until PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: PUBLIC_SENTRY_DSN,
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+});
+`],
+  ["addons/sentry/tanstack-start-cloudflare/src/server.ts.hbs", `import * as Sentry from "@sentry/cloudflare";
+import { wrapFetchWithSentry } from "@sentry/tanstackstart-react";
+import handler from "@tanstack/react-start/server-entry";
+
+// The Cloudflare Worker entry: starts Sentry and traces requests and server functions.
+// Sentry stays disabled until VITE_SENTRY_DSN is set.
+export default Sentry.withSentry(
+  () => ({
+    dsn: import.meta.env.VITE_SENTRY_DSN,
+    // Capture every trace in development; sample in production.
+    tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+  }),
+  wrapFetchWithSentry(handler),
+);
+`],
+  ["addons/sentry/tanstack-start/src/client.tsx.hbs", `// Sentry initialization must be imported first.
+import "./instrument.client";
+
+import { StartClient } from "@tanstack/react-start/client";
+import { StrictMode, startTransition } from "react";
+import { hydrateRoot } from "react-dom/client";
+
+startTransition(() => {
+  hydrateRoot(
+    document,
+    <StrictMode>
+      <StartClient />
+    </StrictMode>,
+  );
+});
+`],
+  ["addons/sentry/tanstack-start/src/instrument.client.ts.hbs", `import * as Sentry from "@sentry/tanstackstart-react";
+
+// Sentry stays disabled until VITE_SENTRY_DSN is set.
+Sentry.init({
+  dsn: import.meta.env.VITE_SENTRY_DSN,
+  integrations: [Sentry.replayIntegration()],
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+  // Record 10% of sessions, and every session that hits an error.
+  replaysSessionSampleRate: 0.1,
+  replaysOnErrorSampleRate: 1.0,
+});
+`],
+  ["addons/telemetry/next/src/instrumentation-client.ts.hbs", `// Runs in the browser before the app becomes interactive.
+// https://nextjs.org/docs/app/api-reference/file-conventions/instrumentation-client
+{{#if (includes addons "sentry")}}
+import * as Sentry from "@sentry/nextjs";
+{{/if}}
+{{#if (includes addons "posthog")}}
+import posthog from "posthog-js";
+{{/if}}
+{{#if (includes addons "sentry")}}
+
+// Sentry stays disabled until NEXT_PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  integrations: [Sentry.replayIntegration()],
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+  // Record 10% of sessions, and every session that hits an error.
+  replaysSessionSampleRate: 0.1,
+  replaysOnErrorSampleRate: 1.0,
+});
+
+// Instruments client-side navigations.
+export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
+{{/if}}
+{{#if (includes addons "posthog")}}
+
+const posthogToken = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
+
+// PostHog stays disabled until NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN is set.
+if (posthogToken) {
+  posthog.init(posthogToken, {
+    api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST,
+    defaults: "2026-08-30",
+  });
+}
+{{/if}}
+`],
+  ["addons/telemetry/react-router/src/entry.client.tsx.hbs", `{{#if (includes addons "sentry")}}
+import * as Sentry from "@sentry/react-router";
+{{/if}}
+{{#if (includes addons "posthog")}}
+import { PostHogProvider } from "@posthog/react";
+{{/if}}
+import { StrictMode, startTransition } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { HydratedRouter } from "react-router/dom";
+{{#if (includes addons "posthog")}}
+
+import { posthog } from "./lib/posthog";
+{{/if}}
+{{#if (includes addons "sentry")}}
+
+// Sentry stays disabled until VITE_SENTRY_DSN is set.
+Sentry.init({
+  dsn: import.meta.env.VITE_SENTRY_DSN,
+  integrations: [Sentry.reactRouterTracingIntegration(), Sentry.replayIntegration()],
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+  // Record 10% of sessions, and every session that hits an error.
+  replaysSessionSampleRate: 0.1,
+  replaysOnErrorSampleRate: 1.0,
+});
+{{/if}}
+
+startTransition(() => {
+  hydrateRoot(
+    document,
+{{#if (includes addons "posthog")}}
+    <PostHogProvider client={posthog}>
+      <StrictMode>
+        <HydratedRouter{{#if (includes addons "sentry")}} onError={Sentry.sentryOnError}{{/if}} />
+      </StrictMode>
+    </PostHogProvider>,
+{{else}}
+    <StrictMode>
+      <HydratedRouter{{#if (includes addons "sentry")}} onError={Sentry.sentryOnError}{{/if}} />
+    </StrictMode>,
+{{/if}}
+  );
+});
+`],
+  ["addons/telemetry/solid/src/lib/telemetry.ts.hbs", `{{#if (includes addons "sentry")}}
+// Solid 2 entry of the Solid SDK.
+import * as Sentry from "@sentry/solid/solid2";
+{{/if}}
+{{#if (includes addons "posthog")}}
+import posthog from "posthog-js";
+{{/if}}
+
+// The app renders on the server too; monitoring and analytics only run in the browser.
+if (typeof window !== "undefined") {
+{{#if (includes addons "sentry")}}
+  // Sentry stays disabled until VITE_SENTRY_DSN is set.
+  Sentry.init({
+    dsn: import.meta.env.VITE_SENTRY_DSN,
+    integrations: [Sentry.browserTracingIntegration(), Sentry.replayIntegration()],
+    // Capture every trace in development; sample in production.
+    tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+    // Record 10% of sessions, and every session that hits an error.
+    replaysSessionSampleRate: 0.1,
+    replaysOnErrorSampleRate: 1.0,
+  });
+{{/if}}
+{{#if (includes addons "posthog")}}
+
+  const posthogToken = import.meta.env.VITE_POSTHOG_PROJECT_TOKEN;
+  // PostHog stays disabled until VITE_POSTHOG_PROJECT_TOKEN is set.
+  if (posthogToken) {
+    posthog.init(posthogToken, {
+      api_host: import.meta.env.VITE_POSTHOG_HOST,
+      defaults: "2026-08-30",
+    });
+  }
+{{/if}}
+}
+`],
+  ["addons/telemetry/svelte/src/hooks.client.ts.hbs", `{{#if (includes addons "sentry")}}
+import * as Sentry from "@sentry/sveltekit";
+{{/if}}
+{{#if (includes addons "posthog")}}
+import posthog from "posthog-js";
+{{/if}}
+{{#if (or (includes addons "sentry") (includes addons "posthog"))}}
+import { {{#if (includes addons "posthog")}}PUBLIC_POSTHOG_HOST, PUBLIC_POSTHOG_PROJECT_TOKEN{{#if (includes addons "sentry")}}, {{/if}}{{/if}}{{#if (includes addons "sentry")}}PUBLIC_SENTRY_DSN{{/if}} } from "$app/env/public";
+{{/if}}
+{{#if (includes addons "onesignal")}}
+import "#lib/onesignal-sync.ts";
+{{/if}}
+{{#if (includes addons "sentry")}}
+
+// Sentry stays disabled until PUBLIC_SENTRY_DSN is set.
+Sentry.init({
+  dsn: PUBLIC_SENTRY_DSN,
+  integrations: [Sentry.replayIntegration()],
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+  // Record 10% of sessions, and every session that hits an error.
+  replaysSessionSampleRate: 0.1,
+  replaysOnErrorSampleRate: 1.0,
+});
+
+export const handleError = Sentry.handleErrorWithSentry();
+{{/if}}
+{{#if (includes addons "posthog")}}
+
+// PostHog stays disabled until PUBLIC_POSTHOG_PROJECT_TOKEN is set.
+if (PUBLIC_POSTHOG_PROJECT_TOKEN) {
+  posthog.init(PUBLIC_POSTHOG_PROJECT_TOKEN, {
+    api_host: PUBLIC_POSTHOG_HOST,
+    defaults: "2026-08-30",
+  });
+}
+{{/if}}
 `],
   ["addons/turnstile/astro/apps/web/src/components/Turnstile.astro.hbs", `{{#if (includes addons "turnstile")}}
 ---
@@ -4192,6 +5645,1987 @@ export const trpc = createTRPCOptionsProxy<AppRouter>({
 	queryClient,
 });
 {{/if}}
+`],
+  ["auth/better-auth/addons/react/alt-sign-in/base/src/components/auth/alternative-sign-in.tsx.hbs", `"use client";
+
+{{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp") (includes addons "auth-passkey"))}}
+import { useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+{{/if}}
+{{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp"))}}
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+{{/if}}
+{{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp") (includes addons "auth-passkey"))}}
+import { authClient } from "@/lib/auth-client";
+{{/if}}
+{{#if (includes addons "auth-social")}}
+import { SocialSignIn } from "./social-sign-in";
+{{/if}}
+
+{{#if (includes addons "auth-passkey")}}
+function PasskeySignIn() {
+  const [pending, setPending] = useState(false);
+
+  const signIn = async () => {
+    setPending(true);
+    const result = await authClient.signIn.passkey();
+    if (result?.error) {
+      toast.error(result.error.message || "Passkey sign-in failed");
+      setPending(false);
+      return;
+    }
+    window.location.assign("/dashboard");
+  };
+
+  return (
+    <Button type="button" variant="outline" className="w-full" disabled={pending} onClick={signIn}>
+      {pending ? "Waiting for passkey..." : "Sign in with a passkey"}
+    </Button>
+  );
+}
+{{/if}}
+
+{{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp"))}}
+function PasswordlessSignIn() {
+  const [email, setEmail] = useState("");
+  const [pending, setPending] = useState(false);
+{{#if (includes addons "auth-magic-link")}}
+  const [linkSent, setLinkSent] = useState(false);
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+  const [codeSent, setCodeSent] = useState(false);
+  const [code, setCode] = useState("");
+{{/if}}
+
+{{#if (includes addons "auth-magic-link")}}
+  const sendLink = async () => {
+    setPending(true);
+    const { error } = await authClient.signIn.magicLink({
+      email,
+      callbackURL: \`\${window.location.origin}/dashboard\`,
+      errorCallbackURL: \`\${window.location.origin}/login\`,
+    });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Could not send the sign-in link");
+      return;
+    }
+    setLinkSent(true);
+    toast.success("Check your inbox for a sign-in link");
+  };
+{{/if}}
+
+{{#if (includes addons "auth-email-otp")}}
+  const sendCode = async () => {
+    setPending(true);
+    const { error } = await authClient.emailOtp.sendVerificationOtp({ email, type: "sign-in" });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Could not send the code");
+      return;
+    }
+    setCodeSent(true);
+    toast.success("We emailed you a 6-digit code");
+  };
+
+  const verifyCode = async () => {
+    setPending(true);
+    const { error } = await authClient.signIn.emailOtp({ email, otp: code });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Invalid or expired code");
+      return;
+    }
+    window.location.assign("/dashboard");
+  };
+{{/if}}
+
+{{#if (includes addons "auth-magic-link")}}
+  if (linkSent) {
+    return (
+      <p className="text-muted-foreground text-center text-sm">
+        We sent a sign-in link to {email}. It expires in 10 minutes.
+      </p>
+    );
+  }
+{{/if}}
+
+  return (
+    <div className="space-y-2">
+      <Label htmlFor="passwordless-email">Sign in without a password</Label>
+      <Input
+        id="passwordless-email"
+        type="email"
+        placeholder="you@example.com"
+        value={email}
+        onChange={(event) => setEmail(event.target.value)}
+      />
+{{#if (includes addons "auth-email-otp")}}
+      {codeSent ? (
+        <div className="space-y-2">
+          <Input
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="6-digit code"
+            maxLength={6}
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+          />
+          <Button
+            type="button"
+            className="w-full"
+            disabled={pending || code.length !== 6}
+            onClick={verifyCode}
+          >
+            Verify code
+          </Button>
+        </div>
+      ) : null}
+{{/if}}
+      <div className="grid grid-cols-{{#if (and (includes addons "auth-magic-link") (includes addons "auth-email-otp"))}}2{{else}}1{{/if}} gap-2">
+{{#if (includes addons "auth-magic-link")}}
+        <Button type="button" variant="outline" disabled={pending || !email} onClick={sendLink}>
+          Email me a link
+        </Button>
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+        <Button type="button" variant="outline" disabled={pending || !email} onClick={sendCode}>
+          {codeSent ? "Resend code" : "Email me a code"}
+        </Button>
+{{/if}}
+      </div>
+    </div>
+  );
+}
+{{/if}}
+
+/** Sign-in methods besides email and password, shown under the sign-in form. */
+export function AlternativeSignIn() {
+  return (
+    <div className="mt-6 space-y-4">
+{{#if (includes addons "auth-passkey")}}
+      <PasskeySignIn />
+{{/if}}
+{{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp"))}}
+      <PasswordlessSignIn />
+{{/if}}
+{{#if (includes addons "auth-social")}}
+      <SocialSignIn />
+{{/if}}
+    </div>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/auth-admin/base/src/components/auth/admin-users.tsx.hbs", `"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { authClient } from "@/lib/auth-client";
+
+const PAGE_SIZE = 20;
+
+type AdminUser = {
+  id: string;
+  name: string;
+  email: string;
+  role?: string | null;
+  banned?: boolean | null;
+  banReason?: string | null;
+};
+
+async function report(
+  promise: Promise<{ error: { message?: string } | null }>,
+  success: string,
+): Promise<boolean> {
+  const { error } = await promise;
+  if (error) {
+    toast.error(error.message || "Something went wrong");
+    return false;
+  }
+  toast.success(success);
+  return true;
+}
+
+/** Admin console: search users, change roles, ban, and impersonate. Requires the admin role. */
+export function AdminUsers() {
+  const { data: session, isPending } = authClient.useSession();
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
+  const [search, setSearch] = useState("");
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const isAdmin = session?.user.role?.split(",").includes("admin") ?? false;
+
+  const load = useCallback(async () => {
+    const { data, error } = await authClient.admin.listUsers({
+      query: {
+        limit: PAGE_SIZE,
+        offset: page * PAGE_SIZE,
+        sortBy: "createdAt",
+        sortDirection: "desc",
+        ...(search ? { searchValue: search, searchField: "email", searchOperator: "contains" } : {}),
+      },
+    });
+    if (error) {
+      setLoadError(error.message || "Could not load users");
+      return;
+    }
+    setLoadError(null);
+    setUsers(data.users);
+    setTotal(data.total);
+  }, [page, search]);
+
+  useEffect(() => {
+    if (isAdmin) load();
+  }, [isAdmin, load]);
+
+  if (isPending) {
+    return <p className="text-muted-foreground p-6">Loading...</p>;
+  }
+
+  if (!session) {
+    return (
+      <div className="p-6">
+        <a href="/login" className="underline-offset-4 hover:underline">
+          Sign in
+        </a>
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
+    return (
+      <div className="p-6">
+        <h1 className="mb-2 text-2xl font-bold">Admin</h1>
+        <p className="text-muted-foreground">
+          This page needs the admin role. Add your email to ADMIN_EMAILS before signing up, or ask
+          an existing admin to promote you.
+        </p>
+      </div>
+    );
+  }
+
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  return (
+    <div className="mx-auto w-full max-w-4xl space-y-4 p-6">
+      <h1 className="text-2xl font-bold">Users</h1>
+      <Input
+        placeholder="Search by email"
+        value={search}
+        onChange={(event) => {
+          setPage(0);
+          setSearch(event.target.value);
+        }}
+      />
+      {loadError ? <p className="text-destructive text-sm">{loadError}</p> : null}
+      <ul className="divide-y border">
+        {users.map((user) => {
+          const isSelf = user.id === session.user.id;
+          const userIsAdmin = user.role?.split(",").includes("admin") ?? false;
+          return (
+            <li key={user.id} className="flex flex-wrap items-center justify-between gap-2 p-2 text-sm">
+              <span>
+                {user.name} <span className="text-muted-foreground">{user.email}</span>
+                {user.banned ? <span className="text-destructive"> (banned)</span> : null}
+              </span>
+              {isSelf ? (
+                <span className="text-muted-foreground">you</span>
+              ) : (
+                <span className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={async () => {
+                      const ok = await report(
+                        authClient.admin.setRole({
+                          userId: user.id,
+                          role: userIsAdmin ? "user" : "admin",
+                        }),
+                        userIsAdmin ? "Admin role removed" : "Promoted to admin",
+                      );
+                      if (ok) load();
+                    }}
+                  >
+                    {userIsAdmin ? "Make user" : "Make admin"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={async () => {
+                      const ok = user.banned
+                        ? await report(authClient.admin.unbanUser({ userId: user.id }), "User unbanned")
+                        : await report(
+                            authClient.admin.banUser({ userId: user.id, banReason: "Banned by an admin" }),
+                            "User banned and signed out",
+                          );
+                      if (ok) load();
+                    }}
+                  >
+                    {user.banned ? "Unban" : "Ban"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={Boolean(user.banned)}
+                    onClick={async () => {
+                      const ok = await report(
+                        authClient.admin.impersonateUser({ userId: user.id }),
+                        \`Signed in as \${user.email}\`,
+                      );
+                      if (ok) window.location.assign("/dashboard");
+                    }}
+                  >
+                    Impersonate
+                  </Button>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex items-center justify-between text-sm">
+        <span className="text-muted-foreground">
+          {total} users, page {page + 1} of {pages}
+        </span>
+        <span className="flex gap-2">
+          <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>
+            Previous
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={page + 1 >= pages}
+            onClick={() => setPage(page + 1)}
+          >
+            Next
+          </Button>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+`],
+  ["auth/better-auth/addons/react/auth-admin/next/src/app/admin/page.tsx.hbs", `import { AdminUsers } from "@/components/auth/admin-users";
+
+export default function AdminPage() {
+  return <AdminUsers />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-admin/react-router/src/routes/admin.tsx.hbs", `import { AdminUsers } from "@/components/auth/admin-users";
+
+export default function AdminRoute() {
+  return <AdminUsers />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-admin/tanstack-router/src/routes/admin.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { AdminUsers } from "@/components/auth/admin-users";
+
+export const Route = createFileRoute("/admin")({
+  component: AdminUsers,
+});
+`],
+  ["auth/better-auth/addons/react/auth-admin/tanstack-start/src/routes/admin.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { AdminUsers } from "@/components/auth/admin-users";
+
+export const Route = createFileRoute("/admin")({
+  component: AdminUsers,
+});
+`],
+  ["auth/better-auth/addons/react/auth-emails/base/src/components/auth/forgot-password-form.tsx.hbs", `"use client";
+
+import { type FormEvent, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { authClient } from "@/lib/auth-client";
+{{#if (includes addons "recaptcha")}}
+import { RecaptchaWidget } from "./recaptcha-widget";
+{{/if}}
+
+export function ForgotPasswordForm() {
+  const [email, setEmail] = useState("");
+  const [pending, setPending] = useState(false);
+  const [sent, setSent] = useState(false);
+{{#if (includes addons "recaptcha")}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+{{/if}}
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPending(true);
+    const { error } = await authClient.requestPasswordReset(
+      { email, redirectTo: \`\${window.location.origin}/reset-password\` },
+{{#if (includes addons "recaptcha")}}
+      { headers: captchaToken ? { "x-captcha-response": captchaToken } : {} },
+{{/if}}
+    );
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Could not send the reset email");
+{{#if (includes addons "recaptcha")}}
+      setCaptchaResetKey((key) => key + 1);
+{{/if}}
+      return;
+    }
+    // The response is the same whether or not the account exists.
+    setSent(true);
+  };
+
+  return (
+    <div className="mx-auto mt-10 w-full max-w-md p-6">
+      <h1 className="mb-2 text-center text-3xl font-bold">Forgot password</h1>
+      {sent ? (
+        <p className="text-muted-foreground text-center">
+          If an account exists for {email}, a reset link is on its way. It expires in one hour.
+        </p>
+      ) : (
+        <form onSubmit={submit} className="space-y-4">
+          <p className="text-muted-foreground text-center text-sm">
+            Enter your email and we will send you a link to choose a new password.
+          </p>
+          <div className="space-y-2">
+            <Label htmlFor="email">Email</Label>
+            <Input
+              id="email"
+              type="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          </div>
+{{#if (includes addons "recaptcha")}}
+          <RecaptchaWidget
+            siteKey={ {{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!{{else}}import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""{{/if}} }
+            action="forgot-password"
+            onToken={setCaptchaToken}
+            resetKey={captchaResetKey}
+          />
+{{/if}}
+          <Button
+            type="submit"
+            className="w-full"
+{{#if (includes addons "recaptcha")}}
+            disabled={pending || !email || !captchaToken}
+{{else}}
+            disabled={pending || !email}
+{{/if}}
+          >
+            {pending ? "Sending..." : "Send reset link"}
+          </Button>
+        </form>
+      )}
+      <div className="mt-4 text-center">
+        <a href="/login" className="text-sm underline-offset-4 hover:underline">
+          Back to sign in
+        </a>
+      </div>
+    </div>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/auth-emails/base/src/components/auth/reset-password-form.tsx.hbs", `"use client";
+
+import { type FormEvent, useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { authClient } from "@/lib/auth-client";
+
+/** Landing page for the emailed reset link; Better Auth appends \`?token=\` or \`?error=\`. */
+export function ResetPasswordForm() {
+  const [token, setToken] = useState<string | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setToken(params.get("token"));
+    setLinkError(params.get("error"));
+    setReady(true);
+  }, []);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!token) return;
+    if (password.length < 8) {
+      toast.error("Password must be at least 8 characters");
+      return;
+    }
+    if (password !== confirm) {
+      toast.error("Passwords do not match");
+      return;
+    }
+    setPending(true);
+    const { error } = await authClient.resetPassword({ newPassword: password, token });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "This reset link is invalid or has expired");
+      return;
+    }
+    toast.success("Password updated. Sign in with your new password.");
+    window.location.assign("/login");
+  };
+
+  if (ready && (linkError || !token)) {
+    return (
+      <div className="mx-auto mt-10 w-full max-w-md p-6 text-center">
+        <h1 className="mb-2 text-3xl font-bold">Link expired</h1>
+        <p className="text-muted-foreground mb-4">This reset link is invalid or has expired.</p>
+        <a href="/forgot-password" className="underline-offset-4 hover:underline">
+          Request a new link
+        </a>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto mt-10 w-full max-w-md p-6">
+      <h1 className="mb-6 text-center text-3xl font-bold">Choose a new password</h1>
+      <form onSubmit={submit} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="password">New password</Label>
+          <Input
+            id="password"
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="confirm">Confirm password</Label>
+          <Input
+            id="confirm"
+            type="password"
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(event) => setConfirm(event.target.value)}
+          />
+        </div>
+        <Button type="submit" className="w-full" disabled={pending || !token}>
+          {pending ? "Saving..." : "Update password"}
+        </Button>
+      </form>
+      <p className="text-muted-foreground mt-4 text-center text-xs">
+        Updating your password signs you out on every other device.
+      </p>
+    </div>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/auth-emails/next/src/app/forgot-password/page.tsx.hbs", `import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
+
+export default function ForgotPasswordPage() {
+  return <ForgotPasswordForm />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-emails/next/src/app/reset-password/page.tsx.hbs", `import { ResetPasswordForm } from "@/components/auth/reset-password-form";
+
+export default function ResetPasswordPage() {
+  return <ResetPasswordForm />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-emails/react-router/src/routes/forgot-password.tsx.hbs", `import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
+
+export default function ForgotPasswordRoute() {
+  return <ForgotPasswordForm />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-emails/react-router/src/routes/reset-password.tsx.hbs", `import { ResetPasswordForm } from "@/components/auth/reset-password-form";
+
+export default function ResetPasswordRoute() {
+  return <ResetPasswordForm />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-emails/tanstack-router/src/routes/forgot-password.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
+
+export const Route = createFileRoute("/forgot-password")({
+  component: ForgotPasswordForm,
+});
+`],
+  ["auth/better-auth/addons/react/auth-emails/tanstack-router/src/routes/reset-password.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { ResetPasswordForm } from "@/components/auth/reset-password-form";
+
+export const Route = createFileRoute("/reset-password")({
+  component: ResetPasswordForm,
+});
+`],
+  ["auth/better-auth/addons/react/auth-emails/tanstack-start/src/routes/forgot-password.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
+
+export const Route = createFileRoute("/forgot-password")({
+  component: ForgotPasswordForm,
+});
+`],
+  ["auth/better-auth/addons/react/auth-emails/tanstack-start/src/routes/reset-password.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { ResetPasswordForm } from "@/components/auth/reset-password-form";
+
+export const Route = createFileRoute("/reset-password")({
+  component: ResetPasswordForm,
+});
+`],
+  ["auth/better-auth/addons/react/auth-organization/base/src/components/auth/accept-invitation.tsx.hbs", `"use client";
+
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { authClient } from "@/lib/auth-client";
+
+type InvitationDetails = {
+  id: string;
+  email: string;
+  role: string;
+  status: string;
+  organizationName: string;
+  inviterEmail: string;
+};
+
+/** Landing page for the emailed invitation link. */
+export function AcceptInvitation({ invitationId }: { invitationId: string }) {
+  const { data: session, isPending } = authClient.useSession();
+  const [invitation, setInvitation] = useState<InvitationDetails | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    if (!session) return;
+    let cancelled = false;
+    authClient.organization
+      .getInvitation({ query: { id: invitationId } })
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error || !data) setLoadError(error?.message || "This invitation could not be found");
+        else setInvitation(data);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [invitationId, session]);
+
+  if (isPending) {
+    return <p className="text-muted-foreground p-6">Loading...</p>;
+  }
+
+  if (!session) {
+    return (
+      <div className="mx-auto mt-10 w-full max-w-md space-y-4 p-6 text-center">
+        <h1 className="text-2xl font-bold">You have been invited</h1>
+        <p className="text-muted-foreground">
+          Sign in or create an account with the invited email address, then open this invitation
+          link again to join.
+        </p>
+        <a href="/login" className="underline-offset-4 hover:underline">
+          Sign in or sign up
+        </a>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="mx-auto mt-10 w-full max-w-md p-6 text-center">
+        <h1 className="mb-2 text-2xl font-bold">Invitation unavailable</h1>
+        <p className="text-muted-foreground">{loadError}</p>
+        <p className="text-muted-foreground mt-2 text-sm">
+          Invitations expire after 7 days and only work for the invited email address
+          ({session.user.email} is signed in).
+        </p>
+      </div>
+    );
+  }
+
+  if (!invitation) {
+    return <p className="text-muted-foreground p-6">Loading invitation...</p>;
+  }
+
+  const respond = async (accept: boolean) => {
+    setPending(true);
+    const { error } = accept
+      ? await authClient.organization.acceptInvitation({ invitationId })
+      : await authClient.organization.rejectInvitation({ invitationId });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Could not update the invitation");
+      return;
+    }
+    if (accept) {
+      toast.success(\`You joined \${invitation.organizationName}\`);
+      window.location.assign("/organization");
+    } else {
+      toast.success("Invitation declined");
+      window.location.assign("/dashboard");
+    }
+  };
+
+  return (
+    <div className="mx-auto mt-10 w-full max-w-md space-y-4 p-6 text-center">
+      <h1 className="text-2xl font-bold">Join {invitation.organizationName}</h1>
+      <p className="text-muted-foreground">
+        {invitation.inviterEmail} invited you to join as {invitation.role}.
+      </p>
+      <div className="flex justify-center gap-2">
+        <Button disabled={pending} onClick={() => respond(true)}>
+          Accept
+        </Button>
+        <Button variant="outline" disabled={pending} onClick={() => respond(false)}>
+          Decline
+        </Button>
+      </div>
+    </div>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/auth-organization/base/src/components/auth/organization-settings.tsx.hbs", `"use client";
+
+import { type FormEvent, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { authClient } from "@/lib/auth-client";
+{{#if (hasOrgBilling addons payments)}}
+import { OrganizationBilling } from "./organization-billing";
+{{/if}}
+
+const ROLES = ["member", "admin", "owner"] as const;
+type Role = (typeof ROLES)[number];
+
+function slugify(name: string): string {
+  const base = name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+  return \`\${base || "org"}-\${Math.random().toString(36).slice(2, 6)}\`;
+}
+
+function hasRole(role: string, ...allowed: Role[]): boolean {
+  return role.split(",").some((value) => allowed.includes(value.trim() as Role));
+}
+
+async function report(
+  promise: Promise<{ error: { message?: string } | null }>,
+  success: string,
+): Promise<boolean> {
+  const { error } = await promise;
+  if (error) {
+    toast.error(error.message || "Something went wrong");
+    return false;
+  }
+  toast.success(success);
+  return true;
+}
+
+function CreateOrganization({ onCreated }: { onCreated: () => void }) {
+  const [name, setName] = useState("");
+  const [pending, setPending] = useState(false);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPending(true);
+    const ok = await report(
+      authClient.organization.create({ name: name.trim(), slug: slugify(name) }),
+      "Organization created",
+    );
+    setPending(false);
+    if (ok) {
+      setName("");
+      onCreated();
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-2 border p-4">
+      <h2 className="font-semibold">Create an organization</h2>
+      <Label htmlFor="organization-name">Name</Label>
+      <div className="flex gap-2">
+        <Input
+          id="organization-name"
+          placeholder="Acme Inc."
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <Button type="submit" disabled={pending || name.trim().length < 2}>
+          Create
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function InviteMember({ organizationId, onInvited }: { organizationId: string; onInvited: () => void }) {
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<Role>("member");
+  const [pending, setPending] = useState(false);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPending(true);
+    const ok = await report(
+      authClient.organization.inviteMember({ email: email.trim(), role, organizationId }),
+      \`Invitation sent to \${email}\`,
+    );
+    setPending(false);
+    if (ok) {
+      setEmail("");
+      onInvited();
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
+      <div className="min-w-56 flex-1 space-y-1">
+        <Label htmlFor="invite-email">Invite by email</Label>
+        <Input
+          id="invite-email"
+          type="email"
+          placeholder="teammate@example.com"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+      </div>
+      <select
+        aria-label="Role"
+        className="h-8 border bg-transparent px-2 text-sm"
+        value={role}
+        onChange={(event) => setRole(event.target.value as Role)}
+      >
+        {ROLES.map((value) => (
+          <option key={value} value={value}>
+            {value}
+          </option>
+        ))}
+      </select>
+      <Button type="submit" disabled={pending || !email}>
+        Send invite
+      </Button>
+    </form>
+  );
+}
+
+export function OrganizationSwitcher() {
+  const { data: organizations } = authClient.useListOrganizations();
+  const { data: active } = authClient.useActiveOrganization();
+
+  if (!organizations || organizations.length === 0) return null;
+
+  return (
+    <select
+      aria-label="Active organization"
+      className="h-8 border bg-transparent px-2 text-sm"
+      value={active?.id ?? ""}
+      onChange={async (event) => {
+        await report(
+          authClient.organization.setActive({ organizationId: event.target.value }),
+          "Switched organization",
+        );
+      }}
+    >
+      {!active ? <option value="">Select an organization</option> : null}
+      {organizations.map((organization) => (
+        <option key={organization.id} value={organization.id}>
+          {organization.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** Organization home: switch, create, manage members and invitations{{#if (hasOrgBilling addons payments)}}, and billing{{/if}}. */
+export function OrganizationSettings() {
+  const { data: session, isPending: sessionPending } = authClient.useSession();
+  const { data: organizations, refetch: refetchOrganizations } = authClient.useListOrganizations();
+  const { data: active, isPending: activePending, refetch } = authClient.useActiveOrganization();
+  const [showCreate, setShowCreate] = useState(false);
+
+  if (sessionPending || activePending) {
+    return <p className="text-muted-foreground p-6">Loading...</p>;
+  }
+
+  if (!session) {
+    return (
+      <div className="p-6">
+        <p className="mb-2">Sign in to manage your organizations.</p>
+        <a href="/login" className="underline-offset-4 hover:underline">
+          Sign in
+        </a>
+      </div>
+    );
+  }
+
+  const refresh = () => {
+    refetch();
+    refetchOrganizations();
+  };
+
+  if (!active) {
+    return (
+      <div className="mx-auto w-full max-w-2xl space-y-4 p-6">
+        <h1 className="text-2xl font-bold">Organizations</h1>
+        {organizations && organizations.length > 0 ? (
+          <div className="flex items-center gap-2">
+            <span className="text-sm">Choose an organization:</span>
+            <OrganizationSwitcher />
+          </div>
+        ) : (
+          <p className="text-muted-foreground">
+            Create an organization to invite your team{{#if (hasOrgBilling addons payments)}} and share a plan{{/if}}.
+          </p>
+        )}
+        <CreateOrganization onCreated={refresh} />
+      </div>
+    );
+  }
+
+  const currentMember = active.members.find((member) => member.userId === session.user.id);
+  const canManage = currentMember ? hasRole(currentMember.role, "owner", "admin") : false;
+  const isOwner = currentMember ? hasRole(currentMember.role, "owner") : false;
+  const pendingInvitations = active.invitations.filter(
+    (invitation) => invitation.status === "pending",
+  );
+
+  return (
+    <div className="mx-auto w-full max-w-3xl space-y-4 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-bold">{active.name}</h1>
+        <div className="flex items-center gap-2">
+          <OrganizationSwitcher />
+          <Button variant="outline" onClick={() => setShowCreate((value) => !value)}>
+            New organization
+          </Button>
+        </div>
+      </div>
+      {showCreate ? (
+        <CreateOrganization
+          onCreated={() => {
+            setShowCreate(false);
+            refresh();
+          }}
+        />
+      ) : null}
+
+{{#if (hasOrgBilling addons payments)}}
+      <OrganizationBilling organizationId={active.id} canManage={canManage} />
+
+{{/if}}
+      <section className="space-y-3 border p-4">
+        <h2 className="font-semibold">Members</h2>
+        <ul className="divide-y border">
+          {active.members.map((member) => (
+            <li key={member.id} className="flex flex-wrap items-center justify-between gap-2 p-2 text-sm">
+              <span>
+                {member.user.name} <span className="text-muted-foreground">{member.user.email}</span>
+              </span>
+              <span className="flex items-center gap-2">
+                {canManage && member.userId !== session.user.id ? (
+                  <>
+                    <select
+                      aria-label={\`Role for \${member.user.email}\`}
+                      className="h-7 border bg-transparent px-1 text-xs"
+                      value={member.role}
+                      disabled={hasRole(member.role, "owner") && !isOwner}
+                      onChange={async (event) => {
+                        const ok = await report(
+                          authClient.organization.updateMemberRole({
+                            memberId: member.id,
+                            role: event.target.value as Role,
+                            organizationId: active.id,
+                          }),
+                          "Role updated",
+                        );
+                        if (ok) refetch();
+                      }}
+                    >
+                      {ROLES.map((value) => (
+                        <option key={value} value={value} disabled={value === "owner" && !isOwner}>
+                          {value}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={hasRole(member.role, "owner") && !isOwner}
+                      onClick={async () => {
+                        const ok = await report(
+                          authClient.organization.removeMember({
+                            memberIdOrEmail: member.id,
+                            organizationId: active.id,
+                          }),
+                          "Member removed",
+                        );
+                        if (ok) refetch();
+                      }}
+                    >
+                      Remove
+                    </Button>
+                  </>
+                ) : (
+                  <span className="text-muted-foreground">{member.role}</span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {canManage ? <InviteMember organizationId={active.id} onInvited={refetch} /> : null}
+      </section>
+
+      {canManage && pendingInvitations.length > 0 ? (
+        <section className="space-y-3 border p-4">
+          <h2 className="font-semibold">Pending invitations</h2>
+          <ul className="divide-y border">
+            {pendingInvitations.map((invitation) => (
+              <li key={invitation.id} className="flex items-center justify-between gap-2 p-2 text-sm">
+                <span>
+                  {invitation.email} <span className="text-muted-foreground">as {invitation.role}</span>
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    const ok = await report(
+                      authClient.organization.cancelInvitation({ invitationId: invitation.id }),
+                      "Invitation canceled",
+                    );
+                    if (ok) refetch();
+                  }}
+                >
+                  Cancel
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {!isOwner ? (
+        <Button
+          variant="destructive"
+          onClick={async () => {
+            const ok = await report(
+              authClient.organization.leave({ organizationId: active.id }),
+              \`You left \${active.name}\`,
+            );
+            if (ok) refresh();
+          }}
+        >
+          Leave organization
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/auth-organization/next/src/app/accept-invitation/[id]/page.tsx.hbs", `import { AcceptInvitation } from "@/components/auth/accept-invitation";
+
+export default async function AcceptInvitationPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  return <AcceptInvitation invitationId={id} />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-organization/next/src/app/organization/page.tsx.hbs", `import { OrganizationSettings } from "@/components/auth/organization-settings";
+
+export default function OrganizationPage() {
+  return <OrganizationSettings />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-organization/react-router/src/routes/accept-invitation.$id.tsx.hbs", `import { useParams } from "react-router";
+
+import { AcceptInvitation } from "@/components/auth/accept-invitation";
+
+export default function AcceptInvitationRoute() {
+  const { id = "" } = useParams();
+  return <AcceptInvitation invitationId={id} />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-organization/react-router/src/routes/organization.tsx.hbs", `import { OrganizationSettings } from "@/components/auth/organization-settings";
+
+export default function OrganizationRoute() {
+  return <OrganizationSettings />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-organization/tanstack-router/src/routes/accept-invitation.$id.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { AcceptInvitation } from "@/components/auth/accept-invitation";
+
+export const Route = createFileRoute("/accept-invitation/$id")({
+  component: RouteComponent,
+});
+
+function RouteComponent() {
+  const { id } = Route.useParams();
+  return <AcceptInvitation invitationId={id} />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-organization/tanstack-router/src/routes/organization.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { OrganizationSettings } from "@/components/auth/organization-settings";
+
+export const Route = createFileRoute("/organization")({
+  component: OrganizationSettings,
+});
+`],
+  ["auth/better-auth/addons/react/auth-organization/tanstack-start/src/routes/accept-invitation.$id.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { AcceptInvitation } from "@/components/auth/accept-invitation";
+
+export const Route = createFileRoute("/accept-invitation/$id")({
+  component: RouteComponent,
+});
+
+function RouteComponent() {
+  const { id } = Route.useParams();
+  return <AcceptInvitation invitationId={id} />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-organization/tanstack-start/src/routes/organization.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { OrganizationSettings } from "@/components/auth/organization-settings";
+
+export const Route = createFileRoute("/organization")({
+  component: OrganizationSettings,
+});
+`],
+  ["auth/better-auth/addons/react/auth-passkey/base/src/components/auth/passkey-settings.tsx.hbs", `"use client";
+
+import { useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { authClient } from "@/lib/auth-client";
+
+/** Lists, registers, and removes the passkeys on the signed-in account. */
+export function PasskeySettings() {
+  const { data: passkeys, isPending, refetch } = authClient.useListPasskeys();
+  const [name, setName] = useState("");
+  const [pending, setPending] = useState(false);
+
+  const addPasskey = async () => {
+    setPending(true);
+    const result = await authClient.passkey.addPasskey({ name: name.trim() || undefined });
+    setPending(false);
+    if (result?.error) {
+      toast.error(result.error.message || "Could not add the passkey");
+      return;
+    }
+    setName("");
+    toast.success("Passkey added");
+    refetch();
+  };
+
+  const removePasskey = async (id: string) => {
+    const { error } = await authClient.passkey.deletePasskey({ id });
+    if (error) {
+      toast.error(error.message || "Could not remove the passkey");
+      return;
+    }
+    toast.success("Passkey removed");
+    refetch();
+  };
+
+  return (
+    <section className="space-y-4 border p-4">
+      <div>
+        <h2 className="font-semibold">Passkeys</h2>
+        <p className="text-muted-foreground text-sm">
+          Sign in with your fingerprint, face, or device PIN instead of a password.
+        </p>
+      </div>
+      {isPending ? (
+        <p className="text-muted-foreground text-sm">Loading passkeys...</p>
+      ) : passkeys && passkeys.length > 0 ? (
+        <ul className="divide-y border">
+          {passkeys.map((passkey) => (
+            <li key={passkey.id} className="flex items-center justify-between gap-2 p-2 text-sm">
+              <span>
+                {passkey.name || "Unnamed passkey"}
+                {passkey.createdAt ? (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    added {new Date(passkey.createdAt).toLocaleDateString()}
+                  </span>
+                ) : null}
+              </span>
+              <Button size="sm" variant="outline" onClick={() => removePasskey(passkey.id)}>
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-muted-foreground text-sm">No passkeys yet.</p>
+      )}
+      <div className="flex gap-2">
+        <Input
+          placeholder="Name, e.g. MacBook Touch ID"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <Button disabled={pending} onClick={addPasskey}>
+          {pending ? "Waiting..." : "Add passkey"}
+        </Button>
+      </div>
+    </section>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/auth-social/base/src/components/auth/social-sign-in.tsx.hbs", `"use client";
+
+import { useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { authClient } from "@/lib/auth-client";
+
+const PROVIDERS = [
+  { id: "google", label: "Google" },
+  { id: "github", label: "GitHub" },
+] as const;
+
+type Provider = (typeof PROVIDERS)[number]["id"];
+
+/** Google and GitHub sign-in. A provider stays unavailable until its client ID and secret are set. */
+export function SocialSignIn() {
+  const [pending, setPending] = useState<Provider | null>(null);
+
+  const signIn = async (provider: Provider) => {
+    setPending(provider);
+    const { error } = await authClient.signIn.social({
+      provider,
+      callbackURL: \`\${window.location.origin}/dashboard\`,
+      errorCallbackURL: \`\${window.location.origin}/login\`,
+    });
+    if (error) {
+      toast.error(error.message || \`\${provider} sign-in is not configured\`);
+      setPending(null);
+    }
+  };
+
+  return (
+    <div className="mt-6 space-y-2">
+      <p className="text-muted-foreground text-center text-xs uppercase">Or continue with</p>
+      <div className="grid grid-cols-2 gap-2">
+        {PROVIDERS.map((provider) => (
+          <Button
+            key={provider.id}
+            type="button"
+            variant="outline"
+            disabled={pending !== null}
+            onClick={() => signIn(provider.id)}
+          >
+            {pending === provider.id ? "Redirecting..." : provider.label}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/auth-two-factor/base/src/components/auth/two-factor-settings.tsx.hbs", `"use client";
+
+import { useState } from "react";
+import QRCode from "react-qr-code";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { authClient } from "@/lib/auth-client";
+
+type Enrollment = { totpURI: string; backupCodes: string[] };
+
+/** Enables TOTP two-factor authentication, shows backup codes, and turns it off again. */
+export function TwoFactorSettings({ enabled }: { enabled: boolean }) {
+  const [password, setPassword] = useState("");
+  const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
+  const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
+  const [code, setCode] = useState("");
+  const [pending, setPending] = useState(false);
+
+  const run = async (action: () => Promise<{ error: { message?: string } | null }>) => {
+    setPending(true);
+    const { error } = await action();
+    setPending(false);
+    if (error) toast.error(error.message || "Something went wrong");
+    return !error;
+  };
+
+  const startEnrollment = () =>
+    run(async () => {
+      const { data, error } = await authClient.twoFactor.enable({ password });
+      if (data && "totpURI" in data) setEnrollment(data);
+      return { error };
+    });
+
+  const confirmEnrollment = () =>
+    run(async () => {
+      const { error } = await authClient.twoFactor.verifyTotp({ code: code.trim() });
+      if (!error) {
+        toast.success("Two-factor authentication is on");
+        window.location.reload();
+      }
+      return { error };
+    });
+
+  const disable = () =>
+    run(async () => {
+      const { error } = await authClient.twoFactor.disable({ password });
+      if (!error) {
+        toast.success("Two-factor authentication is off");
+        window.location.reload();
+      }
+      return { error };
+    });
+
+  const regenerateBackupCodes = () =>
+    run(async () => {
+      const { data, error } = await authClient.twoFactor.generateBackupCodes({ password });
+      if (data) setBackupCodes(data.backupCodes);
+      return { error };
+    });
+
+  const codes = enrollment?.backupCodes ?? backupCodes;
+
+  return (
+    <section className="space-y-4 border p-4">
+      <div>
+        <h2 className="font-semibold">Two-factor authentication</h2>
+        <p className="text-muted-foreground text-sm">
+          {enabled
+            ? "Sign-in asks for a code from your authenticator app."
+            : "Protect your account with an authenticator app such as 1Password or Google Authenticator."}
+        </p>
+      </div>
+
+      {enrollment ? (
+        <div className="space-y-3">
+          <p className="text-sm">Scan this QR code with your authenticator app, then enter the code it shows.</p>
+          <div className="w-fit bg-white p-3">
+            <QRCode value={enrollment.totpURI} size={160} />
+          </div>
+          <Input
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="6-digit code"
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+          />
+          <Button disabled={pending || code.trim().length !== 6} onClick={confirmEnrollment}>
+            Confirm and turn on
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <Label htmlFor="two-factor-password">Confirm your password</Label>
+          <Input
+            id="two-factor-password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+          <div className="flex flex-wrap gap-2">
+            {enabled ? (
+              <>
+                <Button variant="outline" disabled={pending || !password} onClick={regenerateBackupCodes}>
+                  New backup codes
+                </Button>
+                <Button variant="destructive" disabled={pending || !password} onClick={disable}>
+                  Turn off
+                </Button>
+              </>
+            ) : (
+              <Button disabled={pending || !password} onClick={startEnrollment}>
+                Set up two-factor
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {codes ? (
+        <div className="space-y-2">
+          <p className="text-sm font-medium">
+            Backup codes. Store them somewhere safe; each one works once if you lose your device.
+          </p>
+          <ul className="grid grid-cols-2 gap-1 font-mono text-sm">
+            {codes.map((backupCode) => (
+              <li key={backupCode}>{backupCode}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/auth-two-factor/base/src/components/auth/two-factor-verify.tsx.hbs", `"use client";
+
+import { type FormEvent, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { authClient } from "@/lib/auth-client";
+
+/** Second sign-in step for accounts with two-factor authentication enabled. */
+export function TwoFactorVerify() {
+  const [code, setCode] = useState("");
+  const [useBackupCode, setUseBackupCode] = useState(false);
+  const [trustDevice, setTrustDevice] = useState(true);
+  const [pending, setPending] = useState(false);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPending(true);
+    const { error } = useBackupCode
+      ? await authClient.twoFactor.verifyBackupCode({ code: code.trim(), trustDevice })
+      : await authClient.twoFactor.verifyTotp({ code: code.trim(), trustDevice });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Invalid code");
+      return;
+    }
+    window.location.assign("/dashboard");
+  };
+
+  return (
+    <div className="mx-auto mt-10 w-full max-w-md p-6">
+      <h1 className="mb-2 text-center text-3xl font-bold">Two-factor authentication</h1>
+      <p className="text-muted-foreground mb-6 text-center text-sm">
+        {useBackupCode
+          ? "Enter one of your backup codes. Each code works once."
+          : "Enter the 6-digit code from your authenticator app."}
+      </p>
+      <form onSubmit={submit} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="code">{useBackupCode ? "Backup code" : "Authentication code"}</Label>
+          <Input
+            id="code"
+            autoFocus
+            autoComplete="one-time-code"
+            inputMode={useBackupCode ? "text" : "numeric"}
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+          />
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={trustDevice}
+            onChange={(event) => setTrustDevice(event.target.checked)}
+          />
+          Trust this device for 30 days
+        </label>
+        <Button type="submit" className="w-full" disabled={pending || !code}>
+          {pending ? "Verifying..." : "Verify"}
+        </Button>
+      </form>
+      <div className="mt-4 text-center">
+        <Button
+          variant="link"
+          onClick={() => {
+            setUseBackupCode((value) => !value);
+            setCode("");
+          }}
+        >
+          {useBackupCode ? "Use your authenticator app" : "Use a backup code"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/auth-two-factor/next/src/app/two-factor/page.tsx.hbs", `import { TwoFactorVerify } from "@/components/auth/two-factor-verify";
+
+export default function TwoFactorPage() {
+  return <TwoFactorVerify />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-two-factor/react-router/src/routes/two-factor.tsx.hbs", `import { TwoFactorVerify } from "@/components/auth/two-factor-verify";
+
+export default function TwoFactorRoute() {
+  return <TwoFactorVerify />;
+}
+`],
+  ["auth/better-auth/addons/react/auth-two-factor/tanstack-router/src/routes/two-factor.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { TwoFactorVerify } from "@/components/auth/two-factor-verify";
+
+export const Route = createFileRoute("/two-factor")({
+  component: TwoFactorVerify,
+});
+`],
+  ["auth/better-auth/addons/react/auth-two-factor/tanstack-start/src/routes/two-factor.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { TwoFactorVerify } from "@/components/auth/two-factor-verify";
+
+export const Route = createFileRoute("/two-factor")({
+  component: TwoFactorVerify,
+});
+`],
+  ["auth/better-auth/addons/react/org-billing/base/src/components/auth/organization-billing.tsx.hbs", `"use client";
+
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { authClient } from "@/lib/auth-client";
+import { PLANS, type PlanName } from "@/lib/plans";
+
+type ActiveSubscription = {
+  plan: string;
+  status: string;
+  periodEnd?: Date | string | null;
+  cancelAtPeriodEnd?: boolean | null;
+};
+
+const ACTIVE_STATUSES = ["active", "trialing"];
+
+/** The organization's Stripe plan. Owners and admins upgrade or open the billing portal. */
+export function OrganizationBilling({
+  organizationId,
+  canManage,
+}: {
+  organizationId: string;
+  canManage: boolean;
+}) {
+  const [subscription, setSubscription] = useState<ActiveSubscription | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    authClient.subscription
+      .list({ query: { referenceId: organizationId, customerType: "organization" } })
+      .then(({ data }) => {
+        if (cancelled) return;
+        setSubscription(
+          data?.find((item) => ACTIVE_STATUSES.includes(item.status)) ?? null,
+        );
+        setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [organizationId]);
+
+  const currentPlan: PlanName =
+    (PLANS.find((plan) => plan.name === subscription?.plan)?.name as PlanName | undefined) ??
+    "free";
+
+  const upgrade = async (plan: PlanName) => {
+    setPending(true);
+    const returnUrl = \`\${window.location.origin}/organization\`;
+    const { error } = await authClient.subscription.upgrade({
+      plan,
+      referenceId: organizationId,
+      customerType: "organization",
+      successUrl: returnUrl,
+      cancelUrl: returnUrl,
+    });
+    setPending(false);
+    if (error) toast.error(error.message || "Could not start checkout");
+  };
+
+  const openPortal = async () => {
+    setPending(true);
+    const { error } = await authClient.subscription.billingPortal({
+      referenceId: organizationId,
+      customerType: "organization",
+      returnUrl: \`\${window.location.origin}/organization\`,
+    });
+    setPending(false);
+    if (error) toast.error(error.message || "Could not open the billing portal");
+  };
+
+  return (
+    <section className="space-y-3 border p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-semibold">Plan</h2>
+          <p className="text-muted-foreground text-sm">
+            {loading
+              ? "Loading plan..."
+              : subscription?.cancelAtPeriodEnd && subscription.periodEnd
+                ? \`Cancels on \${new Date(subscription.periodEnd).toLocaleDateString()}\`
+                : "Plans apply to everyone in this organization."}
+          </p>
+        </div>
+        {canManage && subscription ? (
+          <Button variant="outline" disabled={pending} onClick={openPortal}>
+            Manage billing
+          </Button>
+        ) : null}
+      </div>
+      <div className="grid gap-2 sm:grid-cols-3">
+        {PLANS.map((plan) => {
+          const isCurrent = plan.name === currentPlan;
+          return (
+            <div key={plan.name} className={\`space-y-1 border p-3 \${isCurrent ? "border-primary" : ""}\`}>
+              <p className="font-medium">
+                {plan.label} {isCurrent ? <span className="text-muted-foreground text-xs">(current)</span> : null}
+              </p>
+              <p className="text-sm">{plan.price}</p>
+              <p className="text-muted-foreground text-xs">
+                {plan.description}. Up to {plan.members} members.
+              </p>
+              {canManage && !subscription && plan.name !== "free" ? (
+                <Button size="sm" className="mt-2" disabled={pending || loading} onClick={() => upgrade(plan.name)}>
+                  Upgrade
+                </Button>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+      {!canManage ? (
+        <p className="text-muted-foreground text-xs">Ask an owner or admin to change the plan.</p>
+      ) : null}
+    </section>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/org-billing/base/src/lib/plans.ts.hbs", `/**
+ * Plans shown in the billing UI. Names and member limits must match \`PLANS\` in
+ * packages/auth/src/plans.ts, which the server enforces; prices are display-only and come from
+ * the Stripe prices behind STRIPE_PRO_PRICE_ID and STRIPE_TEAM_PRICE_ID.
+ */
+export const PLANS = [
+  { name: "free", label: "Free", price: "$0", members: 3, description: "For trying things out" },
+  { name: "pro", label: "Pro", price: "$20 / month", members: 10, description: "For small teams" },
+  {
+    name: "team",
+    label: "Team",
+    price: "$99 / month",
+    members: 100,
+    description: "For growing organizations",
+  },
+] as const;
+
+export type PlanName = (typeof PLANS)[number]["name"];
+`],
+  ["auth/better-auth/addons/react/recaptcha/base/src/components/auth/recaptcha-widget.tsx.hbs", `"use client";
+
+import { useEffect, useRef } from "react";
+
+const RECAPTCHA_ONLOAD = "__onRecaptchaLoad";
+const RECAPTCHA_SCRIPT_SRC = \`https://www.google.com/recaptcha/api.js?render=explicit&onload=\${RECAPTCHA_ONLOAD}\`;
+
+type RecaptchaWidgetId = number;
+
+interface RecaptchaRenderOptions {
+  sitekey: string;
+  action?: string;
+  callback: (token: string) => void;
+  "expired-callback": () => void;
+  "error-callback": () => void;
+}
+
+interface RecaptchaApi {
+  render: (container: HTMLElement, options: RecaptchaRenderOptions) => RecaptchaWidgetId;
+  reset: (widgetId?: RecaptchaWidgetId) => void;
+}
+
+declare global {
+  interface Window {
+    grecaptcha?: RecaptchaApi;
+    __onRecaptchaLoad?: () => void;
+  }
+}
+
+interface RecaptchaWidgetProps {
+  siteKey: string;
+  action?: string;
+  onToken: (token: string | null) => void;
+  resetKey?: number;
+}
+
+let recaptchaScriptPromise: Promise<void> | null = null;
+
+function loadRecaptchaScript(): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  if (window.grecaptcha?.render) return Promise.resolve();
+  if (recaptchaScriptPromise) return recaptchaScriptPromise;
+
+  recaptchaScriptPromise = new Promise<void>((resolve, reject) => {
+    window[RECAPTCHA_ONLOAD] = () => resolve();
+    const script = document.createElement("script");
+    script.src = RECAPTCHA_SCRIPT_SRC;
+    script.async = true;
+    script.defer = true;
+    script.addEventListener("error", () => {
+      recaptchaScriptPromise = null;
+      reject(new Error("Failed to load the reCAPTCHA script"));
+    });
+    document.head.appendChild(script);
+  });
+
+  return recaptchaScriptPromise;
+}
+
+/**
+ * Google reCAPTCHA v2 checkbox. Better Auth's captcha plugin reads the token from the
+ * \`x-captcha-response\` header and verifies it with RECAPTCHA_SECRET_KEY.
+ */
+export function RecaptchaWidget({ siteKey, action, onToken, resetKey }: RecaptchaWidgetProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const widgetIdRef = useRef<RecaptchaWidgetId | null>(null);
+  const onTokenRef = useRef(onToken);
+  const previousResetKeyRef = useRef(resetKey);
+
+  useEffect(() => {
+    onTokenRef.current = onToken;
+  }, [onToken]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const container = containerRef.current;
+
+    loadRecaptchaScript()
+      .then(() => {
+        if (cancelled || !container || !window.grecaptcha) return;
+        // reCAPTCHA renders into an empty element only once per element.
+        const target = document.createElement("div");
+        container.replaceChildren(target);
+        widgetIdRef.current = window.grecaptcha.render(target, {
+          sitekey: siteKey,
+          action,
+          callback: (token) => onTokenRef.current(token),
+          "expired-callback": () => onTokenRef.current(null),
+          "error-callback": () => onTokenRef.current(null),
+        });
+      })
+      .catch(() => onTokenRef.current(null));
+
+    return () => {
+      cancelled = true;
+      widgetIdRef.current = null;
+      container?.replaceChildren();
+    };
+  }, [siteKey, action]);
+
+  useEffect(() => {
+    if (previousResetKeyRef.current === resetKey) return;
+    previousResetKeyRef.current = resetKey;
+    onTokenRef.current(null);
+    if (widgetIdRef.current !== null) window.grecaptcha?.reset(widgetIdRef.current);
+  }, [resetKey]);
+
+  return <div ref={containerRef} />;
+}
+`],
+  ["auth/better-auth/addons/react/settings/base/src/components/auth/account-settings.tsx.hbs", `"use client";
+
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { authClient } from "@/lib/auth-client";
+{{#if (includes addons "auth-passkey")}}
+import { PasskeySettings } from "./passkey-settings";
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+import { TwoFactorSettings } from "./two-factor-settings";
+{{/if}}
+
+function ProfileSection({ name: initialName }: { name: string }) {
+  const [name, setName] = useState(initialName);
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => setName(initialName), [initialName]);
+
+  const save = async () => {
+    setPending(true);
+    const { error } = await authClient.updateUser({ name: name.trim() });
+    setPending(false);
+    if (error) toast.error(error.message || "Could not update your profile");
+    else toast.success("Profile updated");
+  };
+
+  return (
+    <section className="space-y-2 border p-4">
+      <h2 className="font-semibold">Profile</h2>
+      <Label htmlFor="profile-name">Name</Label>
+      <div className="flex gap-2">
+        <Input id="profile-name" value={name} onChange={(event) => setName(event.target.value)} />
+        <Button disabled={pending || name.trim().length < 2} onClick={save}>
+          Save
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function PasswordSection() {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [pending, setPending] = useState(false);
+
+  const save = async () => {
+    setPending(true);
+    const { error } = await authClient.changePassword({
+      currentPassword,
+      newPassword,
+      revokeOtherSessions: true,
+    });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Could not change your password");
+      return;
+    }
+    setCurrentPassword("");
+    setNewPassword("");
+    toast.success("Password changed. Other devices were signed out.");
+  };
+
+  return (
+    <section className="space-y-2 border p-4">
+      <h2 className="font-semibold">Password</h2>
+      <Label htmlFor="current-password">Current password</Label>
+      <Input
+        id="current-password"
+        type="password"
+        autoComplete="current-password"
+        value={currentPassword}
+        onChange={(event) => setCurrentPassword(event.target.value)}
+      />
+      <Label htmlFor="new-password">New password</Label>
+      <Input
+        id="new-password"
+        type="password"
+        autoComplete="new-password"
+        value={newPassword}
+        onChange={(event) => setNewPassword(event.target.value)}
+      />
+      <Button disabled={pending || !currentPassword || newPassword.length < 8} onClick={save}>
+        Change password
+      </Button>
+    </section>
+  );
+}
+
+function SessionsSection() {
+  const [pending, setPending] = useState(false);
+
+  const signOutOthers = async () => {
+    setPending(true);
+    const { error } = await authClient.revokeOtherSessions();
+    setPending(false);
+    if (error) toast.error(error.message || "Could not sign out other devices");
+    else toast.success("Signed out on every other device");
+  };
+
+  return (
+    <section className="space-y-2 border p-4">
+      <h2 className="font-semibold">Sessions</h2>
+      <p className="text-muted-foreground text-sm">
+        Signed in somewhere you do not recognize? End every session except this one.
+      </p>
+      <Button variant="outline" disabled={pending} onClick={signOutOthers}>
+        Sign out other devices
+      </Button>
+    </section>
+  );
+}
+
+export function AccountSettings() {
+  const { data: session, isPending } = authClient.useSession();
+
+  if (isPending) {
+    return <p className="text-muted-foreground p-6">Loading...</p>;
+  }
+
+  if (!session) {
+    return (
+      <div className="p-6">
+        <p className="mb-2">Sign in to manage your account.</p>
+        <a href="/login" className="underline-offset-4 hover:underline">
+          Sign in
+        </a>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-2xl space-y-4 p-6">
+      <h1 className="text-2xl font-bold">Account settings</h1>
+      <ProfileSection name={session.user.name} />
+      <PasswordSection />
+{{#if (includes addons "auth-two-factor")}}
+      <TwoFactorSettings enabled={Boolean(session.user.twoFactorEnabled)} />
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+      <PasskeySettings />
+{{/if}}
+      <SessionsSection />
+    </div>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/settings/next/src/app/settings/page.tsx.hbs", `import { AccountSettings } from "@/components/auth/account-settings";
+
+export default function SettingsPage() {
+  return <AccountSettings />;
+}
+`],
+  ["auth/better-auth/addons/react/settings/react-router/src/routes/settings.tsx.hbs", `import { AccountSettings } from "@/components/auth/account-settings";
+
+export default function SettingsRoute() {
+  return <AccountSettings />;
+}
+`],
+  ["auth/better-auth/addons/react/settings/tanstack-router/src/routes/settings.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { AccountSettings } from "@/components/auth/account-settings";
+
+export const Route = createFileRoute("/settings")({
+  component: AccountSettings,
+});
+`],
+  ["auth/better-auth/addons/react/settings/tanstack-start/src/routes/settings.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { AccountSettings } from "@/components/auth/account-settings";
+
+export const Route = createFileRoute("/settings")({
+  component: AccountSettings,
+});
 `],
   ["auth/better-auth/client/solid/src/client.ts.hbs", `import { createAuthClient } from "better-auth/client";
 {{#if (eq payments "polar")}}
@@ -9792,6 +13226,233 @@ export function SignUp() {
   );
 }
 `],
+  ["auth/better-auth/server/addons/billing/src/plans.ts.hbs", `import type { AuthContext } from "better-auth";
+
+/**
+ * Plan catalog for organization billing. Stripe prices map to \`pro\` and \`team\` through
+ * STRIPE_PRO_PRICE_ID and STRIPE_TEAM_PRICE_ID; organizations without an active subscription
+ * get the \`free\` limits. Keep the web app's plan list in sync with these names.
+ */
+export type PlanName = "free" | "pro" | "team";
+
+export type PlanLimits = {
+  /** Members, including pending invitations, an organization can hold. */
+  members: number;
+  /** Example app-level quota; enforce it in your API with \`getActivePlan\`. */
+  projects: number;
+};
+
+export type Plan = {
+  name: PlanName;
+  label: string;
+  limits: PlanLimits;
+};
+
+export const PLANS = {
+  free: { name: "free", label: "Free", limits: { members: 3, projects: 3 } },
+  pro: { name: "pro", label: "Pro", limits: { members: 10, projects: 50 } },
+  team: { name: "team", label: "Team", limits: { members: 100, projects: 500 } },
+} as const satisfies Record<PlanName, Plan>;
+
+/** Subscription statuses that grant a plan's limits. */
+export const ACTIVE_SUBSCRIPTION_STATUSES: readonly string[] = ["active", "trialing"];
+
+function isPlanName(value: string): value is PlanName {
+  return Object.hasOwn(PLANS, value);
+}
+
+/** Owners and admins manage billing; a member can hold several comma-separated roles. */
+export function canManageBilling(role: string): boolean {
+  return role
+    .split(",")
+    .map((value) => value.trim())
+    .some((value) => value === "owner" || value === "admin");
+}
+
+/** Resolves the plan for an organization (or user) id from its Stripe subscriptions. */
+export async function getActivePlan(
+  adapter: Pick<AuthContext["adapter"], "findMany">,
+  referenceId: string,
+): Promise<Plan> {
+  const subscriptions = await adapter.findMany<{ plan: string; status: string }>({
+    model: "subscription",
+    where: [{ field: "referenceId", value: referenceId }],
+  });
+  const active = subscriptions.find((subscription) =>
+    ACTIVE_SUBSCRIPTION_STATUSES.includes(subscription.status),
+  );
+  return active && isPlanName(active.plan) ? PLANS[active.plan] : PLANS.free;
+}
+`],
+  ["auth/better-auth/server/addons/email/src/lib/email.ts.hbs", `{{#if (eq emailDeploy "ses")}}
+import { createSesEmailSender } from "@{{projectName}}/email";
+{{/if}}
+{{#if (eq emailRenderer "react-email")}}
+import { renderResetPasswordEmail, renderVerifyEmail } from "@{{projectName}}/email";
+{{/if}}
+
+export type AuthEmailConfig = {
+  /** Sender address, for example \`Acme <auth@acme.com>\`. */
+  EMAIL_FROM?: string;
+  /** Resend API key. Without a provider, development logs each email to the server console. */
+  RESEND_API_KEY?: string;
+};
+
+export type AuthEmail =
+  | { kind: "verify-email"; to: string; name: string; url: string }
+  | { kind: "reset-password"; to: string; name: string; url: string }
+  | { kind: "magic-link"; to: string; url: string }
+  | {
+      kind: "otp";
+      to: string;
+      otp: string;
+      purpose: "sign-in" | "email-verification" | "forget-password" | "change-email";
+    }
+  | {
+      kind: "invitation";
+      to: string;
+      url: string;
+      organizationName: string;
+      inviterName: string;
+    };
+
+type ComposedEmail = { subject: string; html: string; text: string };
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function layout(heading: string, body: string, action?: { label: string; url: string }): string {
+  const button = action
+    ? \`<p><a href="\${escapeHtml(action.url)}" style="display:inline-block;padding:10px 16px;background:#111;color:#fff;border-radius:6px;text-decoration:none">\${escapeHtml(action.label)}</a></p><p style="color:#666;font-size:12px">Or open this link: \${escapeHtml(action.url)}</p>\`
+    : "";
+  return \`<!doctype html><html><body style="font-family:system-ui,sans-serif;line-height:1.5;color:#111"><h1 style="font-size:20px">\${escapeHtml(heading)}</h1><p>\${escapeHtml(body)}</p>\${button}<p style="color:#666;font-size:12px">If you did not request this, you can ignore this email.</p></body></html>\`;
+}
+
+const OTP_SUBJECTS = {
+  "sign-in": "Your sign-in code",
+  "email-verification": "Your verification code",
+  "forget-password": "Your password reset code",
+  "change-email": "Your email change code",
+} as const;
+
+async function compose(email: AuthEmail): Promise<ComposedEmail> {
+  switch (email.kind) {
+    case "verify-email": {
+      const subject = "Verify your email address";
+{{#if (eq emailRenderer "react-email")}}
+      return { subject, ...(await renderVerifyEmail({ name: email.name, url: email.url })) };
+{{else}}
+      const body = \`Hi \${email.name}, confirm your email address to finish setting up your account.\`;
+      return {
+        subject,
+        html: layout(subject, body, { label: "Verify email", url: email.url }),
+        text: \`\${body}\\n\\n\${email.url}\`,
+      };
+{{/if}}
+    }
+    case "reset-password": {
+      const subject = "Reset your password";
+{{#if (eq emailRenderer "react-email")}}
+      return { subject, ...(await renderResetPasswordEmail({ name: email.name, url: email.url })) };
+{{else}}
+      const body = \`Hi \${email.name}, use the link below to choose a new password. It expires in one hour.\`;
+      return {
+        subject,
+        html: layout(subject, body, { label: "Reset password", url: email.url }),
+        text: \`\${body}\\n\\n\${email.url}\`,
+      };
+{{/if}}
+    }
+    case "magic-link": {
+      const subject = "Your sign-in link";
+      const body = "Use the link below to sign in. It expires in 10 minutes and works once.";
+      return {
+        subject,
+        html: layout(subject, body, { label: "Sign in", url: email.url }),
+        text: \`\${body}\\n\\n\${email.url}\`,
+      };
+    }
+    case "otp": {
+      const subject = OTP_SUBJECTS[email.purpose];
+      const body = \`Your code is \${email.otp}. It expires in 10 minutes.\`;
+      return { subject, html: layout(subject, body), text: body };
+    }
+    case "invitation": {
+      const subject = \`Join \${email.organizationName}\`;
+      const body = \`\${email.inviterName} invited you to join \${email.organizationName}.\`;
+      return {
+        subject,
+        html: layout(subject, body, { label: "Accept invitation", url: email.url }),
+        text: \`\${body}\\n\\n\${email.url}\`,
+      };
+    }
+  }
+}
+
+function isProduction(): boolean {
+  const runtime = globalThis as { process?: { env?: Record<string, string | undefined> } };
+  return runtime.process?.env?.NODE_ENV === "production";
+}
+
+async function sendWithResend(
+  config: AuthEmailConfig & { RESEND_API_KEY: string },
+  to: string,
+  message: ComposedEmail,
+): Promise<void> {
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: \`Bearer \${config.RESEND_API_KEY}\`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: config.EMAIL_FROM || "onboarding@resend.dev",
+      to: [to],
+      subject: message.subject,
+      html: message.html,
+      text: message.text,
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(\`Resend rejected the email (\${response.status}): \${await response.text()}\`);
+  }
+}
+
+/**
+ * Sends Better Auth email: verification, password reset, magic links, one-time codes, and
+ * organization invitations.
+{{#if (eq emailDeploy "ses")}}
+ * Amazon SES sends when \`EMAIL_FROM\` is set, then Resend when \`RESEND_API_KEY\` is set.
+{{else}}
+ * Resend sends when \`RESEND_API_KEY\` is set.
+{{/if}}
+ * Development falls back to logging the email; production refuses to drop it.
+ */
+export async function sendAuthEmail(config: AuthEmailConfig, email: AuthEmail): Promise<void> {
+  const message = await compose(email);
+{{#if (eq emailDeploy "ses")}}
+  if (config.EMAIL_FROM) {
+    await createSesEmailSender({ from: config.EMAIL_FROM }).send({ to: email.to, ...message });
+    return;
+  }
+{{/if}}
+  if (config.RESEND_API_KEY) {
+    await sendWithResend({ ...config, RESEND_API_KEY: config.RESEND_API_KEY }, email.to, message);
+    return;
+  }
+  if (isProduction()) {
+    throw new Error(
+      "No email provider is configured for auth email. Set RESEND_API_KEY{{#if (eq emailDeploy "ses")}} or EMAIL_FROM for SES{{/if}}.",
+    );
+  }
+  console.info(\`[auth email] \${message.subject} -> \${email.to}\\n\${message.text}\`);
+}
+`],
   ["auth/better-auth/server/base/_gitignore", `# dependencies (bun install)
 node_modules
 
@@ -9845,8 +13506,35 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
   "devDependencies": {}
 }`],
   ["auth/better-auth/server/base/src/index.ts.hbs", `import { betterAuth } from "better-auth";
-{{#if (includes addons "turnstile")}}
+{{#if (hasOrgBilling addons payments)}}
+import type { AuthContext } from "better-auth";
+{{/if}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { captcha } from "better-auth/plugins";
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+import { organization } from "better-auth/plugins/organization";
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+import { admin } from "better-auth/plugins/admin";
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+import { twoFactor } from "better-auth/plugins/two-factor";
+{{/if}}
+{{#if (includes addons "auth-magic-link")}}
+import { magicLink } from "better-auth/plugins/magic-link";
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+import { emailOTP } from "better-auth/plugins/email-otp";
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+import { passkey } from "@better-auth/passkey";
+{{/if}}
+{{#if (hasAuthEmail addons)}}
+import { sendAuthEmail, type AuthEmailConfig } from "./lib/email";
+{{/if}}
+{{#if (hasOrgBilling addons payments)}}
+import { canManageBilling, getActivePlan, PLANS } from "./plans";
 {{/if}}
 {{#if (eq orm "prisma")}}
 import { prismaAdapter } from "better-auth/adapters/prisma";
@@ -9924,7 +13612,24 @@ export type AuthConfig = {
 {{#if (includes addons "turnstile")}}
   TURNSTILE_SECRET_KEY: string;
 {{/if}}
-};
+{{#if (includes addons "recaptcha")}}
+  RECAPTCHA_SECRET_KEY: string;
+{{/if}}
+{{#if (includes addons "auth-social")}}
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  GITHUB_CLIENT_ID?: string;
+  GITHUB_CLIENT_SECRET?: string;
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+  /** Comma-separated emails that become admins when they sign up. */
+  ADMIN_EMAILS?: string;
+{{/if}}
+{{#if (hasOrgBilling addons payments)}}
+  STRIPE_PRO_PRICE_ID?: string;
+  STRIPE_TEAM_PRICE_ID?: string;
+{{/if}}
+}{{#if (hasAuthEmail addons)}} & AuthEmailConfig{{/if}};
 
 export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database: Database{{/if}}{{#if (ne backend "self")}}, desktopOrigins: readonly string[] = []{{/if}}) {
 {{#if (eq payments "stripe")}}
@@ -9947,7 +13652,27 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{#if (eq payments "commet")}}
   const commetClient = new Commet({ apiKey: env.COMMET_API_KEY });
 {{/if}}
+{{#if (or (includes addons "auth-organization") (includes addons "auth-passkey"))}}
+  /** Origin of the web app; invitation links point here and passkeys are bound to it. */
+  const appUrl = {{#if (eq backend "self")}}new URL(env.BETTER_AUTH_URL).origin{{else}}env.CORS_ORIGIN{{/if}};
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+  const adminEmails = new Set(
+    (env.ADMIN_EMAILS ?? "")
+      .split(",")
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean),
+  );
+{{/if}}
+{{#if (hasOrgBilling addons payments)}}
+  // Organization limits read subscriptions through the auth adapter once the instance exists.
+  let billingAdapter: Promise<Pick<AuthContext["adapter"], "findMany">> | undefined;
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+  const auth = betterAuth({
+{{else}}
   return betterAuth({
+{{/if}}
 {{#if (eq orm "prisma")}}
     database: prismaAdapter(database, {
       provider: "{{#if (eq database "postgres")}}postgresql{{else}}{{database}}{{/if}}",
@@ -9969,16 +13694,142 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
       "http://localhost:8081",
 {{/if}}
     ],
+{{#if (includes addons "auth-emails")}}
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification: true,
+      revokeSessionsOnPasswordReset: true,
+      resetPasswordTokenExpiresIn: 60 * 60,
+      sendResetPassword: async ({ user, url }) => {
+        await sendAuthEmail(env, {
+          kind: "reset-password",
+          to: user.email,
+          name: user.name,
+          url,
+        });
+      },
+    },
+{{else}}
     emailAndPassword: { enabled: true },
+{{/if}}
+{{#if (includes addons "auth-emails")}}
+    emailVerification: {
+      sendOnSignUp: true,
+      sendOnSignIn: true,
+      autoSignInAfterVerification: true,
+      expiresIn: 60 * 60 * 24,
+      sendVerificationEmail: async ({ user, url }) => {
+        await sendAuthEmail(env, {
+          kind: "verify-email",
+          to: user.email,
+          name: user.name,
+          url,
+        });
+      },
+    },
+{{/if}}
+{{#if (includes addons "auth-social")}}
+    socialProviders: {
+      ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+        ? {
+            google: {
+              clientId: env.GOOGLE_CLIENT_ID,
+              clientSecret: env.GOOGLE_CLIENT_SECRET,
+            },
+          }
+        : {}),
+      ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+        ? {
+            github: {
+              clientId: env.GITHUB_CLIENT_ID,
+              clientSecret: env.GITHUB_CLIENT_SECRET,
+            },
+          }
+        : {}),
+    },
+    account: {
+      accountLinking: {
+        enabled: true,
+        // Google and GitHub verify email ownership, so their accounts can link to an existing user.
+        trustedProviders: ["google", "github"],
+      },
+    },
+{{/if}}
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
-{{#if (ne backend "self")}}
+    session: {
+      expiresIn: 60 * 60 * 24 * 7,
+      updateAge: 60 * 60 * 24,
+      freshAge: 60 * 60 * 24,
+    },
+    // Rate limits apply in production. Better Auth already caps sign-in, sign-up, and reset
+    // requests (3 per 10s and 3 per 60s); these rules tighten the remaining sensitive endpoints.
+    rateLimit: {
+      window: 60,
+      max: 100,
+{{#if (ne database "none")}}
+      // Shared storage keeps limits consistent across serverless instances and replicas.
+      storage: "database",
+{{/if}}
+      customRules: {
+        "/get-session": false,
+{{#if (includes addons "auth-two-factor")}}
+        "/two-factor/*": { window: 60, max: 5 },
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+        "/sign-in/email-otp": { window: 60, max: 5 },
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+        "/organization/invite-member": { window: 60, max: 10 },
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+        "/passkey/*": { window: 60, max: 10 },
+{{/if}}
+      },
+    },
+{{#if (or (ne backend "self") (eq runtime "workers") (eq serverDeploy "cloudflare") (eq webDeploy "cloudflare"))}}
     advanced: {
+{{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}}
+      // Cloudflare sets cf-connecting-ip and strips client-supplied values.
+      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
+{{/if}}
+{{#if (ne backend "self")}}
       defaultCookieAttributes: {
         sameSite: "none",
         secure: true,
         httpOnly: true,
       },
+{{/if}}
+    },
+{{/if}}
+{{#if (or (includes addons "auth-admin") (includes addons "auth-organization"))}}
+    databaseHooks: {
+{{#if (includes addons "auth-admin")}}
+      user: {
+        create: {
+          before: async (user) => {
+            if (!adminEmails.has(user.email.toLowerCase())) return;
+            return { data: { ...user, role: "admin" } };
+          },
+        },
+      },
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+      session: {
+        create: {
+          // Start each session in the user's first organization so org-scoped APIs work right away.
+          before: async (session, ctx) => {
+            if (!ctx) return;
+            const membership = await ctx.context.adapter.findOne<{ organizationId: string }>({
+              model: "member",
+              where: [{ field: "userId", value: session.userId }],
+            });
+            if (!membership) return;
+            return { data: { ...session, activeOrganizationId: membership.organizationId } };
+          },
+        },
+      },
+{{/if}}
     },
 {{/if}}
     plugins: [
@@ -9987,6 +13838,78 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         provider: "cloudflare-turnstile",
         secretKey: env.TURNSTILE_SECRET_KEY,
         endpoints: ["/sign-in/email", "/sign-up/email"],
+      }),
+{{/if}}
+{{#if (includes addons "recaptcha")}}
+      captcha({
+        provider: "google-recaptcha",
+        secretKey: env.RECAPTCHA_SECRET_KEY,
+        endpoints: ["/sign-in/email", "/sign-up/email"{{#if (includes addons "auth-emails")}}, "/request-password-reset"{{/if}}],
+      }),
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+      admin({
+        defaultRole: "user",
+        adminRoles: ["admin"],
+        impersonationSessionDuration: 60 * 60,
+      }),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+      twoFactor({
+        issuer: "{{projectName}}",
+        backupCodeOptions: { amount: 10, length: 10 },
+      }),
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+      passkey({
+        rpID: new URL(appUrl).hostname,
+        rpName: "{{projectName}}",
+        origin: appUrl,
+      }),
+{{/if}}
+{{#if (includes addons "auth-magic-link")}}
+      magicLink({
+        expiresIn: 60 * 10,
+        sendMagicLink: async ({ email, url }) => {
+          await sendAuthEmail(env, { kind: "magic-link", to: email, url });
+        },
+      }),
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+      emailOTP({
+        otpLength: 6,
+        expiresIn: 60 * 10,
+        allowedAttempts: 5,
+        sendVerificationOTP: async ({ email, otp, type }) => {
+          await sendAuthEmail(env, { kind: "otp", to: email, otp, purpose: type });
+        },
+      }),
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+      organization({
+        creatorRole: "owner",
+        organizationLimit: 10,
+        invitationExpiresIn: 60 * 60 * 24 * 7,
+        cancelPendingInvitationsOnReInvite: true,
+        requireEmailVerificationOnInvitation: {{#if (includes addons "auth-emails")}}true{{else}}false{{/if}},
+{{#if (hasOrgBilling addons payments)}}
+        membershipLimit: async (_user, organization) => {
+          if (!billingAdapter) return PLANS.free.limits.members;
+          const plan = await getActivePlan(await billingAdapter, organization.id);
+          return plan.limits.members;
+        },
+{{else}}
+        membershipLimit: 100,
+{{/if}}
+        sendInvitationEmail: async ({ id, email, organization, inviter }) => {
+          await sendAuthEmail(env, {
+            kind: "invitation",
+            to: email,
+            url: \`\${appUrl}/accept-invitation/\${id}\`,
+            organizationName: organization.name,
+            inviterName: inviter.user.name,
+          });
+        },
       }),
 {{/if}}
 {{#if (eq payments "polar")}}
@@ -10008,6 +13931,38 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         stripeClient,
         stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET,
         createCustomerOnSignUp: true,
+{{#if (hasOrgBilling addons payments)}}
+        // Organizations own their Stripe customer, so a plan covers everyone in the workspace.
+        organization: { enabled: true },
+        subscription: {
+          enabled: true,
+          plans: [
+            {
+              name: PLANS.pro.name,
+              priceId: env.STRIPE_PRO_PRICE_ID ?? "price_...",
+              limits: PLANS.pro.limits,
+            },
+            {
+              name: PLANS.team.name,
+              priceId: env.STRIPE_TEAM_PRICE_ID ?? "price_...",
+              limits: PLANS.team.limits,
+            },
+          ],
+          authorizeReference: async ({ user, referenceId, action }, ctx) => {
+            if (referenceId === user.id) return true;
+            const membership = await ctx.context.adapter.findOne<{ role: string }>({
+              model: "member",
+              where: [
+                { field: "userId", value: user.id },
+                { field: "organizationId", value: referenceId },
+              ],
+            });
+            if (!membership) return false;
+            // Any member can see the plan; owners and admins change or pay for it.
+            return action === "list-subscription" || canManageBilling(membership.role);
+          },
+        },
+{{else}}
         subscription: {
           enabled: true,
           plans: [
@@ -10018,6 +13973,7 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
             },
           ],
         },
+{{/if}}
       }),
 {{/if}}
 {{#if (eq payments "autumn")}}
@@ -10077,6 +14033,12 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
     ],
   });
+{{#if (includes addons "auth-organization")}}
+{{#if (hasOrgBilling addons payments)}}
+  billingAdapter = auth.$context.then((context) => context.adapter);
+{{/if}}
+  return auth;
+{{/if}}
 }
 
 export type Session = ReturnType<typeof createAuth>["$Infer"]["Session"];
@@ -10108,6 +14070,10 @@ import {
   timestamp,
   boolean,
   index,
+  bigint,
+{{#if (or (includes addons "auth-two-factor") (includes addons "auth-passkey") (eq payments "stripe"))}}
+  int,
+{{/if}}
 } from "drizzle-orm/mysql-core";
 
 export const user = mysqlTable("user", {
@@ -10121,6 +14087,18 @@ export const user = mysqlTable("user", {
     .defaultNow()
     .$onUpdate(() => /* @__PURE__ */ new Date())
     .notNull(),
+{{#if (includes addons "auth-admin")}}
+  role: text("role"),
+  banned: boolean("banned").default(false),
+  banReason: text("ban_reason"),
+  banExpires: timestamp("ban_expires", { fsp: 3 }),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twoFactorEnabled: boolean("two_factor_enabled").default(false),
+{{/if}}
+{{#if (eq payments "stripe")}}
+  stripeCustomerId: text("stripe_customer_id"),
+{{/if}}
 });
 
 export const session = mysqlTable(
@@ -10138,6 +14116,12 @@ export const session = mysqlTable(
     userId: varchar("user_id", { length: 36 })
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+{{#if (includes addons "auth-organization")}}
+    activeOrganizationId: text("active_organization_id"),
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+    impersonatedBy: text("impersonated_by"),
+{{/if}}
   },
   (table) => [index("session_userId_idx").on(table.userId)],
 );
@@ -10182,8 +14166,158 @@ export const verification = mysqlTable(
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
 
+{{#if (includes addons "auth-organization")}}
+export const organization = mysqlTable("organization", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  slug: varchar("slug", { length: 255 }).notNull().unique(),
+  logo: text("logo"),
+  createdAt: timestamp("created_at", { fsp: 3 }).notNull(),
+  metadata: text("metadata"),
+{{#if (hasOrgBilling addons payments)}}
+  stripeCustomerId: text("stripe_customer_id"),
+{{/if}}
+});
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+export const member = mysqlTable(
+  "member",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    organizationId: varchar("organization_id", { length: 36 })
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    userId: varchar("user_id", { length: 36 })
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: varchar("role", { length: 255 }).default("member").notNull(),
+    createdAt: timestamp("created_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    index("member_organizationId_idx").on(table.organizationId),
+    index("member_userId_idx").on(table.userId),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+export const invitation = mysqlTable(
+  "invitation",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    organizationId: varchar("organization_id", { length: 36 })
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    email: varchar("email", { length: 255 }).notNull(),
+    role: varchar("role", { length: 255 }),
+    status: varchar("status", { length: 255 }).default("pending").notNull(),
+    expiresAt: timestamp("expires_at", { fsp: 3 }).notNull(),
+    createdAt: timestamp("created_at", { fsp: 3 }).defaultNow().notNull(),
+    inviterId: varchar("inviter_id", { length: 36 })
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    index("invitation_organizationId_idx").on(table.organizationId),
+    index("invitation_email_idx").on(table.email),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-two-factor")}}
+export const twoFactor = mysqlTable(
+  "two_factor",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    secret: varchar("secret", { length: 255 }).notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    userId: varchar("user_id", { length: 36 })
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    verified: boolean("verified").default(true),
+    failedVerificationCount: int("failed_verification_count").default(0),
+    lockedUntil: timestamp("locked_until", { fsp: 3 }),
+  },
+  (table) => [
+    index("twoFactor_secret_idx").on(table.secret),
+    index("twoFactor_userId_idx").on(table.userId),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-passkey")}}
+export const passkey = mysqlTable(
+  "passkey",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    name: text("name"),
+    publicKey: text("public_key").notNull(),
+    userId: varchar("user_id", { length: 36 })
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    credentialID: varchar("credential_id", { length: 255 }).notNull(),
+    counter: int("counter").notNull(),
+    deviceType: text("device_type").notNull(),
+    backedUp: boolean("backed_up").notNull(),
+    transports: text("transports"),
+    createdAt: timestamp("created_at", { fsp: 3 }),
+    aaguid: text("aaguid"),
+  },
+  (table) => [
+    index("passkey_userId_idx").on(table.userId),
+    index("passkey_credentialID_idx").on(table.credentialID),
+  ],
+);
+{{/if}}
+
+{{#if (eq payments "stripe")}}
+export const subscription = mysqlTable("subscription", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  plan: text("plan").notNull(),
+  referenceId: text("reference_id").notNull(),
+  stripeCustomerId: text("stripe_customer_id"),
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  status: text("status").default("incomplete").notNull(),
+  periodStart: timestamp("period_start", { fsp: 3 }),
+  periodEnd: timestamp("period_end", { fsp: 3 }),
+  trialStart: timestamp("trial_start", { fsp: 3 }),
+  trialEnd: timestamp("trial_end", { fsp: 3 }),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").default(false),
+  cancelAt: timestamp("cancel_at", { fsp: 3 }),
+  canceledAt: timestamp("canceled_at", { fsp: 3 }),
+  endedAt: timestamp("ended_at", { fsp: 3 }),
+  seats: int("seats"),
+  billingInterval: text("billing_interval"),
+  stripeScheduleId: text("stripe_schedule_id"),
+});
+{{/if}}
+
+export const rateLimit = mysqlTable("rate_limit", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  key: varchar("key", { length: 255 }).notNull().unique(),
+  count: int("count").notNull(),
+  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+});
+
 export const authRelations = defineRelationsPart(
-  { user, session, account, verification },
+  {
+    user,
+    session,
+    account,
+    verification,
+{{#if (includes addons "auth-organization")}}
+    organization,
+    member,
+    invitation,
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+    twoFactor,
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+    passkey,
+{{/if}}
+  },
   (r) => ({
     user: {
       sessions: r.many.session({
@@ -10194,6 +14328,28 @@ export const authRelations = defineRelationsPart(
         from: r.user.id,
         to: r.account.userId,
       }),
+{{#if (includes addons "auth-organization")}}
+      members: r.many.member({
+        from: r.user.id,
+        to: r.member.userId,
+      }),
+      invitations: r.many.invitation({
+        from: r.user.id,
+        to: r.invitation.inviterId,
+      }),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+      twoFactors: r.many.twoFactor({
+        from: r.user.id,
+        to: r.twoFactor.userId,
+      }),
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+      passkeys: r.many.passkey({
+        from: r.user.id,
+        to: r.passkey.userId,
+      }),
+{{/if}}
     },
     session: {
       user: r.one.user({
@@ -10207,11 +14363,69 @@ export const authRelations = defineRelationsPart(
         to: r.user.id,
       }),
     },
+{{#if (includes addons "auth-organization")}}
+    organization: {
+      members: r.many.member({
+        from: r.organization.id,
+        to: r.member.organizationId,
+      }),
+      invitations: r.many.invitation({
+        from: r.organization.id,
+        to: r.invitation.organizationId,
+      }),
+    },
+    member: {
+      organization: r.one.organization({
+        from: r.member.organizationId,
+        to: r.organization.id,
+      }),
+      user: r.one.user({
+        from: r.member.userId,
+        to: r.user.id,
+      }),
+    },
+    invitation: {
+      organization: r.one.organization({
+        from: r.invitation.organizationId,
+        to: r.organization.id,
+      }),
+      inviter: r.one.user({
+        from: r.invitation.inviterId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+    twoFactor: {
+      user: r.one.user({
+        from: r.twoFactor.userId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+    passkey: {
+      user: r.one.user({
+        from: r.passkey.userId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
   }),
 );
 `],
   ["auth/better-auth/server/db/drizzle/postgres/src/schema/auth.ts.hbs", `import { defineRelationsPart } from "drizzle-orm";
-import { pgTable, text, timestamp, boolean, index } from "drizzle-orm/pg-core";
+import {
+  pgTable,
+  text,
+  timestamp,
+  boolean,
+  index,
+  bigint,
+{{#if (or (includes addons "auth-two-factor") (includes addons "auth-passkey") (eq payments "stripe"))}}
+  integer,
+{{/if}}
+} from "drizzle-orm/pg-core";
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -10224,6 +14438,18 @@ export const user = pgTable("user", {
     .defaultNow()
     .$onUpdate(() => /* @__PURE__ */ new Date())
     .notNull(),
+{{#if (includes addons "auth-admin")}}
+  role: text("role"),
+  banned: boolean("banned").default(false),
+  banReason: text("ban_reason"),
+  banExpires: timestamp("ban_expires"),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twoFactorEnabled: boolean("two_factor_enabled").default(false),
+{{/if}}
+{{#if (eq payments "stripe")}}
+  stripeCustomerId: text("stripe_customer_id"),
+{{/if}}
 });
 
 export const session = pgTable(
@@ -10241,6 +14467,12 @@ export const session = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+{{#if (includes addons "auth-organization")}}
+    activeOrganizationId: text("active_organization_id"),
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+    impersonatedBy: text("impersonated_by"),
+{{/if}}
   },
   (table) => [index("session_userId_idx").on(table.userId)],
 );
@@ -10285,8 +14517,158 @@ export const verification = pgTable(
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
 
+{{#if (includes addons "auth-organization")}}
+export const organization = pgTable("organization", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  logo: text("logo"),
+  createdAt: timestamp("created_at").notNull(),
+  metadata: text("metadata"),
+{{#if (hasOrgBilling addons payments)}}
+  stripeCustomerId: text("stripe_customer_id"),
+{{/if}}
+});
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+export const member = pgTable(
+  "member",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role").default("member").notNull(),
+    createdAt: timestamp("created_at").notNull(),
+  },
+  (table) => [
+    index("member_organizationId_idx").on(table.organizationId),
+    index("member_userId_idx").on(table.userId),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+export const invitation = pgTable(
+  "invitation",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: text("role"),
+    status: text("status").default("pending").notNull(),
+    expiresAt: timestamp("expires_at").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    inviterId: text("inviter_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    index("invitation_organizationId_idx").on(table.organizationId),
+    index("invitation_email_idx").on(table.email),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-two-factor")}}
+export const twoFactor = pgTable(
+  "two_factor",
+  {
+    id: text("id").primaryKey(),
+    secret: text("secret").notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    verified: boolean("verified").default(true),
+    failedVerificationCount: integer("failed_verification_count").default(0),
+    lockedUntil: timestamp("locked_until"),
+  },
+  (table) => [
+    index("twoFactor_secret_idx").on(table.secret),
+    index("twoFactor_userId_idx").on(table.userId),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-passkey")}}
+export const passkey = pgTable(
+  "passkey",
+  {
+    id: text("id").primaryKey(),
+    name: text("name"),
+    publicKey: text("public_key").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    credentialID: text("credential_id").notNull(),
+    counter: integer("counter").notNull(),
+    deviceType: text("device_type").notNull(),
+    backedUp: boolean("backed_up").notNull(),
+    transports: text("transports"),
+    createdAt: timestamp("created_at"),
+    aaguid: text("aaguid"),
+  },
+  (table) => [
+    index("passkey_userId_idx").on(table.userId),
+    index("passkey_credentialID_idx").on(table.credentialID),
+  ],
+);
+{{/if}}
+
+{{#if (eq payments "stripe")}}
+export const subscription = pgTable("subscription", {
+  id: text("id").primaryKey(),
+  plan: text("plan").notNull(),
+  referenceId: text("reference_id").notNull(),
+  stripeCustomerId: text("stripe_customer_id"),
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  status: text("status").default("incomplete").notNull(),
+  periodStart: timestamp("period_start"),
+  periodEnd: timestamp("period_end"),
+  trialStart: timestamp("trial_start"),
+  trialEnd: timestamp("trial_end"),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").default(false),
+  cancelAt: timestamp("cancel_at"),
+  canceledAt: timestamp("canceled_at"),
+  endedAt: timestamp("ended_at"),
+  seats: integer("seats"),
+  billingInterval: text("billing_interval"),
+  stripeScheduleId: text("stripe_schedule_id"),
+});
+{{/if}}
+
+export const rateLimit = pgTable("rate_limit", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+});
+
 export const authRelations = defineRelationsPart(
-  { user, session, account, verification },
+  {
+    user,
+    session,
+    account,
+    verification,
+{{#if (includes addons "auth-organization")}}
+    organization,
+    member,
+    invitation,
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+    twoFactor,
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+    passkey,
+{{/if}}
+  },
   (r) => ({
     user: {
       sessions: r.many.session({
@@ -10297,6 +14679,28 @@ export const authRelations = defineRelationsPart(
         from: r.user.id,
         to: r.account.userId,
       }),
+{{#if (includes addons "auth-organization")}}
+      members: r.many.member({
+        from: r.user.id,
+        to: r.member.userId,
+      }),
+      invitations: r.many.invitation({
+        from: r.user.id,
+        to: r.invitation.inviterId,
+      }),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+      twoFactors: r.many.twoFactor({
+        from: r.user.id,
+        to: r.twoFactor.userId,
+      }),
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+      passkeys: r.many.passkey({
+        from: r.user.id,
+        to: r.passkey.userId,
+      }),
+{{/if}}
     },
     session: {
       user: r.one.user({
@@ -10310,6 +14714,54 @@ export const authRelations = defineRelationsPart(
         to: r.user.id,
       }),
     },
+{{#if (includes addons "auth-organization")}}
+    organization: {
+      members: r.many.member({
+        from: r.organization.id,
+        to: r.member.organizationId,
+      }),
+      invitations: r.many.invitation({
+        from: r.organization.id,
+        to: r.invitation.organizationId,
+      }),
+    },
+    member: {
+      organization: r.one.organization({
+        from: r.member.organizationId,
+        to: r.organization.id,
+      }),
+      user: r.one.user({
+        from: r.member.userId,
+        to: r.user.id,
+      }),
+    },
+    invitation: {
+      organization: r.one.organization({
+        from: r.invitation.organizationId,
+        to: r.organization.id,
+      }),
+      inviter: r.one.user({
+        from: r.invitation.inviterId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+    twoFactor: {
+      user: r.one.user({
+        from: r.twoFactor.userId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+    passkey: {
+      user: r.one.user({
+        from: r.passkey.userId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
   }),
 );
 `],
@@ -10331,6 +14783,20 @@ export const user = sqliteTable("user", {
     .default(sql\`(cast(unixepoch('subsecond') * 1000 as integer))\`)
     .$onUpdate(() => /* @__PURE__ */ new Date())
     .notNull(),
+{{#if (includes addons "auth-admin")}}
+  role: text("role"),
+  banned: integer("banned", { mode: "boolean" }).default(false),
+  banReason: text("ban_reason"),
+  banExpires: integer("ban_expires", { mode: "timestamp_ms" }),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twoFactorEnabled: integer("two_factor_enabled", { mode: "boolean" }).default(
+    false,
+  ),
+{{/if}}
+{{#if (eq payments "stripe")}}
+  stripeCustomerId: text("stripe_customer_id"),
+{{/if}}
 });
 
 export const session = sqliteTable(
@@ -10350,6 +14816,12 @@ export const session = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+{{#if (includes addons "auth-organization")}}
+    activeOrganizationId: text("active_organization_id"),
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+    impersonatedBy: text("impersonated_by"),
+{{/if}}
   },
   (table) => [index("session_userId_idx").on(table.userId)],
 );
@@ -10402,8 +14874,162 @@ export const verification = sqliteTable(
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
 
+{{#if (includes addons "auth-organization")}}
+export const organization = sqliteTable("organization", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  logo: text("logo"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  metadata: text("metadata"),
+{{#if (hasOrgBilling addons payments)}}
+  stripeCustomerId: text("stripe_customer_id"),
+{{/if}}
+});
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+export const member = sqliteTable(
+  "member",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role").default("member").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    index("member_organizationId_idx").on(table.organizationId),
+    index("member_userId_idx").on(table.userId),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+export const invitation = sqliteTable(
+  "invitation",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: text("role"),
+    status: text("status").default("pending").notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql\`(cast(unixepoch('subsecond') * 1000 as integer))\`)
+      .notNull(),
+    inviterId: text("inviter_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    index("invitation_organizationId_idx").on(table.organizationId),
+    index("invitation_email_idx").on(table.email),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-two-factor")}}
+export const twoFactor = sqliteTable(
+  "two_factor",
+  {
+    id: text("id").primaryKey(),
+    secret: text("secret").notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    verified: integer("verified", { mode: "boolean" }).default(true),
+    failedVerificationCount: integer("failed_verification_count").default(0),
+    lockedUntil: integer("locked_until", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    index("twoFactor_secret_idx").on(table.secret),
+    index("twoFactor_userId_idx").on(table.userId),
+  ],
+);
+{{/if}}
+
+{{#if (includes addons "auth-passkey")}}
+export const passkey = sqliteTable(
+  "passkey",
+  {
+    id: text("id").primaryKey(),
+    name: text("name"),
+    publicKey: text("public_key").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    credentialID: text("credential_id").notNull(),
+    counter: integer("counter").notNull(),
+    deviceType: text("device_type").notNull(),
+    backedUp: integer("backed_up", { mode: "boolean" }).notNull(),
+    transports: text("transports"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }),
+    aaguid: text("aaguid"),
+  },
+  (table) => [
+    index("passkey_userId_idx").on(table.userId),
+    index("passkey_credentialID_idx").on(table.credentialID),
+  ],
+);
+{{/if}}
+
+{{#if (eq payments "stripe")}}
+export const subscription = sqliteTable("subscription", {
+  id: text("id").primaryKey(),
+  plan: text("plan").notNull(),
+  referenceId: text("reference_id").notNull(),
+  stripeCustomerId: text("stripe_customer_id"),
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  status: text("status").default("incomplete").notNull(),
+  periodStart: integer("period_start", { mode: "timestamp_ms" }),
+  periodEnd: integer("period_end", { mode: "timestamp_ms" }),
+  trialStart: integer("trial_start", { mode: "timestamp_ms" }),
+  trialEnd: integer("trial_end", { mode: "timestamp_ms" }),
+  cancelAtPeriodEnd: integer("cancel_at_period_end", {
+    mode: "boolean",
+  }).default(false),
+  cancelAt: integer("cancel_at", { mode: "timestamp_ms" }),
+  canceledAt: integer("canceled_at", { mode: "timestamp_ms" }),
+  endedAt: integer("ended_at", { mode: "timestamp_ms" }),
+  seats: integer("seats"),
+  billingInterval: text("billing_interval"),
+  stripeScheduleId: text("stripe_schedule_id"),
+});
+{{/if}}
+
+export const rateLimit = sqliteTable("rate_limit", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  lastRequest: integer("last_request").notNull(),
+});
+
 export const authRelations = defineRelationsPart(
-  { user, session, account, verification },
+  {
+    user,
+    session,
+    account,
+    verification,
+{{#if (includes addons "auth-organization")}}
+    organization,
+    member,
+    invitation,
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+    twoFactor,
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+    passkey,
+{{/if}}
+  },
   (r) => ({
     user: {
       sessions: r.many.session({
@@ -10414,6 +15040,28 @@ export const authRelations = defineRelationsPart(
         from: r.user.id,
         to: r.account.userId,
       }),
+{{#if (includes addons "auth-organization")}}
+      members: r.many.member({
+        from: r.user.id,
+        to: r.member.userId,
+      }),
+      invitations: r.many.invitation({
+        from: r.user.id,
+        to: r.invitation.inviterId,
+      }),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+      twoFactors: r.many.twoFactor({
+        from: r.user.id,
+        to: r.twoFactor.userId,
+      }),
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+      passkeys: r.many.passkey({
+        from: r.user.id,
+        to: r.passkey.userId,
+      }),
+{{/if}}
     },
     session: {
       user: r.one.user({
@@ -10427,6 +15075,54 @@ export const authRelations = defineRelationsPart(
         to: r.user.id,
       }),
     },
+{{#if (includes addons "auth-organization")}}
+    organization: {
+      members: r.many.member({
+        from: r.organization.id,
+        to: r.member.organizationId,
+      }),
+      invitations: r.many.invitation({
+        from: r.organization.id,
+        to: r.invitation.organizationId,
+      }),
+    },
+    member: {
+      organization: r.one.organization({
+        from: r.member.organizationId,
+        to: r.organization.id,
+      }),
+      user: r.one.user({
+        from: r.member.userId,
+        to: r.user.id,
+      }),
+    },
+    invitation: {
+      organization: r.one.organization({
+        from: r.invitation.organizationId,
+        to: r.organization.id,
+      }),
+      inviter: r.one.user({
+        from: r.invitation.inviterId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+    twoFactor: {
+      user: r.one.user({
+        from: r.twoFactor.userId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+    passkey: {
+      user: r.one.user({
+        from: r.passkey.userId,
+        to: r.user.id,
+      }),
+    },
+{{/if}}
   }),
 );
 `],
@@ -10512,8 +15208,30 @@ export { User, Session, Account, Verification };
   image         String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+{{#if (includes addons "auth-admin")}}
+  role             String?
+  banned           Boolean?     @default(false)
+  banReason        String?
+  banExpires       DateTime?
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twoFactorEnabled Boolean?     @default(false)
+{{/if}}
+{{#if (eq payments "stripe")}}
+  stripeCustomerId String?
+{{/if}}
   sessions      Session[]
   accounts      Account[]
+{{#if (includes addons "auth-organization")}}
+  members          Member[]
+  invitations      Invitation[]
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twofactors       TwoFactor[]
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+  passkeys         Passkey[]
+{{/if}}
 
   @@unique([email])
   @@map("user")
@@ -10529,6 +15247,12 @@ model Session {
   userAgent String?
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+{{#if (includes addons "auth-organization")}}
+  activeOrganizationId String?
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+  impersonatedBy       String?
+{{/if}}
 
   @@unique([token])
   @@index([userId])
@@ -10566,6 +15290,132 @@ model Verification {
   @@index([identifier])
   @@map("verification")
 }
+
+{{#if (includes addons "auth-organization")}}
+model Organization {
+  id               String       @id @map("_id")
+  name             String
+  slug             String
+  logo             String?
+  createdAt        DateTime
+  metadata         String?
+{{#if (hasOrgBilling addons payments)}}
+  stripeCustomerId String?
+{{/if}}
+  members          Member[]
+  invitations      Invitation[]
+
+  @@unique([slug])
+  @@map("organization")
+}
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+model Member {
+  id             String       @id @map("_id")
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           String       @default("member")
+  createdAt      DateTime
+
+  @@index([organizationId])
+  @@index([userId])
+  @@map("member")
+}
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+model Invitation {
+  id             String       @id @map("_id")
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String
+  role           String?
+  status         String       @default("pending")
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+  inviterId      String
+  user           User         @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([email])
+  @@map("invitation")
+}
+{{/if}}
+
+{{#if (includes addons "auth-two-factor")}}
+model TwoFactor {
+  id                      String    @id @map("_id")
+  secret                  String
+  backupCodes             String
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret])
+  @@index([userId])
+  @@map("twoFactor")
+}
+{{/if}}
+
+{{#if (includes addons "auth-passkey")}}
+model Passkey {
+  id           String    @id @map("_id")
+  name         String?
+  publicKey    String
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialID String
+  counter      Int
+  deviceType   String
+  backedUp     Boolean
+  transports   String?
+  createdAt    DateTime?
+  aaguid       String?
+
+  @@index([userId])
+  @@index([credentialID])
+  @@map("passkey")
+}
+{{/if}}
+
+{{#if (eq payments "stripe")}}
+model Subscription {
+  id                   String    @id @map("_id")
+  plan                 String
+  referenceId          String
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  status               String    @default("incomplete")
+  periodStart          DateTime?
+  periodEnd            DateTime?
+  trialStart           DateTime?
+  trialEnd             DateTime?
+  cancelAtPeriodEnd    Boolean?  @default(false)
+  cancelAt             DateTime?
+  canceledAt           DateTime?
+  endedAt              DateTime?
+  seats                Int?
+  billingInterval      String?
+  stripeScheduleId     String?
+
+  @@map("subscription")
+}
+{{/if}}
+
+model RateLimit {
+  id          String @id @map("_id")
+  key         String
+  count       Int
+  lastRequest BigInt
+
+  @@unique([key])
+  @@map("rateLimit")
+}
 `],
   ["auth/better-auth/server/db/prisma/mysql/prisma/schema/auth.prisma.hbs", `model User {
   id            String    @id
@@ -10575,8 +15425,30 @@ model Verification {
   image         String?   @db.Text
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+{{#if (includes addons "auth-admin")}}
+  role             String?      @db.Text
+  banned           Boolean?     @default(false)
+  banReason        String?      @db.Text
+  banExpires       DateTime?
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twoFactorEnabled Boolean?     @default(false)
+{{/if}}
+{{#if (eq payments "stripe")}}
+  stripeCustomerId String?      @db.Text
+{{/if}}
   sessions      Session[]
   accounts      Account[]
+{{#if (includes addons "auth-organization")}}
+  members          Member[]
+  invitations      Invitation[]
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twofactors       TwoFactor[]
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+  passkeys         Passkey[]
+{{/if}}
 
   @@unique([email])
   @@map("user")
@@ -10592,6 +15464,12 @@ model Session {
   userAgent String?  @db.Text
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+{{#if (includes addons "auth-organization")}}
+  activeOrganizationId String?  @db.Text
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+  impersonatedBy       String?  @db.Text
+{{/if}}
 
   @@unique([token])
   @@index([userId(length: 191)])
@@ -10629,6 +15507,132 @@ model Verification {
   @@index([identifier(length: 191)])
   @@map("verification")
 }
+
+{{#if (includes addons "auth-organization")}}
+model Organization {
+  id               String       @id
+  name             String       @db.Text
+  slug             String
+  logo             String?      @db.Text
+  createdAt        DateTime
+  metadata         String?      @db.Text
+{{#if (hasOrgBilling addons payments)}}
+  stripeCustomerId String?      @db.Text
+{{/if}}
+  members          Member[]
+  invitations      Invitation[]
+
+  @@unique([slug])
+  @@map("organization")
+}
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+model Member {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           String       @db.Text
+  createdAt      DateTime
+
+  @@index([organizationId(length: 191)])
+  @@index([userId(length: 191)])
+  @@map("member")
+}
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+model Invitation {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String       @db.Text
+  role           String?      @db.Text
+  status         String       @db.Text
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+  inviterId      String
+  user           User         @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId(length: 191)])
+  @@index([email(length: 191)])
+  @@map("invitation")
+}
+{{/if}}
+
+{{#if (includes addons "auth-two-factor")}}
+model TwoFactor {
+  id                      String    @id
+  secret                  String    @db.Text
+  backupCodes             String    @db.Text
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret(length: 191)])
+  @@index([userId(length: 191)])
+  @@map("twoFactor")
+}
+{{/if}}
+
+{{#if (includes addons "auth-passkey")}}
+model Passkey {
+  id           String    @id
+  name         String?   @db.Text
+  publicKey    String    @db.Text
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialID String    @db.Text
+  counter      Int
+  deviceType   String    @db.Text
+  backedUp     Boolean
+  transports   String?   @db.Text
+  createdAt    DateTime?
+  aaguid       String?   @db.Text
+
+  @@index([userId(length: 191)])
+  @@index([credentialID(length: 191)])
+  @@map("passkey")
+}
+{{/if}}
+
+{{#if (eq payments "stripe")}}
+model Subscription {
+  id                   String    @id
+  plan                 String    @db.Text
+  referenceId          String    @db.Text
+  stripeCustomerId     String?   @db.Text
+  stripeSubscriptionId String?   @db.Text
+  status               String    @db.Text
+  periodStart          DateTime?
+  periodEnd            DateTime?
+  trialStart           DateTime?
+  trialEnd             DateTime?
+  cancelAtPeriodEnd    Boolean?  @default(false)
+  cancelAt             DateTime?
+  canceledAt           DateTime?
+  endedAt              DateTime?
+  seats                Int?
+  billingInterval      String?   @db.Text
+  stripeScheduleId     String?   @db.Text
+
+  @@map("subscription")
+}
+{{/if}}
+
+model RateLimit {
+  id          String @id
+  key         String
+  count       Int
+  lastRequest BigInt
+
+  @@unique([key])
+  @@map("rateLimit")
+}
 `],
   ["auth/better-auth/server/db/prisma/postgres/prisma/schema/auth.prisma.hbs", `model User {
   id            String    @id
@@ -10638,8 +15642,30 @@ model Verification {
   image         String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+{{#if (includes addons "auth-admin")}}
+  role             String?
+  banned           Boolean?     @default(false)
+  banReason        String?
+  banExpires       DateTime?
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twoFactorEnabled Boolean?     @default(false)
+{{/if}}
+{{#if (eq payments "stripe")}}
+  stripeCustomerId String?
+{{/if}}
   sessions      Session[]
   accounts      Account[]
+{{#if (includes addons "auth-organization")}}
+  members          Member[]
+  invitations      Invitation[]
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twofactors       TwoFactor[]
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+  passkeys         Passkey[]
+{{/if}}
 
   @@unique([email])
   @@map("user")
@@ -10655,6 +15681,12 @@ model Session {
   userAgent String?
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+{{#if (includes addons "auth-organization")}}
+  activeOrganizationId String?
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+  impersonatedBy       String?
+{{/if}}
 
   @@unique([token])
   @@index([userId])
@@ -10691,6 +15723,132 @@ model Verification {
 
   @@index([identifier])
   @@map("verification")
+}
+
+{{#if (includes addons "auth-organization")}}
+model Organization {
+  id               String       @id
+  name             String
+  slug             String
+  logo             String?
+  createdAt        DateTime
+  metadata         String?
+{{#if (hasOrgBilling addons payments)}}
+  stripeCustomerId String?
+{{/if}}
+  members          Member[]
+  invitations      Invitation[]
+
+  @@unique([slug])
+  @@map("organization")
+}
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+model Member {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           String       @default("member")
+  createdAt      DateTime
+
+  @@index([organizationId])
+  @@index([userId])
+  @@map("member")
+}
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+model Invitation {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String
+  role           String?
+  status         String       @default("pending")
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+  inviterId      String
+  user           User         @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([email])
+  @@map("invitation")
+}
+{{/if}}
+
+{{#if (includes addons "auth-two-factor")}}
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret])
+  @@index([userId])
+  @@map("twoFactor")
+}
+{{/if}}
+
+{{#if (includes addons "auth-passkey")}}
+model Passkey {
+  id           String    @id
+  name         String?
+  publicKey    String
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialID String
+  counter      Int
+  deviceType   String
+  backedUp     Boolean
+  transports   String?
+  createdAt    DateTime?
+  aaguid       String?
+
+  @@index([userId])
+  @@index([credentialID])
+  @@map("passkey")
+}
+{{/if}}
+
+{{#if (eq payments "stripe")}}
+model Subscription {
+  id                   String    @id
+  plan                 String
+  referenceId          String
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  status               String    @default("incomplete")
+  periodStart          DateTime?
+  periodEnd            DateTime?
+  trialStart           DateTime?
+  trialEnd             DateTime?
+  cancelAtPeriodEnd    Boolean?  @default(false)
+  cancelAt             DateTime?
+  canceledAt           DateTime?
+  endedAt              DateTime?
+  seats                Int?
+  billingInterval      String?
+  stripeScheduleId     String?
+
+  @@map("subscription")
+}
+{{/if}}
+
+model RateLimit {
+  id          String @id
+  key         String
+  count       Int
+  lastRequest BigInt
+
+  @@unique([key])
+  @@map("rateLimit")
 }
 `],
   ["auth/better-auth/server/db/prisma/sqlite/prisma/schema/auth.prisma.hbs", `model User {
@@ -10701,8 +15859,30 @@ model Verification {
   image         String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+{{#if (includes addons "auth-admin")}}
+  role             String?
+  banned           Boolean?     @default(false)
+  banReason        String?
+  banExpires       DateTime?
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twoFactorEnabled Boolean?     @default(false)
+{{/if}}
+{{#if (eq payments "stripe")}}
+  stripeCustomerId String?
+{{/if}}
   sessions      Session[]
   accounts      Account[]
+{{#if (includes addons "auth-organization")}}
+  members          Member[]
+  invitations      Invitation[]
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+  twofactors       TwoFactor[]
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+  passkeys         Passkey[]
+{{/if}}
 
   @@unique([email])
   @@map("user")
@@ -10718,6 +15898,12 @@ model Session {
   userAgent String?
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+{{#if (includes addons "auth-organization")}}
+  activeOrganizationId String?
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+  impersonatedBy       String?
+{{/if}}
 
   @@unique([token])
   @@index([userId])
@@ -10754,6 +15940,132 @@ model Verification {
 
   @@index([identifier])
   @@map("verification")
+}
+
+{{#if (includes addons "auth-organization")}}
+model Organization {
+  id               String       @id
+  name             String
+  slug             String
+  logo             String?
+  createdAt        DateTime
+  metadata         String?
+{{#if (hasOrgBilling addons payments)}}
+  stripeCustomerId String?
+{{/if}}
+  members          Member[]
+  invitations      Invitation[]
+
+  @@unique([slug])
+  @@map("organization")
+}
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+model Member {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           String       @default("member")
+  createdAt      DateTime
+
+  @@index([organizationId])
+  @@index([userId])
+  @@map("member")
+}
+{{/if}}
+
+{{#if (includes addons "auth-organization")}}
+model Invitation {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String
+  role           String?
+  status         String       @default("pending")
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+  inviterId      String
+  user           User         @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([email])
+  @@map("invitation")
+}
+{{/if}}
+
+{{#if (includes addons "auth-two-factor")}}
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret])
+  @@index([userId])
+  @@map("twoFactor")
+}
+{{/if}}
+
+{{#if (includes addons "auth-passkey")}}
+model Passkey {
+  id           String    @id
+  name         String?
+  publicKey    String
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialID String
+  counter      Int
+  deviceType   String
+  backedUp     Boolean
+  transports   String?
+  createdAt    DateTime?
+  aaguid       String?
+
+  @@index([userId])
+  @@index([credentialID])
+  @@map("passkey")
+}
+{{/if}}
+
+{{#if (eq payments "stripe")}}
+model Subscription {
+  id                   String    @id
+  plan                 String
+  referenceId          String
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  status               String    @default("incomplete")
+  periodStart          DateTime?
+  periodEnd            DateTime?
+  trialStart           DateTime?
+  trialEnd             DateTime?
+  cancelAtPeriodEnd    Boolean?  @default(false)
+  cancelAt             DateTime?
+  canceledAt           DateTime?
+  endedAt              DateTime?
+  seats                Int?
+  billingInterval      String?
+  stripeScheduleId     String?
+
+  @@map("subscription")
+}
+{{/if}}
+
+model RateLimit {
+  id          String @id
+  key         String
+  count       Int
+  lastRequest BigInt
+
+  @@unique([key])
+  @@map("rateLimit")
 }
 `],
   ["auth/better-auth/web/astro/src/components/SignInForm.astro.hbs", `---
@@ -11799,6 +17111,28 @@ import { chargebeeClient } from "@chargebee/better-auth/client";
 {{#if (eq payments "commet")}}
 import { commetClient } from "@commet/better-auth/client";
 {{/if}}
+{{#if (or (includes addons "auth-organization") (includes addons "auth-admin") (includes addons "auth-two-factor") (includes addons "auth-magic-link") (includes addons "auth-email-otp"))}}
+import {
+{{#if (includes addons "auth-admin")}}
+	adminClient,
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+	emailOTPClient,
+{{/if}}
+{{#if (includes addons "auth-magic-link")}}
+	magicLinkClient,
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+	organizationClient,
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+	twoFactorClient,
+{{/if}}
+} from "better-auth/client/plugins";
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+import { passkeyClient } from "@better-auth/passkey/client";
+{{/if}}
 {{#unless (eq backend "self")}}
 {{#unless (includes frontend "next")}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
@@ -11818,24 +17152,48 @@ export const authClient = createAuthClient({
   baseURL: {{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_SERVER_URL!{{else}}ENV.VITE_SERVER_URL{{/if}},
 {{/if}}
 {{/unless}}
+	plugins: [
 {{#if (eq payments "polar")}}
-	plugins: [polarClient()]
+		polarClient(),
 {{/if}}
 {{#if (eq payments "stripe")}}
-	plugins: [stripeClient({ subscription: true })]
+		stripeClient({ subscription: true }),
 {{/if}}
 {{#if (eq payments "dodo")}}
-	plugins: [dodopaymentsClient()]
+		dodopaymentsClient(),
 {{/if}}
 {{#if (eq payments "creem")}}
-	plugins: [creemClient()]
+		creemClient(),
 {{/if}}
 {{#if (eq payments "chargebee")}}
-	plugins: [chargebeeClient({ subscription: true })]
+		chargebeeClient({ subscription: true }),
 {{/if}}
 {{#if (eq payments "commet")}}
-	plugins: [commetClient()]
+		commetClient(),
 {{/if}}
+{{#if (includes addons "auth-organization")}}
+		organizationClient(),
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+		adminClient(),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+		twoFactorClient({
+			onTwoFactorRedirect() {
+				window.location.href = "/two-factor";
+			},
+		}),
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+		passkeyClient(),
+{{/if}}
+{{#if (includes addons "auth-magic-link")}}
+		magicLinkClient(),
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+		emailOTPClient(),
+{{/if}}
+	],
 });
 `],
   ["auth/better-auth/web/react/next/src/app/dashboard/dashboard.tsx.hbs", `"use client";
@@ -12037,10 +17395,17 @@ import Loader from "./loader";
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
+{{#if (hasAltSignIn addons)}}
+import { AlternativeSignIn } from "@/components/auth/alternative-sign-in";
+{{/if}}
 import { useRouter } from "next/navigation";
-{{#if (includes addons "turnstile")}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { useState } from "react";
-import { TurnstileWidget } from "./turnstile-widget";
+{{#if (includes addons "turnstile")}}
+import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
+{{else}}
+import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
+{{/if}}
 {{/if}}
 
 export default function SignInForm({
@@ -12050,9 +17415,9 @@ export default function SignInForm({
 }) {
   const router = useRouter()
   const { isPending } = authClient.useSession();
-{{#if (includes addons "turnstile")}}
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 {{/if}}
 
   const form = useForm({
@@ -12065,20 +17430,29 @@ export default function SignInForm({
         {
           email: value.email,
           password: value.password,
+{{#if (includes addons "auth-emails")}}
+          callbackURL: \`\${window.location.origin}/dashboard\`,
+{{/if}}
         },
         {
-{{#if (includes addons "turnstile")}}
-          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+          headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
+{{#if (includes addons "auth-two-factor")}}
+          onSuccess: (context) => {
+            // Two-factor accounts finish on /two-factor; the client plugin redirects there.
+            if (context.data?.twoFactorRedirect) return;
+{{else}}
           onSuccess: () => {
+{{/if}}
             router.push("/dashboard")
             toast.success("Sign in successful");
           },
           onError: (error) => {
             toast.error(error.error.message || error.error.statusText);
-{{#if (includes addons "turnstile")}}
-            setTurnstileToken(null);
-            setTurnstileResetKey((key) => key + 1);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+            setCaptchaToken(null);
+            setCaptchaResetKey((key) => key + 1);
 {{/if}}
           },
         },
@@ -12154,12 +17528,16 @@ export default function SignInForm({
           </form.Field>
         </div>
 
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+        <CaptchaWidget
 {{#if (includes addons "turnstile")}}
-        <TurnstileWidget
           siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY!}
+{{else}}
+          siteKey={process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!}
+{{/if}}
           action="sign-in"
-          onToken={setTurnstileToken}
-          resetKey={turnstileResetKey}
+          onToken={setCaptchaToken}
+          resetKey={captchaResetKey}
         />
 {{/if}}
         <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting })}>
@@ -12167,8 +17545,8 @@ export default function SignInForm({
             <Button
               type="submit"
               className="w-full"
-{{#if (includes addons "turnstile")}}
-              disabled={!canSubmit || isSubmitting || !turnstileToken}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+              disabled={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
               disabled={!canSubmit || isSubmitting}
 {{/if}}
@@ -12178,6 +17556,16 @@ export default function SignInForm({
           )}
         </form.Subscribe>
       </form>
+{{#if (includes addons "auth-emails")}}
+      <div className="mt-2 text-right">
+        <a href="/forgot-password" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
+          Forgot password?
+        </a>
+      </div>
+{{/if}}
+{{#if (hasAltSignIn addons)}}
+      <AlternativeSignIn />
+{{/if}}
 
       <div className="mt-4 text-center">
         <Button
@@ -12199,10 +17587,19 @@ import Loader from "./loader";
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
+{{#if (includes addons "auth-social")}}
+import { SocialSignIn } from "@/components/auth/social-sign-in";
+{{/if}}
+{{#unless (includes addons "auth-emails")}}
 import { useRouter } from "next/navigation";
-{{#if (includes addons "turnstile")}}
+{{/unless}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { useState } from "react";
-import { TurnstileWidget } from "./turnstile-widget";
+{{#if (includes addons "turnstile")}}
+import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
+{{else}}
+import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
+{{/if}}
 {{/if}}
 
 export default function SignUpForm({
@@ -12210,11 +17607,13 @@ export default function SignUpForm({
 }: {
   onSwitchToSignIn: () => void;
 }) {
+{{#unless (includes addons "auth-emails")}}
   const router = useRouter();
+{{/unless}}
   const { isPending } = authClient.useSession();
-{{#if (includes addons "turnstile")}}
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 {{/if}}
 
   const form = useForm({
@@ -12229,20 +17628,30 @@ export default function SignUpForm({
           email: value.email,
           password: value.password,
           name: value.name,
+{{#if (includes addons "auth-emails")}}
+          callbackURL: \`\${window.location.origin}/dashboard\`,
+{{/if}}
         },
         {
-{{#if (includes addons "turnstile")}}
-          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+          headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
+{{#if (includes addons "auth-emails")}}
+          onSuccess: () => {
+            toast.success("Check your inbox to verify your email, then sign in.");
+            onSwitchToSignIn();
+          },
+{{else}}
           onSuccess: () => {
             router.push("/dashboard");
             toast.success("Sign up successful");
           },
+{{/if}}
           onError: (error) => {
             toast.error(error.error.message || error.error.statusText);
-{{#if (includes addons "turnstile")}}
-            setTurnstileToken(null);
-            setTurnstileResetKey((key) => key + 1);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+            setCaptchaToken(null);
+            setCaptchaResetKey((key) => key + 1);
 {{/if}}
           },
         },
@@ -12341,12 +17750,16 @@ export default function SignUpForm({
           </form.Field>
         </div>
 
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+        <CaptchaWidget
 {{#if (includes addons "turnstile")}}
-        <TurnstileWidget
           siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY!}
+{{else}}
+          siteKey={process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!}
+{{/if}}
           action="sign-up"
-          onToken={setTurnstileToken}
-          resetKey={turnstileResetKey}
+          onToken={setCaptchaToken}
+          resetKey={captchaResetKey}
         />
 {{/if}}
         <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting })}>
@@ -12354,8 +17767,8 @@ export default function SignUpForm({
             <Button
               type="submit"
               className="w-full"
-{{#if (includes addons "turnstile")}}
-              disabled={!canSubmit || isSubmitting || !turnstileToken}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+              disabled={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
               disabled={!canSubmit || isSubmitting}
 {{/if}}
@@ -12365,6 +17778,9 @@ export default function SignUpForm({
           )}
         </form.Subscribe>
       </form>
+{{#if (includes addons "auth-social")}}
+      <SocialSignIn />
+{{/if}}
 
       <div className="mt-4 text-center">
         <Button
@@ -12421,6 +17837,27 @@ export default function UserMenu() {
           <DropdownMenuLabel>My Account</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem>{session.user.email}</DropdownMenuItem>
+{{#if (hasAuthPlugin addons)}}
+          <DropdownMenuItem onClick={() => router.push("/settings")}>Settings</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+          <DropdownMenuItem onClick={() => router.push("/organization")}>Organization</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+          {session.user.role?.split(",").includes("admin") ? (
+            <DropdownMenuItem onClick={() => router.push("/admin")}>Admin</DropdownMenuItem>
+          ) : null}
+          {session.session.impersonatedBy ? (
+            <DropdownMenuItem
+              onClick={async () => {
+                await authClient.admin.stopImpersonating();
+                window.location.assign("/admin");
+              }}
+            >
+              Stop impersonating
+            </DropdownMenuItem>
+          ) : null}
+{{/if}}
           <DropdownMenuItem
             variant="destructive"
             onClick={() => {
@@ -12450,9 +17887,16 @@ import Loader from "./loader";
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
-{{#if (includes addons "turnstile")}}
+{{#if (hasAltSignIn addons)}}
+import { AlternativeSignIn } from "@/components/auth/alternative-sign-in";
+{{/if}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { useState } from "react";
-import { TurnstileWidget } from "./turnstile-widget";
+{{#if (includes addons "turnstile")}}
+import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
+{{else}}
+import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
+{{/if}}
 {{/if}}
 
 export default function SignInForm({
@@ -12462,9 +17906,9 @@ export default function SignInForm({
 }) {
   const navigate = useNavigate();
   const { isPending, refetch } = authClient.useSession();
-{{#if (includes addons "turnstile")}}
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 {{/if}}
 
   const form = useForm({
@@ -12477,21 +17921,30 @@ export default function SignInForm({
         {
           email: value.email,
           password: value.password,
+{{#if (includes addons "auth-emails")}}
+          callbackURL: \`\${window.location.origin}/dashboard\`,
+{{/if}}
         },
         {
-{{#if (includes addons "turnstile")}}
-          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+          headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
+{{#if (includes addons "auth-two-factor")}}
+          onSuccess: async (context) => {
+            // Two-factor accounts finish on /two-factor; the client plugin redirects there.
+            if (context.data?.twoFactorRedirect) return;
+{{else}}
           onSuccess: async () => {
+{{/if}}
             await refetch();
             navigate("/dashboard");
             toast.success("Sign in successful");
           },
           onError: (error) => {
             toast.error(error.error.message || error.error.statusText);
-{{#if (includes addons "turnstile")}}
-            setTurnstileToken(null);
-            setTurnstileResetKey((key) => key + 1);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+            setCaptchaToken(null);
+            setCaptchaResetKey((key) => key + 1);
 {{/if}}
           },
         }
@@ -12567,12 +18020,16 @@ export default function SignInForm({
           </form.Field>
         </div>
 
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+        <CaptchaWidget
 {{#if (includes addons "turnstile")}}
-        <TurnstileWidget
-          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
+{{else}}
+          siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{/if}}
           action="sign-in"
-          onToken={setTurnstileToken}
-          resetKey={turnstileResetKey}
+          onToken={setCaptchaToken}
+          resetKey={captchaResetKey}
         />
 {{/if}}
         <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting })}>
@@ -12580,8 +18037,8 @@ export default function SignInForm({
             <Button
               type="submit"
               className="w-full"
-{{#if (includes addons "turnstile")}}
-              disabled={!canSubmit || isSubmitting || !turnstileToken}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+              disabled={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
               disabled={!canSubmit || isSubmitting}
 {{/if}}
@@ -12591,6 +18048,16 @@ export default function SignInForm({
           )}
         </form.Subscribe>
       </form>
+{{#if (includes addons "auth-emails")}}
+      <div className="mt-2 text-right">
+        <a href="/forgot-password" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
+          Forgot password?
+        </a>
+      </div>
+{{/if}}
+{{#if (hasAltSignIn addons)}}
+      <AlternativeSignIn />
+{{/if}}
 
       <div className="mt-4 text-center">
         <Button
@@ -12606,16 +18073,25 @@ export default function SignInForm({
 `],
   ["auth/better-auth/web/react/react-router/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
 import { useForm } from "@tanstack/react-form";
+{{#unless (includes addons "auth-emails")}}
 import { useNavigate } from "react-router";
+{{/unless}}
 import { toast } from "sonner";
 import z from "zod";
 import Loader from "./loader";
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
-{{#if (includes addons "turnstile")}}
+{{#if (includes addons "auth-social")}}
+import { SocialSignIn } from "@/components/auth/social-sign-in";
+{{/if}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { useState } from "react";
-import { TurnstileWidget } from "./turnstile-widget";
+{{#if (includes addons "turnstile")}}
+import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
+{{else}}
+import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
+{{/if}}
 {{/if}}
 
 export default function SignUpForm({
@@ -12623,11 +18099,17 @@ export default function SignUpForm({
 }: {
   onSwitchToSignIn: () => void;
 }) {
+{{#unless (includes addons "auth-emails")}}
   const navigate = useNavigate();
+{{/unless}}
+{{#if (includes addons "auth-emails")}}
+  const { isPending } = authClient.useSession();
+{{else}}
   const { isPending, refetch } = authClient.useSession();
-{{#if (includes addons "turnstile")}}
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+{{/if}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 {{/if}}
 
   const form = useForm({
@@ -12642,21 +18124,31 @@ export default function SignUpForm({
           email: value.email,
           password: value.password,
           name: value.name,
+{{#if (includes addons "auth-emails")}}
+          callbackURL: \`\${window.location.origin}/dashboard\`,
+{{/if}}
         },
         {
-{{#if (includes addons "turnstile")}}
-          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+          headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
+{{#if (includes addons "auth-emails")}}
+          onSuccess: () => {
+            toast.success("Check your inbox to verify your email, then sign in.");
+            onSwitchToSignIn();
+          },
+{{else}}
           onSuccess: async () => {
             await refetch();
             navigate("/dashboard");
             toast.success("Sign up successful");
           },
+{{/if}}
           onError: (error) => {
             toast.error(error.error.message || error.error.statusText);
-{{#if (includes addons "turnstile")}}
-            setTurnstileToken(null);
-            setTurnstileResetKey((key) => key + 1);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+            setCaptchaToken(null);
+            setCaptchaResetKey((key) => key + 1);
 {{/if}}
           },
         }
@@ -12755,12 +18247,16 @@ export default function SignUpForm({
           </form.Field>
         </div>
 
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+        <CaptchaWidget
 {{#if (includes addons "turnstile")}}
-        <TurnstileWidget
-          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
+{{else}}
+          siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{/if}}
           action="sign-up"
-          onToken={setTurnstileToken}
-          resetKey={turnstileResetKey}
+          onToken={setCaptchaToken}
+          resetKey={captchaResetKey}
         />
 {{/if}}
         <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting })}>
@@ -12768,8 +18264,8 @@ export default function SignUpForm({
             <Button
               type="submit"
               className="w-full"
-{{#if (includes addons "turnstile")}}
-              disabled={!canSubmit || isSubmitting || !turnstileToken}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+              disabled={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
               disabled={!canSubmit || isSubmitting}
 {{/if}}
@@ -12779,6 +18275,9 @@ export default function SignUpForm({
           )}
         </form.Subscribe>
       </form>
+{{#if (includes addons "auth-social")}}
+      <SocialSignIn />
+{{/if}}
 
       <div className="mt-4 text-center">
         <Button
@@ -12834,6 +18333,27 @@ export default function UserMenu() {
           <DropdownMenuLabel>My Account</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem>{session.user.email}</DropdownMenuItem>
+{{#if (hasAuthPlugin addons)}}
+          <DropdownMenuItem onClick={() => navigate("/settings")}>Settings</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+          <DropdownMenuItem onClick={() => navigate("/organization")}>Organization</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+          {session.user.role?.split(",").includes("admin") ? (
+            <DropdownMenuItem onClick={() => navigate("/admin")}>Admin</DropdownMenuItem>
+          ) : null}
+          {session.session.impersonatedBy ? (
+            <DropdownMenuItem
+              onClick={async () => {
+                await authClient.admin.stopImpersonating();
+                window.location.assign("/admin");
+              }}
+            >
+              Stop impersonating
+            </DropdownMenuItem>
+          ) : null}
+{{/if}}
           <DropdownMenuItem
             variant="destructive"
             onClick={() => {
@@ -12970,9 +18490,16 @@ import Loader from "./loader";
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
-{{#if (includes addons "turnstile")}}
+{{#if (hasAltSignIn addons)}}
+import { AlternativeSignIn } from "@/components/auth/alternative-sign-in";
+{{/if}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { useState } from "react";
-import { TurnstileWidget } from "./turnstile-widget";
+{{#if (includes addons "turnstile")}}
+import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
+{{else}}
+import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
+{{/if}}
 {{/if}}
 
 export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () => void }) {
@@ -12980,9 +18507,9 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
     from: "/",
   });
   const { isPending } = authClient.useSession();
-{{#if (includes addons "turnstile")}}
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 {{/if}}
 
   const form = useForm({
@@ -12995,12 +18522,21 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
         {
           email: value.email,
           password: value.password,
+{{#if (includes addons "auth-emails")}}
+          callbackURL: \`\${window.location.origin}/dashboard\`,
+{{/if}}
         },
         {
-{{#if (includes addons "turnstile")}}
-          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+          headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
+{{#if (includes addons "auth-two-factor")}}
+          onSuccess: (context) => {
+            // Two-factor accounts finish on /two-factor; the client plugin redirects there.
+            if (context.data?.twoFactorRedirect) return;
+{{else}}
           onSuccess: () => {
+{{/if}}
             navigate({
               to: "/dashboard",
             });
@@ -13008,9 +18544,9 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
           },
           onError: (error) => {
             toast.error(error.error.message || error.error.statusText);
-{{#if (includes addons "turnstile")}}
-            setTurnstileToken(null);
-            setTurnstileResetKey((key) => key + 1);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+            setCaptchaToken(null);
+            setCaptchaResetKey((key) => key + 1);
 {{/if}}
           },
         },
@@ -13086,12 +18622,16 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
           </form.Field>
         </div>
 
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+        <CaptchaWidget
 {{#if (includes addons "turnstile")}}
-        <TurnstileWidget
-          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
+{{else}}
+          siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{/if}}
           action="sign-in"
-          onToken={setTurnstileToken}
-          resetKey={turnstileResetKey}
+          onToken={setCaptchaToken}
+          resetKey={captchaResetKey}
         />
 {{/if}}
         <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting })}>
@@ -13099,8 +18639,8 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
             <Button
               type="submit"
               className="w-full"
-{{#if (includes addons "turnstile")}}
-              disabled={!canSubmit || isSubmitting || !turnstileToken}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+              disabled={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
               disabled={!canSubmit || isSubmitting}
 {{/if}}
@@ -13110,6 +18650,16 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
           )}
         </form.Subscribe>
       </form>
+{{#if (includes addons "auth-emails")}}
+      <div className="mt-2 text-right">
+        <a href="/forgot-password" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
+          Forgot password?
+        </a>
+      </div>
+{{/if}}
+{{#if (hasAltSignIn addons)}}
+      <AlternativeSignIn />
+{{/if}}
 
       <div className="mt-4 text-center">
         <Button
@@ -13125,26 +18675,37 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
 `],
   ["auth/better-auth/web/react/tanstack-router/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
 import { useForm } from "@tanstack/react-form";
+{{#unless (includes addons "auth-emails")}}
 import { useNavigate } from "@tanstack/react-router";
+{{/unless}}
 import { toast } from "sonner";
 import z from "zod";
 import Loader from "./loader";
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
-{{#if (includes addons "turnstile")}}
+{{#if (includes addons "auth-social")}}
+import { SocialSignIn } from "@/components/auth/social-sign-in";
+{{/if}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { useState } from "react";
-import { TurnstileWidget } from "./turnstile-widget";
+{{#if (includes addons "turnstile")}}
+import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
+{{else}}
+import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
+{{/if}}
 {{/if}}
 
 export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () => void }) {
+{{#unless (includes addons "auth-emails")}}
   const navigate = useNavigate({
     from: "/",
   });
+{{/unless}}
   const { isPending } = authClient.useSession();
-{{#if (includes addons "turnstile")}}
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 {{/if}}
 
   const form = useForm({
@@ -13159,22 +18720,32 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
           email: value.email,
           password: value.password,
           name: value.name,
+{{#if (includes addons "auth-emails")}}
+          callbackURL: \`\${window.location.origin}/dashboard\`,
+{{/if}}
         },
         {
-{{#if (includes addons "turnstile")}}
-          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+          headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
+{{#if (includes addons "auth-emails")}}
+          onSuccess: () => {
+            toast.success("Check your inbox to verify your email, then sign in.");
+            onSwitchToSignIn();
+          },
+{{else}}
           onSuccess: () => {
             navigate({
               to: "/dashboard",
             });
             toast.success("Sign up successful");
           },
+{{/if}}
           onError: (error) => {
             toast.error(error.error.message || error.error.statusText);
-{{#if (includes addons "turnstile")}}
-            setTurnstileToken(null);
-            setTurnstileResetKey((key) => key + 1);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+            setCaptchaToken(null);
+            setCaptchaResetKey((key) => key + 1);
 {{/if}}
           },
         },
@@ -13273,12 +18844,16 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
           </form.Field>
         </div>
 
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+        <CaptchaWidget
 {{#if (includes addons "turnstile")}}
-        <TurnstileWidget
-          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
+{{else}}
+          siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{/if}}
           action="sign-up"
-          onToken={setTurnstileToken}
-          resetKey={turnstileResetKey}
+          onToken={setCaptchaToken}
+          resetKey={captchaResetKey}
         />
 {{/if}}
         <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting })}>
@@ -13286,8 +18861,8 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
             <Button
               type="submit"
               className="w-full"
-{{#if (includes addons "turnstile")}}
-              disabled={!canSubmit || isSubmitting || !turnstileToken}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+              disabled={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
               disabled={!canSubmit || isSubmitting}
 {{/if}}
@@ -13297,6 +18872,9 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
           )}
         </form.Subscribe>
       </form>
+{{#if (includes addons "auth-social")}}
+      <SocialSignIn />
+{{/if}}
 
       <div className="mt-4 text-center">
         <Button
@@ -13352,6 +18930,27 @@ export default function UserMenu() {
           <DropdownMenuLabel>My Account</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem>{session.user.email}</DropdownMenuItem>
+{{#if (hasAuthPlugin addons)}}
+          <DropdownMenuItem onClick={() => navigate({ to: "/settings" })}>Settings</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+          <DropdownMenuItem onClick={() => navigate({ to: "/organization" })}>Organization</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+          {session.user.role?.split(",").includes("admin") ? (
+            <DropdownMenuItem onClick={() => navigate({ to: "/admin" })}>Admin</DropdownMenuItem>
+          ) : null}
+          {session.session.impersonatedBy ? (
+            <DropdownMenuItem
+              onClick={async () => {
+                await authClient.admin.stopImpersonating();
+                window.location.assign("/admin");
+              }}
+            >
+              Stop impersonating
+            </DropdownMenuItem>
+          ) : null}
+{{/if}}
           <DropdownMenuItem
             variant="destructive"
             onClick={() => {
@@ -13498,9 +19097,16 @@ import Loader from "./loader";
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
-{{#if (includes addons "turnstile")}}
+{{#if (hasAltSignIn addons)}}
+import { AlternativeSignIn } from "@/components/auth/alternative-sign-in";
+{{/if}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { useState } from "react";
-import { TurnstileWidget } from "./turnstile-widget";
+{{#if (includes addons "turnstile")}}
+import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
+{{else}}
+import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
+{{/if}}
 {{/if}}
 
 export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () => void }) {
@@ -13508,9 +19114,9 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
     from: "/",
   });
   const { isPending } = authClient.useSession();
-{{#if (includes addons "turnstile")}}
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 {{/if}}
 
   const form = useForm({
@@ -13523,12 +19129,21 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
         {
           email: value.email,
           password: value.password,
+{{#if (includes addons "auth-emails")}}
+          callbackURL: \`\${window.location.origin}/dashboard\`,
+{{/if}}
         },
         {
-{{#if (includes addons "turnstile")}}
-          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+          headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
+{{#if (includes addons "auth-two-factor")}}
+          onSuccess: (context) => {
+            // Two-factor accounts finish on /two-factor; the client plugin redirects there.
+            if (context.data?.twoFactorRedirect) return;
+{{else}}
           onSuccess: () => {
+{{/if}}
             navigate({
               to: "/dashboard",
             });
@@ -13536,9 +19151,9 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
           },
           onError: (error) => {
             toast.error(error.error.message || error.error.statusText);
-{{#if (includes addons "turnstile")}}
-            setTurnstileToken(null);
-            setTurnstileResetKey((key) => key + 1);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+            setCaptchaToken(null);
+            setCaptchaResetKey((key) => key + 1);
 {{/if}}
           },
         },
@@ -13614,12 +19229,16 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
           </form.Field>
         </div>
 
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+        <CaptchaWidget
 {{#if (includes addons "turnstile")}}
-        <TurnstileWidget
-          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
+{{else}}
+          siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{/if}}
           action="sign-in"
-          onToken={setTurnstileToken}
-          resetKey={turnstileResetKey}
+          onToken={setCaptchaToken}
+          resetKey={captchaResetKey}
         />
 {{/if}}
         <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting })}>
@@ -13627,8 +19246,8 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
             <Button
               type="submit"
               className="w-full"
-{{#if (includes addons "turnstile")}}
-              disabled={!canSubmit || isSubmitting || !turnstileToken}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+              disabled={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
               disabled={!canSubmit || isSubmitting}
 {{/if}}
@@ -13638,6 +19257,16 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
           )}
         </form.Subscribe>
       </form>
+{{#if (includes addons "auth-emails")}}
+      <div className="mt-2 text-right">
+        <a href="/forgot-password" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
+          Forgot password?
+        </a>
+      </div>
+{{/if}}
+{{#if (hasAltSignIn addons)}}
+      <AlternativeSignIn />
+{{/if}}
 
       <div className="mt-4 text-center">
         <Button
@@ -13653,26 +19282,37 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
 `],
   ["auth/better-auth/web/react/tanstack-start/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
 import { useForm } from "@tanstack/react-form";
+{{#unless (includes addons "auth-emails")}}
 import { useNavigate } from "@tanstack/react-router";
+{{/unless}}
 import { toast } from "sonner";
 import z from "zod";
 import Loader from "./loader";
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
-{{#if (includes addons "turnstile")}}
+{{#if (includes addons "auth-social")}}
+import { SocialSignIn } from "@/components/auth/social-sign-in";
+{{/if}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { useState } from "react";
-import { TurnstileWidget } from "./turnstile-widget";
+{{#if (includes addons "turnstile")}}
+import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
+{{else}}
+import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
+{{/if}}
 {{/if}}
 
 export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () => void }) {
+{{#unless (includes addons "auth-emails")}}
   const navigate = useNavigate({
     from: "/",
   });
+{{/unless}}
   const { isPending } = authClient.useSession();
-{{#if (includes addons "turnstile")}}
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 {{/if}}
 
   const form = useForm({
@@ -13687,22 +19327,32 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
           email: value.email,
           password: value.password,
           name: value.name,
+{{#if (includes addons "auth-emails")}}
+          callbackURL: \`\${window.location.origin}/dashboard\`,
+{{/if}}
         },
         {
-{{#if (includes addons "turnstile")}}
-          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+          headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
+{{#if (includes addons "auth-emails")}}
+          onSuccess: () => {
+            toast.success("Check your inbox to verify your email, then sign in.");
+            onSwitchToSignIn();
+          },
+{{else}}
           onSuccess: () => {
             navigate({
               to: "/dashboard",
             });
             toast.success("Sign up successful");
           },
+{{/if}}
           onError: (error) => {
             toast.error(error.error.message || error.error.statusText);
-{{#if (includes addons "turnstile")}}
-            setTurnstileToken(null);
-            setTurnstileResetKey((key) => key + 1);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+            setCaptchaToken(null);
+            setCaptchaResetKey((key) => key + 1);
 {{/if}}
           },
         },
@@ -13801,12 +19451,16 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
           </form.Field>
         </div>
 
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+        <CaptchaWidget
 {{#if (includes addons "turnstile")}}
-        <TurnstileWidget
-          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
+{{else}}
+          siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{/if}}
           action="sign-up"
-          onToken={setTurnstileToken}
-          resetKey={turnstileResetKey}
+          onToken={setCaptchaToken}
+          resetKey={captchaResetKey}
         />
 {{/if}}
         <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting })}>
@@ -13814,8 +19468,8 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
             <Button
               type="submit"
               className="w-full"
-{{#if (includes addons "turnstile")}}
-              disabled={!canSubmit || isSubmitting || !turnstileToken}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+              disabled={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
               disabled={!canSubmit || isSubmitting}
 {{/if}}
@@ -13825,6 +19479,9 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
           )}
         </form.Subscribe>
       </form>
+{{#if (includes addons "auth-social")}}
+      <SocialSignIn />
+{{/if}}
 
       <div className="mt-4 text-center">
         <Button
@@ -13880,6 +19537,27 @@ export default function UserMenu() {
           <DropdownMenuLabel>My Account</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem>{session.user.email}</DropdownMenuItem>
+{{#if (hasAuthPlugin addons)}}
+          <DropdownMenuItem onClick={() => navigate({ to: "/settings" })}>Settings</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+          <DropdownMenuItem onClick={() => navigate({ to: "/organization" })}>Organization</DropdownMenuItem>
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+          {session.user.role?.split(",").includes("admin") ? (
+            <DropdownMenuItem onClick={() => navigate({ to: "/admin" })}>Admin</DropdownMenuItem>
+          ) : null}
+          {session.session.impersonatedBy ? (
+            <DropdownMenuItem
+              onClick={async () => {
+                await authClient.admin.stopImpersonating();
+                window.location.assign("/admin");
+              }}
+            >
+              Stop impersonating
+            </DropdownMenuItem>
+          ) : null}
+{{/if}}
           <DropdownMenuItem
             variant="destructive"
             onClick={() => {
@@ -16892,7 +22570,12 @@ import { unwasm } from "unwasm/plugin";
 {{/if}}
 
 export default defineConfig({
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+  // instrument.ts is preloaded by the start command, so it ships as its own file.
+  entry: ["./src/index.ts", "./src/instrument.ts"],
+{{else}}
   entry: "./src/index.ts",
+{{/if}}
   format: "esm",
   outDir: "./dist",
   clean: true,
@@ -16907,7 +22590,12 @@ export default defineConfig({
   },
 });
 `],
-  ["backend/server/elysia/src/index.ts.hbs", `{{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}import { desktopOrigins, ENV } from "./env.server";{{else}}import { ENV } from "./env.server";{{/if}}
+  ["backend/server/elysia/src/index.ts.hbs", `{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}
+// Sentry must initialize before Elysia is created.
+import * as Sentry from "@sentry/elysia";
+import "./instrument";
+{{/if}}
+{{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}import { desktopOrigins, ENV } from "./env.server";{{else}}import { ENV } from "./env.server";{{/if}}
 {{#if (eq runtime "node")}}
 import { node } from "@elysiajs/node";
 {{/if}}
@@ -16961,7 +22649,7 @@ const apiHandler = new OpenAPIHandler(appRouter, {
 });
 {{/if}}
 
-{{#if (eq serverDeploy "vercel")}}const app = {{/if}}{{#if (eq runtime "node")}}new Elysia({ adapter: node() }){{else}}new Elysia(){{/if}}
+{{#if (eq serverDeploy "vercel")}}const app = {{/if}}{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}Sentry.withElysia({{/if}}{{#if (eq runtime "node")}}new Elysia({ adapter: node() }){{else}}new Elysia(){{/if}}{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}){{/if}}
 	.use(
 		cors({
 			origin: {{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}[ENV.CORS_ORIGIN, ...desktopOrigins]{{else}}ENV.CORS_ORIGIN{{/if}},
@@ -16974,6 +22662,16 @@ const apiHandler = new OpenAPIHandler(appRouter, {
 {{/if}}
 		}),
 	)
+	.onError(({ code, error }) => {
+		if (code === "NOT_FOUND") {
+			return Response.json({ error: "Not Found" }, { status: 404 });
+		}
+		// Validation and parse errors keep Elysia's default 4xx responses.
+		if (code === "UNKNOWN" || code === "INTERNAL_SERVER_ERROR") {
+			console.error(error);
+			return Response.json({ error: "Internal Server Error" }, { status: 500 });
+		}
+	})
 {{#if (and (eq auth "better-auth") (eq payments "polar") (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")))}}
 	.get("{{apiPrefix webDeploy serverDeploy}}/polar/success", ({ request, status }) => {
 		const nativeAppUrl = "{{projectName}}://";
@@ -17282,12 +22980,27 @@ app.get("/", (_req, res) => {
 	res.status(200).send("OK");
 });
 
+// Registered after every route: unmatched requests get a JSON 404.
+app.use((_req, res) => {
+	res.status(404).json({ error: "Not Found" });
+});
+
+const errorHandler: express.ErrorRequestHandler = (error, _req, res, next) => {
+	if (res.headersSent) {
+		next(error);
+		return;
+	}
+	console.error(error);
+	res.status(500).json({ error: "Internal Server Error" });
+};
+app.use(errorHandler);
+
 app.listen({{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}}, () => {
 	console.log("Server is running on http://localhost:3000");
 });
 `],
   ["backend/server/fastify/src/index.ts.hbs", `{{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}import { desktopOrigins, ENV } from "./env.server";{{else}}import { ENV } from "./env.server";{{/if}}
-import Fastify from "fastify";
+import Fastify, { type FastifyError } from "fastify";
 import fastifyCors from "@fastify/cors";
 
 {{#if (eq api "trpc")}}
@@ -17529,6 +23242,21 @@ fastify.get('/', async () => {
 	return 'OK';
 });
 
+fastify.setNotFoundHandler((_request, reply) => {
+	reply.code(404).send({ error: "Not Found" });
+});
+
+fastify.setErrorHandler<FastifyError>((error, request, reply) => {
+	const statusCode = error.statusCode ?? 500;
+	if (statusCode >= 500) {
+		request.log.error(error);
+		reply.code(statusCode).send({ error: "Internal Server Error" });
+		return;
+	}
+	// Client errors (validation, bad JSON, 4xx thrown on purpose) keep their message.
+	reply.code(statusCode).send({ error: error.message });
+});
+
 fastify.listen({ port: {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}}{{#if (or (eq serverDeploy "docker") (eq serverDeploy "prisma"))}}, host: "0.0.0.0"{{/if}} }, (err) => {
 	if (err) {
 		fastify.log.error(err);
@@ -17562,8 +23290,16 @@ import { auth } from "@{{projectName}}/auth";
 {{#if (eq payments "commet")}}
 import { createCommetCheckoutUrl } from "@{{projectName}}/auth/lib/payments";
 {{/if}}
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+import { sentry } from "@sentry/hono/node";
+{{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}
+import { sentry } from "@sentry/hono/bun";
+{{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "cloudflare")}}
+import { sentry } from "@sentry/hono/cloudflare";
+{{/if}}
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { HTTPException } from "hono/http-exception";
 import { logger } from "hono/logger";
 {{#if (and (eq runtime "workers") (includes addons "cloudflare-queues"))}}
 import { handleQueue } from "./cloudflare/queue";
@@ -17573,6 +23309,12 @@ import { createUIMessageStreamResponse, streamText, toUIMessageStream, convertTo
 import { google } from "@ai-sdk/google";
 import { devToolsMiddleware } from "@ai-sdk/devtools";
 {{/if}}
+{{#if (or (includes addons "mastra") (includes addons "assistant-ui"))}}
+import { handleChat } from "./ai/chat";
+{{/if}}
+{{#if (includes addons "copilotkit")}}
+import { handleCopilotKit } from "./ai/copilotkit";
+{{/if}}
 {{#if (and (includes examples "ai") (eq runtime "workers"))}}
 import { createUIMessageStreamResponse, streamText, toUIMessageStream, convertToModelMessages, wrapLanguageModel } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
@@ -17580,6 +23322,30 @@ import { devToolsMiddleware } from "@ai-sdk/devtools";
 {{/if}}
 
 export const app = new Hono();
+
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+// Sentry is initialized in instrument.ts, which loads before this file.
+app.use(sentry(app));
+{{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}
+// Sentry stays disabled until SENTRY_DSN is set.
+app.use(
+	sentry(app, {
+		dsn: ENV.SENTRY_DSN,
+		// Capture every trace in development; sample in production.
+		tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+	}),
+);
+{{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "cloudflare")}}
+// Wraps each request in its own Sentry scope on the Worker.
+// Sentry stays disabled until the SENTRY_DSN binding is set.
+app.use(
+	sentry(app, {
+		dsn: ENV.SENTRY_DSN,
+		// Sample 10% of traces; raise it while debugging.
+		tracesSampleRate: 0.1,
+	}),
+);
+{{/if}}
 
 app.use(logger());
 app.use(
@@ -17760,8 +23526,27 @@ app.post("{{apiPrefix webDeploy serverDeploy}}/ai", async (c) => {
 });
 {{/if}}
 
+{{#if (or (includes addons "mastra") (includes addons "assistant-ui"))}}
+app.post("{{apiPrefix webDeploy serverDeploy}}/chat", (c) => handleChat(c.req.raw));
+
+{{/if}}
+{{#if (includes addons "copilotkit")}}
+app.post("{{apiPrefix webDeploy serverDeploy}}/copilotkit", (c) => handleCopilotKit(c.req.raw));
+
+{{/if}}
 app.get("/", (c) => {
 	return c.text("OK");
+});
+
+app.notFound((c) => c.json({ error: "Not Found" }, 404));
+
+app.onError((error, c) => {
+	// Errors thrown on purpose (\`throw new HTTPException(401)\`) carry their own response.
+	if (error instanceof HTTPException) {
+		return error.getResponse();
+	}
+	console.error(error);
+	return c.json({ error: "Internal Server Error" }, 500);
 });
 
 {{#if (eq runtime "lambda")}}
@@ -19403,9 +25188,17 @@ EXPOSE 3000
 
 WORKDIR /app/apps/server
 {{#if (eq runtime "bun")}}
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+CMD ["bun", "--preload", "./dist/instrument.mjs", "dist/index.mjs"]
+{{else}}
 CMD ["bun", "dist/index.mjs"]
+{{/if}}
+{{else}}
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+CMD ["node", "--import", "./dist/instrument.mjs", "dist/index.mjs"]
 {{else}}
 CMD ["node", "dist/index.mjs"]
+{{/if}}
 {{/if}}
 `],
   ["deploy/docker/compose/_dockerignore", `**/node_modules
@@ -19776,10 +25569,18 @@ WORKDIR /app/apps/server
 # Run as the image's unprivileged user
 {{#if (eq runtime "bun")}}
 USER bun
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+CMD ["bun", "--preload", "./dist/instrument.mjs", "dist/index.mjs"]
+{{else}}
 CMD ["bun", "dist/index.mjs"]
+{{/if}}
 {{else}}
 USER node
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+CMD ["node", "--import", "./dist/instrument.mjs", "dist/index.mjs"]
+{{else}}
 CMD ["node", "dist/index.mjs"]
+{{/if}}
 {{/if}}
 {{/if}}
 `],
@@ -20441,6 +26242,157 @@ for (const [key, value] of env.entries()) {
 }
 
 console.log("Vercel env sync complete. Redeploy for changes to take effect.");
+`],
+  ["design/scripts/check-design-tokens.mjs", `// Validates DESIGN.md and checks that its tokens match the theme in
+// packages/ui/src/styles/globals.css, which is the source of truth.
+// Usage: node scripts/check-design-tokens.mjs
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+import { lint } from "@google/design.md/linter";
+
+const DESIGN_PATH = resolve(process.cwd(), "DESIGN.md");
+const CSS_PATH = resolve(process.cwd(), "packages/ui/src/styles/globals.css");
+const COLOR_VALUE = /^(#[0-9a-f]{3,8}|(?:oklch|oklab|lch|lab|rgba?|hsla?|hwb|color)\\(.*\\))$/i;
+const COLOR_TOLERANCE = 1 / 255;
+
+function fail(message) {
+  console.error(\`design:check: \${message}\`);
+  process.exit(1);
+}
+
+for (const path of [DESIGN_PATH, CSS_PATH]) {
+  if (!existsSync(path)) fail(\`missing \${path}\`);
+}
+
+function blockBody(css, selector) {
+  const escaped = selector.replace(/[.*+?^\${}()|[\\]\\\\]/g, "\\\\$&");
+  return new RegExp(\`(?:^|\\\\n)\\\\s*\${escaped}\\\\s*\\\\{([^}]*)\\\\}\`).exec(css)?.[1] ?? "";
+}
+
+function declarations(body) {
+  const result = new Map();
+  for (const [, name, value] of body.matchAll(/--([a-z0-9-]+)\\s*:\\s*([^;]+);/gi)) {
+    result.set(name, value.trim());
+  }
+  return result;
+}
+
+function colors(entries) {
+  return Object.fromEntries([...entries].filter(([, value]) => COLOR_VALUE.test(value)));
+}
+
+function primaryFontFamily(stack) {
+  if (stack === undefined || stack.startsWith("var(")) return undefined;
+  return (
+    stack
+      .split(",")[0]
+      ?.trim()
+      .replace(/^["']|["']$/g, "") || undefined
+  );
+}
+
+// 1. DESIGN.md must be valid on its own.
+const report = lint(readFileSync(DESIGN_PATH, "utf8"));
+const errors = report.findings.filter((finding) => finding.severity === "error");
+const contrast = report.findings.filter((finding) => finding.rule === "contrast-ratio");
+for (const finding of contrast) {
+  console.warn(\`warning \${finding.path ?? ""}: \${finding.message}\`);
+}
+
+// 2. Its tokens must match globals.css. The CSS side is parsed by the same
+// linter so both sides are normalized to the same RGBA values.
+const css = readFileSync(CSS_PATH, "utf8");
+const root = declarations(blockBody(css, ":root"));
+const theme = declarations(blockBody(css, "@theme inline"));
+const cssLight = colors(root);
+// Colors declared straight in a theme block apply in both modes.
+for (const [name, value] of [...theme, ...declarations(blockBody(css, "@theme"))]) {
+  const token = name.startsWith("color-") ? name.slice("color-".length) : undefined;
+  if (token !== undefined && !(token in cssLight) && COLOR_VALUE.test(value)) {
+    cssLight[token] = value;
+  }
+}
+const cssDark = colors(declarations(blockBody(css, ".dark")));
+const cssSystem = lint(
+  \`---\\n\${JSON.stringify({
+    name: "globals.css",
+    colors: Object.keys(cssDark).length > 0 ? { ...cssLight, dark: cssDark } : cssLight,
+  })}\\n---\\n\`,
+).designSystem;
+
+const drift = [];
+const designColors = report.designSystem.colors;
+const cssColors = cssSystem.colors;
+const sourceValue = (key) => (key.startsWith("dark.") ? cssDark[key.slice(5)] : cssLight[key]);
+const yamlLine = (key) => {
+  const name = key.startsWith("dark.") ? \`    \${key.slice(5)}\` : \`  \${key}\`;
+  return \`\${name}: \${JSON.stringify(sourceValue(key))}\`;
+};
+
+for (const [key, expected] of cssColors) {
+  const actual = designColors.get(key);
+  if (actual === undefined) {
+    drift.push(
+      \`colors.\${key} is in globals.css but missing from DESIGN.md. Add:\\n\${yamlLine(key)}\`,
+    );
+    continue;
+  }
+  const differs =
+    ["r", "g", "b"].some((channel) => Math.abs(actual[channel] - expected[channel]) > 1) ||
+    Math.abs(actual.a - expected.a) > COLOR_TOLERANCE;
+  if (differs) {
+    drift.push(
+      \`colors.\${key} is \${actual.hex} in DESIGN.md but \${expected.hex} in globals.css. Use:\\n\${yamlLine(key)}\`,
+    );
+  }
+}
+for (const key of designColors.keys()) {
+  if (!cssColors.has(key)) {
+    drift.push(
+      \`colors.\${key} is in DESIGN.md but not in globals.css. Add the CSS variable or remove the token.\`,
+    );
+  }
+}
+
+const radius = root.get("radius");
+const designRadius = report.designSystem.rounded.get("lg");
+if (radius !== undefined && designRadius !== undefined) {
+  if (
+    \`\${designRadius.value}\${designRadius.unit}\` !== radius &&
+    !(designRadius.value === 0 && Number.parseFloat(radius) === 0)
+  ) {
+    drift.push(
+      \`rounded.lg is \${designRadius.value}\${designRadius.unit} in DESIGN.md but --radius is \${radius} in globals.css.\`,
+    );
+  }
+}
+
+const fonts = [
+  ["body", primaryFontFamily(theme.get("font-sans"))],
+  ["heading", primaryFontFamily(theme.get("font-heading"))],
+];
+for (const [token, family] of fonts) {
+  const designFamily = report.designSystem.typography.get(token)?.fontFamily;
+  if (family !== undefined && designFamily !== undefined && designFamily !== family) {
+    drift.push(
+      \`typography.\${token}.fontFamily is "\${designFamily}" in DESIGN.md but "\${family}" in globals.css.\`,
+    );
+  }
+}
+
+for (const finding of errors) {
+  console.error(\`error \${finding.path ?? ""}: \${finding.message}\`);
+}
+for (const message of drift) {
+  console.error(\`drift \${message}\`);
+}
+if (errors.length > 0 || drift.length > 0) {
+  fail(
+    \`\${errors.length} error(s), \${drift.length} drift issue(s). globals.css is the source of truth.\`,
+  );
+}
+console.log(\`design:check: DESIGN.md is valid and matches globals.css (\${cssColors.size} colors).\`);
 `],
   ["env/auth-client.ts.hbs", `import { createClient, type AuthClient } from "@{{projectName}}/auth/client";
 {{#unless (eq backend "self")}}
@@ -26998,76 +32950,74 @@ export default function TodosScreen() {
 }
 `],
   ["examples/todo/server/drizzle/base/src/routers/todo.ts.hbs", `{{#if (eq api "orpc")}}
-import { eq } from "drizzle-orm";
-import z from "zod";
 import { todo } from "@{{projectName}}/db/schema/todo";
+import { eq } from "drizzle-orm";
+import { createSelectSchema } from "drizzle-orm/zod";
+import z from "zod";
+
 import { publicProcedure } from "../index";
+import { createTodoInput, deleteTodoInput, toggleTodoInput } from "../schemas/todo";
+
+// Row schema derived from the Drizzle table, used to validate what the API returns.
+const todoRow = createSelectSchema(todo);
 
 export const todoRouter = {
-  getAll: publicProcedure.handler(async ({ context }) => {
+  getAll: publicProcedure.output(z.array(todoRow)).handler(async ({ context }) => {
     return await context.db.select().from(todo);
   }),
 
-  create: publicProcedure
-    .input(z.object({ text: z.string().min(1) }))
-    .handler(async ({ input, context }) => {
-      return await context.db
-        .insert(todo)
-        .values({
-          text: input.text,
-        });
-    }),
+  create: publicProcedure.input(createTodoInput).handler(async ({ input, context }) => {
+    return await context.db.insert(todo).values({
+      text: input.text,
+    });
+  }),
 
-  toggle: publicProcedure
-    .input(z.object({ id: z.number(), completed: z.boolean() }))
-    .handler(async ({ input, context }) => {
-      return await context.db
-        .update(todo)
-        .set({ completed: input.completed })
-        .where(eq(todo.id, input.id));
-    }),
+  toggle: publicProcedure.input(toggleTodoInput).handler(async ({ input, context }) => {
+    return await context.db
+      .update(todo)
+      .set({ completed: input.completed })
+      .where(eq(todo.id, input.id));
+  }),
 
-  delete: publicProcedure
-    .input(z.object({ id: z.number() }))
-    .handler(async ({ input, context }) => {
-      return await context.db.delete(todo).where(eq(todo.id, input.id));
-    }),
+  delete: publicProcedure.input(deleteTodoInput).handler(async ({ input, context }) => {
+    return await context.db.delete(todo).where(eq(todo.id, input.id));
+  }),
 };
 {{/if}}
 
 {{#if (eq api "trpc")}}
-import z from "zod";
-import { router, publicProcedure } from "../index";
 import { todo } from "@{{projectName}}/db/schema/todo";
 import { eq } from "drizzle-orm";
+import { createSelectSchema } from "drizzle-orm/zod";
+import z from "zod";
+
+import { publicProcedure, router } from "../index";
+import { createTodoInput, deleteTodoInput, toggleTodoInput } from "../schemas/todo";
+
+// Row schema derived from the Drizzle table, used to validate what the API returns.
+const todoRow = createSelectSchema(todo);
 
 export const todoRouter = router({
-  getAll: publicProcedure.query(async ({ ctx }) => {
+  getAll: publicProcedure.output(z.array(todoRow)).query(async ({ ctx }) => {
     return await ctx.db.select().from(todo);
   }),
 
-  create: publicProcedure
-    .input(z.object({ text: z.string().min(1) }))
-    .mutation(async ({ input, ctx }) => {
-      return await ctx.db.insert(todo).values({
-        text: input.text,
-      });
-    }),
+  create: publicProcedure.input(createTodoInput).mutation(async ({ input, ctx }) => {
+    return await ctx.db.insert(todo).values({
+      text: input.text,
+    });
+  }),
 
-  toggle: publicProcedure
-    .input(z.object({ id: z.number(), completed: z.boolean() }))
-    .mutation(async ({ input, ctx }) => {
-      return await ctx.db
-        .update(todo)
-        .set({ completed: input.completed })
-        .where(eq(todo.id, input.id));
-    }),
+  toggle: publicProcedure.input(toggleTodoInput).mutation(async ({ input, ctx }) => {
+    return await ctx.db
+      .update(todo)
+      .set({ completed: input.completed })
+      .where(eq(todo.id, input.id));
+  }),
 
-  delete: publicProcedure
-    .input(z.object({ id: z.number() }))
-    .mutation(async ({ input, ctx }) => {
-      return await ctx.db.delete(todo).where(eq(todo.id, input.id));
-    }),
+  delete: publicProcedure.input(deleteTodoInput).mutation(async ({ input, ctx }) => {
+    return await ctx.db.delete(todo).where(eq(todo.id, input.id));
+  }),
 });
 {{/if}}
 `],
@@ -27096,9 +33046,9 @@ export const todo = sqliteTable("todo", {
 });
 `],
   ["examples/todo/server/mongoose/base/src/routers/todo.ts.hbs", `{{#if (eq api "orpc")}}
-import z from "zod";
 import "@{{projectName}}/db";
 import { publicProcedure } from "../index";
+import { createTodoInput, deleteTodoInput, toggleTodoInput } from "../schemas/todo";
 import { Todo } from "@{{projectName}}/db/models/todo.model";
 
 export const todoRouter = {
@@ -27108,7 +33058,7 @@ export const todoRouter = {
     }),
 
     create: publicProcedure
-        .input(z.object({ text: z.string().min(1) }))
+        .input(createTodoInput)
         .handler(async ({ input }) => {
             const newTodo = await Todo.create({ text: input.text });
             const todo = newTodo.toObject();
@@ -27116,14 +33066,14 @@ export const todoRouter = {
     }),
 
     toggle: publicProcedure
-        .input(z.object({ id: z.string(), completed: z.boolean() }))
+        .input(toggleTodoInput)
         .handler(async ({ input }) => {
             await Todo.updateOne({ id: input.id }, { completed: input.completed });
             return { success: true };
     }),
 
     delete: publicProcedure
-        .input(z.object({ id: z.string() }))
+        .input(deleteTodoInput)
         .handler(async ({ input }) => {
             await Todo.deleteOne({ id: input.id });
             return { success: true };
@@ -27133,9 +33083,9 @@ export const todoRouter = {
 {{/if}}
 
 {{#if (eq api "trpc")}}
-import z from "zod";
 import "@{{projectName}}/db";
 import { router, publicProcedure } from "../index";
+import { createTodoInput, deleteTodoInput, toggleTodoInput } from "../schemas/todo";
 import { Todo } from "@{{projectName}}/db/models/todo.model";
 
 export const todoRouter = router({
@@ -27145,7 +33095,7 @@ export const todoRouter = router({
     }),
 
     create: publicProcedure
-        .input(z.object({ text: z.string().min(1) }))
+        .input(createTodoInput)
         .mutation(async ({ input }) => {
             const newTodo = await Todo.create({ text: input.text });
         const todo = newTodo.toObject();
@@ -27153,14 +33103,14 @@ export const todoRouter = router({
     }),
 
     toggle: publicProcedure
-        .input(z.object({ id: z.string(), completed: z.boolean() }))
+        .input(toggleTodoInput)
         .mutation(async ({ input }) => {
             await Todo.updateOne({ id: input.id }, { completed: input.completed });
             return { success: true };
     }),
 
     delete: publicProcedure
-        .input(z.object({ id: z.string() }))
+        .input(deleteTodoInput)
         .mutation(async ({ input }) => {
             await Todo.deleteOne({ id: input.id });
             return { success: true };
@@ -27198,9 +33148,15 @@ export { Todo };
   ["examples/todo/server/prisma/base/src/routers/todo.ts.hbs", `{{#if (eq api "orpc")}}
 import z from "zod";
 import { publicProcedure } from "../index";
+import {
+  createTodoInput,
+  deleteTodoInput,
+  todoSchema,
+  toggleTodoInput,
+} from "../schemas/todo";
 
 export const todoRouter = {
-  getAll: publicProcedure.handler(async ({ context }) => {
+  getAll: publicProcedure.output(z.array(todoSchema)).handler(async ({ context }) => {
     return await context.db.todo.findMany({
       orderBy: {
         id: "asc",
@@ -27209,7 +33165,8 @@ export const todoRouter = {
   }),
 
   create: publicProcedure
-    .input(z.object({ text: z.string().min(1) }))
+    .input(createTodoInput)
+    .output(todoSchema)
     .handler(async ({ input, context }) => {
       return await context.db.todo.create({
         data: {
@@ -27219,11 +33176,8 @@ export const todoRouter = {
     }),
 
   toggle: publicProcedure
-    {{#if (eq database "mongodb")}}
-    .input(z.object({ id: z.string(), completed: z.boolean() }))
-    {{else}}
-    .input(z.object({ id: z.number(), completed: z.boolean() }))
-    {{/if}}
+    .input(toggleTodoInput)
+    .output(todoSchema)
     .handler(async ({ input, context }) => {
       return await context.db.todo.update({
         where: { id: input.id },
@@ -27232,11 +33186,7 @@ export const todoRouter = {
     }),
 
   delete: publicProcedure
-    {{#if (eq database "mongodb")}}
-    .input(z.object({ id: z.string() }))
-    {{else}}
-    .input(z.object({ id: z.number() }))
-    {{/if}}
+    .input(deleteTodoInput)
     .handler(async ({ input, context }) => {
       return await context.db.todo.delete({
         where: { id: input.id },
@@ -27249,9 +33199,15 @@ export const todoRouter = {
 import { TRPCError } from "@trpc/server";
 import z from "zod";
 import { publicProcedure, router } from "../index";
+import {
+  createTodoInput,
+  deleteTodoInput,
+  todoSchema,
+  toggleTodoInput,
+} from "../schemas/todo";
 
 export const todoRouter = router({
-  getAll: publicProcedure.query(async ({ ctx }) => {
+  getAll: publicProcedure.output(z.array(todoSchema)).query(async ({ ctx }) => {
     return await ctx.db.todo.findMany({
       orderBy: {
         id: "asc"
@@ -27260,7 +33216,8 @@ export const todoRouter = router({
   }),
 
   create: publicProcedure
-    .input(z.object({ text: z.string().min(1) }))
+    .input(createTodoInput)
+    .output(todoSchema)
     .mutation(async ({ input, ctx }) => {
       return await ctx.db.todo.create({
         data: {
@@ -27270,11 +33227,8 @@ export const todoRouter = router({
     }),
 
   toggle: publicProcedure
-    {{#if (eq database "mongodb")}}
-    .input(z.object({ id: z.string(), completed: z.boolean() }))
-    {{else}}
-    .input(z.object({ id: z.number(), completed: z.boolean() }))
-    {{/if}}
+    .input(toggleTodoInput)
+    .output(todoSchema)
     .mutation(async ({ input, ctx }) => {
       try {
         return await ctx.db.todo.update({
@@ -27290,11 +33244,7 @@ export const todoRouter = router({
     }),
 
   delete: publicProcedure
-    {{#if (eq database "mongodb")}}
-    .input(z.object({ id: z.string() }))
-    {{else}}
-    .input(z.object({ id: z.number() }))
-    {{/if}}
+    .input(deleteTodoInput)
     .mutation(async ({ input, ctx }) => {
       try {
         return await ctx.db.todo.delete({
@@ -27341,6 +33291,36 @@ export const todoRouter = router({
 
   @@map("todo")
 }
+`],
+  ["examples/todo/server/shared/src/schemas/todo.ts.hbs", `import z from "zod";
+
+// Client-safe Zod schemas shared by the API procedures and the web forms.
+// Keep this module free of database and server imports: frontends import it at runtime.
+
+{{#if (eq database "mongodb")}}
+export const todoIdSchema = z.string().min(1);
+{{else}}
+export const todoIdSchema = z.number().int().positive();
+{{/if}}
+
+export const todoTextSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a task.")
+  .max(500, "Keep tasks under 500 characters.");
+
+export const todoSchema = z.object({
+  id: todoIdSchema,
+  text: z.string(),
+  completed: z.boolean(),
+});
+
+export const createTodoInput = z.object({ text: todoTextSchema });
+export const toggleTodoInput = z.object({ id: todoIdSchema, completed: z.boolean() });
+export const deleteTodoInput = z.object({ id: todoIdSchema });
+
+export type Todo = z.infer<typeof todoSchema>;
+export type CreateTodoInput = z.infer<typeof createTodoInput>;
 `],
   ["examples/todo/web/astro/src/pages/todos.astro.hbs", `---
 import Layout from "../layouts/Layout.astro";
@@ -27764,6 +33744,8 @@ import { api } from "@{{projectName}}/backend/convex/_generated/api";
 import type { Id } from "@{{projectName}}/backend/convex/_generated/dataModel";
 {{else}}
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { createTodoInput } from "@{{projectName}}/api/schemas/todo";
+import { toast } from "sonner";
   {{#if (eq api "orpc")}}
 import { orpc } from "@/utils/orpc";
   {{/if}}
@@ -27847,9 +33829,13 @@ export default function TodosPage() {
 
   const handleAddTodo = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (newTodoText.trim()) {
-      createMutation.mutate({ text: newTodoText });
+    // Same schema the API validates with, so bad input never leaves the browser.
+    const parsed = createTodoInput.safeParse({ text: newTodoText });
+    if (!parsed.success) {
+      toast.error(parsed.error.issues[0]?.message ?? "Invalid task");
+      return;
     }
+    createMutation.mutate(parsed.data);
   };
 
   const handleToggleTodo = (id: TodoId, completed: boolean) => {
@@ -28018,6 +34004,8 @@ import type { Id } from "@{{projectName}}/backend/convex/_generated/dataModel";
   import { trpc } from "@/utils/trpc";
   {{/if}}
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { createTodoInput } from "@{{projectName}}/api/schemas/todo";
+import { toast } from "sonner";
 {{/if}}
 
 {{#unless (eq backend "convex")}}
@@ -28094,9 +34082,13 @@ export default function Todos() {
 
   const handleAddTodo = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (newTodoText.trim()) {
-      createMutation.mutate({ text: newTodoText });
+    // Same schema the API validates with, so bad input never leaves the browser.
+    const parsed = createTodoInput.safeParse({ text: newTodoText });
+    if (!parsed.success) {
+      toast.error(parsed.error.issues[0]?.message ?? "Invalid task");
+      return;
     }
+    createMutation.mutate(parsed.data);
   };
 
   const handleToggleTodo = (id: TodoId, completed: boolean) => {
@@ -28266,6 +34258,8 @@ import type { Id } from "@{{projectName}}/backend/convex/_generated/dataModel";
   import { trpc } from "@/utils/trpc";
   {{/if}}
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { createTodoInput } from "@{{projectName}}/api/schemas/todo";
+import { toast } from "sonner";
 {{/if}}
 
 {{#unless (eq backend "convex")}}
@@ -28346,9 +34340,13 @@ function TodosRoute() {
 
   const handleAddTodo = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (newTodoText.trim()) {
-      createMutation.mutate({ text: newTodoText });
+    // Same schema the API validates with, so bad input never leaves the browser.
+    const parsed = createTodoInput.safeParse({ text: newTodoText });
+    if (!parsed.success) {
+      toast.error(parsed.error.issues[0]?.message ?? "Invalid task");
+      return;
     }
+    createMutation.mutate(parsed.data);
   };
 
   const handleToggleTodo = (id: TodoId, completed: boolean) => {
@@ -28524,6 +34522,8 @@ import { useTRPC } from "@/utils/trpc";
 import { orpc } from "@/utils/orpc";
 {{/if}}
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { createTodoInput } from "@{{projectName}}/api/schemas/todo";
+import { toast } from "sonner";
 {{/if}}
 
 {{#unless (eq backend "convex")}}
@@ -28626,9 +34626,13 @@ function TodosRoute() {
 
   const handleAddTodo = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (newTodoText.trim()) {
-      createMutation.mutate({ text: newTodoText });
+    // Same schema the API validates with, so bad input never leaves the browser.
+    const parsed = createTodoInput.safeParse({ text: newTodoText });
+    if (!parsed.success) {
+      toast.error(parsed.error.issues[0]?.message ?? "Invalid task");
+      return;
     }
+    createMutation.mutate(parsed.data);
   };
 
   const handleToggleTodo = (id: TodoId, completed: boolean) => {
@@ -29292,6 +35296,9 @@ import tailwindcss from "@tailwindcss/vite";
 import varlockAstroIntegration from "@varlock/astro-integration";
 {{/if}}
 import { defineConfig } from "astro/config";
+{{#if (includes addons "sentry")}}
+import sentry from "@sentry/astro";
+{{/if}}
 {{#if (or (includes addons "electrobun") (includes addons "tauri"))}}
 {{else if (eq webDeploy "vercel")}}
 import vercel from "@astrojs/vercel";
@@ -29302,8 +35309,21 @@ import node from "@astrojs/node";
 
 // https://astro.build/config
 export default defineConfig({
+{{#if (or (and (includes addons "varlock") (ne webDeploy "cloudflare")) (includes addons "sentry"))}}
+  integrations: [
 {{#if (and (includes addons "varlock") (ne webDeploy "cloudflare"))}}
-  integrations: [varlockAstroIntegration({ ssrInjectMode: "{{#if (or (eq webDeploy "vercel") (eq webDeploy "prisma"))}}resolved-env{{else}}auto-load{{/if}}" })],
+    varlockAstroIntegration({ ssrInjectMode: "{{#if (or (eq webDeploy "vercel") (eq webDeploy "prisma"))}}resolved-env{{else}}auto-load{{/if}}" }),
+{{/if}}
+{{#if (includes addons "sentry")}}
+    // Loads sentry.client.config.ts and sentry.server.config.ts. Source maps upload
+    // only when SENTRY_ORG, SENTRY_PROJECT and SENTRY_AUTH_TOKEN are set.
+    sentry({
+      org: process.env.SENTRY_ORG,
+      project: process.env.SENTRY_PROJECT,
+      authToken: process.env.SENTRY_AUTH_TOKEN,
+    }),
+{{/if}}
+  ],
 {{/if}}
 {{#if (or (includes addons "electrobun") (includes addons "tauri"))}}
   output: "static",
@@ -29443,6 +35463,12 @@ const links = [
   ["frontend/astro/src/layouts/Layout.astro.hbs", `---
 import "../styles/global.css";
 import Header from "../components/Header.astro";
+{{#if (includes addons "posthog")}}
+import PostHog from "../components/PostHog.astro";
+{{/if}}
+{{#if (includes addons "onesignal")}}
+import OneSignal from "../components/OneSignal.astro";
+{{/if}}
 
 interface Props {
   title?: string;
@@ -29459,12 +35485,53 @@ const { title = "{{projectName}}" } = Astro.props;
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="generator" content={Astro.generator} />
     <title>{title}</title>
+{{#if (includes addons "posthog")}}
+    <PostHog />
+{{/if}}
+{{#if (includes addons "onesignal")}}
+    <OneSignal />
+{{/if}}
   </head>
   <body class="min-h-screen bg-neutral-950 text-white">
     <Header />
     <slot />
   </body>
 </html>
+`],
+  ["frontend/astro/src/pages/404.astro", `---
+import Layout from "../layouts/Layout.astro";
+---
+
+<Layout title="Page not found">
+  <main class="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+    <h1 class="text-2xl font-semibold">Page not found</h1>
+    <p class="text-muted-foreground">The page you are looking for does not exist.</p>
+    <div><a href="/" class="underline underline-offset-4">Go home</a></div>
+  </main>
+</Layout>
+`],
+  ["frontend/astro/src/pages/500.astro", `---
+// Rendered when a server-rendered page throws. Astro passes the thrown value as \`error\`.
+import Layout from "../layouts/Layout.astro";
+
+interface Props {
+  error: unknown;
+}
+
+const { error } = Astro.props;
+const message =
+  import.meta.env.DEV && error instanceof Error
+    ? error.message
+    : "An unexpected error occurred. Please try again.";
+---
+
+<Layout title="Something went wrong">
+  <main role="alert" class="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+    <h1 class="text-2xl font-semibold">Something went wrong</h1>
+    <p class="text-muted-foreground">{message}</p>
+    <div><a href="/" class="underline underline-offset-4">Go home</a></div>
+  </main>
+</Layout>
 `],
   ["frontend/astro/src/pages/index.astro.hbs", `---
 import Layout from "../layouts/Layout.astro";
@@ -33501,6 +39568,36 @@ const items = computed<NavigationMenuItem[]>(() => [
   </UHeader>
 </template>
 `],
+  ["frontend/nuxt/app/error.vue", `<script setup lang="ts">
+import type { NuxtError } from "#app";
+
+// Replaces app.vue when a page or plugin throws, or a route does not exist.
+const props = defineProps<{ error: NuxtError }>();
+
+const notFound = computed(() => props.error.status === 404);
+const message = computed(() => {
+  if (notFound.value) return "The page you are looking for does not exist.";
+  if (import.meta.dev) return props.error.message;
+  return "An unexpected error occurred. Please try again.";
+});
+
+function goHome() {
+  clearError({ redirect: "/" });
+}
+</script>
+
+<template>
+  <main role="alert" class="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+    <h1 class="text-2xl font-semibold">
+      {{ notFound ? "Page not found" : "Something went wrong" }}
+    </h1>
+    <p class="text-muted">{{ message }}</p>
+    <div>
+      <button type="button" class="underline underline-offset-4" @click="goHome">Go home</button>
+    </div>
+  </main>
+</template>
+`],
   ["frontend/nuxt/app/layouts/default.vue.hbs", `<script setup></script>
 
 <template>
@@ -33677,7 +39774,32 @@ export default defineNuxtConfig({
     {{#if (eq backend "convex")}},
     'convex-nuxt'
     {{/if}}
+    {{#if (includes addons "sentry")}},
+    '@sentry/nuxt/module'
+    {{/if}}
+    {{#if (includes addons "posthog")}},
+    '@posthog/nuxt'
+    {{/if}}
   ],
+  {{#if (includes addons "sentry")}}
+  // Source maps upload only when SENTRY_ORG, SENTRY_PROJECT and SENTRY_AUTH_TOKEN are set.
+  sentry: {
+    org: process.env.SENTRY_ORG,
+    project: process.env.SENTRY_PROJECT,
+    authToken: process.env.SENTRY_AUTH_TOKEN,
+  },
+  sourcemap: { client: "hidden" },
+  {{/if}}
+  {{#if (includes addons "posthog")}}
+  // PostHog stays disabled until NUXT_PUBLIC_POSTHOG_PROJECT_TOKEN is set.
+  posthogConfig: {
+    publicKey: process.env.NUXT_PUBLIC_POSTHOG_PROJECT_TOKEN ?? "",
+    host: process.env.NUXT_PUBLIC_POSTHOG_HOST,
+    clientConfig: {
+      defaults: "2026-08-30",
+    },
+  },
+  {{/if}}
   {{#if (and (includes addons "varlock") (ne webDeploy "cloudflare"))}}
   varlock: {
     ssrInjectMode: "{{#if (or (eq webDeploy "vercel") (eq webDeploy "prisma"))}}resolved-env{{else}}auto-load{{/if}}",
@@ -33760,22 +39882,27 @@ export default defineNuxtConfig({
   convex: {
     url: process.env.NUXT_PUBLIC_CONVEX_URL,
   },
-  {{else if (and (ne backend "self") (ne backend "none"))}}
+  {{/if}}
+  {{#if (or (and (ne backend "convex") (ne backend "self") (ne backend "none")) (includes addons "turnstile") (includes addons "sentry") (includes addons "onesignal"))}}
   runtimeConfig: {
+    {{#if (and (ne backend "convex") (ne backend "self") (ne backend "none"))}}
     // server-side override for SSR fetches (NUXT_SERVER_URL); falls back to the public URL
     serverUrl: "",
+    {{/if}}
     public: {
+      {{#if (and (ne backend "convex") (ne backend "self") (ne backend "none"))}}
       serverUrl: process.env.NUXT_PUBLIC_SERVER_URL ?? "",
+      {{/if}}
       {{#if (includes addons "turnstile")}}
       turnstileSiteKey: process.env.NUXT_PUBLIC_TURNSTILE_SITE_KEY ?? "",
       {{/if}}
-    }
-  },
-  {{/if}}
-  {{#if (and (includes addons "turnstile") (eq backend "self"))}}
-  runtimeConfig: {
-    public: {
-      turnstileSiteKey: process.env.NUXT_PUBLIC_TURNSTILE_SITE_KEY ?? "",
+      {{#if (includes addons "sentry")}}
+      sentryDsn: process.env.NUXT_PUBLIC_SENTRY_DSN ?? "",
+      {{/if}}
+      {{#if (includes addons "onesignal")}}
+      // OneSignal stays disabled until NUXT_PUBLIC_ONESIGNAL_APP_ID is set.
+      onesignalAppId: process.env.NUXT_PUBLIC_ONESIGNAL_APP_ID ?? "",
+      {{/if}}
     }
   },
   {{/if}}
@@ -33864,6 +39991,9 @@ const withVarlock = varlockNextConfigPlugin();
 {{#if (eq webDeploy "cloudflare")}}
 import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 {{/if}}
+{{#if (includes addons "sentry")}}
+import { withSentryConfig } from "@sentry/nextjs/config";
+{{/if}}
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
@@ -33877,15 +40007,29 @@ const nextConfig: NextConfig = {
 	{{#if (includes examples "ai")}}
 	transpilePackages: ["shiki"],
 	{{/if}}
-	{{#if (and (eq backend "self") (or (eq dbSetup "turso") (eq payments "polar")))}}
+	{{#if (and (eq backend "self") (or (eq dbSetup "turso") (eq payments "polar") (includes addons "mastra")))}}
 	{{#if (eq payments "polar")}}
 	// @polar-sh/sdk lazily imports optional peers (ioredis, OpenTelemetry) that bundlers cannot resolve
 	{{/if}}
-	serverExternalPackages: [{{#if (eq dbSetup "turso")}}"libsql", "@libsql/client"{{#if (eq payments "polar")}}, {{/if}}{{/if}}{{#if (eq payments "polar")}}"@polar-sh/sdk"{{/if}}],
+	{{#if (includes addons "mastra")}}
+	// Mastra runs on the Node.js server and must not be bundled
+	{{/if}}
+	serverExternalPackages: [{{#if (eq dbSetup "turso")}}"libsql", "@libsql/client"{{#if (or (eq payments "polar") (includes addons "mastra"))}}, {{/if}}{{/if}}{{#if (eq payments "polar")}}"@polar-sh/sdk"{{#if (includes addons "mastra")}}, {{/if}}{{/if}}{{#if (includes addons "mastra")}}"@mastra/*"{{/if}}],
 	{{/if}}
 };
 
+{{#if (includes addons "sentry")}}
+export default withSentryConfig({{#if (and (includes addons "varlock") (ne webDeploy "cloudflare"))}}withVarlock(nextConfig){{else}}nextConfig{{/if}}, {
+	// Source maps upload only when SENTRY_ORG, SENTRY_PROJECT and SENTRY_AUTH_TOKEN are set.
+	org: process.env.SENTRY_ORG,
+	project: process.env.SENTRY_PROJECT,
+	authToken: process.env.SENTRY_AUTH_TOKEN,
+	// Only print source map upload logs in CI.
+	silent: !process.env.CI,
+});
+{{else}}
 export default {{#if (and (includes addons "varlock") (ne webDeploy "cloudflare"))}}withVarlock(nextConfig){{else}}nextConfig{{/if}};
+{{/if}}
 
 {{#if (eq webDeploy "cloudflare")}}
 initOpenNextCloudflareForDev();
@@ -33927,7 +40071,41 @@ initOpenNextCloudflareForDev();
 
 export default config;
 `],
+  ["frontend/react/next/src/app/error.tsx.hbs", `"use client";
+
+import { useEffect } from "react";
+
+import { RouteError } from "@/components/route-error";
+
+// Error boundary for every route segment below the root layout.
+export default function ErrorPage({ error, retry }: { error: unknown; retry: () => void }) {
+  useEffect(() => {
+    console.error(error);
+  }, [error]);
+
+  return <RouteError error={error} onRetry={retry} />;
+}
+`],
   ["frontend/react/next/src/app/favicon.ico", `[Binary file]`],
+  ["frontend/react/next/src/app/global-error.tsx.hbs", `"use client";
+
+import "../index.css";
+
+// Rendered when the root layout itself throws. It replaces the root layout,
+// so it renders its own <html> and <body>.
+export default function GlobalError({ retry }: { error: unknown; retry: () => void }) {
+  return (
+    <html lang="en">
+      <body className="flex min-h-svh flex-col items-center justify-center gap-4 p-4 antialiased">
+        <h1 className="text-2xl font-semibold">Something went wrong</h1>
+        <button type="button" className="underline underline-offset-4" onClick={() => retry()}>
+          Try again
+        </button>
+      </body>
+    </html>
+  );
+}
+`],
   ["frontend/react/next/src/app/layout.tsx.hbs", `import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "../index.css";
@@ -34035,6 +40213,12 @@ export default function RootLayout({
 	);
 }
 {{/if}}
+`],
+  ["frontend/react/next/src/app/not-found.tsx.hbs", `import NotFound from "@/components/not-found";
+
+export default function NotFoundPage() {
+  return <NotFound />;
+}
 `],
   ["frontend/react/next/src/app/page.tsx.hbs", `"use client"
 {{#if (eq backend "convex")}}
@@ -34191,6 +40375,10 @@ import { getQueryClient, makeTRPCClient, TRPCProvider } from "@/utils/trpc";
 {{/unless}}
 {{/if}}
 import { Toaster } from "@{{projectName}}/ui/components/sonner";
+{{#if (includes addons "posthog")}}
+import { PostHogProvider } from "@posthog/react";
+import posthog from "posthog-js";
+{{/if}}
 {{#if (eq payments "autumn")}}
 import { AutumnProvider } from "autumn-js/react";
 {{/if}}
@@ -34234,7 +40422,7 @@ export default function Providers({
 
 {{/if}}
   return (
-    <>
+    {{#if (includes addons "posthog")}}<PostHogProvider client={posthog}>{{else}}<>{{/if}}
 {{#if (eq payments "autumn")}}
       <AutumnProvider useBetterAuth={true}>
 {{/if}}
@@ -34278,7 +40466,7 @@ export default function Providers({
 {{#if (eq payments "autumn")}}
       </AutumnProvider>
 {{/if}}
-    </>
+    {{#if (includes addons "posthog")}}</PostHogProvider>{{else}}</>{{/if}}
   );
 }
 `],
@@ -34325,7 +40513,8 @@ export default function Providers({
     ".next/dev/types/**/*.ts"
   ],
   "exclude": [
-    "./node_modules"
+    "./node_modules"{{#if (and (includes addons "sentry") (eq webDeploy "cloudflare"))}},
+    "./worker.ts"{{/if}}
   ]
 }
 `],
@@ -34430,6 +40619,8 @@ export { useTheme } from "@wrksz/themes/client";
 import type { Route } from "./+types/root";
 import "./index.css";
 import Header from "./components/header";
+import NotFound from "./components/not-found";
+import { RouteError } from "./components/route-error";
 import { ThemeProvider } from "./components/theme-provider";
 import { ThemeScript } from "@wrksz/themes/script";
 import { Toaster } from "@{{projectName}}/ui/components/sonner";
@@ -34711,30 +40902,13 @@ export default function App() {
 {{/if}}
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
-  let message = "Oops!";
-  let details = "An unexpected error occurred.";
-  let stack: string | undefined;
-  if (isRouteErrorResponse(error)) {
-    message = error.status === 404 ? "404" : "Error";
-    details =
-      error.status === 404
-        ? "The requested page could not be found."
-        : error.statusText || details;
-  } else if (import.meta.env.DEV && error && error instanceof Error) {
-    details = error.message;
-    stack = error.stack;
+  if (isRouteErrorResponse(error) && error.status === 404) {
+    return <NotFound />;
   }
-  return (
-    <main className="pt-16 p-4 container mx-auto">
-      <h1>{message}</h1>
-      <p>{details}</p>
-      {stack && (
-        <pre className="w-full p-4 overflow-x-auto">
-          <code>{stack}</code>
-        </pre>
-      )}
-    </main>
-  );
+  const thrown = isRouteErrorResponse(error)
+    ? new Error(error.statusText || \`Request failed with status \${error.status}\`)
+    : error;
+  return <RouteError error={thrown} onRetry={() => window.location.reload()} />;
 }
 `],
   ["frontend/react/react-router/src/routes.ts", `import { type RouteConfig } from "@react-router/dev/routes";
@@ -35003,13 +41177,24 @@ export function ThemeProvider({
 
 export { useTheme } from "@wrksz/themes/client";
 `],
-  ["frontend/react/tanstack-router/src/main.tsx.hbs", `import { RouterProvider, createRouter } from "@tanstack/react-router";
+  ["frontend/react/tanstack-router/src/main.tsx.hbs", `{{#if (includes addons "posthog")}}
+import { PostHogProvider } from "@posthog/react";
+{{/if}}
+{{#if (includes addons "sentry")}}
+import * as Sentry from "@sentry/react";
+{{/if}}
+import { RouterProvider, createRouter } from "@tanstack/react-router";
 import ReactDOM from "react-dom/client";
 {{#if (and (eq auth "clerk") (ne backend "convex") (ne api "none"))}}
 import { useEffect } from "react";
 import { setClerkAuthTokenGetter } from "@/utils/clerk-auth";
 {{/if}}
 import Loader from "./components/loader";
+import NotFound from "./components/not-found";
+import { RouterErrorComponent } from "./components/route-error";
+{{#if (includes addons "posthog")}}
+import { posthog } from "./lib/posthog";
+{{/if}}
 import { routeTree } from "./routeTree.gen";
 
 {{#if (eq api "orpc")}}
@@ -35060,6 +41245,8 @@ const router = createRouter({
   defaultPreload: "intent",
   scrollRestoration: true,
   defaultPendingComponent: () => <Loader />,
+  defaultErrorComponent: RouterErrorComponent,
+  defaultNotFoundComponent: NotFound,
   {{#if (eq api "orpc")}}
   context: { orpc, queryClient },
   Wrap: function WrapComponent({ children }: { children: React.ReactNode }) {
@@ -35125,6 +41312,22 @@ const router = createRouter({
   {{/if}}
 });
 
+{{#if (includes addons "sentry")}}
+// Sentry stays disabled until VITE_SENTRY_DSN is set.
+Sentry.init({
+  dsn: import.meta.env.VITE_SENTRY_DSN,
+  integrations: [
+    Sentry.tanstackRouterBrowserTracingIntegration(router),
+    Sentry.replayIntegration(),
+  ],
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+  // Record 10% of sessions, and every session that hits an error.
+  replaysSessionSampleRate: 0.1,
+  replaysOnErrorSampleRate: 1.0,
+});
+
+{{/if}}
 declare module "@tanstack/react-router" {
   interface Register {
     router: typeof router;
@@ -35138,8 +41341,25 @@ if (!rootElement) {
 }
 
 if (!rootElement.innerHTML) {
+{{#if (includes addons "sentry")}}
+  const root = ReactDOM.createRoot(rootElement, {
+    // Report React render errors to Sentry.
+    onUncaughtError: Sentry.reactErrorHandler(),
+    onCaughtError: Sentry.reactErrorHandler(),
+    onRecoverableError: Sentry.reactErrorHandler(),
+  });
+{{else}}
   const root = ReactDOM.createRoot(rootElement);
+{{/if}}
+{{#if (includes addons "posthog")}}
+  root.render(
+    <PostHogProvider client={posthog}>
+      <RouterProvider router={router} />
+    </PostHogProvider>,
+  );
+{{else}}
   root.render(<RouterProvider router={router} />);
+{{/if}}
 }
 `],
   ["frontend/react/tanstack-router/src/routes/__root.tsx.hbs", `import Header from "@/components/header";
@@ -35152,13 +41372,9 @@ import { Toaster } from "@{{projectName}}/ui/components/sonner";
 import { AutumnProvider } from "autumn-js/react";
 {{/if}}
 {{#if (eq api "orpc")}}
-import { link, orpc } from "@/utils/orpc";
+import type { orpc } from "@/utils/orpc";
 import type { QueryClient } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
-import { useState } from "react";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import type { AppRouterClient } from "@{{projectName}}/api/routers/index";
-import { createORPCClient } from "@orpc/client";
 {{/if}}
 {{#if (eq api "trpc")}}
 import type { trpc } from "@/utils/trpc";
@@ -35209,11 +41425,6 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 });
 
 function RootComponent() {
-  {{#if (eq api "orpc")}}
-  const [client] = useState<AppRouterClient>(() => createORPCClient(link));
-  const [orpcUtils] = useState(() => createTanstackQueryUtils(client));
-  {{/if}}
-
   return (
     {{#if (usesShadcnDirection shadcn i18n i18nOptions)}}<LocaleDirectionProvider>
     {{else if shadcn.rtl}}<DirectionProvider direction="rtl">
@@ -35444,10 +41655,14 @@ import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query
 import { ConvexQueryClient } from "@convex-dev/react-query";
 import { routeTree } from "./routeTree.gen";
 import Loader from "./components/loader";
+import NotFound from "./components/not-found";
+import { RouterErrorComponent } from "./components/route-error";
 import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{else}}
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import Loader from "./components/loader";
+import NotFound from "./components/not-found";
+import { RouterErrorComponent } from "./components/route-error";
 import { routeTree } from "./routeTree.gen";
 {{#if (eq api "trpc")}}
 import { QueryCache, QueryClient } from "@tanstack/react-query";
@@ -35498,7 +41713,8 @@ export function getRouter() {
 		routeTree,
 		defaultPreload: "intent",
 		defaultPendingComponent: () => <Loader />,
-		defaultNotFoundComponent: () => <div>Not Found</div>,
+		defaultErrorComponent: RouterErrorComponent,
+		defaultNotFoundComponent: NotFound,
 		context: { queryClient, convexQueryClient },
 	});
 
@@ -35598,7 +41814,8 @@ export const getRouter = () => {
 		context: {},
 {{/if}}
 		defaultPendingComponent: () => <Loader />,
-		defaultNotFoundComponent: () => <div>Not Found</div>,
+		defaultErrorComponent: RouterErrorComponent,
+		defaultNotFoundComponent: NotFound,
 {{#if (eq api "trpc")}}
 		Wrap: ({ children }) => (
 			<TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
@@ -36219,6 +42436,12 @@ export default function Header() {
     {{#if (includes examples "ai")}}
     { to: "/ai", label: "AI Chat" },
     {{/if}}
+    {{#if (includes addons "assistant-ui")}}
+    { to: "/assistant", label: "Assistant" },
+    {{/if}}
+    {{#if (includes addons "copilotkit")}}
+    { to: "/copilot", label: "Copilot" },
+    {{/if}}
   ] as const;
 
   return (
@@ -36281,6 +42504,89 @@ export default function Loader() {
   );
 }
 `],
+  ["frontend/react/web-base/src/components/not-found.tsx.hbs", `{{#if (includes frontend "next")}}
+import Link from "next/link";
+{{else if (includes frontend "react-router")}}
+import { Link } from "react-router";
+{{else}}
+import { Link } from "@tanstack/react-router";
+{{/if}}
+
+/** Rendered when no route matches the requested URL. */
+export default function NotFound() {
+  return (
+    <main className="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+      <h1 className="text-2xl font-semibold">Page not found</h1>
+      <p className="text-muted-foreground">The page you are looking for does not exist.</p>
+      <div>
+        <Link {{#if (includes frontend "next")}}href{{else}}to{{/if}}="/" className="underline underline-offset-4">
+          Go home
+        </Link>
+      </div>
+    </main>
+  );
+}
+`],
+  ["frontend/react/web-base/src/components/route-error.tsx.hbs", `{{#if (includes frontend "next")}}
+"use client";
+
+{{/if}}
+{{#if (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}
+import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
+import { useCallback } from "react";
+{{/if}}
+import { Button } from "@{{projectName}}/ui/components/button";
+
+interface RouteErrorProps {
+  /** The value that was thrown. It is not always an \`Error\` instance. */
+  error: unknown;
+  /** Re-runs the failed route (refetches its data and re-renders it). */
+  onRetry?: () => void;
+}
+
+function describeError(error: unknown) {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "string") return error;
+  return "An unexpected error occurred.";
+}
+
+/** Fallback UI rendered by the router's error boundary when a route throws. */
+{{#unless (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}export {{/unless}}function RouteError({ error, onRetry }: RouteErrorProps) {
+  const isDev = {{#if (includes frontend "next")}}process.env.NODE_ENV !== "production"{{else}}import.meta.env.DEV{{/if}};
+  const stack = isDev && error instanceof Error ? error.stack : undefined;
+
+  return (
+    <main role="alert" className="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+      <h1 className="text-2xl font-semibold">Something went wrong</h1>
+      <p className="text-muted-foreground">
+        {isDev ? describeError(error) : "An unexpected error occurred. Please try again."}
+      </p>
+      {stack ? (
+        <pre className="overflow-x-auto rounded-md border p-4 text-xs">
+          <code>{stack}</code>
+        </pre>
+      ) : null}
+      {onRetry ? (
+        <div>
+          <Button onClick={onRetry}>Try again</Button>
+        </div>
+      ) : null}
+    </main>
+  );
+}
+{{#if (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}
+
+/** Router-wide \`defaultErrorComponent\`: retrying clears the boundary and reloads route data. */
+export function RouterErrorComponent({ error, reset }: ErrorComponentProps) {
+  const router = useRouter();
+  const retry = useCallback(async () => {
+    reset();
+    await router.invalidate();
+  }, [reset, router]);
+  return <RouteError error={error} onRetry={retry} />;
+}
+{{/if}}
+`],
   ["frontend/react/web-base/src/index.css.hbs", `@import '@{{projectName}}/ui/globals.css';
 {{#if (includes examples "ai")}}
 @source "../node_modules/streamdown/dist/*.js";
@@ -36335,15 +42641,22 @@ User-agent: *
 Disallow:
 `],
   ["frontend/solid/src/App.tsx.hbs", `import { Title } from "@solidjs/meta";
-import { Loading } from "solid-js";
+import { Errored, Loading } from "solid-js";
 import Header from "~/components/header";
 import Loader from "~/components/loader";
+import RouteError from "~/components/route-error";
 import { Router } from "~/router";
 {{#if (eq api "orpc")}}
 import { QueryClientProvider } from "@tanstack/solid-query";
 import { createQueryClient } from "~/utils/orpc";
 {{/if}}
 import "./styles.css";
+{{#if (or (includes addons "sentry") (includes addons "posthog"))}}
+import "~/lib/telemetry";
+{{/if}}
+{{#if (includes addons "onesignal")}}
+import "~/lib/onesignal-sync";
+{{/if}}
 
 export default function App() {
 {{#if (eq api "orpc")}}
@@ -36360,7 +42673,9 @@ export default function App() {
             <Title>{{projectName}}</Title>
             <div class="grid h-svh grid-rows-[auto_1fr]">
               <Header />
-              <Loading fallback={<Loader />}>{props.children}</Loading>
+              <Errored fallback={(error, reset) => <RouteError error={error()} onRetry={reset} />}>
+                <Loading fallback={<Loader />}>{props.children}</Loading>
+              </Errored>
             </div>
           </>
         )}
@@ -36415,6 +42730,43 @@ export default function Header() {
       <span class="h-5 w-5 animate-spin rounded-full border-2 border-current border-r-transparent" />
       <span class="sr-only">Loading</span>
     </div>
+  );
+}
+`],
+  ["frontend/solid/src/components/route-error.tsx", `import { Show } from "solid-js";
+
+interface RouteErrorProps {
+  /** The value that was thrown. It is not always an \`Error\` instance. */
+  error: unknown;
+  /** Clears the boundary and renders the route again. */
+  onRetry: () => void;
+}
+
+/** Fallback UI rendered by the app's error boundary when a route throws. */
+export default function RouteError(props: RouteErrorProps) {
+  // Error details are only shown in development.
+  const details = () =>
+    import.meta.env.DEV && props.error instanceof Error ? props.error : undefined;
+
+  return (
+    <main role="alert" class="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+      <h1 class="text-2xl font-semibold">Something went wrong</h1>
+      <p class="text-muted-foreground">
+        {details()?.message ?? "An unexpected error occurred. Please try again."}
+      </p>
+      <Show when={details()?.stack}>
+        {(stack) => (
+          <pre class="overflow-x-auto rounded-md border p-4 text-xs">
+            <code>{stack()}</code>
+          </pre>
+        )}
+      </Show>
+      <div>
+        <button type="button" class="rounded-md border px-3 py-1.5 text-sm" onClick={props.onRetry}>
+          Try again
+        </button>
+      </div>
+    </main>
   );
 }
 `],
@@ -36795,6 +43147,30 @@ export {};
   ["frontend/svelte/src/lib/index.ts", `// place files you want to import through the \`#lib\` alias in this folder.
 export {};
 `],
+  ["frontend/svelte/src/routes/+error.svelte", `<script lang="ts">
+	import { page } from '$app/state';
+
+	// SvelteKit replaces unexpected errors' messages with "Internal Error" in production.
+	const notFound = $derived(page.status === 404);
+	const showDetails = import.meta.env.DEV;
+</script>
+
+<main role="alert" class="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+	<h1 class="text-2xl font-semibold">{notFound ? 'Page not found' : 'Something went wrong'}</h1>
+	<p class="text-muted-foreground">
+		{#if notFound}
+			The page you are looking for does not exist.
+		{:else if showDetails && page.error}
+			{page.error.message}
+		{:else}
+			An unexpected error occurred. Please try again.
+		{/if}
+	</p>
+	<div>
+		<a href="/" class="underline underline-offset-4">Go home</a>
+	</div>
+</main>
+`],
   ["frontend/svelte/src/routes/+layout.svelte.hbs", `{{#if (eq backend "convex")}}
 <script lang="ts">
 	import '../app.css';
@@ -36968,6 +43344,9 @@ const TITLE_TEXT = \`
   ["frontend/svelte/vite.config.ts.hbs", `{{#if (and (includes addons "varlock") (ne webDeploy "cloudflare"))}}
 import { varlockVitePlugin } from "@varlock/vite-integration";
 {{/if}}
+{{#if (includes addons "sentry")}}
+import { sentrySvelteKit } from "@sentry/sveltekit/vite";
+{{/if}}
 import tailwindcss from "@tailwindcss/vite";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
@@ -36996,8 +43375,21 @@ export default defineConfig({
     unwasm({ esmImport: true }),
 {{/if}}
     tailwindcss(),
+{{#if (includes addons "sentry")}}
+    // Must come before sveltekit(). Source maps upload only when SENTRY_ORG,
+    // SENTRY_PROJECT and SENTRY_AUTH_TOKEN are set.
+    sentrySvelteKit({
+      org: process.env.SENTRY_ORG,
+      project: process.env.SENTRY_PROJECT,
+      authToken: process.env.SENTRY_AUTH_TOKEN,
+    }),
+{{/if}}
     sveltekit({
       preprocess: vitePreprocess(),
+{{#if (and (includes addons "sentry") (eq (svelteSentryServerSetup webDeploy addons) "instrumentation"))}}
+      // Lets Sentry pick up SvelteKit's server spans.
+      tracing: { server: true },
+{{/if}}
 {{#if (eq webDeploy "docker")}}
       paths: { origin: process.env.ORIGIN },
 {{/if}}
@@ -49662,10 +56054,10 @@ export function Textarea({ value, placeholder, rows = 4, style }: TextareaProps)
 }
 `],
   ["packages/email/render/src/render.ts.hbs", `import { render, toPlainText } from "react-email";
-import type { ReactElement } from "react";
+import { createElement, type ReactElement } from "react";
 
-import { ResetPasswordEmail } from "./templates/reset-password";
-import { VerifyEmail } from "./templates/verify-email";
+import { ResetPasswordEmail, type ResetPasswordEmailProps } from "./templates/reset-password";
+import { VerifyEmail, type VerifyEmailProps } from "./templates/verify-email";
 import { WelcomeEmail } from "./templates/welcome";
 
 export { render, toPlainText };
@@ -49679,6 +56071,16 @@ export async function renderEmail(element: ReactElement): Promise<RenderedEmail>
   const html = await render(element);
   const text = await render(element, { plainText: true });
   return { html, text };
+}
+
+/** Renders the verify-email template for Better Auth's \`sendVerificationEmail\` callback. */
+export function renderVerifyEmail(props: VerifyEmailProps): Promise<RenderedEmail> {
+  return renderEmail(createElement(VerifyEmail, props));
+}
+
+/** Renders the reset-password template for Better Auth's \`sendResetPassword\` callback. */
+export function renderResetPasswordEmail(props: ResetPasswordEmailProps): Promise<RenderedEmail> {
+  return renderEmail(createElement(ResetPasswordEmail, props));
 }
 
 export function renderHtml(element: ReactElement): Promise<string> {
@@ -53513,12 +59915,32 @@ export function usePayment(): {
 } {
   const [isActive, setIsActive] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+{{#if (hasOrgBilling addons payments)}}
+  // Plans belong to the active organization; see /organization for the full billing view.
+  const { data: activeOrganization, isPending: organizationPending } =
+    authClient.useActiveOrganization();
+  const referenceId = activeOrganization?.id;
+{{/if}}
 
   useEffect(() => {
     let cancelled = false;
+{{#if (hasOrgBilling addons payments)}}
+    if (organizationPending) return;
+    if (!referenceId) {
+      setIsActive(false);
+      setIsLoading(false);
+      return;
+    }
+{{/if}}
 
     async function load() {
+{{#if (hasOrgBilling addons payments)}}
+      const { data, error } = await authClient.subscription.list({
+        query: { referenceId, customerType: "organization" },
+      });
+{{else}}
       const { data, error } = await authClient.subscription.list();
+{{/if}}
       if (cancelled) return;
       setIsActive(
         !error &&
@@ -53535,11 +59957,21 @@ export function usePayment(): {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [{{#if (hasOrgBilling addons payments)}}referenceId, organizationPending{{/if}}]);
 
   const checkout = async () => {
+{{#if (hasOrgBilling addons payments)}}
+    if (!referenceId) {
+      window.location.assign("/organization");
+      return;
+    }
+{{/if}}
     const { error } = await authClient.subscription.upgrade({
       plan: "pro",
+{{#if (hasOrgBilling addons payments)}}
+      referenceId,
+      customerType: "organization",
+{{/if}}
       successUrl: "/success",
       cancelUrl: "/dashboard",
     });
@@ -53547,7 +59979,14 @@ export function usePayment(): {
   };
 
   const portal = async () => {
+{{#if (hasOrgBilling addons payments)}}
+    if (!referenceId) return;
+{{/if}}
     const { error } = await authClient.subscription.billingPortal({
+{{#if (hasOrgBilling addons payments)}}
+      referenceId,
+      customerType: "organization",
+{{/if}}
       returnUrl: "/dashboard",
     });
     if (error) return;
@@ -53674,4 +60113,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 873;
+export const TEMPLATE_COUNT = 979;

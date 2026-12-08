@@ -23,8 +23,16 @@ import { auth } from "@{{projectName}}/auth";
 {{#if (eq payments "commet")}}
 import { createCommetCheckoutUrl } from "@{{projectName}}/auth/lib/payments";
 {{/if}}
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+import { sentry } from "@sentry/hono/node";
+{{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}
+import { sentry } from "@sentry/hono/bun";
+{{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "cloudflare")}}
+import { sentry } from "@sentry/hono/cloudflare";
+{{/if}}
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { HTTPException } from "hono/http-exception";
 import { logger } from "hono/logger";
 {{#if (and (eq runtime "workers") (includes addons "cloudflare-queues"))}}
 import { handleQueue } from "./cloudflare/queue";
@@ -34,6 +42,12 @@ import { createUIMessageStreamResponse, streamText, toUIMessageStream, convertTo
 import { google } from "@ai-sdk/google";
 import { devToolsMiddleware } from "@ai-sdk/devtools";
 {{/if}}
+{{#if (or (includes addons "mastra") (includes addons "assistant-ui"))}}
+import { handleChat } from "./ai/chat";
+{{/if}}
+{{#if (includes addons "copilotkit")}}
+import { handleCopilotKit } from "./ai/copilotkit";
+{{/if}}
 {{#if (and (includes examples "ai") (eq runtime "workers"))}}
 import { createUIMessageStreamResponse, streamText, toUIMessageStream, convertToModelMessages, wrapLanguageModel } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
@@ -41,6 +55,30 @@ import { devToolsMiddleware } from "@ai-sdk/devtools";
 {{/if}}
 
 export const app = new Hono();
+
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+// Sentry is initialized in instrument.ts, which loads before this file.
+app.use(sentry(app));
+{{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}
+// Sentry stays disabled until SENTRY_DSN is set.
+app.use(
+	sentry(app, {
+		dsn: ENV.SENTRY_DSN,
+		// Capture every trace in development; sample in production.
+		tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+	}),
+);
+{{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "cloudflare")}}
+// Wraps each request in its own Sentry scope on the Worker.
+// Sentry stays disabled until the SENTRY_DSN binding is set.
+app.use(
+	sentry(app, {
+		dsn: ENV.SENTRY_DSN,
+		// Sample 10% of traces; raise it while debugging.
+		tracesSampleRate: 0.1,
+	}),
+);
+{{/if}}
 
 app.use(logger());
 app.use(
@@ -221,8 +259,27 @@ app.post("{{apiPrefix webDeploy serverDeploy}}/ai", async (c) => {
 });
 {{/if}}
 
+{{#if (or (includes addons "mastra") (includes addons "assistant-ui"))}}
+app.post("{{apiPrefix webDeploy serverDeploy}}/chat", (c) => handleChat(c.req.raw));
+
+{{/if}}
+{{#if (includes addons "copilotkit")}}
+app.post("{{apiPrefix webDeploy serverDeploy}}/copilotkit", (c) => handleCopilotKit(c.req.raw));
+
+{{/if}}
 app.get("/", (c) => {
 	return c.text("OK");
+});
+
+app.notFound((c) => c.json({ error: "Not Found" }, 404));
+
+app.onError((error, c) => {
+	// Errors thrown on purpose (`throw new HTTPException(401)`) carry their own response.
+	if (error instanceof HTTPException) {
+		return error.getResponse();
+	}
+	console.error(error);
+	return c.json({ error: "Internal Server Error" }, 500);
 });
 
 {{#if (eq runtime "lambda")}}

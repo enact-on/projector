@@ -14,12 +14,32 @@ export function usePayment(): {
 } {
   const [isActive, setIsActive] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+{{#if (hasOrgBilling addons payments)}}
+  // Plans belong to the active organization; see /organization for the full billing view.
+  const { data: activeOrganization, isPending: organizationPending } =
+    authClient.useActiveOrganization();
+  const referenceId = activeOrganization?.id;
+{{/if}}
 
   useEffect(() => {
     let cancelled = false;
+{{#if (hasOrgBilling addons payments)}}
+    if (organizationPending) return;
+    if (!referenceId) {
+      setIsActive(false);
+      setIsLoading(false);
+      return;
+    }
+{{/if}}
 
     async function load() {
+{{#if (hasOrgBilling addons payments)}}
+      const { data, error } = await authClient.subscription.list({
+        query: { referenceId, customerType: "organization" },
+      });
+{{else}}
       const { data, error } = await authClient.subscription.list();
+{{/if}}
       if (cancelled) return;
       setIsActive(
         !error &&
@@ -36,11 +56,21 @@ export function usePayment(): {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [{{#if (hasOrgBilling addons payments)}}referenceId, organizationPending{{/if}}]);
 
   const checkout = async () => {
+{{#if (hasOrgBilling addons payments)}}
+    if (!referenceId) {
+      window.location.assign("/organization");
+      return;
+    }
+{{/if}}
     const { error } = await authClient.subscription.upgrade({
       plan: "pro",
+{{#if (hasOrgBilling addons payments)}}
+      referenceId,
+      customerType: "organization",
+{{/if}}
       successUrl: "/success",
       cancelUrl: "/dashboard",
     });
@@ -48,7 +78,14 @@ export function usePayment(): {
   };
 
   const portal = async () => {
+{{#if (hasOrgBilling addons payments)}}
+    if (!referenceId) return;
+{{/if}}
     const { error } = await authClient.subscription.billingPortal({
+{{#if (hasOrgBilling addons payments)}}
+      referenceId,
+      customerType: "organization",
+{{/if}}
       returnUrl: "/dashboard",
     });
     if (error) return;

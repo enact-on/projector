@@ -1,0 +1,10 @@
+import { AssistantThread } from "../components/assistant-thread";
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+
+export default function AssistantPage() {
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <AssistantThread api={`${ENV.VITE_SERVER_URL}/chat`} />
+    </div>
+  );
+}

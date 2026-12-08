@@ -1,3 +1,8 @@
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}
+// Sentry must initialize before Elysia is created.
+import * as Sentry from "@sentry/elysia";
+import "./instrument";
+{{/if}}
 {{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}import { desktopOrigins, ENV } from "./env.server";{{else}}import { ENV } from "./env.server";{{/if}}
 {{#if (eq runtime "node")}}
 import { node } from "@elysiajs/node";
@@ -52,7 +57,7 @@ const apiHandler = new OpenAPIHandler(appRouter, {
 });
 {{/if}}
 
-{{#if (eq serverDeploy "vercel")}}const app = {{/if}}{{#if (eq runtime "node")}}new Elysia({ adapter: node() }){{else}}new Elysia(){{/if}}
+{{#if (eq serverDeploy "vercel")}}const app = {{/if}}{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}Sentry.withElysia({{/if}}{{#if (eq runtime "node")}}new Elysia({ adapter: node() }){{else}}new Elysia(){{/if}}{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}){{/if}}
 	.use(
 		cors({
 			origin: {{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}[ENV.CORS_ORIGIN, ...desktopOrigins]{{else}}ENV.CORS_ORIGIN{{/if}},
@@ -65,6 +70,16 @@ const apiHandler = new OpenAPIHandler(appRouter, {
 {{/if}}
 		}),
 	)
+	.onError(({ code, error }) => {
+		if (code === "NOT_FOUND") {
+			return Response.json({ error: "Not Found" }, { status: 404 });
+		}
+		// Validation and parse errors keep Elysia's default 4xx responses.
+		if (code === "UNKNOWN" || code === "INTERNAL_SERVER_ERROR") {
+			console.error(error);
+			return Response.json({ error: "Internal Server Error" }, { status: 500 });
+		}
+	})
 {{#if (and (eq auth "better-auth") (eq payments "polar") (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")))}}
 	.get("{{apiPrefix webDeploy serverDeploy}}/polar/success", ({ request, status }) => {
 		const nativeAppUrl = "{{projectName}}://";

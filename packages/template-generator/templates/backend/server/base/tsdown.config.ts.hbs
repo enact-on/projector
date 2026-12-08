@@ -4,7 +4,12 @@ import { unwasm } from "unwasm/plugin";
 {{/if}}
 
 export default defineConfig({
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+  // instrument.ts is preloaded by the start command, so it ships as its own file.
+  entry: ["./src/index.ts", "./src/instrument.ts"],
+{{else}}
   entry: "./src/index.ts",
+{{/if}}
   format: "esm",
   outDir: "./dist",
   clean: true,

@@ -1,7 +1,7 @@
 {{#if (eq api "orpc")}}
-import z from "zod";
 import "@{{projectName}}/db";
 import { publicProcedure } from "../index";
+import { createTodoInput, deleteTodoInput, toggleTodoInput } from "../schemas/todo";
 import { Todo } from "@{{projectName}}/db/models/todo.model";
 
 export const todoRouter = {
@@ -11,7 +11,7 @@ export const todoRouter = {
     }),
 
     create: publicProcedure
-        .input(z.object({ text: z.string().min(1) }))
+        .input(createTodoInput)
         .handler(async ({ input }) => {
             const newTodo = await Todo.create({ text: input.text });
             const todo = newTodo.toObject();
@@ -19,14 +19,14 @@ export const todoRouter = {
     }),
 
     toggle: publicProcedure
-        .input(z.object({ id: z.string(), completed: z.boolean() }))
+        .input(toggleTodoInput)
         .handler(async ({ input }) => {
             await Todo.updateOne({ id: input.id }, { completed: input.completed });
             return { success: true };
     }),
 
     delete: publicProcedure
-        .input(z.object({ id: z.string() }))
+        .input(deleteTodoInput)
         .handler(async ({ input }) => {
             await Todo.deleteOne({ id: input.id });
             return { success: true };
@@ -36,9 +36,9 @@ export const todoRouter = {
 {{/if}}
 
 {{#if (eq api "trpc")}}
-import z from "zod";
 import "@{{projectName}}/db";
 import { router, publicProcedure } from "../index";
+import { createTodoInput, deleteTodoInput, toggleTodoInput } from "../schemas/todo";
 import { Todo } from "@{{projectName}}/db/models/todo.model";
 
 export const todoRouter = router({
@@ -48,7 +48,7 @@ export const todoRouter = router({
     }),
 
     create: publicProcedure
-        .input(z.object({ text: z.string().min(1) }))
+        .input(createTodoInput)
         .mutation(async ({ input }) => {
             const newTodo = await Todo.create({ text: input.text });
         const todo = newTodo.toObject();
@@ -56,14 +56,14 @@ export const todoRouter = router({
     }),
 
     toggle: publicProcedure
-        .input(z.object({ id: z.string(), completed: z.boolean() }))
+        .input(toggleTodoInput)
         .mutation(async ({ input }) => {
             await Todo.updateOne({ id: input.id }, { completed: input.completed });
             return { success: true };
     }),
 
     delete: publicProcedure
-        .input(z.object({ id: z.string() }))
+        .input(deleteTodoInput)
         .mutation(async ({ input }) => {
             await Todo.deleteOne({ id: input.id });
             return { success: true };

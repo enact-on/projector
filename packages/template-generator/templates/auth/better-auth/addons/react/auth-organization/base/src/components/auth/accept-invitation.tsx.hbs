@@ -1,0 +1,111 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { authClient } from "@/lib/auth-client";
+
+type InvitationDetails = {
+  id: string;
+  email: string;
+  role: string;
+  status: string;
+  organizationName: string;
+  inviterEmail: string;
+};
+
+/** Landing page for the emailed invitation link. */
+export function AcceptInvitation({ invitationId }: { invitationId: string }) {
+  const { data: session, isPending } = authClient.useSession();
+  const [invitation, setInvitation] = useState<InvitationDetails | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    if (!session) return;
+    let cancelled = false;
+    authClient.organization
+      .getInvitation({ query: { id: invitationId } })
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error || !data) setLoadError(error?.message || "This invitation could not be found");
+        else setInvitation(data);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [invitationId, session]);
+
+  if (isPending) {
+    return <p className="text-muted-foreground p-6">Loading...</p>;
+  }
+
+  if (!session) {
+    return (
+      <div className="mx-auto mt-10 w-full max-w-md space-y-4 p-6 text-center">
+        <h1 className="text-2xl font-bold">You have been invited</h1>
+        <p className="text-muted-foreground">
+          Sign in or create an account with the invited email address, then open this invitation
+          link again to join.
+        </p>
+        <a href="/login" className="underline-offset-4 hover:underline">
+          Sign in or sign up
+        </a>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="mx-auto mt-10 w-full max-w-md p-6 text-center">
+        <h1 className="mb-2 text-2xl font-bold">Invitation unavailable</h1>
+        <p className="text-muted-foreground">{loadError}</p>
+        <p className="text-muted-foreground mt-2 text-sm">
+          Invitations expire after 7 days and only work for the invited email address
+          ({session.user.email} is signed in).
+        </p>
+      </div>
+    );
+  }
+
+  if (!invitation) {
+    return <p className="text-muted-foreground p-6">Loading invitation...</p>;
+  }
+
+  const respond = async (accept: boolean) => {
+    setPending(true);
+    const { error } = accept
+      ? await authClient.organization.acceptInvitation({ invitationId })
+      : await authClient.organization.rejectInvitation({ invitationId });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Could not update the invitation");
+      return;
+    }
+    if (accept) {
+      toast.success(`You joined ${invitation.organizationName}`);
+      window.location.assign("/organization");
+    } else {
+      toast.success("Invitation declined");
+      window.location.assign("/dashboard");
+    }
+  };
+
+  return (
+    <div className="mx-auto mt-10 w-full max-w-md space-y-4 p-6 text-center">
+      <h1 className="text-2xl font-bold">Join {invitation.organizationName}</h1>
+      <p className="text-muted-foreground">
+        {invitation.inviterEmail} invited you to join as {invitation.role}.
+      </p>
+      <div className="flex justify-center gap-2">
+        <Button disabled={pending} onClick={() => respond(true)}>
+          Accept
+        </Button>
+        <Button variant="outline" disabled={pending} onClick={() => respond(false)}>
+          Decline
+        </Button>
+      </div>
+    </div>
+  );
+}

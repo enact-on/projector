@@ -1,6 +1,9 @@
 {{#if (and (includes addons "varlock") (ne webDeploy "cloudflare"))}}
 import { varlockVitePlugin } from "@varlock/vite-integration";
 {{/if}}
+{{#if (includes addons "sentry")}}
+import { sentrySvelteKit } from "@sentry/sveltekit/vite";
+{{/if}}
 import tailwindcss from "@tailwindcss/vite";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
@@ -29,8 +32,21 @@ export default defineConfig({
     unwasm({ esmImport: true }),
 {{/if}}
     tailwindcss(),
+{{#if (includes addons "sentry")}}
+    // Must come before sveltekit(). Source maps upload only when SENTRY_ORG,
+    // SENTRY_PROJECT and SENTRY_AUTH_TOKEN are set.
+    sentrySvelteKit({
+      org: process.env.SENTRY_ORG,
+      project: process.env.SENTRY_PROJECT,
+      authToken: process.env.SENTRY_AUTH_TOKEN,
+    }),
+{{/if}}
     sveltekit({
       preprocess: vitePreprocess(),
+{{#if (and (includes addons "sentry") (eq (svelteSentryServerSetup webDeploy addons) "instrumentation"))}}
+      // Lets Sentry pick up SvelteKit's server spans.
+      tracing: { server: true },
+{{/if}}
 {{#if (eq webDeploy "docker")}}
       paths: { origin: process.env.ORIGIN },
 {{/if}}

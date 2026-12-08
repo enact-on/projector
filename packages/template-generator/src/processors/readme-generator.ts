@@ -1,8 +1,14 @@
 import {
+  AUTH_EMAIL_ADDONS,
+  BETTER_AUTH_PLUGIN_ADDONS,
   I18N_LIBRARY_META,
   getI18nIntegrations,
   getLocalD1Owner,
+  getAiAgentHost,
+  getSentryServerSetup,
   isAlchemyDeployTarget,
+  ONESIGNAL_NATIVE_FRONTENDS,
+  TELEMETRY_WEB_FRONTENDS,
   usesAlchemyManagedDatabase,
   usesTursoDevServer,
   validateI18nCompatibility,
@@ -13,6 +19,7 @@ import type { VirtualFileSystem } from "../core/virtual-fs";
 import { getDbScriptSupport } from "../utils/db-scripts";
 import { isDatabaseConsumedByDocker } from "../utils/docker-database";
 import { hasI18n } from "../utils/i18n";
+import { hasBundleAnalyzeScript } from "./bundle-analysis";
 import { sharedRegistrableParent } from "./i18n/routing";
 import { getPortlessNames } from "./portless";
 
@@ -274,12 +281,17 @@ Bun's automatic env loading is disabled in \`bunfig.toml\`; the framework integr
 Run standalone Node/Bun tools that use Varlock from the owning app directory so they load that app's schema and env files. \`env:generate\` only generates TypeScript files; it does not initialize environment values in a subsequent command.`
     : "Each app owns its environment variables. Use its `.env.example` as a reference and put local values in the ignored `.env` file. Browser values use the framework’s public env API. Supply server values through your deployment environment or the app’s env files."
 }
+${generateEnvCheckSection(addons, packageManagerRunCmd)}
 
 ${
   addons.includes("pwa") && hasReactRouter
     ? "\n## PWA Support with React Router\n\nVerify PWA behavior with a production build on HTTPS or localhost. Offline navigation shows a precached fallback page; server-rendered pages require a connection. Authenticated HTML and API responses are not runtime-cached.\n"
     : ""
 }
+${generateTelemetrySection(options)}
+${generateOneSignalSection(options)}
+${generateAiAgentSection(options, packageManagerRunCmd)}
+${generateBetterAuthAddonsSection(options)}
 ${generateDeploymentCommands(
   packageManagerRunCmd,
   webDeploy,
@@ -291,7 +303,7 @@ ${generateDeploymentCommands(
   dbSetup,
   addons,
 )}
-${generateGitHooksSection(packageManagerRunCmd, addons)}
+${generateGitHooksSection(packageManagerRunCmd, addons)}${generateArchitectureSection(packageManagerRunCmd, addons, hasBundleAnalyzeScript(options))}
 
 ## Project Structure
 
@@ -719,9 +731,37 @@ function generateFeaturesList(
     starlight: "- **Starlight** - Documentation site with Astro",
     turborepo: "- **Turborepo** - Optimized monorepo build system",
     nx: "- **Nx** - Smart monorepo task orchestration and caching",
+    vitest: "- **Vitest** - Unit tests with coverage",
+    playwright: "- **Playwright** - Browser end-to-end tests",
     "vite-plus":
       "- **Vite+** - Unified Vite toolchain, workspace task runner, linting, and formatting",
     turnstile: "- **Cloudflare Turnstile** - CAPTCHA on Better Auth sign-in/sign-up",
+    sentry: "- **Sentry** - Error monitoring, tracing, and session replay",
+    posthog: "- **PostHog** - Product analytics, session recording, and feature flags",
+    commitlint: "- **commitlint** - Conventional Commits checked on every commit message",
+    boundaries: "- **JS Boundaries** - Architecture rules between apps, packages and layers",
+    "dependency-cruiser":
+      "- **dependency-cruiser** - Circular, missing and undeclared imports caught per workspace",
+    knip: "- **Knip** - Unused files, exports and dependencies reported across the monorepo",
+    "bundle-analyzer":
+      "- **Bundle Analyzer** - Client bundle treemaps and a size budget for the web app",
+    "env-check": "- **Env check** - `.env` files linted against each app's Zod spec",
+    onesignal: "- **OneSignal** - Web and mobile push notifications",
+    mastra: "- **Mastra** - TypeScript AI agent framework with a Gemini agent and Studio",
+    "assistant-ui": "- **assistant-ui** - Chat page built from assistant-ui primitives",
+    copilotkit: "- **CopilotKit** - Chat page and runtime endpoint over AG-UI",
+    recaptcha:
+      "- **Google reCAPTCHA** - CAPTCHA on Better Auth sign-in, sign-up, and password reset",
+    "auth-organization":
+      "- **Organizations** - Multi-tenant teams with roles, invitations, and per-plan limits",
+    "auth-admin": "- **Admin** - User roles, bans, and impersonation",
+    "auth-two-factor":
+      "- **Two-factor authentication** - TOTP authenticator apps with backup codes",
+    "auth-passkey": "- **Passkeys** - WebAuthn sign-in",
+    "auth-magic-link": "- **Magic links** - Passwordless sign-in by email",
+    "auth-email-otp": "- **Email OTP** - One-time sign-in codes by email",
+    "auth-social": "- **Social sign-in** - Google and GitHub OAuth",
+    "auth-emails": "- **Auth emails** - Email verification and password reset",
   } satisfies Record<string, string>;
 
   for (const addon of addons) {
@@ -731,6 +771,178 @@ function generateFeaturesList(
   }
 
   return features.join("\n");
+}
+
+function publicEnvPrefix(frontend: ProjectConfig["frontend"]): string {
+  if (frontend.includes("next")) return "NEXT_PUBLIC_";
+  if (frontend.includes("nuxt")) return "NUXT_PUBLIC_";
+  if (frontend.includes("svelte") || frontend.includes("astro")) return "PUBLIC_";
+  return "VITE_";
+}
+
+function generateTelemetrySection(config: ProjectConfig): string {
+  const { addons, frontend, backend } = config;
+  const hasSentry = addons.includes("sentry");
+  const hasPosthog = addons.includes("posthog");
+  if (!hasSentry && !hasPosthog) return "";
+
+  const prefix = publicEnvPrefix(frontend);
+  const lines = ["## Monitoring and Analytics", ""];
+
+  if (hasSentry) {
+    const serverSetup = getSentryServerSetup(config);
+    const uploadsSourceMaps = frontend.some((f) => ["next", "nuxt", "svelte", "astro"].includes(f));
+    // TanStack Start gets a server entry only on Cloudflare (src/server.ts).
+    const serverSdkFrontends = frontend.filter(
+      (f) =>
+        ["next", "nuxt", "svelte", "astro"].includes(f) ||
+        (f === "tanstack-start" && config.webDeploy === "cloudflare"),
+    );
+    lines.push(
+      "### Sentry",
+      "",
+      `- Create a project at [sentry.io](https://sentry.io) and set \`${prefix}SENTRY_DSN\` in \`apps/web/.env\`. Sentry stays disabled while it is empty.`,
+    );
+    if (serverSetup !== "none") {
+      const serverEntry =
+        serverSetup === "preload" ? "apps/server/src/instrument.ts" : "apps/server/src/index.ts";
+      lines.push(
+        `- Set \`SENTRY_DSN\` in \`apps/server/.env\` to report API server errors (\`${serverEntry}\`).${serverSetup === "cloudflare" ? " Alchemy deploys it as a Worker binding." : ""}`,
+      );
+    } else if (backend !== "self" && backend !== "none" && backend !== "convex") {
+      lines.push(
+        "- The API server is not instrumented for this runtime or deploy target yet; only the web app reports to Sentry.",
+      );
+    }
+    if (backend === "self" && serverSdkFrontends.length === 0) {
+      lines.push(
+        "- Server routes are not instrumented for this frontend yet; the browser reports to Sentry.",
+      );
+    }
+    if (config.webDeploy === "cloudflare" && serverSdkFrontends.length > 0) {
+      lines.push(
+        "- On Cloudflare, the server SDK runs inside the Worker through `@sentry/cloudflare`.",
+      );
+    }
+    if (uploadsSourceMaps) {
+      lines.push(
+        "- To upload source maps on production builds, set `SENTRY_ORG`, `SENTRY_PROJECT`, and `SENTRY_AUTH_TOKEN` in your build environment (CI or deploy platform). Builds skip the upload when they are missing.",
+      );
+    } else {
+      lines.push(
+        "- To upload source maps, run `npx @sentry/wizard@latest -i sourcemaps` in `apps/web`.",
+      );
+    }
+    lines.push("");
+  }
+
+  if (hasPosthog) {
+    lines.push(
+      "### PostHog",
+      "",
+      `- Create a project at [posthog.com](https://posthog.com) and set \`${prefix}POSTHOG_PROJECT_TOKEN\` in \`apps/web/.env\`. PostHog stays disabled while it is empty.`,
+      `- \`${prefix}POSTHOG_HOST\` defaults to the US cloud (\`https://us.i.posthog.com\`); use \`https://eu.i.posthog.com\` for the EU cloud.`,
+      "",
+    );
+  }
+
+  return lines.join("\n");
+}
+
+function generateOneSignalSection(config: ProjectConfig): string {
+  const { addons, frontend, auth } = config;
+  if (!addons.includes("onesignal")) return "";
+
+  const hasWeb = frontend.some((f) => TELEMETRY_WEB_FRONTENDS.includes(f));
+  const hasNative = frontend.some((f) => ONESIGNAL_NATIVE_FRONTENDS.includes(f));
+  const lines = [
+    "## Push Notifications",
+    "",
+    "Create an app at [onesignal.com](https://onesignal.com) and set its App ID. OneSignal stays disabled while it is empty.",
+    "",
+  ];
+
+  if (hasWeb) {
+    const workerDir = frontend.includes("svelte") ? "static" : "public";
+    lines.push(
+      "### Web",
+      "",
+      `- Set \`${publicEnvPrefix(frontend)}ONESIGNAL_APP_ID\` in \`apps/web/.env\`, and add your site URL to the app's Web platform in the OneSignal dashboard.`,
+      `- \`apps/web/${workerDir}/OneSignalSDKWorker.js\` is OneSignal's service worker and must stay at the site root.`,
+      "- Browsers only show the permission prompt after a user action. Configure a slidedown prompt in the OneSignal dashboard, or call `OneSignal.Slidedown.promptPush()` from a button.",
+      "- The PWA addon is not available with OneSignal because both register a service worker at the site root.",
+      "",
+    );
+  }
+
+  if (hasNative) {
+    lines.push(
+      "### Mobile",
+      "",
+      "- Set `EXPO_PUBLIC_ONESIGNAL_APP_ID` in `apps/native/.env`.",
+      "- OneSignal needs native code, so it runs in a development build (`npx expo run:android`, `npx expo run:ios`, or EAS Build). It stays off in Expo Go.",
+      '- `app.json` sets the OneSignal plugin to `mode: "development"`. Change it to `"production"` for App Store and TestFlight builds.',
+      "- Configure your Android (FCM) and iOS (APNs) credentials in the OneSignal dashboard.",
+      "",
+    );
+  }
+
+  if (auth !== "none") {
+    lines.push(
+      "### Users",
+      "",
+      "- Signed-in users are linked to OneSignal with their user ID as the `external_id`, so your backend can target them through OneSignal's REST API. Signing out unlinks the device.",
+    );
+    if (addons.includes("posthog") && hasWeb) {
+      lines.push("- The same user ID identifies them in PostHog, and signing out resets PostHog.");
+    }
+    lines.push("");
+  }
+
+  return lines.join("\n");
+}
+
+function generateAiAgentSection(config: ProjectConfig, runCmd: string): string {
+  const host = getAiAgentHost(config);
+  if (host === "none") return "";
+  const { addons } = config;
+  const app = host === "server" ? "apps/server" : "apps/web";
+  // Matches the Hono template's apiPrefix helper: Vercel-to-Vercel deploys mount routes under /api.
+  const routePrefix =
+    host === "web" || (config.webDeploy === "vercel" && config.serverDeploy === "vercel")
+      ? "/api"
+      : "";
+  const hasMastra = addons.includes("mastra");
+  const engine = hasMastra ? "the Mastra assistant agent" : "Gemini through the AI SDK";
+
+  const lines = [
+    "## AI Agent",
+    "",
+    `- Set \`GOOGLE_GENERATIVE_AI_API_KEY\` in \`${app}/.env\` ([get a key](https://aistudio.google.com/apikey)).`,
+  ];
+  if (hasMastra) {
+    lines.push(
+      `- The agent lives in \`${app}/src/mastra\`. Add agents, tools, and workflows there and register them in \`src/mastra/index.ts\`.`,
+      `- Mastra Studio: \`cd ${app} && ${runCmd} mastra:dev\` opens a local playground for your agents.`,
+    );
+  }
+  if (hasMastra || addons.includes("assistant-ui")) {
+    lines.push(
+      `- \`POST ${routePrefix}/chat\` streams ${engine} as an AI SDK UI message stream (\`${app}/src/ai/chat.ts\`).`,
+    );
+  }
+  if (addons.includes("assistant-ui")) {
+    lines.push(
+      "- `/assistant` renders the chat with [assistant-ui](https://www.assistant-ui.com) primitives (`apps/web/src/components/assistant-thread.tsx`).",
+    );
+  }
+  if (addons.includes("copilotkit")) {
+    lines.push(
+      `- \`${routePrefix}/copilotkit\` serves the CopilotKit runtime with ${hasMastra ? "your Mastra agents over AG-UI" : "CopilotKit's built-in Gemini agent"} (\`${app}/src/ai/copilotkit.ts\`); \`/copilot\` renders [CopilotKit](https://docs.copilotkit.ai)'s chat.`,
+    );
+  }
+  lines.push("");
+  return lines.join("\n");
 }
 
 function generateDatabaseSetup(config: ProjectConfig, packageManagerRunCmd: string): string {
@@ -966,6 +1178,16 @@ function generateScriptsList(
     scripts += `\n- \`${packageManagerRunCmd} check\`: Run Oxlint and Oxfmt`;
   } else if (addons.includes("eslint")) {
     scripts += `\n- \`${packageManagerRunCmd} check\`: Run ESLint and Prettier`;
+  }
+
+  if (addons.includes("vitest")) {
+    scripts += `\n- \`${packageManagerRunCmd} test\`: Run unit tests with Vitest in every workspace
+- \`${packageManagerRunCmd} test:coverage\`: Run unit tests and write coverage reports to each workspace's \`coverage/\``;
+  }
+
+  if (addons.includes("playwright")) {
+    scripts += `\n- \`cd apps/web && ${packageManagerRunCmd} test:e2e:install\`: Install the Playwright browser (once)
+- \`${packageManagerRunCmd} test:e2e\`: Run Playwright end-to-end tests against the web dev server`;
   }
 
   if (addons.includes("pwa")) {
@@ -1243,7 +1465,7 @@ function generateGitHooksSection(
     addons.includes("eslint") ||
     hasVitePlus;
 
-  if (!hasHusky && !hasLinting) {
+  if (!hasHusky && !hasLinting && !addons.includes("commitlint")) {
     return "";
   }
 
@@ -1264,6 +1486,12 @@ function generateGitHooksSection(
     lines.push(`- Run checks: \`${packageManagerRunCmd} check\``);
   }
 
+  if (addons.includes("commitlint")) {
+    lines.push(
+      "- Commit messages must follow [Conventional Commits](https://www.conventionalcommits.org), for example `feat(web): add search`. The rules live in `commitlint.config.js`.",
+    );
+  }
+
   return `${lines.join("\n")}\n\n`;
 }
 
@@ -1282,4 +1510,142 @@ function getVercelScriptNames(
     deployProd: `${deploy}:prod`,
     deployCheck: "deploy:check",
   };
+}
+
+function generateEnvCheckSection(addons: ProjectConfig["addons"], runCmd: string): string {
+  if (!addons.includes("env-check")) return "";
+  if (addons.includes("varlock")) {
+    return `
+Run \`${runCmd} env:check\` to validate every app's resolved environment against its \`.env.schema\` with \`varlock load\`.
+`;
+  }
+  return `
+### Env check
+
+Each app declares its variables in \`src/env.schema.ts\`, a Zod object. Server code reads them through \`src/env.runtime.ts\`, which validates each variable the first time it is used.
+
+- \`${runCmd} env:check\` lints \`.env\`, \`.env.local\` and \`.env.example\`. It reports missing, undeclared, malformed or duplicate variables, and secrets committed to \`.env.example\`.
+- \`${runCmd} env:check:examples\` checks only \`.env.example\` and formatting, so it runs where \`.env\` is absent (git hooks and CI).
+
+When you add a variable, declare it in \`src/env.schema.ts\` and add it to \`.env.example\` with an empty value.
+`;
+}
+
+function generateArchitectureSection(
+  runCmd: string,
+  addons: ProjectConfig["addons"],
+  hasAnalyze: boolean,
+): string {
+  const sections: string[] = [];
+  if (addons.includes("dependency-cruiser")) {
+    sections.push(`## Dependency Checks
+
+\`${runCmd} lint:deps\` runs [dependency-cruiser](https://github.com/sverweij/dependency-cruiser) in every app and package, with that workspace's own \`tsconfig.json\` and \`package.json\`. It fails on:
+
+- circular imports (type-only cycles are allowed);
+- imports that do not resolve;
+- packages a workspace uses without declaring them in its \`package.json\`;
+- devDependencies imported by server or package code. Bundled apps may import them.
+
+It also warns when a package is listed in more than one dependency section. The rules live in \`.dependency-cruiser.cjs\`.
+
+`);
+  }
+  if (addons.includes("knip")) {
+    sections.push(`## Unused Code
+
+\`${runCmd} lint:unused\` runs [Knip](https://knip.dev) across every workspace. It fails on unused files and exports, on packages imported without being declared, and on imports that do not resolve. Unused dependencies, unused exported types and duplicate exports are reported as warnings. The configuration lives in \`knip.json\`.
+
+`);
+  }
+  if (addons.includes("bundle-analyzer")) {
+    // Next.js with Paraglide gets no `analyze` script: its analyzer only supports Turbopack.
+    const analyze = hasAnalyze
+      ? `- \`${runCmd} analyze\` builds the web app and writes a report of what its client bundle contains.\n`
+      : "";
+    sections.push(`## Bundle Size
+
+${analyze}-\`${runCmd} size\` builds the web app and fails when its client JavaScript, summed over every chunk and brotli-compressed, exceeds the budget in \`apps/web/.size-limit.json\`.
+
+The budget starts at the scaffold's size plus some headroom. Lower it as you trim the bundle, and raise it deliberately when a new dependency is worth the weight. Run \`size\` in CI to catch regressions.
+
+`);
+  }
+  if (!addons.includes("boundaries")) return sections.join("");
+  return `${sections.join("")}## Architecture Rules
+
+\`${runCmd} lint:architecture\` checks imports against the rules in \`eslint.architecture.config.js\`, using [JS Boundaries](https://www.jsboundaries.dev):
+
+- Apps never import each other, and packages never import apps.
+- \`packages/ui\` and \`packages/db\` are leaves. \`packages/auth\` may use \`db\`, and \`packages/api\` may use \`auth\` and \`db\`. Server packages never import \`ui\`.
+- Client code imports server packages with \`import type\` only. The exceptions are client-safe entries such as \`@<project>/api/schemas/*\` and \`@<project>/auth/client\`.
+- Inside an app, components never import routes, and \`lib/\`, \`utils/\` and \`hooks/\` import neither.
+
+Run it in CI. Edit the policies in the config to fit your architecture. Only TypeScript files are checked; \`.vue\`, \`.svelte\` and \`.astro\` files are not parsed.
+
+`;
+}
+
+/** Setup notes for the Better Auth plugin addons (auth-*, recaptcha). */
+function generateBetterAuthAddonsSection(config: ProjectConfig): string {
+  const { addons, payments } = config;
+  if (config.auth !== "better-auth") return "";
+  const has = (addon: ProjectConfig["addons"][number]) => addons.includes(addon);
+  const sendsEmail = AUTH_EMAIL_ADDONS.some((addon) => addons.includes(addon));
+  const hasPluginAddon = BETTER_AUTH_PLUGIN_ADDONS.some((addon) => addons.includes(addon));
+  if (!sendsEmail && !hasPluginAddon && !has("recaptcha")) {
+    return "";
+  }
+
+  const lines = ["## Authentication", ""];
+  lines.push(
+    "Better Auth rate-limits auth endpoints in production and stores counters in the `rateLimit` table. Run your database migration after generating the project so the auth tables exist.",
+    "",
+  );
+  if (sendsEmail) {
+    lines.push(
+      config.emailDeploy === "ses"
+        ? "Auth emails (verification, password reset, magic links, codes, invitations) send through Amazon SES when `EMAIL_FROM` is set, otherwise through Resend when `RESEND_API_KEY` is set."
+        : "Auth emails (verification, password reset, magic links, codes, invitations) send through Resend when `RESEND_API_KEY` is set; `EMAIL_FROM` sets the sender (Resend's test sender otherwise).",
+      "In development without a provider, emails are printed to the server console so you can open their links; production throws instead of dropping them.",
+      "",
+    );
+  }
+  if (has("recaptcha")) {
+    lines.push(
+      "`RECAPTCHA_SECRET_KEY` and the public `RECAPTCHA_SITE_KEY` default to Google's reCAPTCHA v2 test keys, which always pass. Replace both with keys for your domain before deploying.",
+      "",
+    );
+  }
+  if (has("auth-social")) {
+    lines.push(
+      "Set `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` and `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` to enable each provider. Use `<server URL>/api/auth/callback/<provider>` as the OAuth redirect URL.",
+      "",
+    );
+  }
+  if (has("auth-admin")) {
+    lines.push(
+      "Accounts whose email is listed in `ADMIN_EMAILS` (comma-separated) get the admin role when they sign up. Admins manage users at `/admin`.",
+      "",
+    );
+  }
+  if (has("auth-organization")) {
+    lines.push(
+      "Users create and switch organizations at `/organization`; invitations link to `/accept-invitation/<id>` and expire after 7 days.",
+      "",
+    );
+    if (payments === "stripe") {
+      lines.push(
+        "Subscriptions belong to organizations. Create Stripe prices for the Pro and Team plans and set `STRIPE_PRO_PRICE_ID` and `STRIPE_TEAM_PRICE_ID`; only owners and admins can change the plan. Member limits per plan live in `packages/auth/src/plans.ts`, and display prices in `apps/web/src/lib/plans.ts`.",
+        "",
+      );
+    }
+  }
+  if (has("auth-passkey")) {
+    lines.push(
+      "Passkeys are bound to the web app's hostname, so register them again after changing domains.",
+      "",
+    );
+  }
+  return `${lines.join("\n")}\n`;
 }

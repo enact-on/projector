@@ -1,0 +1,22 @@
+{{#if (includes frontend "next")}}
+import Link from "next/link";
+{{else if (includes frontend "react-router")}}
+import { Link } from "react-router";
+{{else}}
+import { Link } from "@tanstack/react-router";
+{{/if}}
+
+/** Rendered when no route matches the requested URL. */
+export default function NotFound() {
+  return (
+    <main className="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
+      <h1 className="text-2xl font-semibold">Page not found</h1>
+      <p className="text-muted-foreground">The page you are looking for does not exist.</p>
+      <div>
+        <Link {{#if (includes frontend "next")}}href{{else}}to{{/if}}="/" className="underline underline-offset-4">
+          Go home
+        </Link>
+      </div>
+    </main>
+  );
+}

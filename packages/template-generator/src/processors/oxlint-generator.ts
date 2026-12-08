@@ -42,7 +42,7 @@ export function buildOxlintConfig(config: ProjectConfig): JsonObject {
     jsPlugins: [...SHADCN_LINT_JS_PLUGINS],
     settings: getShadcnLintSettings(config),
     rules: getShadcnLintRules(),
-    overrides: getShadcnLintOverrides(),
+    overrides: getShadcnLintOverrides(config),
   };
 }
 

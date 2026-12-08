@@ -1,0 +1,13 @@
+import posthog from "posthog-js";
+
+const token = import.meta.env.VITE_POSTHOG_PROJECT_TOKEN;
+
+// PostHog runs in the browser only and stays disabled until VITE_POSTHOG_PROJECT_TOKEN is set.
+if (typeof window !== "undefined" && token) {
+  posthog.init(token, {
+    api_host: import.meta.env.VITE_POSTHOG_HOST,
+    defaults: "2026-08-30",
+  });
+}
+
+export { posthog };

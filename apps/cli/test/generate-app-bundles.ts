@@ -94,7 +94,7 @@ export const GENERATE_APP_BUNDLES: GenerateAppBundle[] = [
       frontend: ["tanstack-router"],
       backend: "elysia",
       api: "orpc",
-      addons: ["vite-plus", "oxlint", "varlock"],
+      addons: ["vite-plus", "oxlint", "varlock", "sentry", "posthog"],
       i18n: "paraglide",
       i18nOptions,
     },

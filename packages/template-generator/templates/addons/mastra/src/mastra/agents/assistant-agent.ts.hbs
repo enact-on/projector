@@ -1,0 +1,10 @@
+import { Agent } from "@mastra/core/agent";
+
+export const assistantAgent = new Agent({
+  id: "assistant-agent",
+  name: "Assistant",
+  instructions:
+    "You are a friendly, concise assistant. Answer clearly and use Markdown for lists and code.",
+  // Mastra's model router reads GOOGLE_GENERATIVE_AI_API_KEY for Google models.
+  model: "google/gemini-2.5-flash",
+});

@@ -1,0 +1,342 @@
+"use client";
+
+import { type FormEvent, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { authClient } from "@/lib/auth-client";
+{{#if (hasOrgBilling addons payments)}}
+import { OrganizationBilling } from "./organization-billing";
+{{/if}}
+
+const ROLES = ["member", "admin", "owner"] as const;
+type Role = (typeof ROLES)[number];
+
+function slugify(name: string): string {
+  const base = name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+  return `${base || "org"}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function hasRole(role: string, ...allowed: Role[]): boolean {
+  return role.split(",").some((value) => allowed.includes(value.trim() as Role));
+}
+
+async function report(
+  promise: Promise<{ error: { message?: string } | null }>,
+  success: string,
+): Promise<boolean> {
+  const { error } = await promise;
+  if (error) {
+    toast.error(error.message || "Something went wrong");
+    return false;
+  }
+  toast.success(success);
+  return true;
+}
+
+function CreateOrganization({ onCreated }: { onCreated: () => void }) {
+  const [name, setName] = useState("");
+  const [pending, setPending] = useState(false);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPending(true);
+    const ok = await report(
+      authClient.organization.create({ name: name.trim(), slug: slugify(name) }),
+      "Organization created",
+    );
+    setPending(false);
+    if (ok) {
+      setName("");
+      onCreated();
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-2 border p-4">
+      <h2 className="font-semibold">Create an organization</h2>
+      <Label htmlFor="organization-name">Name</Label>
+      <div className="flex gap-2">
+        <Input
+          id="organization-name"
+          placeholder="Acme Inc."
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <Button type="submit" disabled={pending || name.trim().length < 2}>
+          Create
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function InviteMember({ organizationId, onInvited }: { organizationId: string; onInvited: () => void }) {
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<Role>("member");
+  const [pending, setPending] = useState(false);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPending(true);
+    const ok = await report(
+      authClient.organization.inviteMember({ email: email.trim(), role, organizationId }),
+      `Invitation sent to ${email}`,
+    );
+    setPending(false);
+    if (ok) {
+      setEmail("");
+      onInvited();
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
+      <div className="min-w-56 flex-1 space-y-1">
+        <Label htmlFor="invite-email">Invite by email</Label>
+        <Input
+          id="invite-email"
+          type="email"
+          placeholder="teammate@example.com"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+      </div>
+      <select
+        aria-label="Role"
+        className="h-8 border bg-transparent px-2 text-sm"
+        value={role}
+        onChange={(event) => setRole(event.target.value as Role)}
+      >
+        {ROLES.map((value) => (
+          <option key={value} value={value}>
+            {value}
+          </option>
+        ))}
+      </select>
+      <Button type="submit" disabled={pending || !email}>
+        Send invite
+      </Button>
+    </form>
+  );
+}
+
+export function OrganizationSwitcher() {
+  const { data: organizations } = authClient.useListOrganizations();
+  const { data: active } = authClient.useActiveOrganization();
+
+  if (!organizations || organizations.length === 0) return null;
+
+  return (
+    <select
+      aria-label="Active organization"
+      className="h-8 border bg-transparent px-2 text-sm"
+      value={active?.id ?? ""}
+      onChange={async (event) => {
+        await report(
+          authClient.organization.setActive({ organizationId: event.target.value }),
+          "Switched organization",
+        );
+      }}
+    >
+      {!active ? <option value="">Select an organization</option> : null}
+      {organizations.map((organization) => (
+        <option key={organization.id} value={organization.id}>
+          {organization.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** Organization home: switch, create, manage members and invitations{{#if (hasOrgBilling addons payments)}}, and billing{{/if}}. */
+export function OrganizationSettings() {
+  const { data: session, isPending: sessionPending } = authClient.useSession();
+  const { data: organizations, refetch: refetchOrganizations } = authClient.useListOrganizations();
+  const { data: active, isPending: activePending, refetch } = authClient.useActiveOrganization();
+  const [showCreate, setShowCreate] = useState(false);
+
+  if (sessionPending || activePending) {
+    return <p className="text-muted-foreground p-6">Loading...</p>;
+  }
+
+  if (!session) {
+    return (
+      <div className="p-6">
+        <p className="mb-2">Sign in to manage your organizations.</p>
+        <a href="/login" className="underline-offset-4 hover:underline">
+          Sign in
+        </a>
+      </div>
+    );
+  }
+
+  const refresh = () => {
+    refetch();
+    refetchOrganizations();
+  };
+
+  if (!active) {
+    return (
+      <div className="mx-auto w-full max-w-2xl space-y-4 p-6">
+        <h1 className="text-2xl font-bold">Organizations</h1>
+        {organizations && organizations.length > 0 ? (
+          <div className="flex items-center gap-2">
+            <span className="text-sm">Choose an organization:</span>
+            <OrganizationSwitcher />
+          </div>
+        ) : (
+          <p className="text-muted-foreground">
+            Create an organization to invite your team{{#if (hasOrgBilling addons payments)}} and share a plan{{/if}}.
+          </p>
+        )}
+        <CreateOrganization onCreated={refresh} />
+      </div>
+    );
+  }
+
+  const currentMember = active.members.find((member) => member.userId === session.user.id);
+  const canManage = currentMember ? hasRole(currentMember.role, "owner", "admin") : false;
+  const isOwner = currentMember ? hasRole(currentMember.role, "owner") : false;
+  const pendingInvitations = active.invitations.filter(
+    (invitation) => invitation.status === "pending",
+  );
+
+  return (
+    <div className="mx-auto w-full max-w-3xl space-y-4 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-bold">{active.name}</h1>
+        <div className="flex items-center gap-2">
+          <OrganizationSwitcher />
+          <Button variant="outline" onClick={() => setShowCreate((value) => !value)}>
+            New organization
+          </Button>
+        </div>
+      </div>
+      {showCreate ? (
+        <CreateOrganization
+          onCreated={() => {
+            setShowCreate(false);
+            refresh();
+          }}
+        />
+      ) : null}
+
+{{#if (hasOrgBilling addons payments)}}
+      <OrganizationBilling organizationId={active.id} canManage={canManage} />
+
+{{/if}}
+      <section className="space-y-3 border p-4">
+        <h2 className="font-semibold">Members</h2>
+        <ul className="divide-y border">
+          {active.members.map((member) => (
+            <li key={member.id} className="flex flex-wrap items-center justify-between gap-2 p-2 text-sm">
+              <span>
+                {member.user.name} <span className="text-muted-foreground">{member.user.email}</span>
+              </span>
+              <span className="flex items-center gap-2">
+                {canManage && member.userId !== session.user.id ? (
+                  <>
+                    <select
+                      aria-label={`Role for ${member.user.email}`}
+                      className="h-7 border bg-transparent px-1 text-xs"
+                      value={member.role}
+                      disabled={hasRole(member.role, "owner") && !isOwner}
+                      onChange={async (event) => {
+                        const ok = await report(
+                          authClient.organization.updateMemberRole({
+                            memberId: member.id,
+                            role: event.target.value as Role,
+                            organizationId: active.id,
+                          }),
+                          "Role updated",
+                        );
+                        if (ok) refetch();
+                      }}
+                    >
+                      {ROLES.map((value) => (
+                        <option key={value} value={value} disabled={value === "owner" && !isOwner}>
+                          {value}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={hasRole(member.role, "owner") && !isOwner}
+                      onClick={async () => {
+                        const ok = await report(
+                          authClient.organization.removeMember({
+                            memberIdOrEmail: member.id,
+                            organizationId: active.id,
+                          }),
+                          "Member removed",
+                        );
+                        if (ok) refetch();
+                      }}
+                    >
+                      Remove
+                    </Button>
+                  </>
+                ) : (
+                  <span className="text-muted-foreground">{member.role}</span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {canManage ? <InviteMember organizationId={active.id} onInvited={refetch} /> : null}
+      </section>
+
+      {canManage && pendingInvitations.length > 0 ? (
+        <section className="space-y-3 border p-4">
+          <h2 className="font-semibold">Pending invitations</h2>
+          <ul className="divide-y border">
+            {pendingInvitations.map((invitation) => (
+              <li key={invitation.id} className="flex items-center justify-between gap-2 p-2 text-sm">
+                <span>
+                  {invitation.email} <span className="text-muted-foreground">as {invitation.role}</span>
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    const ok = await report(
+                      authClient.organization.cancelInvitation({ invitationId: invitation.id }),
+                      "Invitation canceled",
+                    );
+                    if (ok) refetch();
+                  }}
+                >
+                  Cancel
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {!isOwner ? (
+        <Button
+          variant="destructive"
+          onClick={async () => {
+            const ok = await report(
+              authClient.organization.leave({ organizationId: active.id }),
+              `You left ${active.name}`,
+            );
+            if (ok) refresh();
+          }}
+        >
+          Leave organization
+        </Button>
+      ) : null}
+    </div>
+  );
+}

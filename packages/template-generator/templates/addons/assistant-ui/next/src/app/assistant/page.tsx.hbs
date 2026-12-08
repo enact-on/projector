@@ -1,0 +1,12 @@
+import { AssistantThread } from "../../components/assistant-thread";
+{{#unless (eq backend "self")}}
+import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+export default function AssistantPage() {
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <AssistantThread api={ {{~#if (eq backend "self")}}"/api/chat"{{else}}`${ENV.NEXT_PUBLIC_SERVER_URL}/chat`{{/if~}} } />
+    </div>
+  );
+}

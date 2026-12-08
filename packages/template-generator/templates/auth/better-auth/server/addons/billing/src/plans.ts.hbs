@@ -1,0 +1,57 @@
+import type { AuthContext } from "better-auth";
+
+/**
+ * Plan catalog for organization billing. Stripe prices map to `pro` and `team` through
+ * STRIPE_PRO_PRICE_ID and STRIPE_TEAM_PRICE_ID; organizations without an active subscription
+ * get the `free` limits. Keep the web app's plan list in sync with these names.
+ */
+export type PlanName = "free" | "pro" | "team";
+
+export type PlanLimits = {
+  /** Members, including pending invitations, an organization can hold. */
+  members: number;
+  /** Example app-level quota; enforce it in your API with `getActivePlan`. */
+  projects: number;
+};
+
+export type Plan = {
+  name: PlanName;
+  label: string;
+  limits: PlanLimits;
+};
+
+export const PLANS = {
+  free: { name: "free", label: "Free", limits: { members: 3, projects: 3 } },
+  pro: { name: "pro", label: "Pro", limits: { members: 10, projects: 50 } },
+  team: { name: "team", label: "Team", limits: { members: 100, projects: 500 } },
+} as const satisfies Record<PlanName, Plan>;
+
+/** Subscription statuses that grant a plan's limits. */
+export const ACTIVE_SUBSCRIPTION_STATUSES: readonly string[] = ["active", "trialing"];
+
+function isPlanName(value: string): value is PlanName {
+  return Object.hasOwn(PLANS, value);
+}
+
+/** Owners and admins manage billing; a member can hold several comma-separated roles. */
+export function canManageBilling(role: string): boolean {
+  return role
+    .split(",")
+    .map((value) => value.trim())
+    .some((value) => value === "owner" || value === "admin");
+}
+
+/** Resolves the plan for an organization (or user) id from its Stripe subscriptions. */
+export async function getActivePlan(
+  adapter: Pick<AuthContext["adapter"], "findMany">,
+  referenceId: string,
+): Promise<Plan> {
+  const subscriptions = await adapter.findMany<{ plan: string; status: string }>({
+    model: "subscription",
+    where: [{ field: "referenceId", value: referenceId }],
+  });
+  const active = subscriptions.find((subscription) =>
+    ACTIVE_SUBSCRIPTION_STATUSES.includes(subscription.status),
+  );
+  return active && isPlanName(active.plan) ? PLANS[active.plan] : PLANS.free;
+}

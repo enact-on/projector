@@ -5,7 +5,11 @@ import type {
   I18nConfigInput,
   ProjectConfig,
 } from "@better-t-stack/types";
-import { validateI18nCompatibility } from "@better-t-stack/types";
+import {
+  BETTER_AUTH_PLUGIN_ADDONS,
+  CAPTCHA_ADDONS,
+  validateI18nCompatibility,
+} from "@better-t-stack/types";
 import { Result } from "better-result";
 
 import { VirtualFileSystem } from "../core/virtual-fs";
@@ -155,8 +159,20 @@ function appendCommand(existing: string | undefined, command: string): string {
   return [existing, command].filter((part): part is string => Boolean(part)).join(" && ");
 }
 
-/** Addons that only render into a web app, such as the Turnstile widget. */
-const WEB_ONLY_ADDONS: readonly string[] = ["turnstile"];
+/**
+ * Addons whose app-level output is web UI: captcha widgets, the Better Auth plugin pages,
+ * and Sentry and PostHog, which require a web frontend. A generated backend or mobile app
+ * leaves them out; their server side lives in shared packages such as packages/auth.
+ */
+const WEB_ONLY_ADDONS: readonly string[] = [
+  ...CAPTCHA_ADDONS,
+  ...BETTER_AUTH_PLUGIN_ADDONS,
+  "sentry",
+  "posthog",
+];
+
+/** Addons that run in web and mobile apps, but not in a generated backend app. */
+const CLIENT_ONLY_ADDONS: readonly string[] = ["onesignal"];
 
 /**
  * A backend or mobile plan has no web frontend: nothing to deploy as a web app,
@@ -185,7 +201,14 @@ export function buildWorkspaceAppConfig(input: PlanWorkspaceAppInput): ProjectCo
     if (input.backend === undefined) {
       throw new Error('`backend` is required when `kind` is "backend"');
     }
-    return { ...withoutWebApp(base), frontend: [], backend: input.backend };
+    const backendConfig = withoutWebApp(base);
+    return {
+      ...backendConfig,
+      // OneSignal runs in web and mobile apps; a backend app has nowhere to mount it.
+      addons: backendConfig.addons.filter((addon) => !CLIENT_ONLY_ADDONS.includes(addon)),
+      frontend: [],
+      backend: input.backend,
+    };
   }
 
   if (input.frontend === undefined) {
@@ -390,6 +413,18 @@ export async function planWorkspaceApp(
       : " It has no build script of its own: Alchemy builds it once it is in packages/infra/alchemy.run.ts.";
     warnings.push(
       `${appDir} runs with its own dev script, outside Alchemy dev.${infraDeploy}${buildNote}`,
+    );
+  }
+  if (
+    isWebApp &&
+    input.config.addons.includes("sentry") &&
+    input.config.webDeploy === "cloudflare" &&
+    (input.frontend === "next" || input.frontend === "nuxt")
+  ) {
+    warnings.push(
+      input.frontend === "next"
+        ? `When you add ${appDir} to ${ALCHEMY_RUN_FILE}, use ${appDir}/worker.ts as its Worker main (it wraps the OpenNext Worker with Sentry) and bind NEXT_PUBLIC_SENTRY_DSN.`
+        : `When you add ${appDir} to ${ALCHEMY_RUN_FILE}, bind NUXT_PUBLIC_SENTRY_DSN: sentry.cloudflare.config.ts reads it from the Worker env.`,
     );
   }
   const workersBackend = input.kind === "backend" && input.config.runtime === "workers";

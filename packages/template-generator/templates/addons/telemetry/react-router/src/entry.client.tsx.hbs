@@ -1,0 +1,43 @@
+{{#if (includes addons "sentry")}}
+import * as Sentry from "@sentry/react-router";
+{{/if}}
+{{#if (includes addons "posthog")}}
+import { PostHogProvider } from "@posthog/react";
+{{/if}}
+import { StrictMode, startTransition } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { HydratedRouter } from "react-router/dom";
+{{#if (includes addons "posthog")}}
+
+import { posthog } from "./lib/posthog";
+{{/if}}
+{{#if (includes addons "sentry")}}
+
+// Sentry stays disabled until VITE_SENTRY_DSN is set.
+Sentry.init({
+  dsn: import.meta.env.VITE_SENTRY_DSN,
+  integrations: [Sentry.reactRouterTracingIntegration(), Sentry.replayIntegration()],
+  // Capture every trace in development; sample in production.
+  tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+  // Record 10% of sessions, and every session that hits an error.
+  replaysSessionSampleRate: 0.1,
+  replaysOnErrorSampleRate: 1.0,
+});
+{{/if}}
+
+startTransition(() => {
+  hydrateRoot(
+    document,
+{{#if (includes addons "posthog")}}
+    <PostHogProvider client={posthog}>
+      <StrictMode>
+        <HydratedRouter{{#if (includes addons "sentry")}} onError={Sentry.sentryOnError}{{/if}} />
+      </StrictMode>
+    </PostHogProvider>,
+{{else}}
+    <StrictMode>
+      <HydratedRouter{{#if (includes addons "sentry")}} onError={Sentry.sentryOnError}{{/if}} />
+    </StrictMode>,
+{{/if}}
+  );
+});

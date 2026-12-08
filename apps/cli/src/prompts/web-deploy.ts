@@ -13,7 +13,9 @@ import { WEB_FRAMEWORKS } from "../utils/compatibility";
 import {
   supportsAwsWebDeploy,
   supportsPrismaWebDeploy,
+  validateAiAgentDeployCompatibility,
   validateCloudflareWebDeployKnownIssues,
+  validateSentryCompatibility,
 } from "../utils/compatibility-rules";
 import { UserCancelledError } from "../utils/errors";
 import { isCancel, navigableSelect, preferValidInitial } from "./navigable";
@@ -101,13 +103,17 @@ export async function getDeploymentChoice(
   }
 
   const supportsPrismaCompute = supportsPrismaWebDeploy(frontend);
-  const supportsCloudflare = validateCloudflareWebDeployKnownIssues({
-    webDeploy: "cloudflare",
-    frontend,
-    dbSetup,
-    database,
-    orm,
-  }).isOk();
+  const supportsCloudflare =
+    (!addons.includes("sentry") ||
+      validateSentryCompatibility({ webDeploy: "cloudflare", frontend }).isCompatible) &&
+    validateAiAgentDeployCompatibility({ addons, backend, webDeploy: "cloudflare" }).isCompatible &&
+    validateCloudflareWebDeployKnownIssues({
+      webDeploy: "cloudflare",
+      frontend,
+      dbSetup,
+      database,
+      orm,
+    }).isOk();
   const availableDeployments = [
     ...(supportsCloudflare ? (["cloudflare"] as const) : []),
     ...(supportsPrismaCompute ? (["prisma"] as const) : []),

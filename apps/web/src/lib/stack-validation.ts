@@ -19,7 +19,15 @@ import {
   supportsConvexBetterAuth,
   isFrontendAllowedWithBackend,
   validateAddonCompatibility,
+  validateBundleAnalyzerCompatibility,
+  validateSentryCompatibility,
   validateTurnstileCompatibility,
+  ROOT_SERVICE_WORKER_ADDONS,
+  validateAiAgentDeployCompatibility,
+  AI_AGENT_ADDONS,
+  validateBetterAuthPluginDatabase,
+  isBetterAuthPluginAddon,
+  CAPTCHA_ADDONS,
   supportsPrismaWebDeploy,
   hasCloudflareNextPostgresConflict,
   getDesktopDeployConflict,
@@ -172,6 +180,55 @@ function getAddonIssue(stack: StackState, addon: StackState["addons"][number]) {
   );
   if (!result.isCompatible) return result.reason ?? "Incompatible addon";
 
+  if (
+    addon === "commitlint" &&
+    !stack.addons.includes("husky") &&
+    !stack.addons.includes("lefthook")
+  ) {
+    return "commitlint runs from a commit-msg hook: select Husky or Lefthook first";
+  }
+
+  if (addon === "bundle-analyzer") {
+    const deployResult = validateBundleAnalyzerCompatibility({
+      frontend: getStackFrontends(stack),
+      webDeploy: stack.webDeploy,
+    });
+    if (!deployResult.isCompatible) return deployResult.reason ?? "Incompatible addon";
+  }
+
+  if (
+    ROOT_SERVICE_WORKER_ADDONS.includes(addon) &&
+    ROOT_SERVICE_WORKER_ADDONS.every((value) => stack.addons.includes(value))
+  ) {
+    return "PWA and OneSignal cannot be used together because both register a service worker at the site root";
+  }
+
+  if (addon === "sentry") {
+    const deployResult = validateSentryCompatibility({
+      webDeploy: stack.webDeploy,
+      frontend: getStackFrontends(stack),
+    });
+    if (!deployResult.isCompatible) return deployResult.reason ?? "Incompatible addon";
+  }
+
+  if (AI_AGENT_ADDONS.includes(addon)) {
+    const runtimeResult = validateAddonCompatibility(
+      addon,
+      getStackFrontends(stack),
+      stack.auth,
+      getStackBackend(stack.backend),
+      stack.runtime,
+    );
+    if (!runtimeResult.isCompatible) return runtimeResult.reason ?? "Incompatible addon";
+    const deployResult = validateAiAgentDeployCompatibility({
+      addons: [addon],
+      backend: getStackBackend(stack.backend),
+      webDeploy: stack.webDeploy,
+      serverDeploy: stack.serverDeploy,
+    });
+    if (!deployResult.isCompatible) return deployResult.reason ?? "Incompatible addon";
+  }
+
   if (addon === "turnstile") {
     const deployResult = validateTurnstileCompatibility({
       webDeploy: stack.webDeploy,
@@ -179,6 +236,22 @@ function getAddonIssue(stack: StackState, addon: StackState["addons"][number]) {
       backend: getStackBackend(stack.backend),
     });
     if (!deployResult.isCompatible) return deployResult.reason ?? "Incompatible addon";
+  }
+
+  if (isBetterAuthPluginAddon(addon)) {
+    const databaseResult = validateBetterAuthPluginDatabase(addon, {
+      database: stack.database,
+      orm: stack.orm,
+    });
+    if (!databaseResult.isCompatible) return databaseResult.reason ?? "Incompatible addon";
+  }
+
+  const captchaAddons: readonly string[] = CAPTCHA_ADDONS;
+  if (
+    captchaAddons.includes(addon) &&
+    stack.addons.some((selected) => selected !== addon && captchaAddons.includes(selected))
+  ) {
+    return "Choose one CAPTCHA addon";
   }
 
   if (

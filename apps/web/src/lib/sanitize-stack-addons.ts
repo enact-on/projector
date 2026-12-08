@@ -1,6 +1,8 @@
 import {
   TASK_RUNNER_ADDONS,
   OBSERVABILITY_ADDONS,
+  ROOT_SERVICE_WORKER_ADDONS,
+  AI_CHAT_UI_ADDONS,
   SHADCN_BASE_VALUES,
   isValidPreset,
   type Addons,
@@ -53,6 +55,9 @@ function resolveAddonConflicts(addons: readonly Addons[]): Addons[] {
     new Set<Addons>(TASK_RUNNER_ADDONS),
     new Set<Addons>(OBSERVABILITY_ADDONS),
     new Set<Addons>(["eslint", "vite-plus"]),
+    new Set<Addons>(["vitest", "vite-plus"]),
+    new Set<Addons>(ROOT_SERVICE_WORKER_ADDONS),
+    new Set<Addons>(AI_CHAT_UI_ADDONS),
   ];
 
   for (const addon of addons) {

@@ -160,6 +160,41 @@ async function removeHuskySampleHook(projectDir: string): Promise<void> {
   }
 }
 
+/**
+ * Packages the boundaries addon's `lint:architecture` runs on. `ultracite init` uninstalls ESLint
+ * packages when it moves a project to its own linter, so any of these that were in the root
+ * package.json before init are put back; the dependency install that follows reinstalls them.
+ */
+const ARCHITECTURE_LINT_PACKAGES = [
+  "eslint",
+  "@typescript-eslint/parser",
+  "eslint-plugin-boundaries",
+  "eslint-import-resolver-typescript",
+] as const;
+
+type RootPackageJson = { devDependencies?: Record<string, string> };
+
+export async function readArchitectureLintPackages(projectDir: string) {
+  const pkg = (await fs.readJson(path.join(projectDir, "package.json"))) as RootPackageJson;
+  return ARCHITECTURE_LINT_PACKAGES.flatMap((name) => {
+    const version = pkg.devDependencies?.[name];
+    return version ? [[name, version] as const] : [];
+  });
+}
+
+export async function restoreArchitectureLintPackages(
+  projectDir: string,
+  packages: Awaited<ReturnType<typeof readArchitectureLintPackages>>,
+) {
+  if (packages.length === 0) return;
+  const pkgPath = path.join(projectDir, "package.json");
+  const pkg = (await fs.readJson(pkgPath)) as RootPackageJson;
+  const missing = packages.filter(([name]) => !pkg.devDependencies?.[name]);
+  if (missing.length === 0) return;
+  pkg.devDependencies = { ...pkg.devDependencies, ...Object.fromEntries(missing) };
+  await fs.writeJson(pkgPath, pkg, { spaces: 2 });
+}
+
 export async function setupUltracite(
   config: ProjectConfig,
   gitHooks: string[],
@@ -269,7 +304,9 @@ export async function setupUltracite(
 
   const initResult = await Result.tryPromise({
     try: async () => {
+      const architectureLint = await readArchitectureLintPackages(projectDir);
       await $({ cwd: projectDir, env: { CI: "true" } })`${args}`;
+      await restoreArchitectureLintPackages(projectDir, architectureLint);
     },
     catch: (e) => {
       s.stop(pc.red("Failed to run Ultracite init command"));

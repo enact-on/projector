@@ -1,4 +1,10 @@
-import { validateAddonCompatibility, validateTurnstileCompatibility } from "@better-t-stack/types";
+import {
+  validateAddonCompatibility,
+  ROOT_SERVICE_WORKER_ADDONS,
+  ROOT_SERVICE_WORKER_CONFLICT_MESSAGE,
+  validateSentryCompatibility,
+  validateTurnstileCompatibility,
+} from "@better-t-stack/types";
 import { Result } from "better-result";
 
 import { writeBtsConfigToVfs } from "./bts-config";
@@ -18,7 +24,10 @@ import {
   processEnvVariables,
   processPortlessMode,
 } from "./processors";
+import { processDesignSystem } from "./processors/design-md-generator";
 import { processEnvironment } from "./processors/env-config";
+import { processOneSignalWiring } from "./processors/onesignal";
+import { processTelemetryWiring } from "./processors/telemetry";
 import { createHttpShadcnRegistryClient, resolveShadcnTheme } from "./shadcn";
 import type { GenerationContext } from "./shadcn/context";
 import type { ResolvedShadcnTheme } from "./shadcn/resolve";
@@ -79,6 +88,8 @@ export async function runProjectPipeline(
   await processExampleTemplates(vfs, templates, config);
   await processExtrasTemplates(vfs, templates, config);
   await processDeployTemplates(vfs, templates, config);
+  processTelemetryWiring(vfs, config);
+  processOneSignalWiring(vfs, config);
 
   processPackageConfigs(vfs, config);
   processDependencies(vfs, config);
@@ -133,6 +144,26 @@ export async function generate(
         }
       }
 
+      if (ROOT_SERVICE_WORKER_ADDONS.every((addon) => config.addons.includes(addon))) {
+        throw new GeneratorError({
+          message: `onesignal addon: ${ROOT_SERVICE_WORKER_CONFLICT_MESSAGE}`,
+          phase: "initialization",
+        });
+      }
+
+      if (config.addons.includes("sentry")) {
+        const sentry = validateSentryCompatibility({
+          webDeploy: config.webDeploy,
+          frontend: config.frontend,
+        });
+        if (!sentry.isCompatible) {
+          throw new GeneratorError({
+            message: `sentry addon: ${sentry.reason}`,
+            phase: "initialization",
+          });
+        }
+      }
+
       if (!templates || templates.size === 0) {
         throw new GeneratorError({
           message: "No templates provided. Templates must be passed via the templates option.",
@@ -163,6 +194,9 @@ export async function generate(
         resolvedShadcn === undefined ? {} : { shadcn: resolvedShadcn };
 
       await runProjectPipeline(vfs, templates, config, context);
+      // Fresh projects only: `generate app` reuses the pipeline on an existing
+      // project and must not overwrite a DESIGN.md the user has edited.
+      processDesignSystem(vfs, templates, config);
       processCatalogs(vfs, config);
       processVercelConfig(vfs, config);
       processReadme(vfs, config);

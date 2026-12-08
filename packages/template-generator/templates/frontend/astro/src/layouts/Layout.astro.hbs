@@ -1,6 +1,12 @@
 ---
 import "../styles/global.css";
 import Header from "../components/Header.astro";
+{{#if (includes addons "posthog")}}
+import PostHog from "../components/PostHog.astro";
+{{/if}}
+{{#if (includes addons "onesignal")}}
+import OneSignal from "../components/OneSignal.astro";
+{{/if}}
 
 interface Props {
   title?: string;
@@ -17,6 +23,12 @@ const { title = "{{projectName}}" } = Astro.props;
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="generator" content={Astro.generator} />
     <title>{title}</title>
+{{#if (includes addons "posthog")}}
+    <PostHog />
+{{/if}}
+{{#if (includes addons "onesignal")}}
+    <OneSignal />
+{{/if}}
   </head>
   <body class="min-h-screen bg-neutral-950 text-white">
     <Header />

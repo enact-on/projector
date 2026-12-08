@@ -41,6 +41,7 @@
     ".next/dev/types/**/*.ts"
   ],
   "exclude": [
-    "./node_modules"
+    "./node_modules"{{#if (and (includes addons "sentry") (eq webDeploy "cloudflare"))}},
+    "./worker.ts"{{/if}}
   ]
 }

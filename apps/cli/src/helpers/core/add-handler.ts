@@ -13,6 +13,8 @@ import {
   processPwaPlugins,
   processTurboConfig,
   processVitePlusConfig,
+  patchTestingTaskRunnerConfig,
+  processTestingAddons,
   processTemplateString,
   VirtualFileSystem,
 } from "@better-t-stack/template-generator";
@@ -37,7 +39,11 @@ import type {
 } from "../../types";
 import { I18N_LIBRARY_META, I18nOptionsSchema } from "../../types";
 import { updateBtsConfig } from "../../utils/bts-config";
-import { TASK_RUNNER_ADDONS, validateAddonsAgainstConfig } from "../../utils/compatibility-rules";
+import {
+  TASK_RUNNER_ADDONS,
+  isBetterAuthPluginAddon,
+  validateAddonsAgainstConfig,
+} from "../../utils/compatibility-rules";
 import { isSilent, resolveInvocationMode, runWithContextAsync } from "../../utils/context";
 import { errorClass, failureStage, reportDiagnostic, scrubReason } from "../../utils/diagnostics";
 import { formatConfigValue } from "../../utils/display-config";
@@ -158,6 +164,16 @@ const ADD_TEXT_FILE_PATHS = [
   "apps/web/src/root.tsx",
   "apps/web/src/app/layout.tsx",
   "lefthook.yml",
+  // read by the testing addons (vitest, playwright)
+  ".gitignore",
+  "turbo.json",
+  "nx.json",
+  "apps/server/src/index.ts",
+  "apps/web/src/components/loader.tsx",
+  "packages/api/src/routers/index.ts",
+  "packages/api/src/context.ts",
+  "packages/api/tsconfig.json",
+  "knip.json",
 ];
 
 const HOOK_ADDONS = ["husky", "lefthook"] as const satisfies readonly Addons[];
@@ -218,9 +234,20 @@ function shouldRefreshLefthook(addonsToAdd: Addons[], updatedAddons: Addons[]): 
   return (
     updatedAddons.includes("lefthook") &&
     addonsToAdd.some(
-      (addon) => addon === "lefthook" || (HOOK_LINTER_ADDONS as readonly Addons[]).includes(addon),
+      (addon) =>
+        addon === "lefthook" ||
+        addon === "commitlint" ||
+        (HOOK_LINTER_ADDONS as readonly Addons[]).includes(addon),
     )
   );
+}
+
+/** Adds Husky's commit-msg hook when commitlint and Husky end up in the same project. */
+function writeCommitlintHuskyHook(vfs: VirtualFileSystem, config: ProjectConfig): void {
+  const template = EMBEDDED_TEMPLATES.get("addons/commitlint/husky/.husky/commit-msg.hbs");
+  if (!template) return;
+
+  vfs.writeFile(".husky/commit-msg", processTemplateString(template, config));
 }
 
 function refreshLefthookTemplate(vfs: VirtualFileSystem, config: ProjectConfig): void {
@@ -477,6 +504,15 @@ async function addHandlerInternal(
     addonsToAdd = promptResult.value;
   }
 
+  if (addonsToAdd.includes("env-check")) {
+    return Result.err(
+      new CLIError({
+        message:
+          "Select Env check during project creation: it generates each app's env spec from the variables the stack uses.",
+      }),
+    );
+  }
+
   if (addonsToAdd.includes("varlock")) {
     return Result.err(
       new CLIError({
@@ -494,11 +530,60 @@ async function addHandlerInternal(
     );
   }
 
+  const telemetryAddon = addonsToAdd.find((addon) => addon === "sentry" || addon === "posthog");
+  if (telemetryAddon) {
+    return Result.err(
+      new CLIError({
+        message: `Select ${telemetryAddon === "sentry" ? "Sentry" : "PostHog"} during project creation because it wires the SDK into framework entry points, configs, and server start commands.`,
+      }),
+    );
+  }
+
+  if (addonsToAdd.includes("onesignal")) {
+    return Result.err(
+      new CLIError({
+        message:
+          "Select OneSignal during project creation because it wires the SDK into app entry points, auth sessions, and the Expo config.",
+      }),
+    );
+  }
+
+  if (addonsToAdd.includes("pwa") && existingConfig.addons.includes("onesignal")) {
+    return Result.err(
+      new CLIError({
+        message:
+          "The pwa addon cannot be added to a project that uses OneSignal because both register a service worker at the site root.",
+      }),
+    );
+  }
+
+  const aiAddon = addonsToAdd.find(
+    (addon) => addon === "mastra" || addon === "assistant-ui" || addon === "copilotkit",
+  );
+  if (aiAddon) {
+    return Result.err(
+      new CLIError({
+        message: `Select ${aiAddon} during project creation because it wires the agent and chat endpoints into the server entry point and the web app routes.`,
+      }),
+    );
+  }
+
   if (addonsToAdd.includes("turnstile")) {
     return Result.err(
       new CLIError({
         message:
           "The turnstile addon must be selected during project creation because it configures Alchemy infrastructure and deployment bindings.",
+      }),
+    );
+  }
+
+  const creationOnlyAuthAddons = addonsToAdd.filter(
+    (addon) => addon === "recaptcha" || isBetterAuthPluginAddon(addon),
+  );
+  if (creationOnlyAuthAddons.length > 0) {
+    return Result.err(
+      new CLIError({
+        message: `The ${creationOnlyAuthAddons.join(", ")} addon${creationOnlyAuthAddons.length > 1 ? "s" : ""} must be selected during project creation because they change the Better Auth config, database schema, and auth screens together.`,
       }),
     );
   }
@@ -698,6 +783,11 @@ async function addHandlerInternal(
       processOxlintConfig(vfs, updatedConfig);
     }
 
+    if (addonsToAdd.includes("vitest") || addonsToAdd.includes("playwright")) {
+      processTestingAddons(vfs, updatedConfig, addonsToAdd);
+      patchTestingTaskRunnerConfig(vfs, addonsToAdd);
+    }
+
     const hasTaskRunner = updatedAddons.some((addon) =>
       (TASK_RUNNER_ADDONS as readonly Addons[]).includes(addon),
     );
@@ -724,6 +814,14 @@ async function addHandlerInternal(
 
     if (shouldRefreshLefthook(addonsToAdd, updatedAddons)) {
       refreshLefthookTemplate(vfs, updatedConfig);
+    }
+
+    if (
+      updatedAddons.includes("commitlint") &&
+      updatedAddons.includes("husky") &&
+      (addonsToAdd.includes("commitlint") || addonsToAdd.includes("husky"))
+    ) {
+      writeCommitlintHuskyHook(vfs, updatedConfig);
     }
   }
 

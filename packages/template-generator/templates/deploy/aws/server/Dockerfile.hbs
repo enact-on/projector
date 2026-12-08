@@ -33,7 +33,15 @@ EXPOSE 3000
 
 WORKDIR /app/apps/server
 {{#if (eq runtime "bun")}}
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+CMD ["bun", "--preload", "./dist/instrument.mjs", "dist/index.mjs"]
+{{else}}
 CMD ["bun", "dist/index.mjs"]
+{{/if}}
+{{else}}
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+CMD ["node", "--import", "./dist/instrument.mjs", "dist/index.mjs"]
 {{else}}
 CMD ["node", "dist/index.mjs"]
+{{/if}}
 {{/if}}

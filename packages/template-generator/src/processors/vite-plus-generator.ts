@@ -51,10 +51,11 @@ function buildShadcnLintFragment(config: ProjectConfig): string {
     "    settings: {",
     "      shadcn: {",
     `        ui: ${JSON.stringify(settings.shadcn.ui)},`,
+    `        note: ${JSON.stringify(settings.shadcn.note)},`,
     "      },",
     "    },",
     `    rules: ${indentJsonLines(getShadcnLintRules(), 4)},`,
-    `    overrides: ${indentJsonLines(getShadcnLintOverrides(), 4)},`,
+    `    overrides: ${indentJsonLines(getShadcnLintOverrides(config), 4)},`,
   ];
 
   return `\n${lines.join("\n")}`;

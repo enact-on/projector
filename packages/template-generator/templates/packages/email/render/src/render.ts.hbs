@@ -1,8 +1,8 @@
 import { render, toPlainText } from "react-email";
-import type { ReactElement } from "react";
+import { createElement, type ReactElement } from "react";
 
-import { ResetPasswordEmail } from "./templates/reset-password";
-import { VerifyEmail } from "./templates/verify-email";
+import { ResetPasswordEmail, type ResetPasswordEmailProps } from "./templates/reset-password";
+import { VerifyEmail, type VerifyEmailProps } from "./templates/verify-email";
 import { WelcomeEmail } from "./templates/welcome";
 
 export { render, toPlainText };
@@ -16,6 +16,16 @@ export async function renderEmail(element: ReactElement): Promise<RenderedEmail>
   const html = await render(element);
   const text = await render(element, { plainText: true });
   return { html, text };
+}
+
+/** Renders the verify-email template for Better Auth's `sendVerificationEmail` callback. */
+export function renderVerifyEmail(props: VerifyEmailProps): Promise<RenderedEmail> {
+  return renderEmail(createElement(VerifyEmail, props));
+}
+
+/** Renders the reset-password template for Better Auth's `sendResetPassword` callback. */
+export function renderResetPasswordEmail(props: ResetPasswordEmailProps): Promise<RenderedEmail> {
+  return renderEmail(createElement(ResetPasswordEmail, props));
 }
 
 export function renderHtml(element: ReactElement): Promise<string> {

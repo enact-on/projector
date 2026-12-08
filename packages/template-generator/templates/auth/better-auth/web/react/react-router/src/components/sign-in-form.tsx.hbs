@@ -7,9 +7,16 @@ import Loader from "./loader";
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
-{{#if (includes addons "turnstile")}}
+{{#if (hasAltSignIn addons)}}
+import { AlternativeSignIn } from "@/components/auth/alternative-sign-in";
+{{/if}}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { useState } from "react";
-import { TurnstileWidget } from "./turnstile-widget";
+{{#if (includes addons "turnstile")}}
+import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
+{{else}}
+import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
+{{/if}}
 {{/if}}
 
 export default function SignInForm({
@@ -19,9 +26,9 @@ export default function SignInForm({
 }) {
   const navigate = useNavigate();
   const { isPending, refetch } = authClient.useSession();
-{{#if (includes addons "turnstile")}}
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 {{/if}}
 
   const form = useForm({
@@ -34,21 +41,30 @@ export default function SignInForm({
         {
           email: value.email,
           password: value.password,
+{{#if (includes addons "auth-emails")}}
+          callbackURL: `${window.location.origin}/dashboard`,
+{{/if}}
         },
         {
-{{#if (includes addons "turnstile")}}
-          headers: turnstileToken ? { "x-captcha-response": turnstileToken } : {},
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+          headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
+{{#if (includes addons "auth-two-factor")}}
+          onSuccess: async (context) => {
+            // Two-factor accounts finish on /two-factor; the client plugin redirects there.
+            if (context.data?.twoFactorRedirect) return;
+{{else}}
           onSuccess: async () => {
+{{/if}}
             await refetch();
             navigate("/dashboard");
             toast.success("Sign in successful");
           },
           onError: (error) => {
             toast.error(error.error.message || error.error.statusText);
-{{#if (includes addons "turnstile")}}
-            setTurnstileToken(null);
-            setTurnstileResetKey((key) => key + 1);
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+            setCaptchaToken(null);
+            setCaptchaResetKey((key) => key + 1);
 {{/if}}
           },
         }
@@ -124,12 +140,16 @@ export default function SignInForm({
           </form.Field>
         </div>
 
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+        <CaptchaWidget
 {{#if (includes addons "turnstile")}}
-        <TurnstileWidget
-          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
+{{else}}
+          siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{/if}}
           action="sign-in"
-          onToken={setTurnstileToken}
-          resetKey={turnstileResetKey}
+          onToken={setCaptchaToken}
+          resetKey={captchaResetKey}
         />
 {{/if}}
         <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting })}>
@@ -137,8 +157,8 @@ export default function SignInForm({
             <Button
               type="submit"
               className="w-full"
-{{#if (includes addons "turnstile")}}
-              disabled={!canSubmit || isSubmitting || !turnstileToken}
+{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
+              disabled={!canSubmit || isSubmitting || !captchaToken}
 {{else}}
               disabled={!canSubmit || isSubmitting}
 {{/if}}
@@ -148,6 +168,16 @@ export default function SignInForm({
           )}
         </form.Subscribe>
       </form>
+{{#if (includes addons "auth-emails")}}
+      <div className="mt-2 text-right">
+        <a href="/forgot-password" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
+          Forgot password?
+        </a>
+      </div>
+{{/if}}
+{{#if (hasAltSignIn addons)}}
+      <AlternativeSignIn />
+{{/if}}
 
       <div className="mt-4 text-center">
         <Button

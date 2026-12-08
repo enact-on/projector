@@ -41,6 +41,14 @@ export async function processExampleTemplates(
         "packages/api",
         config,
       );
+      // Client-safe Zod schemas shared by the procedures and the web forms.
+      processTemplatesFromPrefix(
+        vfs,
+        templates,
+        `examples/${example}/server/shared`,
+        "packages/api",
+        config,
+      );
 
       if (config.orm !== "none" && config.database !== "none") {
         processTemplatesFromPrefix(

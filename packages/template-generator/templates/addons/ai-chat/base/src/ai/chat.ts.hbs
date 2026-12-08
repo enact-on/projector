@@ -1,0 +1,43 @@
+{{#if (includes addons "mastra")}}
+import { handleChatStream } from "@mastra/ai-sdk";
+import { createUIMessageStreamResponse } from "ai";
+
+import { mastra } from "../mastra";
+
+// The request body as handleChatStream expects it: `{ messages }` from the AI SDK client.
+type ChatParams = Parameters<typeof handleChatStream>[0]["params"];
+
+/** Streams the Mastra assistant agent as an AI SDK UI message stream. */
+export async function handleChat(request: Request): Promise<Response> {
+  const params = (await request.json()) as ChatParams;
+  const stream = await handleChatStream({
+    mastra,
+    agentId: "assistantAgent",
+    version: "v7",
+    params,
+  });
+  return createUIMessageStreamResponse({ stream });
+}
+{{else}}
+import { google } from "@ai-sdk/google";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+  type UIMessage,
+} from "ai";
+
+/** Streams a Gemini reply with the AI SDK as a UI message stream. */
+export async function handleChat(request: Request): Promise<Response> {
+  const { messages } = (await request.json()) as { messages: UIMessage[] };
+  const result = streamText({
+    model: google("gemini-2.5-flash"),
+    system: "You are a friendly, concise assistant. Answer clearly and use Markdown for lists and code.",
+    messages: await convertToModelMessages(messages),
+  });
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
+}
+{{/if}}

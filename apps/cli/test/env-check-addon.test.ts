@@ -1,0 +1,108 @@
+import { describe, expect, it } from "bun:test";
+
+import { createVirtual } from "../src/index";
+import { collectFiles } from "./setup";
+
+type CreateOptions = Parameters<typeof createVirtual>[0];
+
+const baseConfig = {
+  projectName: "env-check-test",
+  packageManager: "bun",
+  install: false,
+  git: false,
+  payments: "none",
+  examples: ["none"],
+  auth: "better-auth",
+  api: "orpc",
+  database: "sqlite",
+  orm: "drizzle",
+  dbSetup: "none",
+  webDeploy: "none",
+  serverDeploy: "none",
+  frontend: ["tanstack-router"],
+  backend: "hono",
+  runtime: "bun",
+  addons: ["turborepo", "env-check"],
+} satisfies Partial<CreateOptions>;
+
+async function generate(overrides: Partial<CreateOptions> = {}) {
+  const result = await createVirtual({ ...baseConfig, ...overrides } as CreateOptions);
+  if (result.isErr()) throw result.error;
+  return collectFiles(result.value.root, result.value.root.path);
+}
+
+function file(files: Map<string, string>, path: string) {
+  const content = files.get(path);
+  if (content === undefined) throw new Error(`Missing ${path}`);
+  return content;
+}
+
+function scripts(files: Map<string, string>, path = "package.json") {
+  return (JSON.parse(file(files, path)) as { scripts?: Record<string, string> }).scripts ?? {};
+}
+
+describe("env-check addon", () => {
+  it("writes a Zod spec per app with typed variables", async () => {
+    const files = await generate();
+    const server = file(files, "apps/server/src/env.schema.ts");
+    expect(server).toContain("BETTER_AUTH_SECRET: z.string().min(32");
+    expect(server).toContain("BETTER_AUTH_URL: z.url()");
+    expect(server).toContain("DATABASE_URL: z.string().min(1)");
+    const web = file(files, "apps/web/src/env.schema.ts");
+    expect(web).toContain("VITE_SERVER_URL: z.url()");
+    expect(web).toContain('publicEnvKeys = ["VITE_SERVER_URL"]');
+  });
+
+  it("marks Better Auth plugin keys that switch features off as optional", async () => {
+    const files = await generate({
+      addons: ["turborepo", "env-check", "auth-social", "recaptcha"],
+    });
+    const server = file(files, "apps/server/src/env.schema.ts");
+    expect(server).toContain("GOOGLE_CLIENT_ID: z.string().min(1).optional()");
+    expect(server).toContain("GITHUB_CLIENT_SECRET: z.string().min(1).optional()");
+    // reCAPTCHA ships with test keys, so its secret stays required.
+    expect(server).toContain("RECAPTCHA_SECRET_KEY: z.string().min(1),");
+  });
+
+  it("validates server variables on first read", async () => {
+    const files = await generate();
+    const runtime = file(files, "apps/server/src/env.runtime.ts");
+    expect(runtime).toContain('import { parseEnvValue } from "./env.schema"');
+    expect(runtime).toContain("return parseEnvValue(key, value)");
+    // The lazy getter shape is kept: `generate app` patches CORS_ORIGIN's getter.
+    expect(runtime).toMatch(/get CORS_ORIGIN\(\)/);
+  });
+
+  it("adds env:check scripts and the checker", async () => {
+    const files = await generate();
+    expect(scripts(files)["env:check"]).toBe("bun scripts/check-env.ts");
+    expect(scripts(files)["env:check:examples"]).toBe("bun scripts/check-env.ts --examples");
+    expect(file(files, "scripts/check-env.ts")).toContain("src/env.schema.ts");
+  });
+
+  it("runs the checker with node for npm and pnpm projects", async () => {
+    const files = await generate({ packageManager: "pnpm" });
+    expect(scripts(files)["env:check"]).toBe("node scripts/check-env.ts");
+  });
+
+  it("runs the example check from git hooks", async () => {
+    const husky = await generate({ addons: ["turborepo", "env-check", "husky"] });
+    expect(file(husky, ".husky/pre-commit")).toContain("bun run env:check:examples");
+    const lefthook = await generate({ addons: ["turborepo", "env-check", "lefthook"] });
+    expect(file(lefthook, "lefthook.yml")).toContain("run: bun run env:check:examples");
+  });
+
+  it("reuses varlock's schema validation when varlock is selected", async () => {
+    const files = await generate({ addons: ["turborepo", "env-check", "varlock"] });
+    expect(scripts(files)["env:check"]).toContain("varlock load --path ./apps/server/");
+    expect(files.has("scripts/check-env.ts")).toBe(false);
+    expect(files.has("apps/server/src/env.schema.ts")).toBe(false);
+  });
+
+  it("leaves projects without the addon unchanged", async () => {
+    const files = await generate({ addons: ["turborepo"] });
+    expect(files.has("apps/server/src/env.schema.ts")).toBe(false);
+    expect(file(files, "apps/server/src/env.runtime.ts")).not.toContain("parseEnvValue");
+    expect(scripts(files)["env:check"]).toBeUndefined();
+  });
+});

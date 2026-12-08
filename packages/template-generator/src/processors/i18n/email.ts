@@ -160,6 +160,7 @@ export function processEmailLocaleTemplates(
 /** Dependency phase: workspace dependencies and the auth server patch. */
 export function processEmailLocale(vfs: VirtualFileSystem, config: ProjectConfig): void {
   addEmailWorkspaceDependencies(vfs, config);
-  patchAuthServer(vfs);
+  // The auth-emails addon wires verification and reset callbacks through its own sender.
+  if (!config.addons.includes("auth-emails")) patchAuthServer(vfs);
   patchAuthTsconfig(vfs);
 }

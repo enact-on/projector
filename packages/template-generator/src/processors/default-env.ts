@@ -1,6 +1,15 @@
 import type { ProjectConfig } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
+import { getOptionalAuthEnvKeys } from "./auth-env";
+
+/**
+ * Sentry DSNs, PostHog settings and the OneSignal app ID are optional: the SDKs stay
+ * disabled until they are set.
+ */
+export function isOptionalTelemetryEnvKey(key: string): boolean {
+  return /(^|_)SENTRY_DSN$|(^|_)POSTHOG_(PROJECT_TOKEN|HOST)$|(^|_)ONESIGNAL_APP_ID$/.test(key);
+}
 
 export function writeDefaultPublicEnv(
   vfs: VirtualFileSystem,
@@ -56,8 +65,10 @@ export function writeDefaultServerEnv(
 ): void {
   const vercel = (config.backend === "self" ? config.webDeploy : config.serverDeploy) === "vercel";
   const hasVercelOrigin = vercel && (keys.has("BETTER_AUTH_URL") || keys.has("CORS_ORIGIN"));
+  const envCheck = config.addons.includes("env-check");
   const lines = [
     'import { config } from "dotenv";',
+    ...(envCheck ? ["", 'import { parseEnvValue } from "./env.schema";'] : []),
     "",
     'config({ path: [".env.local", ".env"], quiet: true });',
     "",
@@ -75,20 +86,30 @@ export function writeDefaultServerEnv(
       "",
     );
   }
-  if ([...keys].some((key) => !key.startsWith("AXIOM_"))) {
+  if (
+    [...keys].some(
+      (key) =>
+        !key.startsWith("AXIOM_") &&
+        !isOptionalTelemetryEnvKey(key) &&
+        !getOptionalAuthEnvKeys(config).has(key),
+    )
+  ) {
     lines.push(
       "function required(key: string, fallback?: () => string | undefined) {",
       "  const value = process.env[key] || fallback?.();",
       "  if (!value) throw new Error(`Missing environment variable: ${key}`);",
-      "  return value;",
+      // With env-check, each variable is validated against src/env.schema.ts on first read.
+      envCheck ? "  return parseEnvValue(key, value) as string;" : "  return value;",
       "}",
       "",
     );
   }
+  const optionalKeys = getOptionalAuthEnvKeys(config);
   lines.push("export const ENV = {");
   for (const key of keys) {
     let value = `required("${key}")`;
-    if (key.startsWith("AXIOM_")) value = `process.env.${key}`;
+    if (key.startsWith("AXIOM_") || isOptionalTelemetryEnvKey(key) || optionalKeys.has(key))
+      value = `process.env.${key}`;
     else if (hasVercelOrigin && key === "CORS_ORIGIN")
       value = 'required("CORS_ORIGIN", vercelOrigin)';
     else if (hasVercelOrigin && key === "BETTER_AUTH_URL") {

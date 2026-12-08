@@ -1,8 +1,14 @@
 import type { ProjectConfig } from "@better-t-stack/types";
-import { getPaymentProvider, isPaymentProvider } from "@better-t-stack/types";
+import {
+  getPaymentProvider,
+  getSentryServerSetup,
+  isPaymentProvider,
+  usesGoogleGenerativeAI,
+} from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { isDatabaseConsumedByDocker } from "../utils/docker-database";
+import { getAuthAddonServerEnv, RECAPTCHA_TEST_SITE_KEY } from "./auth-env";
 
 export interface EnvVariable {
   key: string;
@@ -61,6 +67,14 @@ function getClientServerVar(
     webDeploy === "vercel" && serverDeploy === "vercel" ? "/api" : "http://localhost:3000";
 
   return { key, value, write: true } as const;
+}
+
+/** Prefix a web framework requires before it exposes an env var to browser code. */
+function getPublicEnvPrefix(frontend: string[]) {
+  if (frontend.includes("next")) return "NEXT_PUBLIC_";
+  if (frontend.includes("nuxt")) return "NUXT_PUBLIC_";
+  if (frontend.includes("svelte") || frontend.includes("astro")) return "PUBLIC_";
+  return "VITE_";
 }
 
 function getConvexVar(frontend: string[]) {
@@ -203,17 +217,34 @@ function buildClientVars(
     }
   }
 
+  const publicPrefix = getPublicEnvPrefix(frontend);
+
   if (addons.includes("turnstile")) {
-    const sitekeyPrefix = hasNextJs
-      ? "NEXT_PUBLIC_"
-      : frontend.includes("nuxt")
-        ? "NUXT_PUBLIC_"
-        : frontend.includes("svelte") || frontend.includes("astro")
-          ? "PUBLIC_"
-          : "VITE_";
     vars.push({
-      key: `${sitekeyPrefix}TURNSTILE_SITE_KEY`,
+      key: `${publicPrefix}TURNSTILE_SITE_KEY`,
       value: "1x00000000000000000000AA",
+      condition: true,
+    });
+  }
+
+  // Sentry and PostHog stay disabled while these are empty.
+  if (addons.includes("sentry")) {
+    vars.push({ key: `${publicPrefix}SENTRY_DSN`, value: "", condition: true });
+  }
+  if (addons.includes("posthog")) {
+    vars.push(
+      { key: `${publicPrefix}POSTHOG_PROJECT_TOKEN`, value: "", condition: true },
+      { key: `${publicPrefix}POSTHOG_HOST`, value: "https://us.i.posthog.com", condition: true },
+    );
+  }
+  // OneSignal stays disabled while this is empty.
+  if (addons.includes("onesignal")) {
+    vars.push({ key: `${publicPrefix}ONESIGNAL_APP_ID`, value: "", condition: true });
+  }
+  if (auth === "better-auth" && addons.includes("recaptcha")) {
+    vars.push({
+      key: `${hasNextJs ? "NEXT_PUBLIC_" : "VITE_"}RECAPTCHA_SITE_KEY`,
+      value: RECAPTCHA_TEST_SITE_KEY,
       condition: true,
     });
   }
@@ -225,6 +256,7 @@ function buildNativeVars(
   frontend: string[],
   backend: ProjectConfig["backend"],
   auth: ProjectConfig["auth"],
+  addons: ProjectConfig["addons"],
 ): EnvVariable[] {
   const hasAstro = frontend.includes("astro");
   const hasSvelte = frontend.includes("svelte");
@@ -268,6 +300,11 @@ function buildNativeVars(
       value: CONVEX_SITE_URL_PLACEHOLDER,
       condition: true,
     });
+  }
+
+  // OneSignal stays disabled while this is empty.
+  if (addons.includes("onesignal")) {
+    vars.push({ key: "EXPO_PUBLIC_ONESIGNAL_APP_ID", value: "", condition: true });
   }
 
   return vars;
@@ -600,12 +637,17 @@ function buildServerVars(
     {
       key: "GOOGLE_GENERATIVE_AI_API_KEY",
       value: "",
-      condition: examples?.includes("ai") || false,
+      condition: usesGoogleGenerativeAI({ examples, addons }),
     },
     {
       key: "DATABASE_URL",
       value: databaseUrl,
       condition: database !== "none" && dbSetup === "none",
+    },
+    {
+      key: "SENTRY_DSN",
+      value: "",
+      condition: getSentryServerSetup({ addons, backend, runtime, serverDeploy }) !== "none",
     },
     {
       key: "TURNSTILE_DOMAINS",
@@ -617,6 +659,11 @@ function buildServerVars(
       value: "1x0000000000000000000000000000000AA",
       condition: addons.includes("turnstile"),
     },
+    ...getAuthAddonServerEnv({ auth, addons, payments, emailDeploy }).map((entry) => ({
+      key: entry.key,
+      value: entry.value,
+      condition: true,
+    })),
   ];
 }
 
@@ -707,7 +754,7 @@ export function processEnvVariables(vfs: VirtualFileSystem, config: ProjectConfi
     const nativeDir = "apps/native";
     if (vfs.directoryExists(nativeDir)) {
       const envPath = `${nativeDir}/.env`;
-      const nativeVars = buildNativeVars(frontend, backend, auth);
+      const nativeVars = buildNativeVars(frontend, backend, auth, addons);
       writeEnvFile(vfs, envPath, nativeVars);
     }
   }

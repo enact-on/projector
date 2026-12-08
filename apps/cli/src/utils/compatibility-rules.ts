@@ -24,12 +24,19 @@ import {
   isExampleTodoAllowed,
   NATIVE_FRONTENDS,
   PORTLESS_BLOCKED_ADDONS,
+  ROOT_SERVICE_WORKER_ADDONS,
   supportsPortlessMode,
+  validateBundleAnalyzerCompatibility,
+  validateSentryCompatibility,
   validateTurnstileCompatibility,
+  validateAiAgentDeployCompatibility,
+  validateBetterAuthPluginDatabase,
 } from "@better-t-stack/types";
 export {
   TASK_RUNNER_ADDONS,
   OBSERVABILITY_ADDONS,
+  ROOT_SERVICE_WORKER_ADDONS,
+  AI_CHAT_UI_ADDONS,
   CONVEX_BETTER_AUTH_INCOMPATIBLE_FRONTENDS,
   CONVEX_BETTER_AUTH_SUPPORTED_FRONTENDS,
   supportsEvlogAddon,
@@ -41,7 +48,14 @@ export {
   PRISMA_COMPUTE_WEB_FRONTENDS,
   supportsPrismaWebDeploy,
   validateAddonCompatibility,
+  validateBundleAnalyzerCompatibility,
+  validateSentryCompatibility,
   validateTurnstileCompatibility,
+  validateAiAgentDeployCompatibility,
+  validateBetterAuthPluginDatabase,
+  CAPTCHA_ADDONS,
+  BETTER_AUTH_PLUGIN_ADDONS,
+  isBetterAuthPluginAddon,
   type AddonCompatibility,
 } from "@better-t-stack/types";
 import { Result } from "better-result";
@@ -554,8 +568,19 @@ export function getCompatibleAddons(
       return false;
     }
 
+    if (
+      ROOT_SERVICE_WORKER_ADDONS.includes(addon) &&
+      existingAddons.some(
+        (existing) => existing !== addon && ROOT_SERVICE_WORKER_ADDONS.includes(existing),
+      )
+    ) {
+      return false;
+    }
+
     if (addon === "eslint" && existingAddons.includes("vite-plus")) return false;
     if (addon === "vite-plus" && existingAddons.includes("eslint")) return false;
+    if (addon === "vitest" && existingAddons.includes("vite-plus")) return false;
+    if (addon === "vite-plus" && existingAddons.includes("vitest")) return false;
 
     const { isCompatible } = validateAddonCompatibility(addon, frontend, auth, backend, runtime);
     return isCompatible;
@@ -581,6 +606,24 @@ export function validateAddonsAgainstFrontends(
   if (addons.includes("eslint") && addons.includes("vite-plus")) {
     return validationErr(
       "Cannot combine 'eslint' and 'vite-plus' addons. Vite+ already provides linting and formatting.",
+    );
+  }
+
+  if (addons.includes("vitest") && addons.includes("vite-plus")) {
+    return validationErr(
+      "Cannot combine 'vitest' and 'vite-plus' addons. Vite+ already runs Vitest through `vp test`.",
+    );
+  }
+
+  if (addons.includes("commitlint") && !addons.includes("husky") && !addons.includes("lefthook")) {
+    return validationErr(
+      "The 'commitlint' addon runs from a commit-msg hook. Add 'husky' or 'lefthook' as well.",
+    );
+  }
+
+  if (ROOT_SERVICE_WORKER_ADDONS.every((addon) => addons.includes(addon))) {
+    return validationErr(
+      "Cannot combine 'pwa' and 'onesignal' addons. Both register a service worker at the site root.",
     );
   }
 
@@ -614,6 +657,34 @@ export function validateAddonsAgainstConfig(
       backend: config.backend,
     });
     if (!turnstile.isCompatible) return validationErr(turnstile.reason);
+  }
+
+  if (addons.includes("sentry")) {
+    const sentry = validateSentryCompatibility({
+      webDeploy: config.webDeploy,
+      frontend: config.frontend,
+    });
+    if (!sentry.isCompatible) return validationErr(sentry.reason);
+  }
+
+  if (addons.includes("bundle-analyzer")) {
+    const analyzer = validateBundleAnalyzerCompatibility({
+      frontend: config.frontend,
+      webDeploy: config.webDeploy,
+    });
+    if (!analyzer.isCompatible) return validationErr(analyzer.reason);
+  }
+  const aiAgent = validateAiAgentDeployCompatibility({
+    addons,
+    backend: config.backend,
+    webDeploy: config.webDeploy,
+    serverDeploy: config.serverDeploy,
+  });
+  if (!aiAgent.isCompatible) return validationErr(aiAgent.reason);
+
+  for (const addon of addons) {
+    const database = validateBetterAuthPluginDatabase(addon, config);
+    if (!database.isCompatible) return validationErr(database.reason);
   }
 
   const cloudflareResult = validateCloudflareWebDeployKnownIssues(config);

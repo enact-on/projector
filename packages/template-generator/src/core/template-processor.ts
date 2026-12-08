@@ -1,4 +1,8 @@
 import {
+  getSentryServerSetup,
+  getSvelteKitSentryServerSetup,
+  AUTH_EMAIL_ADDONS,
+  BETTER_AUTH_PLUGIN_ADDONS,
   type ProjectConfig,
   usesAlchemyManagedDatabase,
   usesShadcnLocaleDirection,
@@ -15,6 +19,32 @@ Handlebars.registerHelper("and", (...args) => args.slice(0, -1).every(Boolean));
 Handlebars.registerHelper("or", (...args) => args.slice(0, -1).some(Boolean));
 Handlebars.registerHelper("not", (a) => !a);
 Handlebars.registerHelper("includes", (arr, val) => Array.isArray(arr) && arr.includes(val));
+/** True when an auth addon sends email through the generated `sendAuthEmail` helper. */
+Handlebars.registerHelper(
+  "hasAuthEmail",
+  (addons) => Array.isArray(addons) && addons.some((addon) => AUTH_EMAIL_ADDONS.includes(addon)),
+);
+/** True when any Better Auth plugin addon (auth-*) is selected. */
+Handlebars.registerHelper(
+  "hasAuthPlugin",
+  (addons) =>
+    Array.isArray(addons) && addons.some((addon) => BETTER_AUTH_PLUGIN_ADDONS.includes(addon)),
+);
+/** True when the sign-in screen offers a method besides email and password. */
+Handlebars.registerHelper(
+  "hasAltSignIn",
+  (addons) =>
+    Array.isArray(addons) &&
+    ["auth-social", "auth-magic-link", "auth-email-otp", "auth-passkey"].some((addon) =>
+      addons.includes(addon),
+    ),
+);
+/** Organizations with Stripe bill per organization through `packages/auth/src/plans.ts`. */
+Handlebars.registerHelper(
+  "hasOrgBilling",
+  (addons, payments) =>
+    Array.isArray(addons) && addons.includes("auth-organization") && payments === "stripe",
+);
 Handlebars.registerHelper("usesShadcnDirection", (shadcn, i18n, i18nOptions) =>
   usesShadcnLocaleDirection({ shadcn, i18n, i18nOptions }),
 );
@@ -101,6 +131,22 @@ Handlebars.registerHelper(
   "usesAlchemyDatabase",
   (backend, dbSetup, webDeploy, serverDeploy, dbSetupOptions) =>
     usesAlchemyManagedDatabase({ backend, dbSetup, webDeploy, serverDeploy, dbSetupOptions }),
+);
+// "instrumentation" | "cloudflare" | "hooks": where the SvelteKit server SDK starts.
+Handlebars.registerHelper("svelteSentryServerSetup", (webDeploy, addons) =>
+  getSvelteKitSentryServerSetup({
+    webDeploy,
+    addons: Array.isArray(addons) ? addons : [],
+  }),
+);
+// "preload" | "inline" | "cloudflare" | "none": how Sentry instruments the standalone API server.
+Handlebars.registerHelper("sentryServerSetup", (addons, backend, runtime, serverDeploy) =>
+  getSentryServerSetup({
+    addons: Array.isArray(addons) ? addons : [],
+    backend,
+    runtime,
+    serverDeploy,
+  }),
 );
 // Vercel Services pass the original request path to the server service, so a
 // server deployed alongside its web app serves the public /api paths directly

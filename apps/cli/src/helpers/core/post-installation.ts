@@ -1,6 +1,10 @@
 import {
+  getAiAgentHost,
+  AUTH_EMAIL_ADDONS,
   getPaymentProvider,
+  getSentryServerSetup,
   isPaymentProvider,
+  ONESIGNAL_NATIVE_FRONTENDS,
   type PaymentProviderId,
 } from "@better-t-stack/types";
 import { box, log } from "@clack/prompts";
@@ -170,6 +174,8 @@ export async function displayPostInstallInstructions(
     config.auth === "better-auth" && isPaymentProvider(config.payments)
       ? getPaymentsInstructions(config.payments, backend, packageManager, runCmd)
       : "";
+  const betterAuthAddonInstructions =
+    config.auth === "better-auth" && !isConvex ? getBetterAuthAddonInstructions(config) : "";
   const i18nInstructions = getI18nInstructions(runCmd, config);
 
   const bunWebNativeWarning =
@@ -306,9 +312,16 @@ export async function displayPostInstallInstructions(
   if (lintingInstructions) output += `\n${lintingInstructions.trim()}\n`;
   if (pwaInstructions) output += `\n${pwaInstructions.trim()}\n`;
   if (starlightInstructions) output += `\n${starlightInstructions.trim()}\n`;
+  const telemetryInstructions = getTelemetryInstructions(config);
+  if (telemetryInstructions) output += `\n${telemetryInstructions.trim()}\n`;
+  const oneSignalInstructions = getOneSignalInstructions(config);
+  if (oneSignalInstructions) output += `\n${oneSignalInstructions.trim()}\n`;
+  const aiAgentInstructions = getAiAgentInstructions(config, runCmd);
+  if (aiAgentInstructions) output += `\n${aiAgentInstructions.trim()}\n`;
   if (clerkInstructions) output += `\n${clerkInstructions.trim()}\n`;
   if (betterAuthConvexInstructions) output += `\n${betterAuthConvexInstructions.trim()}\n`;
   if (paymentsInstructions) output += `\n${paymentsInstructions.trim()}\n`;
+  if (betterAuthAddonInstructions) output += `\n${betterAuthAddonInstructions.trim()}\n`;
   if (i18nInstructions) output += `\n${i18nInstructions.trim()}\n`;
   // Deploy steps come last so env sync happens after auth/payment keys exist
   if (alchemyDeployInstructions) output += `\n${alchemyDeployInstructions.trim()}\n`;
@@ -622,6 +635,90 @@ function getStarlightInstructions(runCmd: string) {
   )} Build docs site: ${`cd apps/docs && ${runCmd} build`}`;
 }
 
+function getTelemetryInstructions(config: ProjectConfig) {
+  const hasSentry = config.addons.includes("sentry");
+  const hasPosthog = config.addons.includes("posthog");
+  if (!hasSentry && !hasPosthog) return "";
+
+  const frontend = config.frontend.find((value) =>
+    (webFrontends as readonly string[]).includes(value),
+  );
+  const prefix =
+    frontend === "next"
+      ? "NEXT_PUBLIC_"
+      : frontend === "nuxt"
+        ? "NUXT_PUBLIC_"
+        : frontend === "svelte" || frontend === "astro"
+          ? "PUBLIC_"
+          : "VITE_";
+
+  const lines = [pc.bold("Monitoring and analytics:")];
+  if (hasSentry) {
+    const serverDsn =
+      getSentryServerSetup(config) === "none" ? "" : " and SENTRY_DSN in apps/server/.env";
+    lines.push(`${pc.cyan("•")} Sentry: set ${prefix}SENTRY_DSN in apps/web/.env${serverDsn}`);
+  }
+  if (hasPosthog) {
+    lines.push(`${pc.cyan("•")} PostHog: set ${prefix}POSTHOG_PROJECT_TOKEN in apps/web/.env`);
+  }
+  lines.push(pc.dim("   Both stay disabled until these are set. The README covers source maps."));
+  return lines.join("\n");
+}
+
+function getOneSignalInstructions(config: ProjectConfig) {
+  if (!config.addons.includes("onesignal")) return "";
+
+  const frontend = config.frontend.find((value) =>
+    (webFrontends as readonly string[]).includes(value),
+  );
+  const hasNative = config.frontend.some((value) => ONESIGNAL_NATIVE_FRONTENDS.includes(value));
+  const prefix =
+    frontend === "next"
+      ? "NEXT_PUBLIC_"
+      : frontend === "nuxt"
+        ? "NUXT_PUBLIC_"
+        : frontend === "svelte" || frontend === "astro"
+          ? "PUBLIC_"
+          : "VITE_";
+
+  const lines = [pc.bold("Push notifications (OneSignal):")];
+  if (frontend) {
+    lines.push(`${pc.cyan("•")} Web: set ${prefix}ONESIGNAL_APP_ID in apps/web/.env`);
+  }
+  if (hasNative) {
+    lines.push(
+      `${pc.cyan("•")} Native: set EXPO_PUBLIC_ONESIGNAL_APP_ID in apps/native/.env`,
+      `${pc.cyan("•")} Native push needs a development build (expo run:android, expo run:ios, or EAS). Expo Go cannot load it.`,
+    );
+  }
+  if (config.auth !== "none") {
+    lines.push(
+      `${pc.cyan("•")} Signed-in users are linked to OneSignal by their user ID (external_id)`,
+    );
+  }
+  lines.push(pc.dim("   OneSignal stays disabled until the app ID is set."));
+  return lines.join("\n");
+}
+
+function getAiAgentInstructions(config: ProjectConfig, runCmd: string) {
+  const host = getAiAgentHost(config);
+  if (host === "none") return "";
+  const app = host === "server" ? "apps/server" : "apps/web";
+
+  const lines = [pc.bold("AI agent:")];
+  lines.push(`${pc.cyan("•")} Set GOOGLE_GENERATIVE_AI_API_KEY in ${app}/.env`);
+  if (config.addons.includes("mastra")) {
+    lines.push(`${pc.cyan("•")} Mastra Studio: cd ${app} && ${runCmd} mastra:dev`);
+  }
+  if (config.addons.includes("assistant-ui")) {
+    lines.push(`${pc.cyan("•")} assistant-ui chat: open /assistant in the web app`);
+  }
+  if (config.addons.includes("copilotkit")) {
+    lines.push(`${pc.cyan("•")} CopilotKit chat: open /copilot in the web app`);
+  }
+  return lines.join("\n");
+}
+
 function getI18nInstructions(runCmd: string, config: ProjectConfig) {
   const library = config.i18n;
   if (library === undefined || library === "none") return "";
@@ -809,6 +906,39 @@ function getPaymentsInstructions(
   }
 
   return lines.join("\n");
+}
+
+function getBetterAuthAddonInstructions(config: ProjectConfig) {
+  const { addons, backend } = config;
+  const envPath = backend === "self" ? "apps/web/.env" : "apps/server/.env";
+  const lines: string[] = [];
+  const bullet = (text: string) => lines.push(`${pc.cyan("•")} ${text}`);
+
+  if (addons.includes("recaptcha")) {
+    bullet(
+      `reCAPTCHA uses Google's test keys; set real keys in ${pc.white(envPath)} before deploying`,
+    );
+  }
+  if (AUTH_EMAIL_ADDONS.some((addon) => addons.includes(addon))) {
+    bullet(
+      `Set ${pc.white("RESEND_API_KEY")} to send auth emails; until then they print to the server console in development`,
+    );
+  }
+  if (addons.includes("auth-social")) {
+    bullet(
+      `Set ${pc.white("GOOGLE_*")} and ${pc.white("GITHUB_*")} OAuth credentials to enable social sign-in`,
+    );
+  }
+  if (addons.includes("auth-admin")) {
+    bullet(`List admin emails in ${pc.white("ADMIN_EMAILS")} before those accounts sign up`);
+  }
+  if (addons.includes("auth-organization") && config.payments === "stripe") {
+    bullet(
+      `Set ${pc.white("STRIPE_PRO_PRICE_ID")} and ${pc.white("STRIPE_TEAM_PRICE_ID")} for organization plans`,
+    );
+  }
+
+  return lines.length > 0 ? [pc.bold("Better Auth Setup:"), ...lines].join("\n") : "";
 }
 
 function getPolarInstructions(backend: Backend, packageManager: string) {
