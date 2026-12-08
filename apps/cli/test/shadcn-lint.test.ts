@@ -92,6 +92,26 @@ describe("shadcn lint config", () => {
     expect(override.rules["shadcn/no-unknown-classes"]).toBe("off");
   });
 
+  it("turns the shadcn rules off for the native app", async () => {
+    const config = await createVirtualFiles({
+      ...baseConfig("shadcn-native", "tanstack-router", ["oxlint"]),
+      frontend: ["tanstack-router", "native-bare"],
+    }).then((files) => JSON.parse(files.get(".oxlintrc.json") ?? "{}"));
+
+    const native = config.overrides.find((value: { files: string[] }) =>
+      value.files.includes("apps/native/**"),
+    );
+    expect(native).toBeDefined();
+    for (const rule of SHADCN_RULES) {
+      expect(native.rules[rule]).toBe("off");
+    }
+
+    const webOnly = await createVirtualFiles(
+      baseConfig("shadcn-web", "tanstack-router", ["oxlint"]),
+    ).then((files) => JSON.parse(files.get(".oxlintrc.json") ?? "{}"));
+    expect(webOnly.overrides).toHaveLength(1);
+  });
+
   it("wires the shadcn lint block into vite.config.ts for vite-plus + tanstack-router", async () => {
     const files = await createVirtualFiles(
       baseConfig("shadcn-vite-plus", "tanstack-router", ["vite-plus"]),

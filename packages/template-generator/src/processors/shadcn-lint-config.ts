@@ -6,7 +6,7 @@
  * {@link supportsShadcnLint}.
  */
 
-import type { Frontend, ProjectConfig } from "@better-t-stack/types";
+import { NATIVE_FRONTENDS, type Frontend, type ProjectConfig } from "@better-t-stack/types";
 
 import type { JsonObject, JsonValue } from "../core/json-types";
 
@@ -58,8 +58,8 @@ export function getShadcnLintRules(): JsonObject {
   };
 }
 
-export function getShadcnLintOverrides(): JsonValue[] {
-  return [
+export function getShadcnLintOverrides(config: ProjectConfig): JsonValue[] {
+  const overrides: JsonValue[] = [
     {
       files: [SHADCN_LINT_COMPONENTS_GLOB],
       rules: {
@@ -70,4 +70,12 @@ export function getShadcnLintOverrides(): JsonValue[] {
       },
     },
   ];
+  if (config.frontend.some((frontend) => NATIVE_FRONTENDS.includes(frontend))) {
+    // React Native styles through style objects, not the web app's shadcn classes and tokens.
+    overrides.push({
+      files: ["apps/native/**"],
+      rules: Object.fromEntries(Object.keys(getShadcnLintRules()).map((rule) => [rule, "off"])),
+    });
+  }
+  return overrides;
 }
