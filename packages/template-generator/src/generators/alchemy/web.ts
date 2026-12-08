@@ -50,7 +50,12 @@ function writeStaticSite(
       writer.writeLine("memo: false,");
       if (framework === "next") {
         writer.writeLine('outdir: ".open-next/assets",');
-        writer.writeLine('main: "../../apps/web/.open-next/worker.js",');
+        // With Sentry, worker.ts wraps the OpenNext Worker with withSentry.
+        writer.writeLine(
+          plan.config.addons.includes("sentry")
+            ? 'main: "../../apps/web/worker.ts",'
+            : 'main: "../../apps/web/.open-next/worker.js",',
+        );
         writer.writeLine("bundle: true,");
         writeObject(
           writer,

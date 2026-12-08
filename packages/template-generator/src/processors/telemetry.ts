@@ -1,6 +1,7 @@
 import {
   getSentryServerSetup,
-  supportsSvelteKitServerInstrumentation,
+  getSvelteKitSentryServerSetup,
+  type SvelteKitSentryServerSetup,
   type ProjectConfig,
 } from "@better-t-stack/types";
 
@@ -40,6 +41,7 @@ function sentryWebSdk(
   }
 }
 
+const SENTRY_CLOUDFLARE_IMPORTERS = ["tanstack-start", "nuxt"];
 const POSTHOG_REACT_FRONTENDS = ["next", "tanstack-start", "tanstack-router", "react-router"];
 const POSTHOG_JS_FRONTENDS = ["svelte", "solid", "astro"];
 
@@ -53,6 +55,14 @@ export function processTelemetryDeps(vfs: VirtualFileSystem, config: ProjectConf
     for (const frontend of config.frontend) {
       const sentrySdk = sentryWebSdk(frontend);
       if (hasSentry && sentrySdk) dependencies.add(sentrySdk);
+      // These Cloudflare entries import @sentry/cloudflare directly.
+      if (
+        hasSentry &&
+        config.webDeploy === "cloudflare" &&
+        SENTRY_CLOUDFLARE_IMPORTERS.includes(frontend)
+      ) {
+        dependencies.add("@sentry/cloudflare");
+      }
       if (!hasPosthog) continue;
       if (POSTHOG_REACT_FRONTENDS.includes(frontend)) {
         dependencies.add("posthog-js");
@@ -75,7 +85,10 @@ export function processTelemetryDeps(vfs: VirtualFileSystem, config: ProjectConf
 }
 
 function getSentryServerDependencies(config: ProjectConfig): AvailableDependencies[] {
-  if (getSentryServerSetup(config) === "none") return [];
+  const setup = getSentryServerSetup(config);
+  if (setup === "none") return [];
+  // @sentry/hono picks its runtime SDK up as a peer dependency.
+  if (setup === "cloudflare") return ["@sentry/hono", "@sentry/cloudflare"];
   const runtimeSdk = config.runtime === "bun" ? "@sentry/bun" : "@sentry/node";
   switch (config.backend) {
     case "elysia":
@@ -91,8 +104,15 @@ function getSentryServerDependencies(config: ProjectConfig): AvailableDependenci
 export function processTelemetryWiring(vfs: VirtualFileSystem, config: ProjectConfig): void {
   if (config.addons.includes("sentry") && config.frontend.includes("svelte")) {
     const path = "apps/web/src/hooks.server.ts";
-    const initInHooks = !supportsSvelteKitServerInstrumentation(config);
-    vfs.writeFile(path, addSentryToSvelteKitHooks(vfs.readFile(path), { initInHooks }));
+    const setup = getSvelteKitSentryServerSetup(config);
+    vfs.writeFile(path, addSentryToSvelteKitHooks(vfs.readFile(path), { setup }));
+  }
+  if (
+    config.addons.includes("sentry") &&
+    config.frontend.includes("tanstack-start") &&
+    config.webDeploy === "cloudflare"
+  ) {
+    wireTanstackStartSentryMiddleware(vfs, "apps/web/src/start.ts");
   }
   if (config.addons.includes("posthog") && config.frontend.includes("tanstack-start")) {
     wireTanstackStartPostHog(vfs, "apps/web/src/routes/__root.tsx");
@@ -115,6 +135,14 @@ const SENTRY_INIT = [
   "});",
   "",
 ];
+const SENTRY_CLOUDFLARE_INIT = [
+  "  // Starts the SDK in the Cloudflare Worker. Sentry stays disabled until PUBLIC_SENTRY_DSN is set.",
+  "  Sentry.initCloudflareSentryHandle({",
+  "    dsn: PUBLIC_SENTRY_DSN,",
+  "    // Capture every trace in development; sample in production.",
+  "    tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,",
+  "  }),",
+];
 const SENTRY_HANDLE_ERROR_ALIAS =
   "const sentryHandleError = Sentry.handleErrorWithSentry(handleError);";
 
@@ -122,12 +150,12 @@ const SENTRY_HANDLE_ERROR_ALIAS =
  * Adds Sentry's request handler and error hook to a SvelteKit `hooks.server.ts`.
  * A `handle` that auth, i18n or evlog already exports keeps running after Sentry
  * through `sequence`, and an existing `handleError` is passed to Sentry's.
- * With `initInHooks`, the server SDK is also initialized here, for adapters that
- * cannot load `instrumentation.server.ts`. {@link removeSentryFromSvelteKitHooks} reverses it.
+ * The server SDK also starts here unless the adapter loads `instrumentation.server.ts`
+ * (`setup`). {@link removeSentryFromSvelteKitHooks} reverses it.
  */
 export function addSentryToSvelteKitHooks(
   content: string | undefined,
-  { initInHooks = false }: { initInHooks?: boolean } = {},
+  { setup = "instrumentation" }: { setup?: SvelteKitSentryServerSetup } = {},
 ): string {
   const existing = content?.trim() ? content : "";
   if (existing.includes(SENTRY_HOOKS_MARKER)) return existing;
@@ -160,24 +188,34 @@ export function addSentryToSvelteKitHooks(
     return "\n";
   });
 
-  const handle = hasHandle
-    ? "export const handle = sequence(Sentry.sentryHandle(), appHandle);"
-    : "export const handle = Sentry.sentryHandle();";
+  const handle =
+    setup === "cloudflare"
+      ? [
+          "export const handle = sequence(",
+          ...SENTRY_CLOUDFLARE_INIT,
+          "  Sentry.sentryHandle(),",
+          ...(hasHandle ? ["  appHandle,"] : []),
+          ");",
+        ].join("\n")
+      : hasHandle
+        ? "export const handle = sequence(Sentry.sentryHandle(), appHandle);"
+        : "export const handle = Sentry.sentryHandle();";
   const handleError = reexportsHandleError
     ? `${SENTRY_HANDLE_ERROR_ALIAS}\nexport { sentryHandleError as handleError };`
     : `export const handleError = Sentry.handleErrorWithSentry(${hasHandleError ? "appHandleError" : ""});`;
 
-  const imports = initInHooks
-    ? [SVELTEKIT_DSN_IMPORT, SVELTEKIT_SENTRY_IMPORT]
-    : [SVELTEKIT_SENTRY_IMPORT];
-  if (hasHandle && !updated.includes(SVELTEKIT_SEQUENCE_IMPORT)) {
+  const imports =
+    setup === "instrumentation"
+      ? [SVELTEKIT_SENTRY_IMPORT]
+      : [SVELTEKIT_DSN_IMPORT, SVELTEKIT_SENTRY_IMPORT];
+  if ((hasHandle || setup === "cloudflare") && !updated.includes(SVELTEKIT_SEQUENCE_IMPORT)) {
     imports.push(SVELTEKIT_SEQUENCE_IMPORT);
   }
 
   return [
     ...imports,
     ...(updated.trim() ? [updated.trimEnd(), ""] : [""]),
-    ...(initInHooks ? SENTRY_INIT : []),
+    ...(setup === "hooks" ? SENTRY_INIT : []),
     SENTRY_HOOKS_MARKER,
     handle,
     "",
@@ -195,7 +233,7 @@ export function removeSentryFromSvelteKitHooks(content: string): string {
 
   let original = content.slice(0, initIndex === -1 ? markerIndex : initIndex);
   original = original.replace(/^import \* as Sentry from "@sentry\/sveltekit";\n?/m, "");
-  if (initIndex !== -1) original = original.replace(`${SVELTEKIT_DSN_IMPORT}\n`, "");
+  original = original.replace(`${SVELTEKIT_DSN_IMPORT}\n`, "");
   if (!/\bsequence\(/.test(original)) {
     original = original.replace(/^import \{ sequence \} from "@sveltejs\/kit\/hooks";\n?/m, "");
   }
@@ -217,6 +255,46 @@ export function removeSentryFromSvelteKitHooks(content: string): string {
     );
 
   return original.trim() ? `${original.trimEnd()}\n` : "";
+}
+
+const SENTRY_START_IMPORT =
+  'import { sentryGlobalFunctionMiddleware, sentryGlobalRequestMiddleware } from "@sentry/tanstackstart-react";';
+
+const SENTRY_START_FILE = `${SENTRY_START_IMPORT}
+import { createCsrfMiddleware, createStart } from "@tanstack/react-start";
+
+// A custom start.ts turns off TanStack Start's default CSRF check on server functions.
+const csrfMiddleware = createCsrfMiddleware({
+  filter: (ctx) => ctx.handlerType === "serverFn",
+});
+
+// Sentry's middleware runs first, so it reports errors from every request and server function.
+export const startInstance = createStart(() => ({
+  requestMiddleware: [sentryGlobalRequestMiddleware, csrfMiddleware],
+  functionMiddleware: [sentryGlobalFunctionMiddleware],
+}));
+`;
+
+/**
+ * TanStack Start handles errors from server routes and server functions itself,
+ * so the Worker's `withSentry` never sees them. Sentry's global middlewares report
+ * them. Clerk and i18n may already own `src/start.ts`; their middleware arrays
+ * get Sentry's prepended.
+ */
+function wireTanstackStartSentryMiddleware(vfs: VirtualFileSystem, path: string): void {
+  const content = vfs.readFile(path);
+  if (content === undefined) {
+    vfs.writeFile(path, SENTRY_START_FILE);
+    return;
+  }
+  if (content.includes("sentryGlobalRequestMiddleware")) return;
+  if (!content.includes("requestMiddleware: [") || content.includes("functionMiddleware")) return;
+
+  const updated = content.replace(
+    "requestMiddleware: [",
+    "functionMiddleware: [sentryGlobalFunctionMiddleware],\nrequestMiddleware: [sentryGlobalRequestMiddleware, ",
+  );
+  vfs.writeFile(path, `${SENTRY_START_IMPORT}\n${updated}`);
 }
 
 /**

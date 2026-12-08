@@ -756,8 +756,11 @@ function generateTelemetrySection(config: ProjectConfig): string {
   if (hasSentry) {
     const serverSetup = getSentryServerSetup(config);
     const uploadsSourceMaps = frontend.some((f) => ["next", "nuxt", "svelte", "astro"].includes(f));
-    const serverSdkFrontends = frontend.filter((f) =>
-      ["next", "nuxt", "svelte", "astro"].includes(f),
+    // TanStack Start gets a server entry only on Cloudflare (src/server.ts).
+    const serverSdkFrontends = frontend.filter(
+      (f) =>
+        ["next", "nuxt", "svelte", "astro"].includes(f) ||
+        (f === "tanstack-start" && config.webDeploy === "cloudflare"),
     );
     lines.push(
       "### Sentry",
@@ -765,8 +768,10 @@ function generateTelemetrySection(config: ProjectConfig): string {
       `- Create a project at [sentry.io](https://sentry.io) and set \`${prefix}SENTRY_DSN\` in \`apps/web/.env\`. Sentry stays disabled while it is empty.`,
     );
     if (serverSetup !== "none") {
+      const serverEntry =
+        serverSetup === "preload" ? "apps/server/src/instrument.ts" : "apps/server/src/index.ts";
       lines.push(
-        `- Set \`SENTRY_DSN\` in \`apps/server/.env\` to report API server errors (\`apps/server/src/instrument.ts\`).`,
+        `- Set \`SENTRY_DSN\` in \`apps/server/.env\` to report API server errors (\`${serverEntry}\`).${serverSetup === "cloudflare" ? " Alchemy deploys it as a Worker binding." : ""}`,
       );
     } else if (backend !== "self" && backend !== "none" && backend !== "convex") {
       lines.push(
@@ -776,6 +781,11 @@ function generateTelemetrySection(config: ProjectConfig): string {
     if (backend === "self" && serverSdkFrontends.length === 0) {
       lines.push(
         "- Server routes are not instrumented for this frontend yet; the browser reports to Sentry.",
+      );
+    }
+    if (config.webDeploy === "cloudflare" && serverSdkFrontends.length > 0) {
+      lines.push(
+        "- On Cloudflare, the server SDK runs inside the Worker through `@sentry/cloudflare`.",
       );
     }
     if (uploadsSourceMaps) {

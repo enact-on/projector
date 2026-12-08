@@ -4,7 +4,7 @@ import {
   addSentryToSvelteKitHooks,
   removeSentryFromSvelteKitHooks,
 } from "@better-t-stack/template-generator";
-import { supportsSvelteKitServerInstrumentation } from "@better-t-stack/types";
+import { getSvelteKitSentryServerSetup } from "@better-t-stack/types";
 import { Result } from "better-result";
 import fs from "fs-extra";
 import { ts } from "ts-morph";
@@ -1207,10 +1207,8 @@ export const { handle, handleError } = ${getSvelteEvlogHooksCall(fsDrain, axiom)
   }
 
   if (sentry) {
-    const initInHooks = !supportsSvelteKitServerInstrumentation(config);
-    await updateFileIfExists(hooksPath, (content) =>
-      addSentryToSvelteKitHooks(content, { initInHooks }),
-    );
+    const setup = getSvelteKitSentryServerSetup(config);
+    await updateFileIfExists(hooksPath, (content) => addSentryToSvelteKitHooks(content, { setup }));
   }
 
   if (config.examples.includes("ai")) {
@@ -1223,13 +1221,8 @@ export const { handle, handleError } = ${getSvelteEvlogHooksCall(fsDrain, axiom)
 
 function getTanstackWorkersEvlogFile(config: ProjectConfig, serviceName: string) {
   const identify = shouldIdentifyWebAuth(config);
-  return `import handler from "@tanstack/react-start/server-entry";
-import { initWorkersLogger, withEvlog } from "evlog/workers";
-import { createAxiomDrain } from "evlog/axiom";
-${identify ? `${getAuthImportLine(config, "./services")}\nimport { createAuthMiddleware, type BetterAuthInstance } from "evlog/better-auth";\n` : ""}
-initWorkersLogger({ env: { service: "${serviceName}" } });
-
-export default withEvlog(async (request${identify ? ", _env, _ctx, log" : ""}) => {
+  const sentry = config.addons.includes("sentry");
+  const evlogWorker = `withEvlog(async (request${identify ? ", _env, _ctx, log" : ""}) => {
 ${
   identify
     ? `  const identifyUser = createAuthMiddleware(${getAuthExpression(config)} as BetterAuthInstance, {
@@ -1239,9 +1232,37 @@ ${
   await identifyUser(log, request.headers, new URL(request.url).pathname);
 `
     : ""
-}  return handler.fetch(request);
-}, { drain: createAxiomDrain() });
-`;
+}  return ${sentry ? "app" : "handler"}.fetch(request);
+}, { drain: createAxiomDrain() })`;
+  const sentryImports = sentry
+    ? 'import * as Sentry from "@sentry/cloudflare";\nimport { wrapFetchWithSentry } from "@sentry/tanstackstart-react";\n'
+    : "";
+  return `${sentryImports}import handler from "@tanstack/react-start/server-entry";
+import { initWorkersLogger, withEvlog } from "evlog/workers";
+import { createAxiomDrain } from "evlog/axiom";
+${identify ? `${getAuthImportLine(config, "./services")}\nimport { createAuthMiddleware, type BetterAuthInstance } from "evlog/better-auth";\n` : ""}
+initWorkersLogger({ env: { service: "${serviceName}" } });
+${
+  sentry
+    ? `
+// Traces requests and server functions in Sentry.
+const app = wrapFetchWithSentry(handler);
+
+// Sentry wraps evlog, so each wide event shares the Sentry scope of its request.
+// Sentry stays disabled until VITE_SENTRY_DSN is set.
+export default Sentry.withSentry(
+  () => ({
+    dsn: import.meta.env.VITE_SENTRY_DSN,
+    // Capture every trace in development; sample in production.
+    tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+  }),
+  ${evlogWorker},
+);
+`
+    : `
+export default ${evlogWorker};
+`
+}`;
 }
 
 async function setupTanstackStartEvlog(config: ProjectConfig, serviceName: string, webDir: string) {

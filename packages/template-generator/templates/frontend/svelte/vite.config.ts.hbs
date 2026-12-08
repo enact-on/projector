@@ -43,7 +43,7 @@ export default defineConfig({
 {{/if}}
     sveltekit({
       preprocess: vitePreprocess(),
-{{#if (and (includes addons "sentry") (svelteServerInstrumentation webDeploy addons))}}
+{{#if (and (includes addons "sentry") (eq (svelteSentryServerSetup webDeploy addons) "instrumentation"))}}
       // Lets Sentry pick up SvelteKit's server spans.
       tracing: { server: true },
 {{/if}}

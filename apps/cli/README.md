@@ -330,7 +330,7 @@ npx create-better-t-stack --frontend none --backend hono --api trpc --database n
 - **Electrobun desktop app** requires TanStack Router, React Router, TanStack Start, Next.js, Nuxt, SvelteKit, or Astro. Desktop packaging uses static web assets, so SSR-first frontends need a static/export build before desktop builds will work.
 - **AI example** is not compatible with Solid or Astro. With Convex backend, it also excludes Nuxt and Svelte.
 - **Cloudflare email deploy**: `--email-deploy cloudflare` requires a Cloudflare Workers deployment (`--server-deploy cloudflare`, or `--backend self` with `--web-deploy cloudflare`). `--email-deploy ses` uses the AWS SDK at runtime; email rendering and sending are independent, so either option works without the other.
-- **Sentry and PostHog addons**: Require a web frontend and are creation-only. Sentry does not support `--web-deploy cloudflare` yet. Both stay disabled until their DSN or project token is set in the generated `.env` files.
+- **Sentry and PostHog addons**: Require a web frontend and are creation-only. On `--web-deploy cloudflare`, Sentry runs inside the Worker through `@sentry/cloudflare` (except Astro, which is not supported there yet). Both stay disabled until their DSN or project token is set in the generated `.env` files.
 - **Turnstile addon**: Requires `better-auth` and Cloudflare deployment (`--web-deploy cloudflare`, plus `--server-deploy cloudflare` or `--backend self`). It is creation-only and cannot be added to an existing project. Set `TURNSTILE_DOMAINS` in `.env` to the production hostname(s) before deploying.
 
 ## Project Structure

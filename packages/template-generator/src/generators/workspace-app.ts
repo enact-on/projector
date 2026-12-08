@@ -395,6 +395,18 @@ export async function planWorkspaceApp(
       `${appDir} runs with its own dev script, outside Alchemy dev.${infraDeploy}${buildNote}`,
     );
   }
+  if (
+    isWebApp &&
+    input.config.addons.includes("sentry") &&
+    input.config.webDeploy === "cloudflare" &&
+    (input.frontend === "next" || input.frontend === "nuxt")
+  ) {
+    warnings.push(
+      input.frontend === "next"
+        ? `When you add ${appDir} to ${ALCHEMY_RUN_FILE}, use ${appDir}/worker.ts as its Worker main (it wraps the OpenNext Worker with Sentry) and bind NEXT_PUBLIC_SENTRY_DSN.`
+        : `When you add ${appDir} to ${ALCHEMY_RUN_FILE}, bind NUXT_PUBLIC_SENTRY_DSN: sentry.cloudflare.config.ts reads it from the Worker env.`,
+    );
+  }
   const workersBackend = input.kind === "backend" && input.config.runtime === "workers";
   if (workersBackend) {
     warnings.push(

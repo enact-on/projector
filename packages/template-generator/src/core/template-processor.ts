@@ -1,6 +1,6 @@
 import {
   getSentryServerSetup,
-  supportsSvelteKitServerInstrumentation,
+  getSvelteKitSentryServerSetup,
   type ProjectConfig,
   usesAlchemyManagedDatabase,
   usesShadcnLocaleDirection,
@@ -104,14 +104,14 @@ Handlebars.registerHelper(
   (backend, dbSetup, webDeploy, serverDeploy, dbSetupOptions) =>
     usesAlchemyManagedDatabase({ backend, dbSetup, webDeploy, serverDeploy, dbSetupOptions }),
 );
-// "preload" | "inline" | "none": how Sentry instruments the standalone API server.
-Handlebars.registerHelper("svelteServerInstrumentation", (webDeploy, addons) =>
-  supportsSvelteKitServerInstrumentation({
+// "instrumentation" | "cloudflare" | "hooks": where the SvelteKit server SDK starts.
+Handlebars.registerHelper("svelteSentryServerSetup", (webDeploy, addons) =>
+  getSvelteKitSentryServerSetup({
     webDeploy,
     addons: Array.isArray(addons) ? addons : [],
   }),
 );
-
+// "preload" | "inline" | "cloudflare" | "none": how Sentry instruments the standalone API server.
 Handlebars.registerHelper("sentryServerSetup", (addons, backend, runtime, serverDeploy) =>
   getSentryServerSetup({
     addons: Array.isArray(addons) ? addons : [],

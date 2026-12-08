@@ -872,6 +872,22 @@ Sentry.init({
   tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
 });
 `],
+  ["addons/sentry/next-cloudflare/worker.ts.hbs", `// tsconfig.json excludes this file: \`.open-next/worker.js\` exists only after
+// \`opennextjs-cloudflare build\`, and it is the generated OpenNext Worker.
+import * as Sentry from "@sentry/nextjs/cloudflare";
+import handler from "./.open-next/worker.js";
+
+// The Cloudflare Worker entry: wraps the OpenNext handler so Sentry traces every request.
+// Sentry stays disabled until the NEXT_PUBLIC_SENTRY_DSN binding is set.
+export default Sentry.withSentry(
+  (env: Env) => ({
+    dsn: env.NEXT_PUBLIC_SENTRY_DSN,
+    // Sample 10% of traces; raise it while debugging.
+    tracesSampleRate: 0.1,
+  }),
+  handler,
+);
+`],
   ["addons/sentry/next/src/app/global-error.tsx.hbs", `"use client";
 
 import * as Sentry from "@sentry/nextjs";
@@ -946,6 +962,17 @@ Sentry.init({
   tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
 });
 `],
+  ["addons/sentry/nuxt-cloudflare/sentry.cloudflare.config.ts.hbs", `import { defineCloudflareOptions } from "@sentry/cloudflare";
+
+// Sentry setup for the Cloudflare Worker; @sentry/nuxt wraps the Worker entry with it.
+// \`nuxt dev\` runs on Node.js and uses sentry.server.config.ts instead.
+// Sentry stays disabled until the NUXT_PUBLIC_SENTRY_DSN binding is set.
+export default defineCloudflareOptions((env: Env) => ({
+  dsn: env.NUXT_PUBLIC_SENTRY_DSN,
+  // Sample 10% of traces; raise it while debugging.
+  tracesSampleRate: 0.1,
+}));
+`],
   ["addons/sentry/nuxt/sentry.client.config.ts.hbs", `import * as Sentry from "@sentry/nuxt";
 
 // Sentry stays disabled until NUXT_PUBLIC_SENTRY_DSN is set.
@@ -1003,6 +1030,21 @@ Sentry.init({
   // Capture every trace in development; sample in production.
   tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
 });
+`],
+  ["addons/sentry/tanstack-start-cloudflare/src/server.ts.hbs", `import * as Sentry from "@sentry/cloudflare";
+import { wrapFetchWithSentry } from "@sentry/tanstackstart-react";
+import handler from "@tanstack/react-start/server-entry";
+
+// The Cloudflare Worker entry: starts Sentry and traces requests and server functions.
+// Sentry stays disabled until VITE_SENTRY_DSN is set.
+export default Sentry.withSentry(
+  () => ({
+    dsn: import.meta.env.VITE_SENTRY_DSN,
+    // Capture every trace in development; sample in production.
+    tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+  }),
+  wrapFetchWithSentry(handler),
+);
 `],
   ["addons/sentry/tanstack-start/src/client.tsx.hbs", `// Sentry initialization must be imported first.
 import "./instrument.client";
@@ -17940,6 +17982,8 @@ import { createCommetCheckoutUrl } from "@{{projectName}}/auth/lib/payments";
 import { sentry } from "@sentry/hono/node";
 {{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}
 import { sentry } from "@sentry/hono/bun";
+{{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "cloudflare")}}
+import { sentry } from "@sentry/hono/cloudflare";
 {{/if}}
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -17970,6 +18014,16 @@ app.use(
 		dsn: ENV.SENTRY_DSN,
 		// Capture every trace in development; sample in production.
 		tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+	}),
+);
+{{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "cloudflare")}}
+// Wraps each request in its own Sentry scope on the Worker.
+// Sentry stays disabled until the SENTRY_DSN binding is set.
+app.use(
+	sentry(app, {
+		dsn: ENV.SENTRY_DSN,
+		// Sample 10% of traces; raise it while debugging.
+		tracesSampleRate: 0.1,
 	}),
 );
 {{/if}}
@@ -34800,7 +34854,8 @@ export default function Providers({
     ".next/dev/types/**/*.ts"
   ],
   "exclude": [
-    "./node_modules"
+    "./node_modules"{{#if (and (includes addons "sentry") (eq webDeploy "cloudflare"))}},
+    "./worker.ts"{{/if}}
   ]
 }
 `],
@@ -37530,7 +37585,7 @@ export default defineConfig({
 {{/if}}
     sveltekit({
       preprocess: vitePreprocess(),
-{{#if (and (includes addons "sentry") (svelteServerInstrumentation webDeploy addons))}}
+{{#if (and (includes addons "sentry") (eq (svelteSentryServerSetup webDeploy addons) "instrumentation"))}}
       // Lets Sentry pick up SvelteKit's server spans.
       tracing: { server: true },
 {{/if}}
@@ -54210,4 +54265,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 891;
+export const TEMPLATE_COUNT = 894;
