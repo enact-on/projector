@@ -74,8 +74,7 @@ import boundaries from "eslint-plugin-boundaries";
 import tsParser from "@typescript-eslint/parser";
 
 const SCOPE = "@${config.projectName}";
-const CLIENT_APPS = "${micromatchSet(clientApps.length ? clientApps : ["__none__"])}";
-const CLIENT_SAFE_ENTRIES = [\`\${SCOPE}/api/schemas/**\`, \`\${SCOPE}/auth/client\`];
+${clientApps.length ? `const CLIENT_APPS = "${micromatchSet(clientApps)}";\n` : ""}const CLIENT_SAFE_ENTRIES = [\`\${SCOPE}/api/schemas/**\`, \`\${SCOPE}/auth/client\`];
 const APP_TYPES = ["app", "app-routes", "app-components", "app-shared"];
 const CLIENT_MESSAGE =
   "{{ from.element.captured.app }} code runs on the client: import {{ dependency.source }} with \`import type\`, or use a client-safe entry (api/schemas, auth/client).";
