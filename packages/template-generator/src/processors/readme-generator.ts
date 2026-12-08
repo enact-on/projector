@@ -302,6 +302,7 @@ ${generateDeploymentCommands(
   database,
   dbSetup,
   addons,
+  runtime,
 )}
 ${generateGitHooksSection(packageManagerRunCmd, addons)}${generateArchitectureSection(packageManagerRunCmd, addons, hasBundleAnalyzeScript(options))}
 
@@ -1259,6 +1260,7 @@ function generateDeploymentCommands(
   database: ProjectConfig["database"],
   dbSetup: ProjectConfig["dbSetup"],
   addons: ProjectConfig["addons"],
+  runtime: ProjectConfig["runtime"],
 ): string {
   const hasAxiom = addons.includes("axiom");
   const hasTurnstile = addons.includes("turnstile");
@@ -1313,6 +1315,13 @@ function generateDeploymentCommands(
       `cd packages/infra && ${alchemyExec} alchemy deploy --stage production`,
       "```",
     );
+
+    if (serverDeploy === "aws" && backend !== "self" && runtime !== "lambda") {
+      lines.push(
+        "",
+        "The AWS server image installs from your lockfile (its Dockerfile runs `turbo prune` and a frozen install), so install dependencies once before your first deploy.",
+      );
+    }
 
     if (hasAxiom) {
       lines.push(

@@ -38,6 +38,7 @@ import { validateAgentSafePathInput } from "../../utils/input-hardening";
 import { beginInterruptibleScope, endInterruptibleScope } from "../../utils/interrupt";
 import { renderTitle } from "../../utils/render-title";
 import { checkLocalRequirements } from "../../utils/requirements";
+import { warnRetiredSelections } from "../../utils/retired-selections";
 import { validateResolvedConfigCompatibility } from "../../validation";
 import { setupEvlog } from "../addons/evlog-setup";
 import { detectProjectConfig } from "./detect-project-config";
@@ -343,6 +344,7 @@ async function generatePackageInternal(
       }),
     );
   }
+  warnRetiredSelections(detected.retiredSelections);
 
   if (!isSilent()) {
     log.info(pc.dim(`Detected project: ${detected.projectName}`));
@@ -548,6 +550,7 @@ async function generateAppInternal(
       }),
     );
   }
+  warnRetiredSelections(detected.retiredSelections);
 
   const taskRunners = TASK_RUNNER_ADDONS.filter((addon) => detected.addons.includes(addon));
   if (taskRunners.length === 0) {

@@ -5,6 +5,7 @@ import fs from "fs-extra";
 import z from "zod";
 
 import { readBtsConfig } from "../../utils/bts-config";
+import { withoutRetiredSelections } from "../../utils/retired-selections";
 
 const packageIdentitySchema = z.object({ name: z.string().optional() });
 
@@ -26,8 +27,17 @@ export async function detectProjectConfig(projectDir: string) {
         const scope = configPackage?.name
           ? /^@([^/]+)\/config$/.exec(configPackage.name)?.[1]
           : undefined;
+        const { config: current, retired } = withoutRetiredSelections({
+          addons: btsConfig.addons,
+          backend: btsConfig.backend,
+          webDeploy: btsConfig.webDeploy,
+          serverDeploy: btsConfig.serverDeploy,
+          dbSetup: btsConfig.dbSetup,
+        });
         return {
           projectDir,
+          /** Selections bts.jsonc records that this CLI no longer generates (folded to "none"). */
+          retiredSelections: retired,
           projectName: scope || rootPackage?.name || path.basename(projectDir),
           addonOptions: btsConfig.addonOptions,
           dbSetupOptions: btsConfig.dbSetupOptions,
@@ -37,7 +47,7 @@ export async function detectProjectConfig(projectDir: string) {
           backend: btsConfig.backend,
           runtime: btsConfig.runtime,
           frontend: btsConfig.frontend,
-          addons: btsConfig.addons,
+          addons: current.addons,
           examples: btsConfig.examples,
           auth: btsConfig.auth,
           payments: btsConfig.payments,
@@ -46,10 +56,10 @@ export async function detectProjectConfig(projectDir: string) {
           i18n: btsConfig.i18n,
           i18nOptions: btsConfig.i18nOptions,
           packageManager: btsConfig.packageManager,
-          dbSetup: btsConfig.dbSetup,
+          dbSetup: current.dbSetup,
           api: btsConfig.api,
-          webDeploy: btsConfig.webDeploy,
-          serverDeploy: btsConfig.serverDeploy,
+          webDeploy: current.webDeploy,
+          serverDeploy: current.serverDeploy,
           portless: btsConfig.portless,
         };
       }
