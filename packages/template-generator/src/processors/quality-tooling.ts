@@ -24,7 +24,8 @@ export function processQualityToolingDeps(vfs: VirtualFileSystem, config: Projec
     addPackageDependency({
       vfs,
       packagePath: "package.json",
-      devDependencies: ["@commitlint/cli", "@commitlint/config-conventional"],
+      // @commitlint/types backs the config's JSDoc type annotation.
+      devDependencies: ["@commitlint/cli", "@commitlint/config-conventional", "@commitlint/types"],
     });
   }
 

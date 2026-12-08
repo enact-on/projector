@@ -135,6 +135,7 @@ export const dependencyVersionMap = {
   "eslint-import-resolver-typescript": "^4.4.6",
   "@commitlint/cli": "^21.3.0",
   "@commitlint/config-conventional": "^21.3.0",
+  "@commitlint/types": "^21.3.0",
   lefthook: "^2.2.2",
   "lint-staged": "^17.6.0",
 

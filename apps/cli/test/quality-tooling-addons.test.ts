@@ -65,7 +65,11 @@ describe("commitlint addon", () => {
     const files = await generate({ addons: ["turborepo", "husky", "commitlint"] });
     expect(file(files, "commitlint.config.js")).toContain("@commitlint/config-conventional");
     expect(Object.keys(devDependencies(files))).toEqual(
-      expect.arrayContaining(["@commitlint/cli", "@commitlint/config-conventional"]),
+      expect.arrayContaining([
+        "@commitlint/cli",
+        "@commitlint/config-conventional",
+        "@commitlint/types",
+      ]),
     );
     expect(file(files, ".husky/commit-msg").trim()).toBe('bun x commitlint --edit "$1"');
     expect(file(files, "README.md")).toContain("Conventional Commits");
