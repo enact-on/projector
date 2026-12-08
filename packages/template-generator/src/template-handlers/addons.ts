@@ -1,6 +1,6 @@
 import {
   getSentryServerSetup,
-  supportsSvelteKitServerInstrumentation,
+  getSvelteKitSentryServerSetup,
   type ProjectConfig,
 } from "@better-t-stack/types";
 
@@ -92,15 +92,18 @@ function processTelemetryAddonTemplates(
 
   const web = "apps/web";
   const frontend = config.frontend;
+  const onCloudflare = config.webDeploy === "cloudflare";
   const emit = (prefix: string, dest: string) =>
     processTemplatesFromPrefix(vfs, templates, prefix, dest, config);
 
   if (frontend.includes("next")) {
     emit("addons/telemetry/next", web);
     if (hasSentry) emit("addons/sentry/next", web);
+    if (hasSentry && onCloudflare) emit("addons/sentry/next-cloudflare", web);
   }
   if (frontend.includes("tanstack-start")) {
     if (hasSentry) emit("addons/sentry/tanstack-start", web);
+    if (hasSentry && onCloudflare) emit("addons/sentry/tanstack-start-cloudflare", web);
     if (hasPosthog) emit("addons/posthog/vite-react", web);
   }
   if (frontend.includes("tanstack-router") && hasPosthog) {
@@ -112,11 +115,12 @@ function processTelemetryAddonTemplates(
   }
   if (frontend.includes("nuxt") && hasSentry) {
     emit("addons/sentry/nuxt", web);
+    if (onCloudflare) emit("addons/sentry/nuxt-cloudflare", web);
   }
   if (frontend.includes("svelte")) {
     emit("addons/telemetry/svelte", web);
-    // Adapters that cannot load instrumentation.server.ts initialize Sentry in hooks.server.ts.
-    if (hasSentry && supportsSvelteKitServerInstrumentation(config)) {
+    // Other adapters start the server SDK in hooks.server.ts instead.
+    if (hasSentry && getSvelteKitSentryServerSetup(config) === "instrumentation") {
       emit("addons/sentry/svelte", web);
     }
   }

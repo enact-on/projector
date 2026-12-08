@@ -1,0 +1,14 @@
+import * as Sentry from "@sentry/cloudflare";
+import { wrapFetchWithSentry } from "@sentry/tanstackstart-react";
+import handler from "@tanstack/react-start/server-entry";
+
+// The Cloudflare Worker entry: starts Sentry and traces requests and server functions.
+// Sentry stays disabled until VITE_SENTRY_DSN is set.
+export default Sentry.withSentry(
+  () => ({
+    dsn: import.meta.env.VITE_SENTRY_DSN,
+    // Capture every trace in development; sample in production.
+    tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+  }),
+  wrapFetchWithSentry(handler),
+);

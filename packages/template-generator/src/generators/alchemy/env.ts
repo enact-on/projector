@@ -1,5 +1,5 @@
 import type { ProjectConfig } from "@better-t-stack/types";
-import { getPaymentProvider, isPaymentProvider } from "@better-t-stack/types";
+import { getPaymentProvider, getSentryServerSetup, isPaymentProvider } from "@better-t-stack/types";
 
 import { activeAddons, addonBindings, addonEnv } from "./addons";
 import type { AlchemyDeploymentPlan, DeployedWebFramework } from "./plan";
@@ -17,6 +17,25 @@ function hasExample(
   example: ProjectConfig["examples"][number],
 ): boolean {
   return plan.config.examples.includes(example);
+}
+
+/** An optional binding: deploys keep working while the value is unset. */
+function optionalStringEntry(key: string): string {
+  return `${key}: Config.String("${key}").pipe(Config.withDefault("")),`;
+}
+
+/**
+ * The Sentry DSN the Worker entry reads at runtime. Next.js and Nuxt read it from
+ * the Worker's bindings; the other frameworks inline the public DSN at build time.
+ */
+function sentryWebBindingEntries(
+  plan: AlchemyDeploymentPlan,
+  framework: DeployedWebFramework,
+): string[] {
+  if (!plan.config.addons.includes("sentry")) return [];
+  if (framework === "next") return [optionalStringEntry("NEXT_PUBLIC_SENTRY_DSN")];
+  if (framework === "nuxt") return [optionalStringEntry("NUXT_PUBLIC_SENTRY_DSN")];
+  return [];
 }
 
 function addonRuntimeEntries(plan: AlchemyDeploymentPlan): string[] {
@@ -94,6 +113,10 @@ export function cloudflareServerEnvEntries(plan: AlchemyDeploymentPlan): string[
       clerkEntries.push('CLERK_PUBLISHABLE_KEY: Config.String("CLERK_PUBLISHABLE_KEY"),');
     }
     entries.splice(insertAt === -1 ? entries.length : insertAt, 0, ...clerkEntries);
+  }
+
+  if (getSentryServerSetup(plan.config) === "cloudflare") {
+    entries.push(optionalStringEntry("SENTRY_DSN"));
   }
 
   return entries;
@@ -213,6 +236,7 @@ export function selfCloudflareWebEnvEntries(
   if (plan.hasTurnstileWebRuntime) {
     entries.push("...turnstileSitekeyBindings,");
   }
+  entries.push(...sentryWebBindingEntries(plan, framework));
 
   if (auth === "clerk" && ["next", "solid", "tanstack-start"].includes(framework)) {
     entries.push("CORS_ORIGIN: Cloudflare.Worker.URL,");
@@ -499,6 +523,7 @@ export function splitCloudflareWebEnvEntries(
   if (plan.hasTurnstileWebRuntime) {
     entries.push("...turnstileSitekeyBindings,");
   }
+  entries.push(...sentryWebBindingEntries(plan, framework));
 
   if (framework === "next") entries.push("IMAGES: Cloudflare.Images.Images(),");
   if (framework === "astro") {

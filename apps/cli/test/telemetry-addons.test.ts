@@ -262,24 +262,135 @@ describe("Sentry addon generation", () => {
         serverDeploy: "vercel",
       }),
     ).toBe("none");
-    expect(getSentryServerSetup({ addons: ["sentry"], backend: "hono", runtime: "workers" })).toBe(
+    expect(getSentryServerSetup({ addons: ["sentry"], backend: "nitro", runtime: "workers" })).toBe(
       "none",
     );
   });
+});
 
-  it("rejects Cloudflare web deploys", async () => {
+describe("Sentry on Cloudflare", () => {
+  const cloudflare = {
+    webDeploy: "cloudflare",
+    addons: ["sentry"],
+  } satisfies Partial<CreateOptions>;
+  const infra = "packages/infra/alchemy.run.ts";
+
+  it("instruments Hono on Workers with the Cloudflare middleware", async () => {
+    const files = await generate({
+      ...cloudflare,
+      frontend: ["tanstack-router"],
+      backend: "hono",
+      runtime: "workers",
+      serverDeploy: "cloudflare",
+    });
+
+    expect(files.get("apps/server/src/index.ts")).toContain('from "@sentry/hono/cloudflare"');
+    expect(files.get("apps/server/src/index.ts")).toContain("dsn: ENV.SENTRY_DSN");
+    expect(files.has("apps/server/src/instrument.ts")).toBe(false);
+    const server = json(files, "apps/server/package.json");
+    expect(server.dependencies?.["@sentry/cloudflare"]).toBeDefined();
+    expect(server.dependencies?.["@sentry/node"]).toBeUndefined();
+    expect(files.get(infra)).toContain(
+      'SENTRY_DSN: Config.String("SENTRY_DSN").pipe(Config.withDefault("")),',
+    );
+  });
+
+  it("wraps the OpenNext Worker for Next.js", async () => {
+    const files = await generate({ ...cloudflare, frontend: ["next"] });
+
+    expect(files.get("apps/web/worker.ts")).toContain('from "@sentry/nextjs/cloudflare"');
+    expect(files.get("apps/web/wrangler.jsonc")).toContain('"main": "worker.ts"');
+    // worker.ts imports the OpenNext build output, so it stays out of the type check.
+    expect(files.get("apps/web/tsconfig.json")).toContain('"./worker.ts"');
+    expect(files.get(infra)).toContain('main: "../../apps/web/worker.ts",');
+    expect(files.get(infra)).toContain(
+      'NEXT_PUBLIC_SENTRY_DSN: Config.String("NEXT_PUBLIC_SENTRY_DSN")',
+    );
+    // next dev runs on Node.js, so the Node setup stays.
+    expect(files.get("apps/web/src/instrumentation.ts")).toContain("onRequestError");
+  });
+
+  it("starts the SvelteKit SDK with initCloudflareSentryHandle", async () => {
+    const files = await generate({ ...cloudflare, frontend: ["svelte"] });
+
+    const hooks = files.get("apps/web/src/hooks.server.ts") ?? "";
+    expect(hooks).toContain("Sentry.initCloudflareSentryHandle(");
+    expect(hooks).not.toContain("Sentry.init(");
+    expect(hooks.indexOf("initCloudflareSentryHandle")).toBeLessThan(
+      hooks.indexOf("sentryHandle()"),
+    );
+    expect(files.has("apps/web/src/instrumentation.server.ts")).toBe(false);
+    expect(files.get("apps/web/vite.config.ts")).not.toContain("tracing:");
+  });
+
+  it("adds a Cloudflare options file for Nuxt", async () => {
+    const files = await generate({ ...cloudflare, frontend: ["nuxt"] });
+
+    expect(files.get("apps/web/sentry.cloudflare.config.ts")).toContain("defineCloudflareOptions(");
+    expect(files.has("apps/web/sentry.server.config.ts")).toBe(true);
+    expect(json(files, "apps/web/package.json").dependencies?.["@sentry/cloudflare"]).toBeDefined();
+    expect(files.get(infra)).toContain(
+      'NUXT_PUBLIC_SENTRY_DSN: Config.String("NUXT_PUBLIC_SENTRY_DSN")',
+    );
+  });
+
+  it("wraps the TanStack Start server entry", async () => {
+    const files = await generate({ ...cloudflare, frontend: ["tanstack-start"] });
+
+    const server = files.get("apps/web/src/server.ts") ?? "";
+    expect(server).toContain("Sentry.withSentry(");
+    expect(server).toContain("wrapFetchWithSentry(handler)");
+    expect(json(files, "apps/web/package.json").dependencies?.["@sentry/cloudflare"]).toBeDefined();
+  });
+
+  it("reports TanStack Start server errors through Sentry's global middlewares", async () => {
+    const plain = await generate({ ...cloudflare, frontend: ["tanstack-start"] });
+    const start = plain.get("apps/web/src/start.ts") ?? "";
+    expect(start).toContain("requestMiddleware: [sentryGlobalRequestMiddleware, csrfMiddleware]");
+    expect(start).toContain("functionMiddleware: [sentryGlobalFunctionMiddleware]");
+
+    // Clerk already owns start.ts; Sentry's middleware is prepended to its array.
+    const clerk = await generate({ ...cloudflare, frontend: ["tanstack-start"], auth: "clerk" });
+    const clerkStart = clerk.get("apps/web/src/start.ts") ?? "";
+    expect(clerkStart).toContain("clerkMiddleware()");
+    expect(clerkStart.indexOf("sentryGlobalRequestMiddleware,")).toBeLessThan(
+      clerkStart.indexOf("clerkMiddleware()]"),
+    );
+    expect(clerkStart.match(/requestMiddleware:/g)).toHaveLength(1);
+  });
+
+  it("rejects Astro, whose Alchemy adapter @sentry/astro does not detect", async () => {
     const result = await runCreateTest({
-      projectName: "sentry-cloudflare",
-      frontend: ["next"],
+      projectName: "sentry-astro-cloudflare",
+      frontend: ["astro"],
       backend: "self",
       runtime: "none",
       api: "none",
       database: "none",
       orm: "none",
-      addons: ["sentry"],
       webDeploy: "cloudflare",
+      addons: ["sentry"],
     });
-    expectError(result, "does not support '--web-deploy cloudflare'");
+    expectError(result, "does not support Astro with '--web-deploy cloudflare'");
+  });
+
+  it("keeps Sentry outside evlog in the TanStack Start Worker entry", async () => {
+    const result = await runCreateTest({
+      projectName: "sentry-axiom-start-cloudflare",
+      frontend: ["tanstack-start"],
+      backend: "self",
+      runtime: "none",
+      api: "none",
+      database: "none",
+      orm: "none",
+      webDeploy: "cloudflare",
+      addons: ["sentry", "axiom"],
+    });
+    expectSuccess(result);
+    const server = await fs.readFile(join(result.projectDir, "apps/web/src/server.ts"), "utf8");
+    expect(server).toContain("withEvlog(");
+    expect(server).toContain("app.fetch(request)");
+    expect(server.indexOf("Sentry.withSentry(")).toBeLessThan(server.indexOf("withEvlog("));
   });
 });
 

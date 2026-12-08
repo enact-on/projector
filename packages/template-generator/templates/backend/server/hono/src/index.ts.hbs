@@ -27,6 +27,8 @@ import { createCommetCheckoutUrl } from "@{{projectName}}/auth/lib/payments";
 import { sentry } from "@sentry/hono/node";
 {{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}
 import { sentry } from "@sentry/hono/bun";
+{{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "cloudflare")}}
+import { sentry } from "@sentry/hono/cloudflare";
 {{/if}}
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -57,6 +59,16 @@ app.use(
 		dsn: ENV.SENTRY_DSN,
 		// Capture every trace in development; sample in production.
 		tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+	}),
+);
+{{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "cloudflare")}}
+// Wraps each request in its own Sentry scope on the Worker.
+// Sentry stays disabled until the SENTRY_DSN binding is set.
+app.use(
+	sentry(app, {
+		dsn: ENV.SENTRY_DSN,
+		// Sample 10% of traces; raise it while debugging.
+		tracesSampleRate: 0.1,
 	}),
 );
 {{/if}}

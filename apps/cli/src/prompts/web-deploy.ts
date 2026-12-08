@@ -14,6 +14,7 @@ import {
   supportsAwsWebDeploy,
   supportsPrismaWebDeploy,
   validateCloudflareWebDeployKnownIssues,
+  validateSentryCompatibility,
 } from "../utils/compatibility-rules";
 import { UserCancelledError } from "../utils/errors";
 import { isCancel, navigableSelect, preferValidInitial } from "./navigable";
@@ -102,7 +103,8 @@ export async function getDeploymentChoice(
 
   const supportsPrismaCompute = supportsPrismaWebDeploy(frontend);
   const supportsCloudflare =
-    !addons.includes("sentry") &&
+    (!addons.includes("sentry") ||
+      validateSentryCompatibility({ webDeploy: "cloudflare", frontend }).isCompatible) &&
     validateCloudflareWebDeployKnownIssues({
       webDeploy: "cloudflare",
       frontend,

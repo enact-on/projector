@@ -140,7 +140,10 @@ export async function generate(
       }
 
       if (config.addons.includes("sentry")) {
-        const sentry = validateSentryCompatibility({ webDeploy: config.webDeploy });
+        const sentry = validateSentryCompatibility({
+          webDeploy: config.webDeploy,
+          frontend: config.frontend,
+        });
         if (!sentry.isCompatible) {
           throw new GeneratorError({
             message: `sentry addon: ${sentry.reason}`,

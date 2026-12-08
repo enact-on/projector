@@ -1,0 +1,10 @@
+import { defineCloudflareOptions } from "@sentry/cloudflare";
+
+// Sentry setup for the Cloudflare Worker; @sentry/nuxt wraps the Worker entry with it.
+// `nuxt dev` runs on Node.js and uses sentry.server.config.ts instead.
+// Sentry stays disabled until the NUXT_PUBLIC_SENTRY_DSN binding is set.
+export default defineCloudflareOptions((env: Env) => ({
+  dsn: env.NUXT_PUBLIC_SENTRY_DSN,
+  // Sample 10% of traces; raise it while debugging.
+  tracesSampleRate: 0.1,
+}));

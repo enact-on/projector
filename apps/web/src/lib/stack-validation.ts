@@ -174,7 +174,10 @@ function getAddonIssue(stack: StackState, addon: StackState["addons"][number]) {
   if (!result.isCompatible) return result.reason ?? "Incompatible addon";
 
   if (addon === "sentry") {
-    const deployResult = validateSentryCompatibility({ webDeploy: stack.webDeploy });
+    const deployResult = validateSentryCompatibility({
+      webDeploy: stack.webDeploy,
+      frontend: getStackFrontends(stack),
+    });
     if (!deployResult.isCompatible) return deployResult.reason ?? "Incompatible addon";
   }
 

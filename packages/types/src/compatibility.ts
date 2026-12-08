@@ -388,16 +388,20 @@ export function validateTurnstileCompatibility(config: {
 }
 
 /**
- * Sentry's SvelteKit, Nuxt, Astro and Next.js SDKs run server instrumentation
- * inside the web build, which needs the Cloudflare-specific Sentry setup that
- * this addon does not generate yet.
+ * On Cloudflare, each framework's server SDK runs inside the Worker through
+ * `@sentry/cloudflare`. Astro is the exception: Alchemy deploys it with its own
+ * fork of the Cloudflare adapter, which `@sentry/astro` does not detect, so the
+ * SDK would set up its Node.js server init inside the Worker.
  */
-export function validateSentryCompatibility(config: { webDeploy?: WebDeploy }): AddonCompatibility {
-  if (config.webDeploy === "cloudflare") {
+export function validateSentryCompatibility(config: {
+  webDeploy?: WebDeploy;
+  frontend?: readonly Frontend[];
+}): AddonCompatibility {
+  if (config.webDeploy === "cloudflare" && config.frontend?.includes("astro")) {
     return {
       isCompatible: false,
       reason:
-        "The sentry addon does not support '--web-deploy cloudflare' yet. Use another web deploy target or 'none'.",
+        "The sentry addon does not support Astro with '--web-deploy cloudflare' yet. Use another web deploy target for Astro.",
     };
   }
   return { isCompatible: true };
@@ -408,23 +412,36 @@ export function validateSentryCompatibility(config: { webDeploy?: WebDeploy }): 
  * - "preload": an instrument file loads before the app (`node --import` / `bun --preload`)
  *   so Sentry can patch Express, Fastify and Hono on Node.js.
  * - "inline": the framework SDK initializes inside the entry file (Elysia, Hono on Bun).
+ * - "cloudflare": Hono on Workers, where the middleware of `@sentry/hono/cloudflare`
+ *   initializes the SDK from the Worker's `SENTRY_DSN` binding.
  * - "none": no standalone server, or a runtime/deploy the addon does not instrument yet.
  */
-export type SentryServerSetup = "preload" | "inline" | "none";
+export type SentryServerSetup = "preload" | "inline" | "cloudflare" | "none";
 
 /**
- * Whether the generated SvelteKit adapter loads `instrumentation.server.ts`.
- * adapter-node (Docker, Prisma) and adapter-vercel do; adapter-auto and
- * adapter-static reject the file, so Sentry initializes in `hooks.server.ts` there.
+ * Where the SvelteKit server SDK starts:
+ * - "instrumentation": `instrumentation.server.ts`, which adapter-node (Docker, Prisma)
+ *   and adapter-vercel load before the app.
+ * - "cloudflare": `initCloudflareSentryHandle` in `hooks.server.ts` (adapter-cloudflare).
+ * - "hooks": `Sentry.init` in `hooks.server.ts`, for adapter-auto and adapter-static,
+ *   which reject `instrumentation.server.ts`.
  */
-export function supportsSvelteKitServerInstrumentation(config: {
+export type SvelteKitSentryServerSetup = "instrumentation" | "cloudflare" | "hooks";
+
+export function getSvelteKitSentryServerSetup(config: {
   webDeploy?: WebDeploy;
   addons?: readonly Addons[];
-}): boolean {
-  if (config.addons?.some((addon) => addon === "electrobun" || addon === "tauri")) return false;
-  return (
-    config.webDeploy === "docker" || config.webDeploy === "prisma" || config.webDeploy === "vercel"
-  );
+}): SvelteKitSentryServerSetup {
+  if (config.addons?.some((addon) => addon === "electrobun" || addon === "tauri")) return "hooks";
+  if (config.webDeploy === "cloudflare") return "cloudflare";
+  if (
+    config.webDeploy === "docker" ||
+    config.webDeploy === "prisma" ||
+    config.webDeploy === "vercel"
+  ) {
+    return "instrumentation";
+  }
+  return "hooks";
 }
 
 export function getSentryServerSetup(config: {
@@ -435,6 +452,7 @@ export function getSentryServerSetup(config: {
 }): SentryServerSetup {
   const { addons = [], backend, runtime, serverDeploy } = config;
   if (!addons.includes("sentry")) return "none";
+  if (backend === "hono" && runtime === "workers") return "cloudflare";
   if (!backend || !SENTRY_SERVER_BACKENDS.some((value) => value === backend)) return "none";
   if (!runtime || !SENTRY_SERVER_RUNTIMES.some((value) => value === runtime)) return "none";
   // Serverless targets import the app module directly, so no instrument file can load first.

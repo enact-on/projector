@@ -284,6 +284,7 @@ export const dependencyVersionMap = {
   "@sentry/node": "^11.23.0",
   "@sentry/bun": "^11.23.0",
   "@sentry/elysia": "^11.23.0",
+  "@sentry/cloudflare": "^11.23.0",
   "posthog-js": "^1.457.12",
   "@posthog/react": "^1.11.3",
   "@posthog/nuxt": "^1.11.0",

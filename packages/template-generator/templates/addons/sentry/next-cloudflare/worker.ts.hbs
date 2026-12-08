@@ -1,0 +1,15 @@
+// tsconfig.json excludes this file: `.open-next/worker.js` exists only after
+// `opennextjs-cloudflare build`, and it is the generated OpenNext Worker.
+import * as Sentry from "@sentry/nextjs/cloudflare";
+import handler from "./.open-next/worker.js";
+
+// The Cloudflare Worker entry: wraps the OpenNext handler so Sentry traces every request.
+// Sentry stays disabled until the NEXT_PUBLIC_SENTRY_DSN binding is set.
+export default Sentry.withSentry(
+  (env: Env) => ({
+    dsn: env.NEXT_PUBLIC_SENTRY_DSN,
+    // Sample 10% of traces; raise it while debugging.
+    tracesSampleRate: 0.1,
+  }),
+  handler,
+);

@@ -627,7 +627,10 @@ export function validateAddonsAgainstConfig(
   }
 
   if (addons.includes("sentry")) {
-    const sentry = validateSentryCompatibility({ webDeploy: config.webDeploy });
+    const sentry = validateSentryCompatibility({
+      webDeploy: config.webDeploy,
+      frontend: config.frontend,
+    });
     if (!sentry.isCompatible) return validationErr(sentry.reason);
   }
 
