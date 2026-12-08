@@ -732,7 +732,7 @@ function generateFeaturesList(
     starlight: "- **Starlight** - Documentation site with Astro",
     turborepo: "- **Turborepo** - Optimized monorepo build system",
     nx: "- **Nx** - Smart monorepo task orchestration and caching",
-    vitest: "- **Vitest** - Unit tests with coverage",
+    vitest: "- **Vitest** - Unit and component tests with coverage",
     playwright: "- **Playwright** - Browser end-to-end tests",
     "vite-plus":
       "- **Vite+** - Unified Vite toolchain, workspace task runner, linting, and formatting",

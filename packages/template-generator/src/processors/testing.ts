@@ -1,8 +1,9 @@
 /**
  * Testing addons
  *
- * - `vitest`: unit tests with coverage (@vitest/coverage-v8) for the web app,
- *   the API server and the shared API package. Plain Vite + Vitest, each
+ * - `vitest`: tests with coverage (@vitest/coverage-v8) for the web app (component
+ *   tests: Testing Library for React, Solid and Svelte, @nuxt/test-utils for
+ *   Nuxt, the Container API for Astro), the API server and the shared API package. Plain Vite + Vitest, each
  *   workspace owning its own `vitest.config.ts` (Vitest 5 no longer searches
  *   parent directories for a config).
  * - `playwright`: browser end-to-end tests for the web app, booting its dev
@@ -148,27 +149,65 @@ function coverageBlock(include: string[]): string {
     },`;
 }
 
-function setupWebVitest(vfs: VirtualFileSystem, kind: WebTestKind): void {
-  const devDependencies: AvailableDependencies[] = ["vitest", "@vitest/coverage-v8"];
+/** Devtools each framework's component tests need on top of Vitest. */
+const WEB_TEST_DEPENDENCIES = {
+  react: ["@testing-library/react", "@testing-library/dom", "jsdom"],
+  solid: ["@solidjs/testing-library", "@testing-library/dom", "jsdom"],
+  svelte: ["@testing-library/svelte", "@testing-library/dom", "jsdom"],
+  nuxt: ["@nuxt/test-utils", "@vue/test-utils", "happy-dom"],
+  // Astro renders components to HTML strings through its Container API.
+  astro: [],
+} satisfies Record<WebTestKind, AvailableDependencies[]>;
 
-  if (kind === "react") {
-    devDependencies.push("@testing-library/react", "@testing-library/dom", "jsdom");
-    if (!hasDependency(vfs, `${WEB_DIR}/package.json`, "@vitejs/plugin-react")) {
-      devDependencies.push("@vitejs/plugin-react");
-    }
+/** The generated component each framework's sample test renders, and that test. */
+const WEB_COMPONENT_TESTS = {
+  react: {
+    component: `${WEB_DIR}/src/components/loader.tsx`,
+    test: `${WEB_DIR}/src/components/loader.test.tsx`,
+  },
+  solid: {
+    component: `${WEB_DIR}/src/components/loader.tsx`,
+    test: `${WEB_DIR}/src/components/loader.test.tsx`,
+  },
+  svelte: {
+    component: `${WEB_DIR}/src/components/Header.svelte`,
+    test: `${WEB_DIR}/src/components/Header.test.ts`,
+  },
+  nuxt: {
+    component: `${WEB_DIR}/app/components/Header.vue`,
+    test: `${WEB_DIR}/test/nuxt/header.test.ts`,
+  },
+  astro: {
+    component: `${WEB_DIR}/src/components/Header.astro`,
+    test: `${WEB_DIR}/src/components/Header.test.ts`,
+  },
+} satisfies Record<WebTestKind, { component: string; test: string }>;
+
+function setupWebVitest(vfs: VirtualFileSystem, kind: WebTestKind): void {
+  const devDependencies: AvailableDependencies[] = [
+    "vitest",
+    "@vitest/coverage-v8",
+    ...WEB_TEST_DEPENDENCIES[kind],
+  ];
+  if (kind === "react" && !hasDependency(vfs, `${WEB_DIR}/package.json`, "@vitejs/plugin-react")) {
+    devDependencies.push("@vitejs/plugin-react");
   }
 
   addPackageDependency({ vfs, packagePath: `${WEB_DIR}/package.json`, devDependencies });
   addVitestScripts(vfs, `${WEB_DIR}/package.json`);
   vfs.writeFile(`${WEB_DIR}/vitest.config.ts`, generateWebVitestConfig(kind));
 
-  if (kind === "react") {
-    const loaderPath = `${WEB_DIR}/src/components/loader.tsx`;
-    if (vfs.exists(loaderPath)) {
-      vfs.writeFile(`${WEB_DIR}/src/components/loader.test.tsx`, REACT_LOADER_TEST);
-    } else {
-      vfs.writeFile(`${WEB_DIR}/src/lib/example.test.ts`, EXAMPLE_UNIT_TEST);
-    }
+  const sample = WEB_COMPONENT_TESTS[kind];
+  const componentSource = vfs.readFile(sample.component);
+  if (componentSource !== undefined) {
+    vfs.writeFile(
+      sample.test,
+      kind === "svelte"
+        ? generateSvelteHeaderTest(componentSource.includes("./UserMenu.svelte"))
+        : kind === "nuxt"
+          ? generateNuxtHeaderTest(componentSource.includes("./UserMenu.vue"))
+          : WEB_COMPONENT_TEST_SOURCES[kind],
+    );
     return;
   }
 
@@ -178,8 +217,9 @@ function setupWebVitest(vfs: VirtualFileSystem, kind: WebTestKind): void {
 }
 
 export function generateWebVitestConfig(kind: WebTestKind): string {
-  if (kind === "react") {
-    return `import react from "@vitejs/plugin-react";
+  switch (kind) {
+    case "react":
+      return `import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 // Standalone test config: the app's framework plugins (router codegen, SSR,
@@ -196,26 +236,83 @@ ${coverageBlock(["src/**/*.{ts,tsx}"])}
   },
 });
 `;
-  }
+    case "solid":
+      return `import solid from "@solidjs/vite-plugin";
+import { defineConfig } from "vitest/config";
 
-  const include =
-    kind === "nuxt" ? ["app/**/*.test.ts", "test/**/*.test.ts"] : ["src/**/*.test.ts"];
-  const coverageInclude =
-    kind === "nuxt" ? ["app/**/*.ts"] : kind === "solid" ? ["src/**/*.{ts,tsx}"] : ["src/**/*.ts"];
-
-  return `import { defineConfig } from "vitest/config";
-
+// Standalone test config: Solid's compiler for JSX, without the app's router
+// codegen and server plugins. Browser builds of Solid render into jsdom.
 export default defineConfig({
+  plugins: [solid()],
   resolve: {
     tsconfigPaths: true,
+    conditions: ["browser", "development"],
   },
   test: {
-    environment: "node",
-    include: ${JSON.stringify(include)},
-${coverageBlock(coverageInclude)}
+    environment: "jsdom",
+    include: ["src/**/*.test.{ts,tsx}"],
+${coverageBlock(["src/**/*.{ts,tsx}"])}
   },
 });
 `;
+    case "svelte":
+      return `import { sveltekit } from "@sveltejs/kit/vite";
+import { svelteTesting } from "@testing-library/svelte/vite";
+import { defineConfig } from "vitest/config";
+
+// svelteTesting() resolves Svelte's browser build and cleans up after each test.
+export default defineConfig({
+  plugins: [sveltekit(), svelteTesting()],
+  test: {
+    environment: "jsdom",
+    include: ["src/**/*.test.ts"],
+${coverageBlock(["src/**/*.{ts,svelte}"])}
+  },
+});
+`;
+    case "nuxt":
+      return `import { defineVitestProject } from "@nuxt/test-utils/config";
+import { defineConfig } from "vitest/config";
+
+// Plain unit tests run in Node; component tests under test/nuxt run inside a
+// Nuxt runtime (auto-imports, plugins, Nuxt UI) through @nuxt/test-utils.
+export default defineConfig({
+  test: {
+    projects: [
+      {
+        test: {
+          name: "unit",
+          include: ["test/unit/**/*.test.ts"],
+          environment: "node",
+        },
+      },
+      await defineVitestProject({
+        test: {
+          name: "nuxt",
+          include: ["test/nuxt/**/*.test.ts"],
+          environment: "nuxt",
+        },
+      }),
+    ],
+${coverageBlock(["app/**/*.{ts,vue}"])}
+  },
+});
+`;
+    case "astro":
+      return `/// <reference types="vitest/config" />
+import { getViteConfig } from "astro/config";
+
+// getViteConfig() applies the project's Astro config, so tests can render
+// .astro components through the Container API.
+export default getViteConfig({
+  test: {
+    environment: "node",
+    include: ["src/**/*.test.ts"],
+${coverageBlock(["src/**/*.ts"])}
+  },
+});
+`;
+  }
 }
 
 function setupServerVitest(vfs: VirtualFileSystem, config: ProjectConfig): void {
@@ -383,6 +480,95 @@ ${
 }});
 `;
 }
+
+const SOLID_LOADER_TEST = `import { cleanup, render, screen } from "@solidjs/testing-library";
+import { afterEach, describe, expect, it } from "vitest";
+
+import Loader from "./loader";
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("Loader", () => {
+  it("announces loading to assistive technology", () => {
+    render(() => <Loader />);
+
+    const status = screen.getByRole("status");
+    expect(status.textContent).toContain("Loading");
+    expect(status.querySelector(".animate-spin")).not.toBeNull();
+  });
+});
+`;
+
+/**
+ * The Svelte header test. With auth, the header's UserMenu reaches the auth
+ * client and SvelteKit's `$app/env` modules, which only exist under the dev
+ * server; the test stubs UserMenu out (a Svelte 5 component is a function).
+ */
+export function generateSvelteHeaderTest(hasUserMenu: boolean): string {
+  const userMenuMock = hasUserMenu
+    ? `
+// UserMenu talks to the auth server through SvelteKit's env modules; render the
+// header without it.
+vi.mock("./UserMenu.svelte", () => ({ default: () => {} }));
+`
+    : "";
+  return `import { render, screen } from "@testing-library/svelte";
+import { describe, expect, it${hasUserMenu ? ", vi" : ""} } from "vitest";
+
+import Header from "./Header.svelte";
+${userMenuMock}
+describe("Header", () => {
+  it("links to the home page", () => {
+    render(Header);
+
+    expect(screen.getByRole("link", { name: "Home" }).getAttribute("href")).toBe("/");
+  });
+});
+`;
+}
+
+/**
+ * The Nuxt header test. With auth, the header's UserMenu reads the session from
+ * the auth server; the test replaces it through @nuxt/test-utils' mockComponent.
+ */
+export function generateNuxtHeaderTest(hasUserMenu: boolean): string {
+  const userMenuMock = hasUserMenu
+    ? `
+// UserMenu fetches the session from the auth server; render the header without it.
+mockComponent("~/components/UserMenu.vue", () => () => null);
+`
+    : "";
+  return `import { ${hasUserMenu ? "mockComponent, " : ""}mountSuspended } from "@nuxt/test-utils/runtime";
+import { describe, expect, it } from "vitest";
+
+import Header from "~/components/Header.vue";
+${userMenuMock}
+describe("Header", () => {
+  it("links to the home page", async () => {
+    const wrapper = await mountSuspended(Header);
+
+    expect(wrapper.find('a[href="/"]').text()).toContain("Home");
+  });
+});
+`;
+}
+
+const ASTRO_HEADER_TEST = `import { experimental_AstroContainer as AstroContainer } from "astro/container";
+import { describe, expect, it } from "vitest";
+
+import Header from "./Header.astro";
+
+describe("Header", () => {
+  it("links to the home page", async () => {
+    const container = await AstroContainer.create();
+    const html = await container.renderToString(Header);
+
+    expect(html).toMatch(/<a href="\\/"[^>]*>\\s*Home\\s*<\\/a>/);
+  });
+});
+`;
 
 const REACT_LOADER_TEST = `import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -673,3 +859,11 @@ function appendGitignoreEntries(vfs: VirtualFileSystem, path: string, entries: s
   const base = content.endsWith("\n") ? content : `${content}\n`;
   vfs.writeFile(path, `${base}\n${missing.join("\n")}\n`);
 }
+
+const WEB_COMPONENT_TEST_SOURCES = {
+  react: REACT_LOADER_TEST,
+  solid: SOLID_LOADER_TEST,
+  svelte: generateSvelteHeaderTest(false),
+  nuxt: generateNuxtHeaderTest(false),
+  astro: ASTRO_HEADER_TEST,
+} satisfies Record<WebTestKind, string>;

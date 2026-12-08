@@ -101,48 +101,87 @@ describe("vitest addon", () => {
   });
 
   const webCases = [
-    { frontend: "next", api: "trpc", test: "apps/web/src/components/loader.test.tsx", dom: true },
+    {
+      frontend: "next",
+      api: "trpc",
+      test: "apps/web/src/components/loader.test.tsx",
+      environment: "jsdom",
+      deps: ["@testing-library/react", "@testing-library/dom", "jsdom", "@vitejs/plugin-react"],
+    },
     {
       frontend: "react-router",
       api: "trpc",
       test: "apps/web/src/components/loader.test.tsx",
-      dom: true,
+      environment: "jsdom",
+      deps: ["@testing-library/react", "@testing-library/dom", "jsdom", "@vitejs/plugin-react"],
     },
     {
       frontend: "tanstack-start",
       api: "trpc",
       test: "apps/web/src/components/loader.test.tsx",
-      dom: true,
+      environment: "jsdom",
+      deps: ["@testing-library/react", "@testing-library/dom", "jsdom", "@vitejs/plugin-react"],
     },
-    { frontend: "svelte", api: "orpc", test: "apps/web/src/lib/example.test.ts", dom: false },
-    { frontend: "solid", api: "orpc", test: "apps/web/src/lib/example.test.ts", dom: false },
-    { frontend: "astro", api: "orpc", test: "apps/web/src/lib/example.test.ts", dom: false },
-    { frontend: "nuxt", api: "orpc", test: "apps/web/test/unit/example.test.ts", dom: false },
+    {
+      frontend: "solid",
+      api: "orpc",
+      test: "apps/web/src/components/loader.test.tsx",
+      environment: "jsdom",
+      deps: ["@solidjs/testing-library", "@testing-library/dom", "jsdom"],
+    },
+    {
+      frontend: "svelte",
+      api: "orpc",
+      test: "apps/web/src/components/Header.test.ts",
+      environment: "jsdom",
+      deps: ["@testing-library/svelte", "@testing-library/dom", "jsdom"],
+    },
+    {
+      frontend: "nuxt",
+      api: "orpc",
+      test: "apps/web/test/nuxt/header.test.ts",
+      environment: "nuxt",
+      deps: ["@nuxt/test-utils", "@vue/test-utils", "happy-dom"],
+    },
+    {
+      frontend: "astro",
+      api: "orpc",
+      test: "apps/web/src/components/Header.test.ts",
+      environment: "node",
+      deps: [],
+    },
   ] as const;
 
-  for (const { frontend, api, test, dom } of webCases) {
-    it(`generates a ${dom ? "jsdom component" : "unit"} test for ${frontend}`, async () => {
+  for (const { frontend, api, test, environment, deps } of webCases) {
+    it(`generates a component test for ${frontend}`, async () => {
       const files = await generate({ frontend: [frontend], api });
       expect(files.has(test)).toBe(true);
 
       const config = files.get("apps/web/vitest.config.ts") ?? "";
-      expect(config).toContain(dom ? 'environment: "jsdom"' : 'environment: "node"');
+      expect(config).toContain(`environment: "${environment}"`);
 
       const webDevDeps = devDeps(files, "apps/web/package.json");
-      if (dom) {
-        expect(webDevDeps).toEqual(
-          expect.arrayContaining([
-            "@testing-library/react",
-            "@testing-library/dom",
-            "jsdom",
-            "@vitejs/plugin-react",
-          ]),
-        );
-      } else {
-        expect(webDevDeps).not.toContain("jsdom");
+      expect(webDevDeps).toEqual(expect.arrayContaining([...deps]));
+      if (frontend === "astro") {
+        expect(config).toContain("getViteConfig");
+        expect(files.get(test)).toContain("AstroContainer");
       }
     });
   }
+
+  it("stubs the auth user menu in Svelte and Nuxt header tests only when auth renders it", async () => {
+    for (const auth of ["better-auth", "none"] as const) {
+      const svelte = await generate({ frontend: ["svelte"], api: "orpc", auth });
+      const svelteTest = svelte.get("apps/web/src/components/Header.test.ts") ?? "";
+      expect(svelteTest.includes('vi.mock("./UserMenu.svelte"')).toBe(auth === "better-auth");
+
+      const nuxt = await generate({ frontend: ["nuxt"], api: "orpc", auth });
+      const nuxtTest = nuxt.get("apps/web/test/nuxt/header.test.ts") ?? "";
+      expect(nuxtTest.includes('mockComponent("~/components/UserMenu.vue"')).toBe(
+        auth === "better-auth",
+      );
+    }
+  });
 
   it("skips the in-process app test for servers that listen on import", async () => {
     const files = await generate({ backend: "express", runtime: "node", api: "orpc" });
