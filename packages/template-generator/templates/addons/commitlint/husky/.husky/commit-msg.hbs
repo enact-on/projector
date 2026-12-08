@@ -1,0 +1,7 @@
+{{#if (eq packageManager "bun")}}
+bun x commitlint --edit "$1"
+{{else if (eq packageManager "pnpm")}}
+pnpm exec commitlint --edit "$1"
+{{else}}
+npx --no -- commitlint --edit "$1"
+{{/if}}

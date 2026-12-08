@@ -129,6 +129,8 @@ export const dependencyVersionMap = {
   globals: "^17.12.0",
 
   husky: "^9.1.7",
+  "@commitlint/cli": "^21.3.0",
+  "@commitlint/config-conventional": "^21.3.0",
   lefthook: "^2.2.2",
   "lint-staged": "^17.6.0",
 

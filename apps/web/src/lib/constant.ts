@@ -889,6 +889,14 @@ export const TECH_OPTIONS: TechOptions = {
       default: false,
     },
     {
+      id: "commitlint",
+      name: "commitlint",
+      description: "Enforce Conventional Commits on every commit message",
+      icon: "",
+      color: "from-slate-500 to-zinc-700",
+      default: false,
+    },
+    {
       id: "varlock",
       name: "Varlock",
       description: "Environment schemas, validation, and typed accessors",

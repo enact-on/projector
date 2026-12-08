@@ -135,6 +135,10 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
       label = "Env check";
       hint = "Lint .env files against a Zod spec with env:check";
       break;
+    case "commitlint":
+      label = "commitlint";
+      hint = "Enforce Conventional Commits on every commit message";
+      break;
     case "varlock":
       label = "Varlock";
       hint = "Validate environment variables and generate typed accessors";
@@ -153,7 +157,7 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
 
 const ADDON_GROUPS = {
   "Monorepo & Tasks": ["turborepo", "nx", "vite-plus"],
-  "Code Quality": ["biome", "oxlint", "eslint", "ultracite", "husky", "lefthook"],
+  "Code Quality": ["biome", "oxlint", "eslint", "ultracite", "husky", "lefthook", "commitlint"],
   Documentation: ["starlight", "fumadocs"],
   "Platform Extensions": ["pwa", "tauri", "electrobun", "opentui", "wxt"],
   Observability: ["evlog", "axiom", "sentry"],

@@ -468,6 +468,7 @@ Additional features to include:
 - `biome`: Biome linting and formatting
 - `lefthook`: Git hooks with Lefthook
 - `husky`: Git hooks with Husky
+- `commitlint`: Conventional Commits checked in the commit-msg hook (requires `husky` or `lefthook`)
 - `turborepo`: Turborepo monorepo setup
 - `nx`: Nx monorepo setup
 - `vite-plus`: Vite+ unified toolchain, workspace task runner, linting, formatting, and optional native Git hooks
@@ -511,6 +512,10 @@ The `posthog` addon initializes PostHog in the browser with its official SDKs: `
 Set `<public prefix>POSTHOG_PROJECT_TOKEN` in `apps/web/.env`; PostHog stays disabled while it is empty. `<public prefix>POSTHOG_HOST` defaults to the US cloud (`https://us.i.posthog.com`). The addon requires a web frontend and is creation-only.
 
 An app added with `generate app` inherits both addons when it is a web app; backend and mobile apps skip them.
+
+### commitlint
+
+The `commitlint` addon checks every commit message against [Conventional Commits](https://www.conventionalcommits.org) with `@commitlint/config-conventional`. It writes `commitlint.config.js` and runs from a commit-msg hook: `.husky/commit-msg` with Husky, or a `commit-msg` job in `lefthook.yml` with Lefthook. It requires one of them. Adding it later with `add` writes the hook into the existing setup.
 
 ### Env check
 

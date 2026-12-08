@@ -67,6 +67,14 @@ export async function processAddonTemplates(
       continue;
     }
 
+    if (addon === "commitlint") {
+      processTemplatesFromPrefix(vfs, templates, "addons/commitlint/base", "", config);
+      if (config.addons.includes("husky")) {
+        processTemplatesFromPrefix(vfs, templates, "addons/commitlint/husky", "", config);
+      }
+      continue;
+    }
+
     // Varlock validates env itself; env-check then only adds `varlock load` scripts.
     if (addon === "env-check" && config.addons.includes("varlock")) continue;
 

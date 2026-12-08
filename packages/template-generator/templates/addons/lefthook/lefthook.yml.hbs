@@ -36,5 +36,18 @@ pre-commit:
     # Add your pre-commit commands here
     # Example:
     # - name: lint
-    #   run: {{packageManagerRunCmd}} lint
+    #   run: {{packageManager}} run lint
+{{/if}}
+{{#if (includes addons "commitlint")}}
+
+commit-msg:
+  jobs:
+    - name: commitlint
+{{#if (eq packageManager "bun")}}
+      run: bun x commitlint --edit {1}
+{{else if (eq packageManager "pnpm")}}
+      run: pnpm exec commitlint --edit {1}
+{{else}}
+      run: npx --no -- commitlint --edit {1}
+{{/if}}
 {{/if}}

@@ -370,6 +370,21 @@ export function askWorkersAI(prompt: string) {
   return generateText({ model: workersai("@cf/meta/llama-3.1-8b-instruct"), prompt });
 }
 `],
+  ["addons/commitlint/base/commitlint.config.js", `// Commit messages follow Conventional Commits: \`type(scope): subject\`.
+// https://commitlint.js.org/reference/rules.html
+/** @type {import("@commitlint/types").UserConfig} */
+export default {
+  extends: ["@commitlint/config-conventional"],
+};
+`],
+  ["addons/commitlint/husky/.husky/commit-msg.hbs", `{{#if (eq packageManager "bun")}}
+bun x commitlint --edit "$1"
+{{else if (eq packageManager "pnpm")}}
+pnpm exec commitlint --edit "$1"
+{{else}}
+npx --no -- commitlint --edit "$1"
+{{/if}}
+`],
   ["addons/electrobun/apps/desktop/.gitignore", `.hutch/
 /artifacts/
 /build/
@@ -735,7 +750,20 @@ pre-commit:
     # Add your pre-commit commands here
     # Example:
     # - name: lint
-    #   run: {{packageManagerRunCmd}} lint
+    #   run: {{packageManager}} run lint
+{{/if}}
+{{#if (includes addons "commitlint")}}
+
+commit-msg:
+  jobs:
+    - name: commitlint
+{{#if (eq packageManager "bun")}}
+      run: bun x commitlint --edit {1}
+{{else if (eq packageManager "pnpm")}}
+      run: pnpm exec commitlint --edit {1}
+{{else}}
+      run: npx --no -- commitlint --edit {1}
+{{/if}}
 {{/if}}
 `],
   ["addons/neon-ai-gateway/apps/server/src/neon/ai-gateway.ts", `import { createNeon } from "@neon/ai-sdk-provider";
@@ -54575,4 +54603,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 898;
+export const TEMPLATE_COUNT = 900;

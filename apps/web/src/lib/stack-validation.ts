@@ -173,6 +173,14 @@ function getAddonIssue(stack: StackState, addon: StackState["addons"][number]) {
   );
   if (!result.isCompatible) return result.reason ?? "Incompatible addon";
 
+  if (
+    addon === "commitlint" &&
+    !stack.addons.includes("husky") &&
+    !stack.addons.includes("lefthook")
+  ) {
+    return "commitlint runs from a commit-msg hook: select Husky or Lefthook first";
+  }
+
   if (addon === "sentry") {
     const deployResult = validateSentryCompatibility({ webDeploy: stack.webDeploy });
     if (!deployResult.isCompatible) return deployResult.reason ?? "Incompatible addon";

@@ -1,0 +1,131 @@
+import { describe, expect, it } from "bun:test";
+import { join } from "node:path";
+
+import fs from "fs-extra";
+
+import { add, create, createVirtual } from "../src/index";
+import { collectFiles, SMOKE_DIR } from "./setup";
+
+type CreateOptions = Parameters<typeof createVirtual>[0];
+
+const baseConfig = {
+  projectName: "quality-test",
+  packageManager: "bun",
+  install: false,
+  git: false,
+  payments: "none",
+  examples: ["none"],
+  auth: "better-auth",
+  api: "orpc",
+  database: "sqlite",
+  orm: "drizzle",
+  dbSetup: "none",
+  webDeploy: "none",
+  serverDeploy: "none",
+  frontend: ["tanstack-router"],
+  backend: "hono",
+  runtime: "bun",
+  addons: ["turborepo"],
+} satisfies Partial<CreateOptions>;
+
+async function generate(overrides: Partial<CreateOptions> = {}) {
+  const result = await createVirtual({ ...baseConfig, ...overrides } as CreateOptions);
+  if (result.isErr()) throw result.error;
+  return collectFiles(result.value.root, result.value.root.path);
+}
+
+function file(files: Map<string, string>, path: string) {
+  const content = files.get(path);
+  if (content === undefined) throw new Error(`Missing ${path}`);
+  return content;
+}
+
+function devDependencies(files: Map<string, string>, path = "package.json") {
+  return (
+    (JSON.parse(file(files, path)) as { devDependencies?: Record<string, string> })
+      .devDependencies ?? {}
+  );
+}
+
+async function createOnDisk(name: string, addons: CreateOptions["addons"]) {
+  const projectDir = join(SMOKE_DIR, name);
+  const result = await create(projectDir, {
+    ...baseConfig,
+    projectName: undefined,
+    addons,
+    directoryConflict: "overwrite",
+    disableAnalytics: true,
+  } as CreateOptions);
+  if (result.isErr()) throw result.error;
+  return projectDir;
+}
+
+describe("commitlint addon", () => {
+  it("adds the config, dependencies and a Husky commit-msg hook", async () => {
+    const files = await generate({ addons: ["turborepo", "husky", "commitlint"] });
+    expect(file(files, "commitlint.config.js")).toContain("@commitlint/config-conventional");
+    expect(Object.keys(devDependencies(files))).toEqual(
+      expect.arrayContaining(["@commitlint/cli", "@commitlint/config-conventional"]),
+    );
+    expect(file(files, ".husky/commit-msg").trim()).toBe('bun x commitlint --edit "$1"');
+    expect(file(files, "README.md")).toContain("Conventional Commits");
+  });
+
+  it("uses the package manager's local binary runner", async () => {
+    const pnpm = await generate({
+      packageManager: "pnpm",
+      addons: ["turborepo", "husky", "commitlint"],
+    });
+    expect(file(pnpm, ".husky/commit-msg")).toContain('pnpm exec commitlint --edit "$1"');
+    const npm = await generate({
+      packageManager: "npm",
+      addons: ["turborepo", "husky", "commitlint"],
+    });
+    expect(file(npm, ".husky/commit-msg")).toContain('npx --no -- commitlint --edit "$1"');
+  });
+
+  it("adds a commit-msg job to Lefthook", async () => {
+    const files = await generate({ addons: ["turborepo", "lefthook", "commitlint"] });
+    const lefthook = file(files, "lefthook.yml");
+    expect(lefthook).toContain("commit-msg:");
+    expect(lefthook).toContain("run: bun x commitlint --edit {1}");
+    expect(files.has(".husky/commit-msg")).toBe(false);
+  });
+
+  it("requires Husky or Lefthook", async () => {
+    const result = await createVirtual({
+      ...baseConfig,
+      addons: ["turborepo", "commitlint"],
+    } as CreateOptions);
+    expect(result.isErr()).toBe(true);
+    if (result.isErr()) expect(result.error.message).toContain("husky");
+  });
+
+  it("is added to an existing Husky project with its hook", async () => {
+    const projectDir = await createOnDisk("commitlint-add-husky", ["turborepo", "husky"]);
+    const added = await add({ projectDir, addons: ["commitlint"], install: false });
+    expect(added.success).toBe(true);
+    expect(await fs.readFile(join(projectDir, ".husky/commit-msg"), "utf8")).toContain(
+      "commitlint --edit",
+    );
+    expect(await fs.pathExists(join(projectDir, "commitlint.config.js"))).toBe(true);
+    const pkg = await fs.readJson(join(projectDir, "package.json"));
+    expect(pkg.devDependencies["@commitlint/cli"]).toBeDefined();
+  });
+
+  it("is added to an existing Lefthook project without dropping its jobs", async () => {
+    const projectDir = await createOnDisk("commitlint-add-lefthook", ["turborepo", "lefthook"]);
+    const added = await add({ projectDir, addons: ["commitlint"], install: false });
+    expect(added.success).toBe(true);
+    const lefthook = await fs.readFile(join(projectDir, "lefthook.yml"), "utf8");
+    expect(lefthook).toContain("pre-commit:");
+    expect(lefthook).toContain("commitlint --edit {1}");
+  });
+
+  it("refuses to be added to a project without git hooks", async () => {
+    const projectDir = await createOnDisk("commitlint-add-nohooks", ["turborepo"]);
+    const added = await add({ projectDir, addons: ["commitlint"], install: false });
+    expect(added.success).toBe(false);
+    expect(await fs.pathExists(join(projectDir, "commitlint.config.js"))).toBe(false);
+  });
+});

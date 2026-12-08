@@ -727,6 +727,8 @@ function generateFeaturesList(
     turnstile: "- **Cloudflare Turnstile** - CAPTCHA on Better Auth sign-in/sign-up",
     sentry: "- **Sentry** - Error monitoring, tracing, and session replay",
     posthog: "- **PostHog** - Product analytics, session recording, and feature flags",
+    commitlint: "- **commitlint** - Conventional Commits checked on every commit message",
+    "env-check": "- **Env check** - `.env` files linted against each app's Zod spec",
   } satisfies Record<string, string>;
 
   for (const addon of addons) {
@@ -1314,7 +1316,7 @@ function generateGitHooksSection(
     addons.includes("eslint") ||
     hasVitePlus;
 
-  if (!hasHusky && !hasLinting) {
+  if (!hasHusky && !hasLinting && !addons.includes("commitlint")) {
     return "";
   }
 
@@ -1333,6 +1335,12 @@ function generateGitHooksSection(
 
   if (hasLinting) {
     lines.push(`- Run checks: \`${packageManagerRunCmd} check\``);
+  }
+
+  if (addons.includes("commitlint")) {
+    lines.push(
+      "- Commit messages must follow [Conventional Commits](https://www.conventionalcommits.org), for example `feat(web): add search`. The rules live in `commitlint.config.js`.",
+    );
   }
 
   return `${lines.join("\n")}\n\n`;

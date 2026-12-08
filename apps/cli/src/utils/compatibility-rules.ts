@@ -586,6 +586,12 @@ export function validateAddonsAgainstFrontends(
     );
   }
 
+  if (addons.includes("commitlint") && !addons.includes("husky") && !addons.includes("lefthook")) {
+    return validationErr(
+      "The 'commitlint' addon runs from a commit-msg hook. Add 'husky' or 'lefthook' as well.",
+    );
+  }
+
   for (const addon of addons) {
     if (addon === "none") continue;
     const compatibility = validateAddonCompatibility(addon, frontends, auth, backend, runtime);

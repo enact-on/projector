@@ -168,6 +168,7 @@ export const ADDON_COMPATIBILITY = {
   "prisma-buckets": [],
   varlock: [],
   "env-check": [],
+  commitlint: [],
   none: [],
 } as const;
 
