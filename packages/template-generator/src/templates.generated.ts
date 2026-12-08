@@ -27459,76 +27459,74 @@ export default function TodosScreen() {
 }
 `],
   ["examples/todo/server/drizzle/base/src/routers/todo.ts.hbs", `{{#if (eq api "orpc")}}
-import { eq } from "drizzle-orm";
-import z from "zod";
 import { todo } from "@{{projectName}}/db/schema/todo";
+import { eq } from "drizzle-orm";
+import { createSelectSchema } from "drizzle-orm/zod";
+import z from "zod";
+
 import { publicProcedure } from "../index";
+import { createTodoInput, deleteTodoInput, toggleTodoInput } from "../schemas/todo";
+
+// Row schema derived from the Drizzle table, used to validate what the API returns.
+const todoRow = createSelectSchema(todo);
 
 export const todoRouter = {
-  getAll: publicProcedure.handler(async ({ context }) => {
+  getAll: publicProcedure.output(z.array(todoRow)).handler(async ({ context }) => {
     return await context.db.select().from(todo);
   }),
 
-  create: publicProcedure
-    .input(z.object({ text: z.string().min(1) }))
-    .handler(async ({ input, context }) => {
-      return await context.db
-        .insert(todo)
-        .values({
-          text: input.text,
-        });
-    }),
+  create: publicProcedure.input(createTodoInput).handler(async ({ input, context }) => {
+    return await context.db.insert(todo).values({
+      text: input.text,
+    });
+  }),
 
-  toggle: publicProcedure
-    .input(z.object({ id: z.number(), completed: z.boolean() }))
-    .handler(async ({ input, context }) => {
-      return await context.db
-        .update(todo)
-        .set({ completed: input.completed })
-        .where(eq(todo.id, input.id));
-    }),
+  toggle: publicProcedure.input(toggleTodoInput).handler(async ({ input, context }) => {
+    return await context.db
+      .update(todo)
+      .set({ completed: input.completed })
+      .where(eq(todo.id, input.id));
+  }),
 
-  delete: publicProcedure
-    .input(z.object({ id: z.number() }))
-    .handler(async ({ input, context }) => {
-      return await context.db.delete(todo).where(eq(todo.id, input.id));
-    }),
+  delete: publicProcedure.input(deleteTodoInput).handler(async ({ input, context }) => {
+    return await context.db.delete(todo).where(eq(todo.id, input.id));
+  }),
 };
 {{/if}}
 
 {{#if (eq api "trpc")}}
-import z from "zod";
-import { router, publicProcedure } from "../index";
 import { todo } from "@{{projectName}}/db/schema/todo";
 import { eq } from "drizzle-orm";
+import { createSelectSchema } from "drizzle-orm/zod";
+import z from "zod";
+
+import { publicProcedure, router } from "../index";
+import { createTodoInput, deleteTodoInput, toggleTodoInput } from "../schemas/todo";
+
+// Row schema derived from the Drizzle table, used to validate what the API returns.
+const todoRow = createSelectSchema(todo);
 
 export const todoRouter = router({
-  getAll: publicProcedure.query(async ({ ctx }) => {
+  getAll: publicProcedure.output(z.array(todoRow)).query(async ({ ctx }) => {
     return await ctx.db.select().from(todo);
   }),
 
-  create: publicProcedure
-    .input(z.object({ text: z.string().min(1) }))
-    .mutation(async ({ input, ctx }) => {
-      return await ctx.db.insert(todo).values({
-        text: input.text,
-      });
-    }),
+  create: publicProcedure.input(createTodoInput).mutation(async ({ input, ctx }) => {
+    return await ctx.db.insert(todo).values({
+      text: input.text,
+    });
+  }),
 
-  toggle: publicProcedure
-    .input(z.object({ id: z.number(), completed: z.boolean() }))
-    .mutation(async ({ input, ctx }) => {
-      return await ctx.db
-        .update(todo)
-        .set({ completed: input.completed })
-        .where(eq(todo.id, input.id));
-    }),
+  toggle: publicProcedure.input(toggleTodoInput).mutation(async ({ input, ctx }) => {
+    return await ctx.db
+      .update(todo)
+      .set({ completed: input.completed })
+      .where(eq(todo.id, input.id));
+  }),
 
-  delete: publicProcedure
-    .input(z.object({ id: z.number() }))
-    .mutation(async ({ input, ctx }) => {
-      return await ctx.db.delete(todo).where(eq(todo.id, input.id));
-    }),
+  delete: publicProcedure.input(deleteTodoInput).mutation(async ({ input, ctx }) => {
+    return await ctx.db.delete(todo).where(eq(todo.id, input.id));
+  }),
 });
 {{/if}}
 `],
@@ -27557,9 +27555,9 @@ export const todo = sqliteTable("todo", {
 });
 `],
   ["examples/todo/server/mongoose/base/src/routers/todo.ts.hbs", `{{#if (eq api "orpc")}}
-import z from "zod";
 import "@{{projectName}}/db";
 import { publicProcedure } from "../index";
+import { createTodoInput, deleteTodoInput, toggleTodoInput } from "../schemas/todo";
 import { Todo } from "@{{projectName}}/db/models/todo.model";
 
 export const todoRouter = {
@@ -27569,7 +27567,7 @@ export const todoRouter = {
     }),
 
     create: publicProcedure
-        .input(z.object({ text: z.string().min(1) }))
+        .input(createTodoInput)
         .handler(async ({ input }) => {
             const newTodo = await Todo.create({ text: input.text });
             const todo = newTodo.toObject();
@@ -27577,14 +27575,14 @@ export const todoRouter = {
     }),
 
     toggle: publicProcedure
-        .input(z.object({ id: z.string(), completed: z.boolean() }))
+        .input(toggleTodoInput)
         .handler(async ({ input }) => {
             await Todo.updateOne({ id: input.id }, { completed: input.completed });
             return { success: true };
     }),
 
     delete: publicProcedure
-        .input(z.object({ id: z.string() }))
+        .input(deleteTodoInput)
         .handler(async ({ input }) => {
             await Todo.deleteOne({ id: input.id });
             return { success: true };
@@ -27594,9 +27592,9 @@ export const todoRouter = {
 {{/if}}
 
 {{#if (eq api "trpc")}}
-import z from "zod";
 import "@{{projectName}}/db";
 import { router, publicProcedure } from "../index";
+import { createTodoInput, deleteTodoInput, toggleTodoInput } from "../schemas/todo";
 import { Todo } from "@{{projectName}}/db/models/todo.model";
 
 export const todoRouter = router({
@@ -27606,7 +27604,7 @@ export const todoRouter = router({
     }),
 
     create: publicProcedure
-        .input(z.object({ text: z.string().min(1) }))
+        .input(createTodoInput)
         .mutation(async ({ input }) => {
             const newTodo = await Todo.create({ text: input.text });
         const todo = newTodo.toObject();
@@ -27614,14 +27612,14 @@ export const todoRouter = router({
     }),
 
     toggle: publicProcedure
-        .input(z.object({ id: z.string(), completed: z.boolean() }))
+        .input(toggleTodoInput)
         .mutation(async ({ input }) => {
             await Todo.updateOne({ id: input.id }, { completed: input.completed });
             return { success: true };
     }),
 
     delete: publicProcedure
-        .input(z.object({ id: z.string() }))
+        .input(deleteTodoInput)
         .mutation(async ({ input }) => {
             await Todo.deleteOne({ id: input.id });
             return { success: true };
@@ -27659,9 +27657,15 @@ export { Todo };
   ["examples/todo/server/prisma/base/src/routers/todo.ts.hbs", `{{#if (eq api "orpc")}}
 import z from "zod";
 import { publicProcedure } from "../index";
+import {
+  createTodoInput,
+  deleteTodoInput,
+  todoSchema,
+  toggleTodoInput,
+} from "../schemas/todo";
 
 export const todoRouter = {
-  getAll: publicProcedure.handler(async ({ context }) => {
+  getAll: publicProcedure.output(z.array(todoSchema)).handler(async ({ context }) => {
     return await context.db.todo.findMany({
       orderBy: {
         id: "asc",
@@ -27670,7 +27674,8 @@ export const todoRouter = {
   }),
 
   create: publicProcedure
-    .input(z.object({ text: z.string().min(1) }))
+    .input(createTodoInput)
+    .output(todoSchema)
     .handler(async ({ input, context }) => {
       return await context.db.todo.create({
         data: {
@@ -27680,11 +27685,8 @@ export const todoRouter = {
     }),
 
   toggle: publicProcedure
-    {{#if (eq database "mongodb")}}
-    .input(z.object({ id: z.string(), completed: z.boolean() }))
-    {{else}}
-    .input(z.object({ id: z.number(), completed: z.boolean() }))
-    {{/if}}
+    .input(toggleTodoInput)
+    .output(todoSchema)
     .handler(async ({ input, context }) => {
       return await context.db.todo.update({
         where: { id: input.id },
@@ -27693,11 +27695,7 @@ export const todoRouter = {
     }),
 
   delete: publicProcedure
-    {{#if (eq database "mongodb")}}
-    .input(z.object({ id: z.string() }))
-    {{else}}
-    .input(z.object({ id: z.number() }))
-    {{/if}}
+    .input(deleteTodoInput)
     .handler(async ({ input, context }) => {
       return await context.db.todo.delete({
         where: { id: input.id },
@@ -27710,9 +27708,15 @@ export const todoRouter = {
 import { TRPCError } from "@trpc/server";
 import z from "zod";
 import { publicProcedure, router } from "../index";
+import {
+  createTodoInput,
+  deleteTodoInput,
+  todoSchema,
+  toggleTodoInput,
+} from "../schemas/todo";
 
 export const todoRouter = router({
-  getAll: publicProcedure.query(async ({ ctx }) => {
+  getAll: publicProcedure.output(z.array(todoSchema)).query(async ({ ctx }) => {
     return await ctx.db.todo.findMany({
       orderBy: {
         id: "asc"
@@ -27721,7 +27725,8 @@ export const todoRouter = router({
   }),
 
   create: publicProcedure
-    .input(z.object({ text: z.string().min(1) }))
+    .input(createTodoInput)
+    .output(todoSchema)
     .mutation(async ({ input, ctx }) => {
       return await ctx.db.todo.create({
         data: {
@@ -27731,11 +27736,8 @@ export const todoRouter = router({
     }),
 
   toggle: publicProcedure
-    {{#if (eq database "mongodb")}}
-    .input(z.object({ id: z.string(), completed: z.boolean() }))
-    {{else}}
-    .input(z.object({ id: z.number(), completed: z.boolean() }))
-    {{/if}}
+    .input(toggleTodoInput)
+    .output(todoSchema)
     .mutation(async ({ input, ctx }) => {
       try {
         return await ctx.db.todo.update({
@@ -27751,11 +27753,7 @@ export const todoRouter = router({
     }),
 
   delete: publicProcedure
-    {{#if (eq database "mongodb")}}
-    .input(z.object({ id: z.string() }))
-    {{else}}
-    .input(z.object({ id: z.number() }))
-    {{/if}}
+    .input(deleteTodoInput)
     .mutation(async ({ input, ctx }) => {
       try {
         return await ctx.db.todo.delete({
@@ -27802,6 +27800,36 @@ export const todoRouter = router({
 
   @@map("todo")
 }
+`],
+  ["examples/todo/server/shared/src/schemas/todo.ts.hbs", `import z from "zod";
+
+// Client-safe Zod schemas shared by the API procedures and the web forms.
+// Keep this module free of database and server imports: frontends import it at runtime.
+
+{{#if (eq database "mongodb")}}
+export const todoIdSchema = z.string().min(1);
+{{else}}
+export const todoIdSchema = z.number().int().positive();
+{{/if}}
+
+export const todoTextSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a task.")
+  .max(500, "Keep tasks under 500 characters.");
+
+export const todoSchema = z.object({
+  id: todoIdSchema,
+  text: z.string(),
+  completed: z.boolean(),
+});
+
+export const createTodoInput = z.object({ text: todoTextSchema });
+export const toggleTodoInput = z.object({ id: todoIdSchema, completed: z.boolean() });
+export const deleteTodoInput = z.object({ id: todoIdSchema });
+
+export type Todo = z.infer<typeof todoSchema>;
+export type CreateTodoInput = z.infer<typeof createTodoInput>;
 `],
   ["examples/todo/web/astro/src/pages/todos.astro.hbs", `---
 import Layout from "../layouts/Layout.astro";
@@ -28225,6 +28253,8 @@ import { api } from "@{{projectName}}/backend/convex/_generated/api";
 import type { Id } from "@{{projectName}}/backend/convex/_generated/dataModel";
 {{else}}
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { createTodoInput } from "@{{projectName}}/api/schemas/todo";
+import { toast } from "sonner";
   {{#if (eq api "orpc")}}
 import { orpc } from "@/utils/orpc";
   {{/if}}
@@ -28308,9 +28338,13 @@ export default function TodosPage() {
 
   const handleAddTodo = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (newTodoText.trim()) {
-      createMutation.mutate({ text: newTodoText });
+    // Same schema the API validates with, so bad input never leaves the browser.
+    const parsed = createTodoInput.safeParse({ text: newTodoText });
+    if (!parsed.success) {
+      toast.error(parsed.error.issues[0]?.message ?? "Invalid task");
+      return;
     }
+    createMutation.mutate(parsed.data);
   };
 
   const handleToggleTodo = (id: TodoId, completed: boolean) => {
@@ -28479,6 +28513,8 @@ import type { Id } from "@{{projectName}}/backend/convex/_generated/dataModel";
   import { trpc } from "@/utils/trpc";
   {{/if}}
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { createTodoInput } from "@{{projectName}}/api/schemas/todo";
+import { toast } from "sonner";
 {{/if}}
 
 {{#unless (eq backend "convex")}}
@@ -28555,9 +28591,13 @@ export default function Todos() {
 
   const handleAddTodo = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (newTodoText.trim()) {
-      createMutation.mutate({ text: newTodoText });
+    // Same schema the API validates with, so bad input never leaves the browser.
+    const parsed = createTodoInput.safeParse({ text: newTodoText });
+    if (!parsed.success) {
+      toast.error(parsed.error.issues[0]?.message ?? "Invalid task");
+      return;
     }
+    createMutation.mutate(parsed.data);
   };
 
   const handleToggleTodo = (id: TodoId, completed: boolean) => {
@@ -28727,6 +28767,8 @@ import type { Id } from "@{{projectName}}/backend/convex/_generated/dataModel";
   import { trpc } from "@/utils/trpc";
   {{/if}}
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { createTodoInput } from "@{{projectName}}/api/schemas/todo";
+import { toast } from "sonner";
 {{/if}}
 
 {{#unless (eq backend "convex")}}
@@ -28807,9 +28849,13 @@ function TodosRoute() {
 
   const handleAddTodo = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (newTodoText.trim()) {
-      createMutation.mutate({ text: newTodoText });
+    // Same schema the API validates with, so bad input never leaves the browser.
+    const parsed = createTodoInput.safeParse({ text: newTodoText });
+    if (!parsed.success) {
+      toast.error(parsed.error.issues[0]?.message ?? "Invalid task");
+      return;
     }
+    createMutation.mutate(parsed.data);
   };
 
   const handleToggleTodo = (id: TodoId, completed: boolean) => {
@@ -28985,6 +29031,8 @@ import { useTRPC } from "@/utils/trpc";
 import { orpc } from "@/utils/orpc";
 {{/if}}
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { createTodoInput } from "@{{projectName}}/api/schemas/todo";
+import { toast } from "sonner";
 {{/if}}
 
 {{#unless (eq backend "convex")}}
@@ -29087,9 +29135,13 @@ function TodosRoute() {
 
   const handleAddTodo = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (newTodoText.trim()) {
-      createMutation.mutate({ text: newTodoText });
+    // Same schema the API validates with, so bad input never leaves the browser.
+    const parsed = createTodoInput.safeParse({ text: newTodoText });
+    if (!parsed.success) {
+      toast.error(parsed.error.issues[0]?.message ?? "Invalid task");
+      return;
     }
+    createMutation.mutate(parsed.data);
   };
 
   const handleToggleTodo = (id: TodoId, completed: boolean) => {
@@ -54383,4 +54435,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 896;
+export const TEMPLATE_COUNT = 897;

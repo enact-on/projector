@@ -30,6 +30,8 @@ import { useTRPC } from "@/utils/trpc";
 import { orpc } from "@/utils/orpc";
 {{/if}}
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { createTodoInput } from "@{{projectName}}/api/schemas/todo";
+import { toast } from "sonner";
 {{/if}}
 
 {{#unless (eq backend "convex")}}
@@ -132,9 +134,13 @@ function TodosRoute() {
 
   const handleAddTodo = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (newTodoText.trim()) {
-      createMutation.mutate({ text: newTodoText });
+    // Same schema the API validates with, so bad input never leaves the browser.
+    const parsed = createTodoInput.safeParse({ text: newTodoText });
+    if (!parsed.success) {
+      toast.error(parsed.error.issues[0]?.message ?? "Invalid task");
+      return;
     }
+    createMutation.mutate(parsed.data);
   };
 
   const handleToggleTodo = (id: TodoId, completed: boolean) => {

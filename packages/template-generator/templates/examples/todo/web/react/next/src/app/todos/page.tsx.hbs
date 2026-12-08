@@ -19,6 +19,8 @@ import { api } from "@{{projectName}}/backend/convex/_generated/api";
 import type { Id } from "@{{projectName}}/backend/convex/_generated/dataModel";
 {{else}}
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { createTodoInput } from "@{{projectName}}/api/schemas/todo";
+import { toast } from "sonner";
   {{#if (eq api "orpc")}}
 import { orpc } from "@/utils/orpc";
   {{/if}}
@@ -102,9 +104,13 @@ export default function TodosPage() {
 
   const handleAddTodo = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (newTodoText.trim()) {
-      createMutation.mutate({ text: newTodoText });
+    // Same schema the API validates with, so bad input never leaves the browser.
+    const parsed = createTodoInput.safeParse({ text: newTodoText });
+    if (!parsed.success) {
+      toast.error(parsed.error.issues[0]?.message ?? "Invalid task");
+      return;
     }
+    createMutation.mutate(parsed.data);
   };
 
   const handleToggleTodo = (id: TodoId, completed: boolean) => {

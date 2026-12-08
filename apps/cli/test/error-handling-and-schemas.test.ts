@@ -98,3 +98,50 @@ describe("error boundaries", () => {
     expect(index).toContain("Internal Server Error");
   });
 });
+
+describe("shared zod schemas", () => {
+  const todoStack = {
+    frontend: ["tanstack-router"],
+    api: "orpc",
+    database: "sqlite",
+    orm: "drizzle",
+    examples: ["todo"],
+  } satisfies Partial<CreateOptions>;
+
+  it("emits client-safe todo schemas without database imports", async () => {
+    const files = await generate(todoStack);
+    const schemas = file(files, "packages/api/src/schemas/todo.ts");
+    expect(schemas).toContain("export const createTodoInput");
+    expect(schemas).not.toMatch(/drizzle|\/db/);
+  });
+
+  it("validates drizzle router inputs with the shared schemas and outputs with the table schema", async () => {
+    const files = await generate(todoStack);
+    const router = file(files, "packages/api/src/routers/todo.ts");
+    expect(router).toContain('from "../schemas/todo"');
+    expect(router).toContain('import { createSelectSchema } from "drizzle-orm/zod"');
+    expect(router).toContain(".output(z.array(todoRow))");
+  });
+
+  it("uses string ids for MongoDB", async () => {
+    const files = await generate({ ...todoStack, database: "mongodb", orm: "prisma" });
+    expect(file(files, "packages/api/src/schemas/todo.ts")).toContain("todoIdSchema = z.string()");
+    expect(file(files, "packages/api/src/routers/todo.ts")).toContain(".output(todoSchema)");
+  });
+
+  it("validates the web todo form with the API's schema", async () => {
+    for (const frontend of ["tanstack-router", "react-router", "next", "tanstack-start"] as const) {
+      const self = frontend === "next" || frontend === "tanstack-start";
+      const files = await generate({
+        ...todoStack,
+        frontend: [frontend],
+        backend: self ? "self" : "hono",
+        runtime: self ? "none" : "bun",
+      });
+      const page = [...files].find(
+        ([path]) => path.startsWith("apps/web/src/") && /todos(\/page)?\.tsx$/.test(path),
+      );
+      expect(page?.[1]).toContain("createTodoInput.safeParse");
+    }
+  });
+});
