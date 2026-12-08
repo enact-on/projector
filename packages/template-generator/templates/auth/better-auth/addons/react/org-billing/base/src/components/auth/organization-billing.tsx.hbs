@@ -1,0 +1,122 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { authClient } from "@/lib/auth-client";
+import { PLANS, type PlanName } from "@/lib/plans";
+
+type ActiveSubscription = {
+  plan: string;
+  status: string;
+  periodEnd?: Date | string | null;
+  cancelAtPeriodEnd?: boolean | null;
+};
+
+const ACTIVE_STATUSES = ["active", "trialing"];
+
+/** The organization's Stripe plan. Owners and admins upgrade or open the billing portal. */
+export function OrganizationBilling({
+  organizationId,
+  canManage,
+}: {
+  organizationId: string;
+  canManage: boolean;
+}) {
+  const [subscription, setSubscription] = useState<ActiveSubscription | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    authClient.subscription
+      .list({ query: { referenceId: organizationId, customerType: "organization" } })
+      .then(({ data }) => {
+        if (cancelled) return;
+        setSubscription(
+          data?.find((item) => ACTIVE_STATUSES.includes(item.status)) ?? null,
+        );
+        setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [organizationId]);
+
+  const currentPlan: PlanName =
+    (PLANS.find((plan) => plan.name === subscription?.plan)?.name as PlanName | undefined) ??
+    "free";
+
+  const upgrade = async (plan: PlanName) => {
+    setPending(true);
+    const returnUrl = `${window.location.origin}/organization`;
+    const { error } = await authClient.subscription.upgrade({
+      plan,
+      referenceId: organizationId,
+      customerType: "organization",
+      successUrl: returnUrl,
+      cancelUrl: returnUrl,
+    });
+    setPending(false);
+    if (error) toast.error(error.message || "Could not start checkout");
+  };
+
+  const openPortal = async () => {
+    setPending(true);
+    const { error } = await authClient.subscription.billingPortal({
+      referenceId: organizationId,
+      customerType: "organization",
+      returnUrl: `${window.location.origin}/organization`,
+    });
+    setPending(false);
+    if (error) toast.error(error.message || "Could not open the billing portal");
+  };
+
+  return (
+    <section className="space-y-3 border p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-semibold">Plan</h2>
+          <p className="text-muted-foreground text-sm">
+            {loading
+              ? "Loading plan..."
+              : subscription?.cancelAtPeriodEnd && subscription.periodEnd
+                ? `Cancels on ${new Date(subscription.periodEnd).toLocaleDateString()}`
+                : "Plans apply to everyone in this organization."}
+          </p>
+        </div>
+        {canManage && subscription ? (
+          <Button variant="outline" disabled={pending} onClick={openPortal}>
+            Manage billing
+          </Button>
+        ) : null}
+      </div>
+      <div className="grid gap-2 sm:grid-cols-3">
+        {PLANS.map((plan) => {
+          const isCurrent = plan.name === currentPlan;
+          return (
+            <div key={plan.name} className={`space-y-1 border p-3 ${isCurrent ? "border-primary" : ""}`}>
+              <p className="font-medium">
+                {plan.label} {isCurrent ? <span className="text-muted-foreground text-xs">(current)</span> : null}
+              </p>
+              <p className="text-sm">{plan.price}</p>
+              <p className="text-muted-foreground text-xs">
+                {plan.description}. Up to {plan.members} members.
+              </p>
+              {canManage && !subscription && plan.name !== "free" ? (
+                <Button size="sm" className="mt-2" disabled={pending || loading} onClick={() => upgrade(plan.name)}>
+                  Upgrade
+                </Button>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+      {!canManage ? (
+        <p className="text-muted-foreground text-xs">Ask an owner or admin to change the plan.</p>
+      ) : null}
+    </section>
+  );
+}

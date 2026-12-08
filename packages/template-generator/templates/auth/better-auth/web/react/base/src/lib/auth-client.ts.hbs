@@ -20,6 +20,28 @@ import { chargebeeClient } from "@chargebee/better-auth/client";
 {{#if (eq payments "commet")}}
 import { commetClient } from "@commet/better-auth/client";
 {{/if}}
+{{#if (or (includes addons "auth-organization") (includes addons "auth-admin") (includes addons "auth-two-factor") (includes addons "auth-magic-link") (includes addons "auth-email-otp"))}}
+import {
+{{#if (includes addons "auth-admin")}}
+	adminClient,
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+	emailOTPClient,
+{{/if}}
+{{#if (includes addons "auth-magic-link")}}
+	magicLinkClient,
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+	organizationClient,
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+	twoFactorClient,
+{{/if}}
+} from "better-auth/client/plugins";
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+import { passkeyClient } from "@better-auth/passkey/client";
+{{/if}}
 {{#unless (eq backend "self")}}
 {{#unless (includes frontend "next")}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
@@ -39,22 +61,46 @@ export const authClient = createAuthClient({
   baseURL: {{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_SERVER_URL!{{else}}ENV.VITE_SERVER_URL{{/if}},
 {{/if}}
 {{/unless}}
+	plugins: [
 {{#if (eq payments "polar")}}
-	plugins: [polarClient()]
+		polarClient(),
 {{/if}}
 {{#if (eq payments "stripe")}}
-	plugins: [stripeClient({ subscription: true })]
+		stripeClient({ subscription: true }),
 {{/if}}
 {{#if (eq payments "dodo")}}
-	plugins: [dodopaymentsClient()]
+		dodopaymentsClient(),
 {{/if}}
 {{#if (eq payments "creem")}}
-	plugins: [creemClient()]
+		creemClient(),
 {{/if}}
 {{#if (eq payments "chargebee")}}
-	plugins: [chargebeeClient({ subscription: true })]
+		chargebeeClient({ subscription: true }),
 {{/if}}
 {{#if (eq payments "commet")}}
-	plugins: [commetClient()]
+		commetClient(),
 {{/if}}
+{{#if (includes addons "auth-organization")}}
+		organizationClient(),
+{{/if}}
+{{#if (includes addons "auth-admin")}}
+		adminClient(),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+		twoFactorClient({
+			onTwoFactorRedirect() {
+				window.location.href = "/two-factor";
+			},
+		}),
+{{/if}}
+{{#if (includes addons "auth-passkey")}}
+		passkeyClient(),
+{{/if}}
+{{#if (includes addons "auth-magic-link")}}
+		magicLinkClient(),
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+		emailOTPClient(),
+{{/if}}
+	],
 });

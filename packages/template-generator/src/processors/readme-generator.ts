@@ -1,4 +1,6 @@
 import {
+  AUTH_EMAIL_ADDONS,
+  BETTER_AUTH_PLUGIN_ADDONS,
   I18N_LIBRARY_META,
   getI18nIntegrations,
   getLocalD1Owner,
@@ -280,6 +282,7 @@ ${
     ? "\n## PWA Support with React Router\n\nVerify PWA behavior with a production build on HTTPS or localhost. Offline navigation shows a precached fallback page; server-rendered pages require a connection. Authenticated HTML and API responses are not runtime-cached.\n"
     : ""
 }
+${generateBetterAuthAddonsSection(options)}
 ${generateDeploymentCommands(
   packageManagerRunCmd,
   webDeploy,
@@ -722,6 +725,18 @@ function generateFeaturesList(
     "vite-plus":
       "- **Vite+** - Unified Vite toolchain, workspace task runner, linting, and formatting",
     turnstile: "- **Cloudflare Turnstile** - CAPTCHA on Better Auth sign-in/sign-up",
+    recaptcha:
+      "- **Google reCAPTCHA** - CAPTCHA on Better Auth sign-in, sign-up, and password reset",
+    "auth-organization":
+      "- **Organizations** - Multi-tenant teams with roles, invitations, and per-plan limits",
+    "auth-admin": "- **Admin** - User roles, bans, and impersonation",
+    "auth-two-factor":
+      "- **Two-factor authentication** - TOTP authenticator apps with backup codes",
+    "auth-passkey": "- **Passkeys** - WebAuthn sign-in",
+    "auth-magic-link": "- **Magic links** - Passwordless sign-in by email",
+    "auth-email-otp": "- **Email OTP** - One-time sign-in codes by email",
+    "auth-social": "- **Social sign-in** - Google and GitHub OAuth",
+    "auth-emails": "- **Auth emails** - Email verification and password reset",
   } satisfies Record<string, string>;
 
   for (const addon of addons) {
@@ -1282,4 +1297,68 @@ function getVercelScriptNames(
     deployProd: `${deploy}:prod`,
     deployCheck: "deploy:check",
   };
+}
+
+/** Setup notes for the Better Auth plugin addons (auth-*, recaptcha). */
+function generateBetterAuthAddonsSection(config: ProjectConfig): string {
+  const { addons, payments } = config;
+  if (config.auth !== "better-auth") return "";
+  const has = (addon: ProjectConfig["addons"][number]) => addons.includes(addon);
+  const sendsEmail = AUTH_EMAIL_ADDONS.some((addon) => addons.includes(addon));
+  const hasPluginAddon = BETTER_AUTH_PLUGIN_ADDONS.some((addon) => addons.includes(addon));
+  if (!sendsEmail && !hasPluginAddon && !has("recaptcha")) {
+    return "";
+  }
+
+  const lines = ["## Authentication", ""];
+  lines.push(
+    "Better Auth rate-limits auth endpoints in production and stores counters in the `rateLimit` table. Run your database migration after generating the project so the auth tables exist.",
+    "",
+  );
+  if (sendsEmail) {
+    lines.push(
+      config.emailDeploy === "ses"
+        ? "Auth emails (verification, password reset, magic links, codes, invitations) send through Amazon SES when `EMAIL_FROM` is set, otherwise through Resend when `RESEND_API_KEY` is set."
+        : "Auth emails (verification, password reset, magic links, codes, invitations) send through Resend when `RESEND_API_KEY` is set; `EMAIL_FROM` sets the sender (Resend's test sender otherwise).",
+      "In development without a provider, emails are printed to the server console so you can open their links; production throws instead of dropping them.",
+      "",
+    );
+  }
+  if (has("recaptcha")) {
+    lines.push(
+      "`RECAPTCHA_SECRET_KEY` and the public `RECAPTCHA_SITE_KEY` default to Google's reCAPTCHA v2 test keys, which always pass. Replace both with keys for your domain before deploying.",
+      "",
+    );
+  }
+  if (has("auth-social")) {
+    lines.push(
+      "Set `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` and `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` to enable each provider. Use `<server URL>/api/auth/callback/<provider>` as the OAuth redirect URL.",
+      "",
+    );
+  }
+  if (has("auth-admin")) {
+    lines.push(
+      "Accounts whose email is listed in `ADMIN_EMAILS` (comma-separated) get the admin role when they sign up. Admins manage users at `/admin`.",
+      "",
+    );
+  }
+  if (has("auth-organization")) {
+    lines.push(
+      "Users create and switch organizations at `/organization`; invitations link to `/accept-invitation/<id>` and expire after 7 days.",
+      "",
+    );
+    if (payments === "stripe") {
+      lines.push(
+        "Subscriptions belong to organizations. Create Stripe prices for the Pro and Team plans and set `STRIPE_PRO_PRICE_ID` and `STRIPE_TEAM_PRICE_ID`; only owners and admins can change the plan. Member limits per plan live in `packages/auth/src/plans.ts`, and display prices in `apps/web/src/lib/plans.ts`.",
+        "",
+      );
+    }
+  }
+  if (has("auth-passkey")) {
+    lines.push(
+      "Passkeys are bound to the web app's hostname, so register them again after changing domains.",
+      "",
+    );
+  }
+  return `${lines.join("\n")}\n`;
 }

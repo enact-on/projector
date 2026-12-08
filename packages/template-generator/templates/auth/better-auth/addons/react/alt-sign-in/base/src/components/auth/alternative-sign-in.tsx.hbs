@@ -1,0 +1,172 @@
+"use client";
+
+{{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp") (includes addons "auth-passkey"))}}
+import { useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+{{/if}}
+{{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp"))}}
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+{{/if}}
+{{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp") (includes addons "auth-passkey"))}}
+import { authClient } from "@/lib/auth-client";
+{{/if}}
+{{#if (includes addons "auth-social")}}
+import { SocialSignIn } from "./social-sign-in";
+{{/if}}
+
+{{#if (includes addons "auth-passkey")}}
+function PasskeySignIn() {
+  const [pending, setPending] = useState(false);
+
+  const signIn = async () => {
+    setPending(true);
+    const result = await authClient.signIn.passkey();
+    if (result?.error) {
+      toast.error(result.error.message || "Passkey sign-in failed");
+      setPending(false);
+      return;
+    }
+    window.location.assign("/dashboard");
+  };
+
+  return (
+    <Button type="button" variant="outline" className="w-full" disabled={pending} onClick={signIn}>
+      {pending ? "Waiting for passkey..." : "Sign in with a passkey"}
+    </Button>
+  );
+}
+{{/if}}
+
+{{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp"))}}
+function PasswordlessSignIn() {
+  const [email, setEmail] = useState("");
+  const [pending, setPending] = useState(false);
+{{#if (includes addons "auth-magic-link")}}
+  const [linkSent, setLinkSent] = useState(false);
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+  const [codeSent, setCodeSent] = useState(false);
+  const [code, setCode] = useState("");
+{{/if}}
+
+{{#if (includes addons "auth-magic-link")}}
+  const sendLink = async () => {
+    setPending(true);
+    const { error } = await authClient.signIn.magicLink({
+      email,
+      callbackURL: `${window.location.origin}/dashboard`,
+      errorCallbackURL: `${window.location.origin}/login`,
+    });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Could not send the sign-in link");
+      return;
+    }
+    setLinkSent(true);
+    toast.success("Check your inbox for a sign-in link");
+  };
+{{/if}}
+
+{{#if (includes addons "auth-email-otp")}}
+  const sendCode = async () => {
+    setPending(true);
+    const { error } = await authClient.emailOtp.sendVerificationOtp({ email, type: "sign-in" });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Could not send the code");
+      return;
+    }
+    setCodeSent(true);
+    toast.success("We emailed you a 6-digit code");
+  };
+
+  const verifyCode = async () => {
+    setPending(true);
+    const { error } = await authClient.signIn.emailOtp({ email, otp: code });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Invalid or expired code");
+      return;
+    }
+    window.location.assign("/dashboard");
+  };
+{{/if}}
+
+{{#if (includes addons "auth-magic-link")}}
+  if (linkSent) {
+    return (
+      <p className="text-muted-foreground text-center text-sm">
+        We sent a sign-in link to {email}. It expires in 10 minutes.
+      </p>
+    );
+  }
+{{/if}}
+
+  return (
+    <div className="space-y-2">
+      <Label htmlFor="passwordless-email">Sign in without a password</Label>
+      <Input
+        id="passwordless-email"
+        type="email"
+        placeholder="you@example.com"
+        value={email}
+        onChange={(event) => setEmail(event.target.value)}
+      />
+{{#if (includes addons "auth-email-otp")}}
+      {codeSent ? (
+        <div className="space-y-2">
+          <Input
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="6-digit code"
+            maxLength={6}
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+          />
+          <Button
+            type="button"
+            className="w-full"
+            disabled={pending || code.length !== 6}
+            onClick={verifyCode}
+          >
+            Verify code
+          </Button>
+        </div>
+      ) : null}
+{{/if}}
+      <div className="grid grid-cols-{{#if (and (includes addons "auth-magic-link") (includes addons "auth-email-otp"))}}2{{else}}1{{/if}} gap-2">
+{{#if (includes addons "auth-magic-link")}}
+        <Button type="button" variant="outline" disabled={pending || !email} onClick={sendLink}>
+          Email me a link
+        </Button>
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+        <Button type="button" variant="outline" disabled={pending || !email} onClick={sendCode}>
+          {codeSent ? "Resend code" : "Email me a code"}
+        </Button>
+{{/if}}
+      </div>
+    </div>
+  );
+}
+{{/if}}
+
+/** Sign-in methods besides email and password, shown under the sign-in form. */
+export function AlternativeSignIn() {
+  return (
+    <div className="mt-6 space-y-4">
+{{#if (includes addons "auth-passkey")}}
+      <PasskeySignIn />
+{{/if}}
+{{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp"))}}
+      <PasswordlessSignIn />
+{{/if}}
+{{#if (includes addons "auth-social")}}
+      <SocialSignIn />
+{{/if}}
+    </div>
+  );
+}

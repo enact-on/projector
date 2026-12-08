@@ -1,0 +1,51 @@
+"use client";
+
+import { useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { authClient } from "@/lib/auth-client";
+
+const PROVIDERS = [
+  { id: "google", label: "Google" },
+  { id: "github", label: "GitHub" },
+] as const;
+
+type Provider = (typeof PROVIDERS)[number]["id"];
+
+/** Google and GitHub sign-in. A provider stays unavailable until its client ID and secret are set. */
+export function SocialSignIn() {
+  const [pending, setPending] = useState<Provider | null>(null);
+
+  const signIn = async (provider: Provider) => {
+    setPending(provider);
+    const { error } = await authClient.signIn.social({
+      provider,
+      callbackURL: `${window.location.origin}/dashboard`,
+      errorCallbackURL: `${window.location.origin}/login`,
+    });
+    if (error) {
+      toast.error(error.message || `${provider} sign-in is not configured`);
+      setPending(null);
+    }
+  };
+
+  return (
+    <div className="mt-6 space-y-2">
+      <p className="text-muted-foreground text-center text-xs uppercase">Or continue with</p>
+      <div className="grid grid-cols-2 gap-2">
+        {PROVIDERS.map((provider) => (
+          <Button
+            key={provider.id}
+            type="button"
+            variant="outline"
+            disabled={pending !== null}
+            onClick={() => signIn(provider.id)}
+          >
+            {pending === provider.id ? "Redirecting..." : provider.label}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}

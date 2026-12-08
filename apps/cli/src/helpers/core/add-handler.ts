@@ -37,7 +37,11 @@ import type {
 } from "../../types";
 import { I18N_LIBRARY_META, I18nOptionsSchema } from "../../types";
 import { updateBtsConfig } from "../../utils/bts-config";
-import { TASK_RUNNER_ADDONS, validateAddonsAgainstConfig } from "../../utils/compatibility-rules";
+import {
+  TASK_RUNNER_ADDONS,
+  isBetterAuthPluginAddon,
+  validateAddonsAgainstConfig,
+} from "../../utils/compatibility-rules";
 import { isSilent, resolveInvocationMode, runWithContextAsync } from "../../utils/context";
 import { errorClass, failureStage, reportDiagnostic, scrubReason } from "../../utils/diagnostics";
 import { formatConfigValue } from "../../utils/display-config";
@@ -499,6 +503,17 @@ async function addHandlerInternal(
       new CLIError({
         message:
           "The turnstile addon must be selected during project creation because it configures Alchemy infrastructure and deployment bindings.",
+      }),
+    );
+  }
+
+  const creationOnlyAuthAddons = addonsToAdd.filter(
+    (addon) => addon === "recaptcha" || isBetterAuthPluginAddon(addon),
+  );
+  if (creationOnlyAuthAddons.length > 0) {
+    return Result.err(
+      new CLIError({
+        message: `The ${creationOnlyAuthAddons.join(", ")} addon${creationOnlyAuthAddons.length > 1 ? "s" : ""} must be selected during project creation because they change the Better Auth config, database schema, and auth screens together.`,
       }),
     );
   }

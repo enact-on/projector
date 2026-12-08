@@ -5,7 +5,11 @@ import type {
   I18nConfigInput,
   ProjectConfig,
 } from "@better-t-stack/types";
-import { validateI18nCompatibility } from "@better-t-stack/types";
+import {
+  BETTER_AUTH_PLUGIN_ADDONS,
+  CAPTCHA_ADDONS,
+  validateI18nCompatibility,
+} from "@better-t-stack/types";
 import { Result } from "better-result";
 
 import { VirtualFileSystem } from "../core/virtual-fs";
@@ -155,8 +159,11 @@ function appendCommand(existing: string | undefined, command: string): string {
   return [existing, command].filter((part): part is string => Boolean(part)).join(" && ");
 }
 
-/** Addons that only render into a web app, such as the Turnstile widget. */
-const WEB_ONLY_ADDONS: readonly string[] = ["turnstile"];
+/**
+ * Addons whose app-level output is web UI: captcha widgets and the Better Auth plugin pages.
+ * Their server side lives in shared packages such as packages/auth.
+ */
+const WEB_ONLY_ADDONS: readonly string[] = [...CAPTCHA_ADDONS, ...BETTER_AUTH_PLUGIN_ADDONS];
 
 /**
  * A backend or mobile plan has no web frontend: nothing to deploy as a web app,

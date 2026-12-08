@@ -368,7 +368,11 @@ function patchBetterAuthFile(
       betterAuthPluginSnippet(config),
     );
     if (!withPlugin) return undefined;
-    return insertAfterOnce(withPlugin, "  return betterAuth({", betterAuthUserSnippet());
+    // The organization addon keeps the instance in `const auth` to read its adapter later.
+    return (
+      insertAfterOnce(withPlugin, "  return betterAuth({", betterAuthUserSnippet()) ??
+      insertAfterOnce(withPlugin, "  const auth = betterAuth({", betterAuthUserSnippet())
+    );
   });
 }
 

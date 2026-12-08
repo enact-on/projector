@@ -26,6 +26,7 @@ import {
   PORTLESS_BLOCKED_ADDONS,
   supportsPortlessMode,
   validateTurnstileCompatibility,
+  validateBetterAuthPluginDatabase,
 } from "@better-t-stack/types";
 export {
   TASK_RUNNER_ADDONS,
@@ -42,6 +43,10 @@ export {
   supportsPrismaWebDeploy,
   validateAddonCompatibility,
   validateTurnstileCompatibility,
+  validateBetterAuthPluginDatabase,
+  CAPTCHA_ADDONS,
+  BETTER_AUTH_PLUGIN_ADDONS,
+  isBetterAuthPluginAddon,
   type AddonCompatibility,
 } from "@better-t-stack/types";
 import { Result } from "better-result";
@@ -614,6 +619,11 @@ export function validateAddonsAgainstConfig(
       backend: config.backend,
     });
     if (!turnstile.isCompatible) return validationErr(turnstile.reason);
+  }
+
+  for (const addon of addons) {
+    const database = validateBetterAuthPluginDatabase(addon, config);
+    if (!database.isCompatible) return validationErr(database.reason);
   }
 
   const cloudflareResult = validateCloudflareWebDeployKnownIssues(config);

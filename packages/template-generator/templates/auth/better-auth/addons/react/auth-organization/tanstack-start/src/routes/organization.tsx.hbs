@@ -1,0 +1,7 @@
+import { createFileRoute } from "@tanstack/react-router";
+
+import { OrganizationSettings } from "@/components/auth/organization-settings";
+
+export const Route = createFileRoute("/organization")({
+  component: OrganizationSettings,
+});

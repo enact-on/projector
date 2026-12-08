@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TASK_RUNNER_ADDONS, OBSERVABILITY_ADDONS } from "./compatibility";
+import { TASK_RUNNER_ADDONS, OBSERVABILITY_ADDONS, CAPTCHA_ADDONS } from "./compatibility";
 import { ALL_PAYMENT_IDS } from "./payment-providers";
 
 export const DatabaseSchema = z
@@ -61,6 +61,15 @@ export const AddonsSchema = z
     "evlog",
     "axiom",
     "turnstile",
+    "recaptcha",
+    "auth-organization",
+    "auth-admin",
+    "auth-two-factor",
+    "auth-passkey",
+    "auth-magic-link",
+    "auth-email-otp",
+    "auth-social",
+    "auth-emails",
     "cloudflare-durable-objects",
     "cloudflare-containers",
     "cloudflare-sandboxes",
@@ -111,6 +120,14 @@ const AddonsListSchema = z.array(AddonsSchema).superRefine((addons, ctx) => {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: "`evlog` and `axiom` cannot be used together because Axiom includes evlog",
+    });
+  }
+
+  const captchaAddons = addons.filter((addon) => CAPTCHA_ADDONS.includes(addon));
+  if (captchaAddons.length > 1) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "`turnstile` and `recaptcha` cannot be used together; choose one captcha provider",
     });
   }
 

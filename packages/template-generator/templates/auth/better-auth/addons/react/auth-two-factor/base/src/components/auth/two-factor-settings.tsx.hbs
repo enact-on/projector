@@ -1,0 +1,137 @@
+"use client";
+
+import { useState } from "react";
+import QRCode from "react-qr-code";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { authClient } from "@/lib/auth-client";
+
+type Enrollment = { totpURI: string; backupCodes: string[] };
+
+/** Enables TOTP two-factor authentication, shows backup codes, and turns it off again. */
+export function TwoFactorSettings({ enabled }: { enabled: boolean }) {
+  const [password, setPassword] = useState("");
+  const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
+  const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
+  const [code, setCode] = useState("");
+  const [pending, setPending] = useState(false);
+
+  const run = async (action: () => Promise<{ error: { message?: string } | null }>) => {
+    setPending(true);
+    const { error } = await action();
+    setPending(false);
+    if (error) toast.error(error.message || "Something went wrong");
+    return !error;
+  };
+
+  const startEnrollment = () =>
+    run(async () => {
+      const { data, error } = await authClient.twoFactor.enable({ password });
+      if (data && "totpURI" in data) setEnrollment(data);
+      return { error };
+    });
+
+  const confirmEnrollment = () =>
+    run(async () => {
+      const { error } = await authClient.twoFactor.verifyTotp({ code: code.trim() });
+      if (!error) {
+        toast.success("Two-factor authentication is on");
+        window.location.reload();
+      }
+      return { error };
+    });
+
+  const disable = () =>
+    run(async () => {
+      const { error } = await authClient.twoFactor.disable({ password });
+      if (!error) {
+        toast.success("Two-factor authentication is off");
+        window.location.reload();
+      }
+      return { error };
+    });
+
+  const regenerateBackupCodes = () =>
+    run(async () => {
+      const { data, error } = await authClient.twoFactor.generateBackupCodes({ password });
+      if (data) setBackupCodes(data.backupCodes);
+      return { error };
+    });
+
+  const codes = enrollment?.backupCodes ?? backupCodes;
+
+  return (
+    <section className="space-y-4 border p-4">
+      <div>
+        <h2 className="font-semibold">Two-factor authentication</h2>
+        <p className="text-muted-foreground text-sm">
+          {enabled
+            ? "Sign-in asks for a code from your authenticator app."
+            : "Protect your account with an authenticator app such as 1Password or Google Authenticator."}
+        </p>
+      </div>
+
+      {enrollment ? (
+        <div className="space-y-3">
+          <p className="text-sm">Scan this QR code with your authenticator app, then enter the code it shows.</p>
+          <div className="w-fit bg-white p-3">
+            <QRCode value={enrollment.totpURI} size={160} />
+          </div>
+          <Input
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="6-digit code"
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+          />
+          <Button disabled={pending || code.trim().length !== 6} onClick={confirmEnrollment}>
+            Confirm and turn on
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <Label htmlFor="two-factor-password">Confirm your password</Label>
+          <Input
+            id="two-factor-password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+          <div className="flex flex-wrap gap-2">
+            {enabled ? (
+              <>
+                <Button variant="outline" disabled={pending || !password} onClick={regenerateBackupCodes}>
+                  New backup codes
+                </Button>
+                <Button variant="destructive" disabled={pending || !password} onClick={disable}>
+                  Turn off
+                </Button>
+              </>
+            ) : (
+              <Button disabled={pending || !password} onClick={startEnrollment}>
+                Set up two-factor
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {codes ? (
+        <div className="space-y-2">
+          <p className="text-sm font-medium">
+            Backup codes. Store them somewhere safe; each one works once if you lose your device.
+          </p>
+          <ul className="grid grid-cols-2 gap-1 font-mono text-sm">
+            {codes.map((backupCode) => (
+              <li key={backupCode}>{backupCode}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
+  );
+}

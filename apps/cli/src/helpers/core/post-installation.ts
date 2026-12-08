@@ -1,4 +1,5 @@
 import {
+  AUTH_EMAIL_ADDONS,
   getPaymentProvider,
   isPaymentProvider,
   type PaymentProviderId,
@@ -170,6 +171,8 @@ export async function displayPostInstallInstructions(
     config.auth === "better-auth" && isPaymentProvider(config.payments)
       ? getPaymentsInstructions(config.payments, backend, packageManager, runCmd)
       : "";
+  const betterAuthAddonInstructions =
+    config.auth === "better-auth" && !isConvex ? getBetterAuthAddonInstructions(config) : "";
   const i18nInstructions = getI18nInstructions(runCmd, config);
 
   const bunWebNativeWarning =
@@ -309,6 +312,7 @@ export async function displayPostInstallInstructions(
   if (clerkInstructions) output += `\n${clerkInstructions.trim()}\n`;
   if (betterAuthConvexInstructions) output += `\n${betterAuthConvexInstructions.trim()}\n`;
   if (paymentsInstructions) output += `\n${paymentsInstructions.trim()}\n`;
+  if (betterAuthAddonInstructions) output += `\n${betterAuthAddonInstructions.trim()}\n`;
   if (i18nInstructions) output += `\n${i18nInstructions.trim()}\n`;
   // Deploy steps come last so env sync happens after auth/payment keys exist
   if (alchemyDeployInstructions) output += `\n${alchemyDeployInstructions.trim()}\n`;
@@ -809,6 +813,39 @@ function getPaymentsInstructions(
   }
 
   return lines.join("\n");
+}
+
+function getBetterAuthAddonInstructions(config: ProjectConfig) {
+  const { addons, backend } = config;
+  const envPath = backend === "self" ? "apps/web/.env" : "apps/server/.env";
+  const lines: string[] = [];
+  const bullet = (text: string) => lines.push(`${pc.cyan("•")} ${text}`);
+
+  if (addons.includes("recaptcha")) {
+    bullet(
+      `reCAPTCHA uses Google's test keys; set real keys in ${pc.white(envPath)} before deploying`,
+    );
+  }
+  if (AUTH_EMAIL_ADDONS.some((addon) => addons.includes(addon))) {
+    bullet(
+      `Set ${pc.white("RESEND_API_KEY")} to send auth emails; until then they print to the server console in development`,
+    );
+  }
+  if (addons.includes("auth-social")) {
+    bullet(
+      `Set ${pc.white("GOOGLE_*")} and ${pc.white("GITHUB_*")} OAuth credentials to enable social sign-in`,
+    );
+  }
+  if (addons.includes("auth-admin")) {
+    bullet(`List admin emails in ${pc.white("ADMIN_EMAILS")} before those accounts sign up`);
+  }
+  if (addons.includes("auth-organization") && config.payments === "stripe") {
+    bullet(
+      `Set ${pc.white("STRIPE_PRO_PRICE_ID")} and ${pc.white("STRIPE_TEAM_PRICE_ID")} for organization plans`,
+    );
+  }
+
+  return lines.length > 0 ? [pc.bold("Better Auth Setup:"), ...lines].join("\n") : "";
 }
 
 function getPolarInstructions(backend: Backend, packageManager: string) {

@@ -27,6 +27,41 @@ export const TASK_RUNNER_ADDONS: readonly Addons[] = ["turborepo", "nx", "vite-p
 export const OBSERVABILITY_ADDONS: readonly Addons[] = ["evlog", "axiom"];
 export const STATIC_DESKTOP_ADDONS: readonly Addons[] = ["tauri", "electrobun"];
 export const TURNSTILE_BACKENDS: readonly Backend[] = ["self", "hono"];
+/** Captcha providers for Better Auth's captcha plugin; only one can be active. */
+export const CAPTCHA_ADDONS: readonly Addons[] = ["turnstile", "recaptcha"];
+/**
+ * Better Auth plugin addons. Each wires a server plugin, its client plugin, the database schema it
+ * needs, and the React screens that drive it.
+ */
+export const BETTER_AUTH_PLUGIN_ADDONS = [
+  "auth-organization",
+  "auth-admin",
+  "auth-two-factor",
+  "auth-passkey",
+  "auth-magic-link",
+  "auth-email-otp",
+  "auth-social",
+  "auth-emails",
+] as const satisfies readonly Addons[];
+export type BetterAuthPluginAddon = (typeof BETTER_AUTH_PLUGIN_ADDONS)[number];
+/** Addons that send auth email (links or codes) through the generated `sendAuthEmail` helper. */
+export const AUTH_EMAIL_ADDONS: readonly Addons[] = [
+  "auth-organization",
+  "auth-magic-link",
+  "auth-email-otp",
+  "auth-emails",
+];
+/** Web frontends whose generated screens cover the Better Auth plugin addons and reCAPTCHA. */
+export const BETTER_AUTH_PLUGIN_FRONTENDS = [
+  "next",
+  "tanstack-router",
+  "tanstack-start",
+  "react-router",
+] as const satisfies readonly Frontend[];
+
+export function isBetterAuthPluginAddon(addon: Addons): addon is BetterAuthPluginAddon {
+  return BETTER_AUTH_PLUGIN_ADDONS.some((value) => value === addon);
+}
 const TURNSTILE_NATIVE_FRONTENDS: readonly Frontend[] = [
   "native-bare",
   "native-uniwind",
@@ -117,6 +152,15 @@ export const ADDON_COMPATIBILITY = {
   evlog: [],
   axiom: [],
   turnstile: [],
+  recaptcha: BETTER_AUTH_PLUGIN_FRONTENDS,
+  "auth-organization": BETTER_AUTH_PLUGIN_FRONTENDS,
+  "auth-admin": BETTER_AUTH_PLUGIN_FRONTENDS,
+  "auth-two-factor": BETTER_AUTH_PLUGIN_FRONTENDS,
+  "auth-passkey": BETTER_AUTH_PLUGIN_FRONTENDS,
+  "auth-magic-link": BETTER_AUTH_PLUGIN_FRONTENDS,
+  "auth-email-otp": BETTER_AUTH_PLUGIN_FRONTENDS,
+  "auth-social": BETTER_AUTH_PLUGIN_FRONTENDS,
+  "auth-emails": BETTER_AUTH_PLUGIN_FRONTENDS,
   "cloudflare-durable-objects": [],
   "cloudflare-containers": [],
   "cloudflare-sandboxes": [],
@@ -314,6 +358,21 @@ export function validateAddonCompatibility(
     }
   }
 
+  if (addon === "recaptcha" || isBetterAuthPluginAddon(addon)) {
+    if (auth !== undefined && auth !== "better-auth") {
+      return { isCompatible: false, reason: `The ${addon} addon requires Better Auth.` };
+    }
+    if (backend === "convex") {
+      return {
+        isCompatible: false,
+        reason: `The ${addon} addon does not support Convex yet; Convex Better Auth keeps its schema in the Convex component.`,
+      };
+    }
+    if (backend === "none") {
+      return { isCompatible: false, reason: `The ${addon} addon requires a backend.` };
+    }
+  }
+
   if (!Object.hasOwn(ADDON_COMPATIBILITY, addon))
     return { isCompatible: false, reason: `Unknown addon: ${addon}` };
   const compatibleFrontends = ADDON_COMPATIBILITY[addon];
@@ -332,6 +391,24 @@ export function validateAddonCompatibility(
     }
   }
 
+  return { isCompatible: true };
+}
+
+/**
+ * Better Auth plugin addons store users, organizations, passkeys, and rate-limit counters through
+ * the generated ORM schema, so they need a database with Drizzle, Prisma, or Mongoose.
+ */
+export function validateBetterAuthPluginDatabase(
+  addon: Addons,
+  config: { database?: Database; orm?: ORM },
+): AddonCompatibility {
+  if (!isBetterAuthPluginAddon(addon)) return { isCompatible: true };
+  if (config.database === "none" || config.orm === "none") {
+    return {
+      isCompatible: false,
+      reason: `The ${addon} addon requires a database and an ORM so Better Auth can store its tables.`,
+    };
+  }
   return { isCompatible: true };
 }
 
