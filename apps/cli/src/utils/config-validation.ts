@@ -46,6 +46,7 @@ import {
   validatePortlessCompatibility,
   validateSentryCompatibility,
   validateTurnstileCompatibility,
+  validateAiAgentDeployCompatibility,
 } from "./compatibility-rules";
 import { CLIError, ValidationError } from "./errors";
 import { validateI18nConfig } from "./i18n-cli";
@@ -63,6 +64,13 @@ function addonDeployError(config: Partial<ProjectConfig>): ValidationResult | un
     const sentry = validateSentryCompatibility({ webDeploy: config.webDeploy });
     if (!sentry.isCompatible) return validationErr(sentry.reason);
   }
+  const aiAgent = validateAiAgentDeployCompatibility({
+    addons: config.addons,
+    backend: config.backend,
+    webDeploy: config.webDeploy,
+    serverDeploy: config.serverDeploy,
+  });
+  if (!aiAgent.isCompatible) return validationErr(aiAgent.reason);
   if (!config.addons?.includes("turnstile")) return undefined;
   const turnstile = validateTurnstileCompatibility({
     webDeploy: config.webDeploy,

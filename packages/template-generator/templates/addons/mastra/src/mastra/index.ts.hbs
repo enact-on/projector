@@ -1,0 +1,11 @@
+import { Mastra } from "@mastra/core/mastra";
+import { InMemoryStore } from "@mastra/core/storage";
+
+import { assistantAgent } from "./agents/assistant-agent";
+
+export const mastra = new Mastra({
+  agents: { assistantAgent },
+  // In-memory storage is lost on restart. Swap in a database store for production:
+  // https://mastra.ai/docs/storage
+  storage: new InMemoryStore(),
+});

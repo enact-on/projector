@@ -108,6 +108,117 @@ export const DESKTOP_STATIC_EXPORT_FRONTENDS: readonly Frontend[] = [
   "astro",
   "react-router",
 ];
+/** Chat UI addons; each renders a chat page in a React web app. Only one can be selected. */
+export const AI_CHAT_UI_ADDONS: readonly Addons[] = ["assistant-ui", "copilotkit"];
+/** Addons that run an AI agent or chat endpoint and need GOOGLE_GENERATIVE_AI_API_KEY. */
+export const AI_AGENT_ADDONS: readonly Addons[] = ["mastra", "assistant-ui", "copilotkit"];
+/** React web frontends the chat UI addons render into. */
+export const AI_CHAT_UI_FRONTENDS: readonly Frontend[] = [
+  "next",
+  "tanstack-start",
+  "tanstack-router",
+  "react-router",
+];
+/** Fullstack (backend `self`) frontends that can host Mastra in-process. */
+export const MASTRA_FULLSTACK_FRONTENDS: readonly Frontend[] = ["next"];
+/** Fullstack (backend `self`) frontends that can host the chat UI endpoints. */
+export const AI_CHAT_UI_FULLSTACK_FRONTENDS: readonly Frontend[] = ["next", "tanstack-start"];
+/** Runtimes the AI addons support on a standalone Hono server. */
+export const AI_AGENT_SERVER_RUNTIMES: readonly Runtime[] = ["bun", "node"];
+
+/** Whether the project runs a Google Gemini model: the `ai` example or an AI agent addon. */
+export function usesGoogleGenerativeAI(config: {
+  examples?: readonly string[];
+  addons?: readonly Addons[];
+}): boolean {
+  return (
+    (config.examples?.includes("ai") ?? false) ||
+    (config.addons?.some((addon) => AI_AGENT_ADDONS.includes(addon)) ?? false)
+  );
+}
+
+/**
+ * Where the AI addons run their agent and endpoints:
+ * - "server": a standalone Hono server (`apps/server`).
+ * - "web": in-process in the fullstack web app (`apps/web`, backend `self`).
+ * - "none": no AI addon selected, or an unsupported backend.
+ */
+export function getAiAgentHost(config: {
+  addons?: readonly Addons[];
+  backend?: Backend;
+}): "server" | "web" | "none" {
+  if (!config.addons?.some((addon) => AI_AGENT_ADDONS.includes(addon))) return "none";
+  if (config.backend === "hono") return "server";
+  if (config.backend === "self") return "web";
+  return "none";
+}
+
+function validateAiAgentAddon(
+  addon: Addons,
+  frontend: readonly Frontend[],
+  backend?: Backend,
+  runtime?: Runtime,
+): AddonCompatibility {
+  const isChatUi = AI_CHAT_UI_ADDONS.includes(addon);
+  if (isChatUi && !frontend.some((value) => AI_CHAT_UI_FRONTENDS.includes(value))) {
+    return {
+      isCompatible: false,
+      reason: `The ${addon} addon requires a React web frontend (${AI_CHAT_UI_FRONTENDS.join(", ")}).`,
+    };
+  }
+  if (!backend) return { isCompatible: true };
+
+  const fullstackFrontends =
+    addon === "mastra" ? MASTRA_FULLSTACK_FRONTENDS : AI_CHAT_UI_FULLSTACK_FRONTENDS;
+  const supported =
+    addon === "mastra"
+      ? "a Hono backend (Bun or Node.js runtime) or backend 'self' with Next.js"
+      : "a Hono backend (Bun or Node.js runtime) or backend 'self' with Next.js or TanStack Start";
+
+  if (backend === "hono") {
+    if (runtime && !AI_AGENT_SERVER_RUNTIMES.includes(runtime)) {
+      return {
+        isCompatible: false,
+        reason: `The ${addon} addon requires the 'bun' or 'node' runtime for a Hono backend.`,
+      };
+    }
+    return { isCompatible: true };
+  }
+  if (backend === "self") {
+    if (frontend.length === 0 || frontend.some((value) => fullstackFrontends.includes(value))) {
+      return { isCompatible: true };
+    }
+  }
+  return { isCompatible: false, reason: `The ${addon} addon requires ${supported}.` };
+}
+
+/**
+ * The AI addons run Node.js server code (Mastra, the CopilotKit runtime) that this
+ * scaffold does not adapt to Cloudflare Workers yet.
+ */
+export function validateAiAgentDeployCompatibility(config: {
+  addons?: readonly Addons[];
+  backend?: Backend;
+  webDeploy?: WebDeploy;
+  serverDeploy?: ServerDeploy;
+}): AddonCompatibility {
+  const addon = config.addons?.find((value) => AI_AGENT_ADDONS.includes(value));
+  if (!addon) return { isCompatible: true };
+  if (config.backend === "self" && config.webDeploy === "cloudflare") {
+    return {
+      isCompatible: false,
+      reason: `The ${addon} addon does not support '--web-deploy cloudflare' with backend 'self' yet. Use another web deploy target or 'none'.`,
+    };
+  }
+  if (config.backend === "hono" && config.serverDeploy === "cloudflare") {
+    return {
+      isCompatible: false,
+      reason: `The ${addon} addon does not support '--server-deploy cloudflare' yet. Use another server deploy target or 'none'.`,
+    };
+  }
+  return { isCompatible: true };
+}
+
 const evlogCompatibilityMessage =
   "The observability addons support Hono, Express, Fastify, Elysia, or backend self with Next.js, TanStack Start, Nuxt, SvelteKit, or Astro. Convex and backend none are not supported yet.";
 
@@ -134,6 +245,9 @@ export const ADDON_COMPATIBILITY = {
   axiom: [],
   sentry: [],
   posthog: [],
+  mastra: [],
+  "assistant-ui": [],
+  copilotkit: [],
   turnstile: [],
   "cloudflare-durable-objects": [],
   "cloudflare-containers": [],
@@ -287,6 +401,11 @@ export function validateAddonCompatibility(
       isCompatible: false,
       reason: `The ${addon} addon requires a web frontend (${TELEMETRY_WEB_FRONTENDS.join(", ")}). Native-only projects are not supported yet.`,
     };
+  }
+
+  if (AI_AGENT_ADDONS.includes(addon)) {
+    const aiResult = validateAiAgentAddon(addon, frontend, backend, runtime);
+    if (!aiResult.isCompatible) return aiResult;
   }
 
   if (

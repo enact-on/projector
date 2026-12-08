@@ -70,7 +70,7 @@ Then ask: _"create a fullstack app with Next, Hono, Postgres and Better Auth"_, 
 - Email: React Email rendering, sent through Cloudflare Email Sending or AWS SES (optional)
 - i18n: Lingui, Paraglide, i18next, or wuchale, with cookie, prefix, or domain locale routing (optional)
 - UI: shadcn/ui with theme presets, component base (Base UI, Radix UI, React Aria), RTL, and pointer options
-- Addons: Turborepo, Nx, Vite+, PWA, Tauri, Electrobun, Biome, Oxlint, ESLint + Prettier, Ultracite, Lefthook, Husky, Starlight, Fumadocs, MCP, OpenTUI, WXT, Skills, evlog, Axiom, Sentry, PostHog, Varlock (opt-in)
+- Addons: Turborepo, Nx, Vite+, PWA, Tauri, Electrobun, Biome, Oxlint, ESLint + Prettier, Ultracite, Lefthook, Husky, Starlight, Fumadocs, MCP, OpenTUI, WXT, Skills, evlog, Axiom, Sentry, PostHog, Mastra, assistant-ui, CopilotKit, Varlock (opt-in)
 - Provider addons: Cloudflare (Durable Objects, Containers, Sandboxes, R2, KV, Queues, Workers AI, AI Search, Flagship, Pipelines, Stream, RealtimeKit), AWS (Lambda MicroVM, S3, Bedrock, SNS, SQS, Kinesis, EventBridge, Scheduler, CloudFront, ElastiCache), Fly, Railway, Neon (AI Gateway, Buckets), Prisma Buckets
 - Examples: Todo, AI
 - DB Setup: Turso, Neon, Supabase, Prisma Postgres, PlanetScale, MongoDB Atlas, Cloudflare D1, AWS Aurora, Fly, Railway, Docker

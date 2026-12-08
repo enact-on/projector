@@ -11,6 +11,7 @@ import {
 import { isProviderAddon, PROVIDER_ADDON_META } from "../types";
 import {
   OBSERVABILITY_ADDONS,
+  AI_CHAT_UI_ADDONS,
   TASK_RUNNER_ADDONS,
   getCompatibleAddons,
   validateAddonCompatibility,
@@ -127,6 +128,18 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
       label = "PostHog";
       hint = "Product analytics, session recording, and feature flags";
       break;
+    case "mastra":
+      label = "Mastra";
+      hint = "TypeScript AI agent framework with a Gemini agent, chat endpoint, and Studio";
+      break;
+    case "assistant-ui":
+      label = "assistant-ui";
+      hint = "ChatGPT-style chat page built from assistant-ui primitives";
+      break;
+    case "copilotkit":
+      label = "CopilotKit";
+      hint = "CopilotKit chat page and runtime endpoint (AG-UI)";
+      break;
     case "turnstile":
       label = "Cloudflare Turnstile";
       hint = "CAPTCHA on Better Auth sign-up and sign-in (Cloudflare + Alchemy)";
@@ -156,7 +169,7 @@ const ADDON_GROUPS = {
   Analytics: ["posthog"],
   Security: ["turnstile"],
   Configuration: ["varlock"],
-  "AI & Agent Tools": ["skills", "mcp"],
+  "AI & Agent Tools": ["mastra", "assistant-ui", "copilotkit", "skills", "mcp"],
 };
 
 const ESLINT_VITE_PLUS_EXCLUSIVE = ["eslint", "vite-plus"] as const satisfies readonly Addons[];
@@ -205,6 +218,11 @@ function validateAddonSelection(selected: Addons[] | undefined) {
   if (selectedObservabilityAddons.length > 1) {
     return "Choose evlog or Axiom, not both. Axiom already includes evlog.";
   }
+
+  const selectedChatUiAddons = selected?.filter((addon) => AI_CHAT_UI_ADDONS.includes(addon)) ?? [];
+  if (selectedChatUiAddons.length > 1) {
+    return "Choose assistant-ui or CopilotKit as your chat UI, not both.";
+  }
 }
 
 export async function getAddonsChoice(
@@ -252,7 +270,12 @@ export async function getAddonsChoice(
     options: groupedOptions,
     initialValues: initialValues,
     required: false,
-    exclusive: [TASK_RUNNER_ADDONS, OBSERVABILITY_ADDONS, ESLINT_VITE_PLUS_EXCLUSIVE],
+    exclusive: [
+      TASK_RUNNER_ADDONS,
+      OBSERVABILITY_ADDONS,
+      ESLINT_VITE_PLUS_EXCLUSIVE,
+      AI_CHAT_UI_ADDONS,
+    ],
     validate: validateAddonSelection,
   });
 
@@ -274,6 +297,9 @@ export async function getAddonsToAdd(config: AddonProjectConfig) {
         addon !== "turnstile" &&
         addon !== "sentry" &&
         addon !== "posthog" &&
+        addon !== "mastra" &&
+        addon !== "assistant-ui" &&
+        addon !== "copilotkit" &&
         !isProviderAddon(addon) &&
         addon !== "varlock",
     ),
@@ -300,7 +326,12 @@ export async function getAddonsToAdd(config: AddonProjectConfig) {
     message: "Select addons to add",
     options: groupedOptions,
     required: false,
-    exclusive: [TASK_RUNNER_ADDONS, OBSERVABILITY_ADDONS, ESLINT_VITE_PLUS_EXCLUSIVE],
+    exclusive: [
+      TASK_RUNNER_ADDONS,
+      OBSERVABILITY_ADDONS,
+      ESLINT_VITE_PLUS_EXCLUSIVE,
+      AI_CHAT_UI_ADDONS,
+    ],
     validate: validateAddonSelection,
   });
 

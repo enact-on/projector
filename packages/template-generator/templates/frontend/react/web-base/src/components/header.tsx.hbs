@@ -25,6 +25,12 @@ export default function Header() {
     {{#if (includes examples "ai")}}
     { to: "/ai", label: "AI Chat" },
     {{/if}}
+    {{#if (includes addons "assistant-ui")}}
+    { to: "/assistant", label: "Assistant" },
+    {{/if}}
+    {{#if (includes addons "copilotkit")}}
+    { to: "/copilot", label: "Copilot" },
+    {{/if}}
   ] as const;
 
   return (

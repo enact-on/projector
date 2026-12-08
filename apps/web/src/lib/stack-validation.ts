@@ -21,6 +21,8 @@ import {
   validateAddonCompatibility,
   validateSentryCompatibility,
   validateTurnstileCompatibility,
+  validateAiAgentDeployCompatibility,
+  AI_AGENT_ADDONS,
   supportsPrismaWebDeploy,
   hasCloudflareNextPostgresConflict,
   getDesktopDeployConflict,
@@ -175,6 +177,24 @@ function getAddonIssue(stack: StackState, addon: StackState["addons"][number]) {
 
   if (addon === "sentry") {
     const deployResult = validateSentryCompatibility({ webDeploy: stack.webDeploy });
+    if (!deployResult.isCompatible) return deployResult.reason ?? "Incompatible addon";
+  }
+
+  if (AI_AGENT_ADDONS.includes(addon)) {
+    const runtimeResult = validateAddonCompatibility(
+      addon,
+      getStackFrontends(stack),
+      stack.auth,
+      getStackBackend(stack.backend),
+      stack.runtime,
+    );
+    if (!runtimeResult.isCompatible) return runtimeResult.reason ?? "Incompatible addon";
+    const deployResult = validateAiAgentDeployCompatibility({
+      addons: [addon],
+      backend: getStackBackend(stack.backend),
+      webDeploy: stack.webDeploy,
+      serverDeploy: stack.serverDeploy,
+    });
     if (!deployResult.isCompatible) return deployResult.reason ?? "Incompatible addon";
   }
 

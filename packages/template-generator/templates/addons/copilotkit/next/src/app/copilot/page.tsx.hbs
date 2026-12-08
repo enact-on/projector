@@ -1,0 +1,12 @@
+import { CopilotChatPanel } from "../../components/copilot-chat";
+{{#unless (eq backend "self")}}
+import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+export default function CopilotPage() {
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <CopilotChatPanel runtimeUrl={ {{~#if (eq backend "self")}}"/api/copilotkit"{{else}}`${ENV.NEXT_PUBLIC_SERVER_URL}/copilotkit`{{/if~}} } />
+    </div>
+  );
+}

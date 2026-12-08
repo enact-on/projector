@@ -1,0 +1,18 @@
+import { createFileRoute } from "@tanstack/react-router";
+
+import { CopilotChatPanel } from "../components/copilot-chat";
+{{#unless (eq backend "self")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+export const Route = createFileRoute("/copilot")({
+  component: CopilotPage,
+});
+
+function CopilotPage() {
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <CopilotChatPanel runtimeUrl={ {{~#if (eq backend "self")}}"/api/copilotkit"{{else}}`${ENV.VITE_SERVER_URL}/copilotkit`{{/if~}} } />
+    </div>
+  );
+}

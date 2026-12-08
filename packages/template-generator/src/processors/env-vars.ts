@@ -1,5 +1,10 @@
 import type { ProjectConfig } from "@better-t-stack/types";
-import { getPaymentProvider, getSentryServerSetup, isPaymentProvider } from "@better-t-stack/types";
+import {
+  getPaymentProvider,
+  getSentryServerSetup,
+  isPaymentProvider,
+  usesGoogleGenerativeAI,
+} from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { isDatabaseConsumedByDocker } from "../utils/docker-database";
@@ -614,7 +619,7 @@ function buildServerVars(
     {
       key: "GOOGLE_GENERATIVE_AI_API_KEY",
       value: "",
-      condition: examples?.includes("ai") || false,
+      condition: usesGoogleGenerativeAI({ examples, addons }),
     },
     {
       key: "DATABASE_URL",

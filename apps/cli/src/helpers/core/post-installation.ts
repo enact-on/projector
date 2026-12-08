@@ -1,4 +1,5 @@
 import {
+  getAiAgentHost,
   getPaymentProvider,
   getSentryServerSetup,
   isPaymentProvider,
@@ -309,6 +310,8 @@ export async function displayPostInstallInstructions(
   if (starlightInstructions) output += `\n${starlightInstructions.trim()}\n`;
   const telemetryInstructions = getTelemetryInstructions(config);
   if (telemetryInstructions) output += `\n${telemetryInstructions.trim()}\n`;
+  const aiAgentInstructions = getAiAgentInstructions(config, runCmd);
+  if (aiAgentInstructions) output += `\n${aiAgentInstructions.trim()}\n`;
   if (clerkInstructions) output += `\n${clerkInstructions.trim()}\n`;
   if (betterAuthConvexInstructions) output += `\n${betterAuthConvexInstructions.trim()}\n`;
   if (paymentsInstructions) output += `\n${paymentsInstructions.trim()}\n`;
@@ -652,6 +655,25 @@ function getTelemetryInstructions(config: ProjectConfig) {
     lines.push(`${pc.cyan("•")} PostHog: set ${prefix}POSTHOG_PROJECT_TOKEN in apps/web/.env`);
   }
   lines.push(pc.dim("   Both stay disabled until these are set. The README covers source maps."));
+  return lines.join("\n");
+}
+
+function getAiAgentInstructions(config: ProjectConfig, runCmd: string) {
+  const host = getAiAgentHost(config);
+  if (host === "none") return "";
+  const app = host === "server" ? "apps/server" : "apps/web";
+
+  const lines = [pc.bold("AI agent:")];
+  lines.push(`${pc.cyan("•")} Set GOOGLE_GENERATIVE_AI_API_KEY in ${app}/.env`);
+  if (config.addons.includes("mastra")) {
+    lines.push(`${pc.cyan("•")} Mastra Studio: cd ${app} && ${runCmd} mastra:dev`);
+  }
+  if (config.addons.includes("assistant-ui")) {
+    lines.push(`${pc.cyan("•")} assistant-ui chat: open /assistant in the web app`);
+  }
+  if (config.addons.includes("copilotkit")) {
+    lines.push(`${pc.cyan("•")} CopilotKit chat: open /copilot in the web app`);
+  }
   return lines.join("\n");
 }
 

@@ -2,6 +2,204 @@
 // Run 'bun run generate-templates' to regenerate
 
 export const EMBEDDED_TEMPLATES: Map<string, string> = new Map([
+  ["addons/ai-chat/base/src/ai/chat.ts.hbs", `{{#if (includes addons "mastra")}}
+import { handleChatStream } from "@mastra/ai-sdk";
+import { createUIMessageStreamResponse } from "ai";
+
+import { mastra } from "../mastra";
+
+// The request body as handleChatStream expects it: \`{ messages }\` from the AI SDK client.
+type ChatParams = Parameters<typeof handleChatStream>[0]["params"];
+
+/** Streams the Mastra assistant agent as an AI SDK UI message stream. */
+export async function handleChat(request: Request): Promise<Response> {
+  const params = (await request.json()) as ChatParams;
+  const stream = await handleChatStream({
+    mastra,
+    agentId: "assistantAgent",
+    version: "v7",
+    params,
+  });
+  return createUIMessageStreamResponse({ stream });
+}
+{{else}}
+import { google } from "@ai-sdk/google";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+  type UIMessage,
+} from "ai";
+
+/** Streams a Gemini reply with the AI SDK as a UI message stream. */
+export async function handleChat(request: Request): Promise<Response> {
+  const { messages } = (await request.json()) as { messages: UIMessage[] };
+  const result = streamText({
+    model: google("gemini-2.5-flash"),
+    system: "You are a friendly, concise assistant. Answer clearly and use Markdown for lists and code.",
+    messages: await convertToModelMessages(messages),
+  });
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
+}
+{{/if}}
+`],
+  ["addons/ai-chat/routes/next/src/app/api/chat/route.ts.hbs", `import { handleChat } from "../../../ai/chat";
+
+// Allow streaming responses up to 30 seconds
+export const maxDuration = 30;
+
+export async function POST(request: Request) {
+  return handleChat(request);
+}
+`],
+  ["addons/ai-chat/routes/tanstack-start/src/routes/api/chat.ts.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { handleChat } from "../../ai/chat";
+
+export const Route = createFileRoute("/api/chat")({
+  server: {
+    handlers: {
+      POST: ({ request }) => handleChat(request),
+    },
+  },
+});
+`],
+  ["addons/assistant-ui/next/src/app/assistant/page.tsx.hbs", `import { AssistantThread } from "../../components/assistant-thread";
+{{#unless (eq backend "self")}}
+import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+export default function AssistantPage() {
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <AssistantThread api={ {{~#if (eq backend "self")}}"/api/chat"{{else}}\`\${ENV.NEXT_PUBLIC_SERVER_URL}/chat\`{{/if~}} } />
+    </div>
+  );
+}
+`],
+  ["addons/assistant-ui/react-router/src/routes/assistant.tsx.hbs", `import { AssistantThread } from "../components/assistant-thread";
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+
+export default function AssistantPage() {
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <AssistantThread api={\`\${ENV.VITE_SERVER_URL}/chat\`} />
+    </div>
+  );
+}
+`],
+  ["addons/assistant-ui/tanstack/src/routes/assistant.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { AssistantThread } from "../components/assistant-thread";
+{{#unless (eq backend "self")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+export const Route = createFileRoute("/assistant")({
+  component: AssistantPage,
+});
+
+function AssistantPage() {
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <AssistantThread api={ {{~#if (eq backend "self")}}"/api/chat"{{else}}\`\${ENV.VITE_SERVER_URL}/chat\`{{/if~}} } />
+    </div>
+  );
+}
+`],
+  ["addons/assistant-ui/web/src/components/assistant-thread.tsx.hbs", `{{#if (includes frontend "next")}}
+"use client";
+
+{{/if}}
+import { AssistantChatTransport, useChatRuntime } from "@assistant-ui/ai-sdk";
+import {
+  AssistantRuntimeProvider,
+  ComposerPrimitive,
+  MessagePrimitive,
+  ThreadPrimitive,
+} from "@assistant-ui/react";
+import { MarkdownTextPrimitive } from "@assistant-ui/react-markdown";
+import { ArrowUpIcon, SquareIcon } from "lucide-react";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+
+function MarkdownText() {
+  return (
+    <MarkdownTextPrimitive className="space-y-2 leading-relaxed [&_a]:underline [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_ul]:list-disc [&_ul]:pl-5" />
+  );
+}
+
+function UserMessage() {
+  return (
+    <MessagePrimitive.Root className="flex justify-end">
+      <div className="max-w-[80%] rounded-2xl bg-primary px-4 py-2 text-primary-foreground">
+        <MessagePrimitive.Parts />
+      </div>
+    </MessagePrimitive.Root>
+  );
+}
+
+function AssistantMessage() {
+  return (
+    <MessagePrimitive.Root className="flex">
+      <div className="max-w-[80%]">
+        <MessagePrimitive.Parts components=\\{{ Text: MarkdownText }} />
+        <MessagePrimitive.Error>
+          <p className="text-sm text-destructive">Something went wrong. Check the server logs.</p>
+        </MessagePrimitive.Error>
+      </div>
+    </MessagePrimitive.Root>
+  );
+}
+
+/** A chat thread built from assistant-ui primitives, streaming from an AI SDK endpoint. */
+export function AssistantThread({ api }: { api: string }) {
+  const runtime = useChatRuntime({
+    transport: new AssistantChatTransport({ api }),
+  });
+
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      <ThreadPrimitive.Root className="mx-auto flex h-full w-full max-w-3xl flex-col">
+        <ThreadPrimitive.Viewport className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+          <ThreadPrimitive.Empty>
+            <div className="flex flex-1 flex-col items-center justify-center gap-1 text-center">
+              <p className="text-lg font-medium">How can I help?</p>
+              <p className="text-sm text-muted-foreground">Ask anything to start a conversation.</p>
+            </div>
+          </ThreadPrimitive.Empty>
+          <ThreadPrimitive.Messages components=\\{{ UserMessage, AssistantMessage }} />
+        </ThreadPrimitive.Viewport>
+        <ComposerPrimitive.Root className="flex items-end gap-2 border-t p-4">
+          <ComposerPrimitive.Input
+            autoFocus
+            placeholder="Send a message..."
+            rows={1}
+            className="max-h-40 min-h-10 flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+          <ThreadPrimitive.If running={false}>
+            <ComposerPrimitive.Send asChild>
+              <Button size="icon" aria-label="Send message">
+                <ArrowUpIcon />
+              </Button>
+            </ComposerPrimitive.Send>
+          </ThreadPrimitive.If>
+          <ThreadPrimitive.If running>
+            <ComposerPrimitive.Cancel asChild>
+              <Button size="icon" variant="outline" aria-label="Stop generating">
+                <SquareIcon />
+              </Button>
+            </ComposerPrimitive.Cancel>
+          </ThreadPrimitive.If>
+        </ComposerPrimitive.Root>
+      </ThreadPrimitive.Root>
+    </AssistantRuntimeProvider>
+  );
+}
+`],
   ["addons/aws-bedrock/apps/server/src/aws/bedrock.ts", `import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
 import { generateText } from "ai";
 
@@ -370,6 +568,130 @@ export function askWorkersAI(prompt: string) {
   return generateText({ model: workersai("@cf/meta/llama-3.1-8b-instruct"), prompt });
 }
 `],
+  ["addons/copilotkit/next/src/app/copilot/page.tsx.hbs", `import { CopilotChatPanel } from "../../components/copilot-chat";
+{{#unless (eq backend "self")}}
+import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+export default function CopilotPage() {
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <CopilotChatPanel runtimeUrl={ {{~#if (eq backend "self")}}"/api/copilotkit"{{else}}\`\${ENV.NEXT_PUBLIC_SERVER_URL}/copilotkit\`{{/if~}} } />
+    </div>
+  );
+}
+`],
+  ["addons/copilotkit/react-router/src/routes/copilot.tsx.hbs", `import { CopilotChatPanel } from "../components/copilot-chat";
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+
+export default function CopilotPage() {
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <CopilotChatPanel runtimeUrl={\`\${ENV.VITE_SERVER_URL}/copilotkit\`} />
+    </div>
+  );
+}
+`],
+  ["addons/copilotkit/routes/next/src/app/api/copilotkit/route.ts.hbs", `import { handleCopilotKit } from "../../../ai/copilotkit";
+
+export const maxDuration = 30;
+
+export async function POST(request: Request) {
+  return handleCopilotKit(request);
+}
+`],
+  ["addons/copilotkit/routes/tanstack-start/src/routes/api/copilotkit.ts.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { handleCopilotKit } from "../../ai/copilotkit";
+
+export const Route = createFileRoute("/api/copilotkit")({
+  server: {
+    handlers: {
+      POST: ({ request }) => handleCopilotKit(request),
+    },
+  },
+});
+`],
+  ["addons/copilotkit/server/src/ai/copilotkit.ts.hbs", `{{#if (includes addons "mastra")}}
+import { MastraAgent } from "@ag-ui/mastra";
+import { CopilotRuntime, createCopilotRuntimeHandler } from "@copilotkit/runtime/v2";
+
+import { mastra } from "../mastra";
+
+type RuntimeAgents = ConstructorParameters<typeof CopilotRuntime>[0]["agents"];
+
+// Every Mastra agent is exposed to CopilotKit under its key, e.g. "assistantAgent".
+// @copilotkit/runtime pins zod 3, so package managers can install its @ag-ui/client
+// separately from the one @ag-ui/mastra uses; the agents work the same at runtime.
+const runtime = new CopilotRuntime({
+  agents: MastraAgent.getLocalAgents({
+    mastra,
+    resourceId: "copilotkit",
+  }) as unknown as RuntimeAgents,
+});
+{{else}}
+import {
+  BuiltInAgent,
+  CopilotRuntime,
+  createCopilotRuntimeHandler,
+} from "@copilotkit/runtime/v2";
+
+const runtime = new CopilotRuntime({
+  agents: {
+    default: new BuiltInAgent({
+      model: "google/gemini-2.5-flash",
+      apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+      prompt: "You are a friendly, concise assistant. Answer clearly and use Markdown for lists and code.",
+    }),
+  },
+});
+{{/if}}
+
+/** CopilotKit runtime endpoint; the client connects with \`useSingleEndpoint\`. */
+export const handleCopilotKit = createCopilotRuntimeHandler({
+  runtime,
+  basePath: "{{#if (eq backend "self")}}/api{{else}}{{apiPrefix webDeploy serverDeploy}}{{/if}}/copilotkit",
+  mode: "single-route",
+});
+`],
+  ["addons/copilotkit/tanstack/src/routes/copilot.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { CopilotChatPanel } from "../components/copilot-chat";
+{{#unless (eq backend "self")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+export const Route = createFileRoute("/copilot")({
+  component: CopilotPage,
+});
+
+function CopilotPage() {
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <CopilotChatPanel runtimeUrl={ {{~#if (eq backend "self")}}"/api/copilotkit"{{else}}\`\${ENV.VITE_SERVER_URL}/copilotkit\`{{/if~}} } />
+    </div>
+  );
+}
+`],
+  ["addons/copilotkit/web/src/components/copilot-chat.tsx.hbs", `{{#if (includes frontend "next")}}
+"use client";
+
+{{/if}}
+import { CopilotChat, CopilotKit } from "@copilotkit/react-core/v2";
+import "@copilotkit/react-core/v2/styles.css";
+
+/** CopilotKit chat connected to the CopilotKit runtime endpoint. */
+export function CopilotChatPanel({ runtimeUrl }: { runtimeUrl: string }) {
+  return (
+    <CopilotKit runtimeUrl={runtimeUrl} useSingleEndpoint>
+      <CopilotChat
+        agentId="{{#if (includes addons "mastra")}}assistantAgent{{else}}default{{/if}}"
+        className="mx-auto h-full w-full max-w-3xl"
+      />
+    </CopilotKit>
+  );
+}
+`],
   ["addons/electrobun/apps/desktop/.gitignore", `.hutch/
 /artifacts/
 /build/
@@ -597,6 +919,29 @@ pre-commit:
     # - name: lint
     #   run: {{packageManagerRunCmd}} lint
 {{/if}}
+`],
+  ["addons/mastra/src/mastra/agents/assistant-agent.ts.hbs", `import { Agent } from "@mastra/core/agent";
+
+export const assistantAgent = new Agent({
+  id: "assistant-agent",
+  name: "Assistant",
+  instructions:
+    "You are a friendly, concise assistant. Answer clearly and use Markdown for lists and code.",
+  // Mastra's model router reads GOOGLE_GENERATIVE_AI_API_KEY for Google models.
+  model: "google/gemini-2.5-flash",
+});
+`],
+  ["addons/mastra/src/mastra/index.ts.hbs", `import { Mastra } from "@mastra/core/mastra";
+import { InMemoryStore } from "@mastra/core/storage";
+
+import { assistantAgent } from "./agents/assistant-agent";
+
+export const mastra = new Mastra({
+  agents: { assistantAgent },
+  // In-memory storage is lost on restart. Swap in a database store for production:
+  // https://mastra.ai/docs/storage
+  storage: new InMemoryStore(),
+});
 `],
   ["addons/neon-ai-gateway/apps/server/src/neon/ai-gateway.ts", `import { createNeon } from "@neon/ai-sdk-provider";
 import { generateText } from "ai";
@@ -17952,6 +18297,12 @@ import { createUIMessageStreamResponse, streamText, toUIMessageStream, convertTo
 import { google } from "@ai-sdk/google";
 import { devToolsMiddleware } from "@ai-sdk/devtools";
 {{/if}}
+{{#if (or (includes addons "mastra") (includes addons "assistant-ui"))}}
+import { handleChat } from "./ai/chat";
+{{/if}}
+{{#if (includes addons "copilotkit")}}
+import { handleCopilotKit } from "./ai/copilotkit";
+{{/if}}
 {{#if (and (includes examples "ai") (eq runtime "workers"))}}
 import { createUIMessageStreamResponse, streamText, toUIMessageStream, convertToModelMessages, wrapLanguageModel } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
@@ -18153,6 +18504,14 @@ app.post("{{apiPrefix webDeploy serverDeploy}}/ai", async (c) => {
 });
 {{/if}}
 
+{{#if (or (includes addons "mastra") (includes addons "assistant-ui"))}}
+app.post("{{apiPrefix webDeploy serverDeploy}}/chat", (c) => handleChat(c.req.raw));
+
+{{/if}}
+{{#if (includes addons "copilotkit")}}
+app.post("{{apiPrefix webDeploy serverDeploy}}/copilotkit", (c) => handleCopilotKit(c.req.raw));
+
+{{/if}}
 app.get("/", (c) => {
 	return c.text("OK");
 });
@@ -34337,11 +34696,14 @@ const nextConfig: NextConfig = {
 	{{#if (includes examples "ai")}}
 	transpilePackages: ["shiki"],
 	{{/if}}
-	{{#if (and (eq backend "self") (or (eq dbSetup "turso") (eq payments "polar")))}}
+	{{#if (and (eq backend "self") (or (eq dbSetup "turso") (eq payments "polar") (includes addons "mastra")))}}
 	{{#if (eq payments "polar")}}
 	// @polar-sh/sdk lazily imports optional peers (ioredis, OpenTelemetry) that bundlers cannot resolve
 	{{/if}}
-	serverExternalPackages: [{{#if (eq dbSetup "turso")}}"libsql", "@libsql/client"{{#if (eq payments "polar")}}, {{/if}}{{/if}}{{#if (eq payments "polar")}}"@polar-sh/sdk"{{/if}}],
+	{{#if (includes addons "mastra")}}
+	// Mastra runs on the Node.js server and must not be bundled
+	{{/if}}
+	serverExternalPackages: [{{#if (eq dbSetup "turso")}}"libsql", "@libsql/client"{{#if (or (eq payments "polar") (includes addons "mastra"))}}, {{/if}}{{/if}}{{#if (eq payments "polar")}}"@polar-sh/sdk"{{#if (includes addons "mastra")}}, {{/if}}{{/if}}{{#if (includes addons "mastra")}}"@mastra/*"{{/if}}],
 	{{/if}}
 };
 
@@ -36735,6 +37097,12 @@ export default function Header() {
     {{/if}}
     {{#if (includes examples "ai")}}
     { to: "/ai", label: "AI Chat" },
+    {{/if}}
+    {{#if (includes addons "assistant-ui")}}
+    { to: "/assistant", label: "Assistant" },
+    {{/if}}
+    {{#if (includes addons "copilotkit")}}
+    { to: "/copilot", label: "Copilot" },
     {{/if}}
   ] as const;
 
@@ -54210,4 +54578,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 891;
+export const TEMPLATE_COUNT = 907;

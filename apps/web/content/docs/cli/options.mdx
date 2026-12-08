@@ -483,6 +483,9 @@ Additional features to include:
 - `axiom`: Managed Axiom observability through Evlog and Alchemy (select during project creation)
 - `sentry`: Sentry error monitoring, tracing, and session replay through Sentry's framework SDKs (select during project creation)
 - `posthog`: PostHog product analytics, session recording, and feature flags (select during project creation)
+- `mastra`: Mastra AI agent framework with a Gemini agent, chat endpoint, and Mastra Studio (select during project creation)
+- `assistant-ui`: Chat page built from assistant-ui primitives (select during project creation)
+- `copilotkit`: CopilotKit chat page and runtime endpoint (select during project creation)
 - `turnstile`: Cloudflare Turnstile CAPTCHA on Better Auth sign-in/sign-up (select during project creation)
 
 ```bash
@@ -510,6 +513,17 @@ The `posthog` addon initializes PostHog in the browser with its official SDKs: `
 Set `<public prefix>POSTHOG_PROJECT_TOKEN` in `apps/web/.env`; PostHog stays disabled while it is empty. `<public prefix>POSTHOG_HOST` defaults to the US cloud (`https://us.i.posthog.com`). The addon requires a web frontend and is creation-only.
 
 An app added with `generate app` inherits both addons when it is a web app; backend and mobile apps skip them.
+
+### AI agents and chat UIs
+
+The `mastra` addon adds a [Mastra](https://mastra.ai) instance with one Gemini agent in `src/mastra` and a `POST /chat` endpoint that streams it as an AI SDK UI message stream. It runs on a Hono backend (Bun or Node.js runtime), where the endpoint is `/chat` on the server, or in-process with `--backend self` and Next.js, where it is `/api/chat`. The host app gets a `mastra:dev` script that opens Mastra Studio.
+
+The `assistant-ui` and `copilotkit` addons add a chat page to a React web app (Next.js, TanStack Start, TanStack Router, or React Router); pick one. Each works with or without Mastra:
+
+- `assistant-ui` renders `/assistant` from [assistant-ui](https://www.assistant-ui.com) primitives and talks to the `/chat` endpoint, which streams the Mastra agent when `mastra` is selected and Gemini through the AI SDK otherwise.
+- `copilotkit` renders `/copilot` with [CopilotKit](https://docs.copilotkit.ai)'s chat and adds a `/copilotkit` runtime endpoint. It serves your Mastra agents over AG-UI when `mastra` is selected, and CopilotKit's built-in Gemini agent otherwise.
+
+The chat UIs run on a Hono backend (Bun or Node.js runtime) or `--backend self` with Next.js or TanStack Start. Set `GOOGLE_GENERATIVE_AI_API_KEY` in the `.env` of the app that hosts the endpoints. These addons are creation-only, do not support Cloudflare Workers deploys yet, and are not copied onto apps added with `generate app`.
 
 ## Examples
 

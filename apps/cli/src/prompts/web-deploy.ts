@@ -13,6 +13,7 @@ import { WEB_FRAMEWORKS } from "../utils/compatibility";
 import {
   supportsAwsWebDeploy,
   supportsPrismaWebDeploy,
+  validateAiAgentDeployCompatibility,
   validateCloudflareWebDeployKnownIssues,
 } from "../utils/compatibility-rules";
 import { UserCancelledError } from "../utils/errors";
@@ -103,6 +104,7 @@ export async function getDeploymentChoice(
   const supportsPrismaCompute = supportsPrismaWebDeploy(frontend);
   const supportsCloudflare =
     !addons.includes("sentry") &&
+    validateAiAgentDeployCompatibility({ addons, backend, webDeploy: "cloudflare" }).isCompatible &&
     validateCloudflareWebDeployKnownIssues({
       webDeploy: "cloudflare",
       frontend,

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TASK_RUNNER_ADDONS, OBSERVABILITY_ADDONS } from "./compatibility";
+import { AI_CHAT_UI_ADDONS, TASK_RUNNER_ADDONS, OBSERVABILITY_ADDONS } from "./compatibility";
 import { ALL_PAYMENT_IDS } from "./payment-providers";
 
 export const DatabaseSchema = z
@@ -62,6 +62,9 @@ export const AddonsSchema = z
     "axiom",
     "sentry",
     "posthog",
+    "mastra",
+    "assistant-ui",
+    "copilotkit",
     "turnstile",
     "cloudflare-durable-objects",
     "cloudflare-containers",
@@ -113,6 +116,14 @@ const AddonsListSchema = z.array(AddonsSchema).superRefine((addons, ctx) => {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: "`evlog` and `axiom` cannot be used together because Axiom includes evlog",
+    });
+  }
+
+  const chatUiAddons = addons.filter((addon) => AI_CHAT_UI_ADDONS.includes(addon));
+  if (chatUiAddons.length > 1) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "`assistant-ui` and `copilotkit` cannot be used together; pick one chat UI",
     });
   }
 
