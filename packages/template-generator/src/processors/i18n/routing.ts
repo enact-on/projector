@@ -718,7 +718,7 @@ const CORS_EDITS = {
   },
   fastify: {
     path: SERVER_ENTRY_PATH,
-    importAnchor: 'import Fastify from "fastify";',
+    importAnchor: 'import fastifyCors from "@fastify/cors";',
     replacements: [
       [
         "origin: [ENV.CORS_ORIGIN, ...desktopOrigins],",
