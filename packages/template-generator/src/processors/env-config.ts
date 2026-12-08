@@ -105,7 +105,9 @@ function schema(keys: Set<string>, config: ProjectConfig, envFile: string, app: 
     if (isOptionalTelemetryEnvKey(key)) {
       const isPublicKey = /^(VITE_|NEXT_PUBLIC_|NUXT_PUBLIC_|PUBLIC_|EXPO_PUBLIC_)/.test(key);
       lines.push(
-        "# Sentry and PostHog stay disabled until this is set.",
+        key.endsWith("ONESIGNAL_APP_ID")
+          ? "# OneSignal stays disabled until this is set."
+          : "# Sentry and PostHog stay disabled until this is set.",
         `# ${isPublicKey ? "@public " : ""}@required=false @type=${key.endsWith("_HOST") ? "url" : "string(minLength=1)"}`,
         `${key}=`,
         "",

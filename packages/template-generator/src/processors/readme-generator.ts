@@ -4,6 +4,8 @@ import {
   getLocalD1Owner,
   getSentryServerSetup,
   isAlchemyDeployTarget,
+  ONESIGNAL_NATIVE_FRONTENDS,
+  TELEMETRY_WEB_FRONTENDS,
   usesAlchemyManagedDatabase,
   usesTursoDevServer,
   validateI18nCompatibility,
@@ -284,6 +286,7 @@ ${
     : ""
 }
 ${generateTelemetrySection(options)}
+${generateOneSignalSection(options)}
 ${generateDeploymentCommands(
   packageManagerRunCmd,
   webDeploy,
@@ -738,6 +741,7 @@ function generateFeaturesList(
     "bundle-analyzer":
       "- **Bundle Analyzer** - Client bundle treemaps and a size budget for the web app",
     "env-check": "- **Env check** - `.env` files linted against each app's Zod spec",
+    onesignal: "- **OneSignal** - Web and mobile push notifications",
   } satisfies Record<string, string>;
 
   for (const addon of addons) {
@@ -820,6 +824,59 @@ function generateTelemetrySection(config: ProjectConfig): string {
       `- \`${prefix}POSTHOG_HOST\` defaults to the US cloud (\`https://us.i.posthog.com\`); use \`https://eu.i.posthog.com\` for the EU cloud.`,
       "",
     );
+  }
+
+  return lines.join("\n");
+}
+
+function generateOneSignalSection(config: ProjectConfig): string {
+  const { addons, frontend, auth } = config;
+  if (!addons.includes("onesignal")) return "";
+
+  const hasWeb = frontend.some((f) => TELEMETRY_WEB_FRONTENDS.includes(f));
+  const hasNative = frontend.some((f) => ONESIGNAL_NATIVE_FRONTENDS.includes(f));
+  const lines = [
+    "## Push Notifications",
+    "",
+    "Create an app at [onesignal.com](https://onesignal.com) and set its App ID. OneSignal stays disabled while it is empty.",
+    "",
+  ];
+
+  if (hasWeb) {
+    const workerDir = frontend.includes("svelte") ? "static" : "public";
+    lines.push(
+      "### Web",
+      "",
+      `- Set \`${publicEnvPrefix(frontend)}ONESIGNAL_APP_ID\` in \`apps/web/.env\`, and add your site URL to the app's Web platform in the OneSignal dashboard.`,
+      `- \`apps/web/${workerDir}/OneSignalSDKWorker.js\` is OneSignal's service worker and must stay at the site root.`,
+      "- Browsers only show the permission prompt after a user action. Configure a slidedown prompt in the OneSignal dashboard, or call `OneSignal.Slidedown.promptPush()` from a button.",
+      "- The PWA addon is not available with OneSignal because both register a service worker at the site root.",
+      "",
+    );
+  }
+
+  if (hasNative) {
+    lines.push(
+      "### Mobile",
+      "",
+      "- Set `EXPO_PUBLIC_ONESIGNAL_APP_ID` in `apps/native/.env`.",
+      "- OneSignal needs native code, so it runs in a development build (`npx expo run:android`, `npx expo run:ios`, or EAS Build). It stays off in Expo Go.",
+      '- `app.json` sets the OneSignal plugin to `mode: "development"`. Change it to `"production"` for App Store and TestFlight builds.',
+      "- Configure your Android (FCM) and iOS (APNs) credentials in the OneSignal dashboard.",
+      "",
+    );
+  }
+
+  if (auth !== "none") {
+    lines.push(
+      "### Users",
+      "",
+      "- Signed-in users are linked to OneSignal with their user ID as the `external_id`, so your backend can target them through OneSignal's REST API. Signing out unlinks the device.",
+    );
+    if (addons.includes("posthog") && hasWeb) {
+      lines.push("- The same user ID identifies them in PostHog, and signing out resets PostHog.");
+    }
+    lines.push("");
   }
 
   return lines.join("\n");

@@ -24,6 +24,7 @@ import {
   isExampleTodoAllowed,
   NATIVE_FRONTENDS,
   PORTLESS_BLOCKED_ADDONS,
+  ROOT_SERVICE_WORKER_ADDONS,
   supportsPortlessMode,
   validateBundleAnalyzerCompatibility,
   validateSentryCompatibility,
@@ -32,6 +33,7 @@ import {
 export {
   TASK_RUNNER_ADDONS,
   OBSERVABILITY_ADDONS,
+  ROOT_SERVICE_WORKER_ADDONS,
   CONVEX_BETTER_AUTH_INCOMPATIBLE_FRONTENDS,
   CONVEX_BETTER_AUTH_SUPPORTED_FRONTENDS,
   supportsEvlogAddon,
@@ -558,6 +560,15 @@ export function getCompatibleAddons(
       return false;
     }
 
+    if (
+      ROOT_SERVICE_WORKER_ADDONS.includes(addon) &&
+      existingAddons.some(
+        (existing) => existing !== addon && ROOT_SERVICE_WORKER_ADDONS.includes(existing),
+      )
+    ) {
+      return false;
+    }
+
     if (addon === "eslint" && existingAddons.includes("vite-plus")) return false;
     if (addon === "vite-plus" && existingAddons.includes("eslint")) return false;
     if (addon === "vitest" && existingAddons.includes("vite-plus")) return false;
@@ -599,6 +610,12 @@ export function validateAddonsAgainstFrontends(
   if (addons.includes("commitlint") && !addons.includes("husky") && !addons.includes("lefthook")) {
     return validationErr(
       "The 'commitlint' addon runs from a commit-msg hook. Add 'husky' or 'lefthook' as well.",
+    );
+  }
+
+  if (ROOT_SERVICE_WORKER_ADDONS.every((addon) => addons.includes(addon))) {
+    return validationErr(
+      "Cannot combine 'pwa' and 'onesignal' addons. Both register a service worker at the site root.",
     );
   }
 

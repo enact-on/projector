@@ -491,6 +491,7 @@ Additional features to include:
 - `axiom`: Managed Axiom observability through Evlog and Alchemy (select during project creation)
 - `sentry`: Sentry error monitoring, tracing, and session replay through Sentry's framework SDKs (select during project creation)
 - `posthog`: PostHog product analytics, session recording, and feature flags (select during project creation)
+- `onesignal`: OneSignal web and mobile push notifications, linked to signed-in users (select during project creation; not with `pwa`)
 - `turnstile`: Cloudflare Turnstile CAPTCHA on Better Auth sign-in/sign-up (select during project creation)
 
 ```bash
@@ -603,6 +604,16 @@ The `env-check` addon writes `src/env.schema.ts` in each app: a Zod object that 
 - non-public values committed to `.env.example`.
 
 `env:check:examples` skips the real values, so it also runs in CI and in the Husky or Lefthook pre-commit hook. With `varlock`, `env:check` runs `varlock load` against each app's `.env.schema` instead. The addon is creation-only.
+
+### OneSignal
+
+The `onesignal` addon sets up OneSignal push notifications. Next.js, TanStack Start, TanStack Router, and React Router use `react-onesignal`; Nuxt, SvelteKit, Solid, and Astro load OneSignal's v16 web SDK from its CDN. Each web app gets OneSignal's service worker at the site root (`public/OneSignalSDKWorker.js`, or `static/` for SvelteKit). Browsers only show the permission prompt after a user action, so configure a slidedown prompt in the OneSignal dashboard or call `OneSignal.Slidedown.promptPush()` from a button.
+
+Expo apps (`native-bare`, `native-uniwind`, `native-unistyles`) get `react-native-onesignal` and the `onesignal-expo-plugin` config plugin, first in `app.json` with `mode: "development"` (switch it to `"production"` for App Store builds). The app asks for notification permission on launch. OneSignal needs native code, so it runs in a development build (`npx expo run:android`, `npx expo run:ios`, or EAS Build) and stays off in Expo Go and the Expo web build.
+
+With `--auth better-auth` or `--auth clerk`, the signed-in user's ID becomes their OneSignal `external_id`, and signing out unlinks the device, so your backend can target users through OneSignal's REST API. With `posthog` also selected, the same ID identifies the user in PostHog and signing out resets it.
+
+Set `<public prefix>ONESIGNAL_APP_ID` in `apps/web/.env` and `EXPO_PUBLIC_ONESIGNAL_APP_ID` in `apps/native/.env`; OneSignal stays disabled while they are empty. The addon requires a web or native frontend, cannot be combined with `pwa` (both register a service worker at the site root), and is creation-only. `generate app` carries it into web and mobile apps and leaves it out of backend apps.
 
 ## Examples
 

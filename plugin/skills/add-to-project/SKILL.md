@@ -48,7 +48,7 @@ The hosted MCP server can't change an existing project.
 Addons: `pwa`, `tauri`, `electrobun`, `starlight`, `fumadocs`, `biome`, `oxlint`, `ultracite`, `husky`, `lefthook`, `commitlint` (needs `husky` or `lefthook`), `boundaries`, `dependency-cruiser`, `knip`, `bundle-analyzer`, `turborepo`, `nx`, `vite-plus`, `vitest`, `playwright`, `mcp`, `skills`, `opentui`, `wxt`, `evlog`.
 
 - `turborepo`, `nx` and `vite-plus` are task runners. A project can have one.
-- Choose `axiom`, `sentry`, `posthog`, `varlock`, and `env-check` during project creation. They configure deployment infrastructure or environment loading. Direct users to the scaffold flow for these choices.
+- Choose `axiom`, `sentry`, `posthog`, `onesignal`, `varlock`, and `env-check` during project creation. They configure deployment infrastructure or environment loading. Direct users to the scaffold flow for these choices.
 - A workspace package (`package: "shared"`, or `add --package shared`) scaffolds `packages/shared` with a manifest, the shared tsconfig and `src/index.ts`.
 
 ## Rules

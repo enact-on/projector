@@ -12,6 +12,9 @@ import "./styles.css";
 {{#if (or (includes addons "sentry") (includes addons "posthog"))}}
 import "~/lib/telemetry";
 {{/if}}
+{{#if (includes addons "onesignal")}}
+import "~/lib/onesignal-sync";
+{{/if}}
 
 export default function App() {
 {{#if (eq api "orpc")}}

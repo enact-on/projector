@@ -1,0 +1,24 @@
+// Starts OneSignal web push in the browser. Imported from hooks.client.ts.
+import { PUBLIC_ONESIGNAL_APP_ID } from "$app/env/public";
+{{#if (eq auth "better-auth")}}
+import { authClient } from "#lib/auth-client.ts";
+{{/if}}
+import { initOneSignal{{#if (eq auth "better-auth")}}, syncOneSignalUser{{#if (includes addons "posthog")}}, syncPostHogUser{{/if}}{{/if}} } from "#lib/onesignal.ts";
+{{#if (and (eq auth "better-auth") (includes addons "posthog"))}}
+import posthog from "posthog-js";
+{{/if}}
+
+// OneSignal stays disabled until PUBLIC_ONESIGNAL_APP_ID is set.
+initOneSignal(PUBLIC_ONESIGNAL_APP_ID);
+{{#if (eq auth "better-auth")}}
+
+// Links push subscriptions to the signed-in user and unlinks them on sign-out.
+authClient.useSession().subscribe(({ data, isPending }) => {
+  if (isPending) return;
+  const userId = data?.user.id ?? null;
+  syncOneSignalUser(userId);
+{{#if (includes addons "posthog")}}
+  syncPostHogUser(posthog, userId);
+{{/if}}
+});
+{{/if}}

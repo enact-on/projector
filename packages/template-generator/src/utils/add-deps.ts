@@ -300,6 +300,10 @@ export const dependencyVersionMap = {
   "@posthog/react": "^1.11.3",
   "@posthog/nuxt": "^1.11.0",
 
+  "react-onesignal": "^3.6.0",
+  "react-native-onesignal": "^5.6.1",
+  "onesignal-expo-plugin": "^2.8.2",
+
   "@better-auth/stripe": "^1.7.6",
   stripe: "^22.6.2",
   "@dodopayments/better-auth": "^1.6.6",

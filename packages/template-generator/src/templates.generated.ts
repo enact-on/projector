@@ -965,6 +965,369 @@ export function putAsset(key: string, value: string) {
   );
 }
 `],
+  ["addons/onesignal/astro/src/components/OneSignal.astro.hbs", `---
+// Starts OneSignal web push in the browser. Rendered from the <head> of Layout.astro.
+---
+
+<script>
+{{#if (eq auth "better-auth")}}
+  import { authClient } from "../lib/auth-client";
+{{/if}}
+  import { initOneSignal{{#if (eq auth "better-auth")}}, syncOneSignalUser{{#if (includes addons "posthog")}}, syncPostHogUser{{/if}}{{/if}} } from "../lib/onesignal";
+{{#if (and (eq auth "better-auth") (includes addons "posthog"))}}
+  import posthog from "posthog-js";
+{{/if}}
+
+  // OneSignal stays disabled until PUBLIC_ONESIGNAL_APP_ID is set.
+  initOneSignal(import.meta.env.PUBLIC_ONESIGNAL_APP_ID);
+{{#if (eq auth "better-auth")}}
+
+  // Links push subscriptions to the signed-in user and unlinks them on sign-out.
+  authClient.useSession.subscribe(({ data, isPending }) => {
+    if (isPending) return;
+    const userId = data?.user.id ?? null;
+    syncOneSignalUser(userId);
+{{#if (includes addons "posthog")}}
+    syncPostHogUser(posthog, userId);
+{{/if}}
+  });
+{{/if}}
+</script>
+`],
+  ["addons/onesignal/native/components/onesignal-sync.tsx.hbs", `import Constants, { ExecutionEnvironment } from "expo-constants";
+import { useEffect } from "react";
+import { Platform } from "react-native";
+{{#if (eq auth "better-auth")}}
+
+import { authClient } from "@/lib/auth-client";
+{{else if (eq auth "clerk")}}
+import { useAuth } from "@clerk/expo";
+{{/if}}
+
+type OneSignalApi = typeof import("react-native-onesignal").OneSignal;
+
+const appId = process.env.EXPO_PUBLIC_ONESIGNAL_APP_ID;
+
+// OneSignal's native module only exists in development and production builds.
+// Expo Go and the web build cannot load it, so OneSignal stays off there.
+const isSupported =
+  Platform.OS !== "web" && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient;
+
+let ready: Promise<OneSignalApi | undefined> | undefined;
+
+// Loaded on demand: importing react-native-onesignal throws where the native module is missing.
+function loadOneSignal(id: string) {
+  ready ??= import("react-native-onesignal").then(
+    ({ OneSignal }) => {
+      OneSignal.initialize(id);
+      // Shows the system prompt once; later calls resolve with the saved choice.
+      OneSignal.Notifications.requestPermission(true).catch((error: unknown) => {
+        console.error("OneSignal could not request notification permission", error);
+      });
+      return OneSignal;
+    },
+    (error: unknown) => {
+      console.error("OneSignal failed to load", error);
+      return undefined;
+    },
+  );
+  return ready;
+}
+{{#if (ne auth "none")}}
+
+// Links this device's push subscription to the signed-in user, so the backend
+// can target them by external_id, and unlinks it on sign-out.
+async function syncOneSignalUser(id: string, userId: string | null) {
+  const OneSignal = await loadOneSignal(id);
+  if (!OneSignal) return;
+  // Android reports a missing external ID as an empty string.
+  const externalId = (await OneSignal.User.getExternalId()) || null;
+  if (userId && externalId !== userId) OneSignal.login(userId);
+  else if (!userId && externalId) OneSignal.logout();
+}
+{{/if}}
+
+/** Starts OneSignal push notifications. OneSignal stays disabled until EXPO_PUBLIC_ONESIGNAL_APP_ID is set. */
+export function OneSignalSync() {
+{{#if (eq auth "better-auth")}}
+  const { data: session, isPending } = authClient.useSession();
+  // undefined while the session loads, null when signed out.
+  const userId = isPending ? undefined : (session?.user.id ?? null);
+{{else if (eq auth "clerk")}}
+  const { isLoaded, userId: clerkUserId } = useAuth();
+  // undefined while Clerk loads, null when signed out.
+  const userId = isLoaded ? (clerkUserId ?? null) : undefined;
+{{/if}}
+
+  useEffect(() => {
+    if (!appId || !isSupported) return;
+{{#if (ne auth "none")}}
+    if (userId === undefined) {
+      void loadOneSignal(appId);
+      return;
+    }
+    syncOneSignalUser(appId, userId).catch((error: unknown) => {
+      console.error("OneSignal failed to sync the signed-in user", error);
+    });
+  }, [userId]);
+{{else}}
+    void loadOneSignal(appId);
+  }, []);
+{{/if}}
+
+  return null;
+}
+`],
+  ["addons/onesignal/nuxt/app/plugins/onesignal.client.ts.hbs", `import { initOneSignal{{#if (eq auth "better-auth")}}, syncOneSignalUser{{#if (includes addons "posthog")}}, syncPostHogUser{{/if}}{{/if}} } from "../lib/onesignal";
+
+// Starts OneSignal web push in the browser. It stays disabled until NUXT_PUBLIC_ONESIGNAL_APP_ID is set.
+export default defineNuxtPlugin(({{#if (eq auth "better-auth")}}nuxtApp{{/if}}) => {
+  initOneSignal(useRuntimeConfig().public.onesignalAppId);
+{{#if (eq auth "better-auth")}}
+
+  // Links push subscriptions to the signed-in user and unlinks them on sign-out.
+  nuxtApp.$authClient.$store.atoms.session?.subscribe(
+    {{#if (includes addons "posthog")}}async {{/if}}({ data, isPending }: { data: { user: { id: string } } | null; isPending: boolean }) => {
+      if (isPending) return;
+      const userId = data?.user.id ?? null;
+      syncOneSignalUser(userId);
+{{#if (includes addons "posthog")}}
+      syncPostHogUser(await nuxtApp.runWithContext(usePostHog), userId);
+{{/if}}
+    },
+  );
+{{/if}}
+});
+`],
+  ["addons/onesignal/react/src/components/onesignal-sync.tsx.hbs", `{{#if (includes frontend "next")}}
+"use client";
+
+{{/if}}
+import { useEffect } from "react";
+import OneSignal from "react-onesignal";
+{{#if (includes addons "posthog")}}
+import posthog from "posthog-js";
+{{/if}}
+{{#if (eq auth "better-auth")}}
+
+import { authClient } from "@/lib/auth-client";
+{{else if (eq auth "clerk")}}
+{{#if (includes frontend "next")}}
+import { useAuth } from "@clerk/nextjs";
+{{else if (includes frontend "react-router")}}
+import { useAuth } from "@clerk/react-router";
+{{else if (includes frontend "tanstack-start")}}
+import { useAuth } from "@clerk/tanstack-react-start";
+{{else}}
+import { useAuth } from "@clerk/react";
+{{/if}}
+{{/if}}
+
+{{#if (includes frontend "next")}}
+const appId = process.env.NEXT_PUBLIC_ONESIGNAL_APP_ID;
+const isDev = process.env.NODE_ENV !== "production";
+{{else}}
+const appId = import.meta.env.VITE_ONESIGNAL_APP_ID as string | undefined;
+const isDev = import.meta.env.DEV;
+{{/if}}
+
+let ready: Promise<boolean> | undefined;
+
+// OneSignal.init() throws when it runs twice, so it runs once per page load.
+function initOneSignal(id: string) {
+  ready ??= OneSignal.init({ appId: id, allowLocalhostAsSecureOrigin: isDev }).then(
+    () => true,
+    (error: unknown) => {
+      // Rejects in browsers without web push support, such as Safari on iOS outside a home screen app.
+      console.warn("OneSignal is unavailable", error);
+      return false;
+    },
+  );
+  return ready;
+}
+{{#if (ne auth "none")}}
+
+// Links this browser's push subscription to the signed-in user, so the backend
+// can target them by external_id, and unlinks it on sign-out.
+async function syncOneSignalUser(id: string, userId: string | null) {
+  if (!(await initOneSignal(id))) return;
+  const externalId = OneSignal.User.externalId;
+  if (userId && externalId !== userId) await OneSignal.login(userId);
+  else if (!userId && externalId) await OneSignal.logout();
+}
+{{/if}}
+{{#if (and (includes addons "posthog") (ne auth "none"))}}
+
+function syncPostHogUser(userId: string | null) {
+  if (!posthog.__loaded) return;
+  if (userId && posthog.get_distinct_id() !== userId) posthog.identify(userId);
+  else if (!userId && posthog.get_property("$user_state") === "identified") posthog.reset();
+}
+{{/if}}
+
+/**
+ * Starts OneSignal web push. OneSignal stays disabled until
+ * {{#if (includes frontend "next")}}NEXT_PUBLIC_{{else}}VITE_{{/if}}ONESIGNAL_APP_ID is set.
+ */
+export function OneSignalSync() {
+{{#if (eq auth "better-auth")}}
+  const { data: session, isPending } = authClient.useSession();
+  // undefined while the session loads, null when signed out.
+  const userId = isPending ? undefined : (session?.user.id ?? null);
+{{else if (eq auth "clerk")}}
+  const { isLoaded, userId: clerkUserId } = useAuth();
+  // undefined while Clerk loads, null when signed out.
+  const userId = isLoaded ? (clerkUserId ?? null) : undefined;
+{{/if}}
+
+  useEffect(() => {
+    if (!appId) return;
+{{#if (ne auth "none")}}
+    if (userId === undefined) {
+      void initOneSignal(appId);
+      return;
+    }
+    syncOneSignalUser(appId, userId).catch((error: unknown) => {
+      console.error("OneSignal failed to sync the signed-in user", error);
+    });
+  }, [userId]);
+{{else}}
+    void initOneSignal(appId);
+  }, []);
+{{/if}}
+{{#if (and (includes addons "posthog") (ne auth "none"))}}
+
+  useEffect(() => {
+    if (userId !== undefined) syncPostHogUser(userId);
+  }, [userId]);
+{{/if}}
+
+  return null;
+}
+`],
+  ["addons/onesignal/solid/src/lib/onesignal-sync.ts.hbs", `{{#if (eq auth "better-auth")}}
+import { authClient } from "./auth-client";
+{{/if}}
+import { initOneSignal{{#if (eq auth "better-auth")}}, syncOneSignalUser{{#if (includes addons "posthog")}}, syncPostHogUser{{/if}}{{/if}} } from "./onesignal";
+{{#if (and (eq auth "better-auth") (includes addons "posthog"))}}
+import posthog from "posthog-js";
+{{/if}}
+
+// The app renders on the server too; push notifications only run in the browser.
+if (typeof window !== "undefined") {
+  // OneSignal stays disabled until VITE_ONESIGNAL_APP_ID is set.
+  initOneSignal(import.meta.env.VITE_ONESIGNAL_APP_ID);
+{{#if (eq auth "better-auth")}}
+
+  // Links push subscriptions to the signed-in user and unlinks them on sign-out.
+  authClient.$store.atoms.session?.subscribe(
+    ({ data, isPending }: { data: { user: { id: string } } | null; isPending: boolean }) => {
+      if (isPending) return;
+      const userId = data?.user.id ?? null;
+      syncOneSignalUser(userId);
+{{#if (includes addons "posthog")}}
+      syncPostHogUser(posthog, userId);
+{{/if}}
+    },
+  );
+{{/if}}
+}
+`],
+  ["addons/onesignal/svelte/src/lib/onesignal-sync.ts.hbs", `// Starts OneSignal web push in the browser. Imported from hooks.client.ts.
+import { PUBLIC_ONESIGNAL_APP_ID } from "$app/env/public";
+{{#if (eq auth "better-auth")}}
+import { authClient } from "#lib/auth-client.ts";
+{{/if}}
+import { initOneSignal{{#if (eq auth "better-auth")}}, syncOneSignalUser{{#if (includes addons "posthog")}}, syncPostHogUser{{/if}}{{/if}} } from "#lib/onesignal.ts";
+{{#if (and (eq auth "better-auth") (includes addons "posthog"))}}
+import posthog from "posthog-js";
+{{/if}}
+
+// OneSignal stays disabled until PUBLIC_ONESIGNAL_APP_ID is set.
+initOneSignal(PUBLIC_ONESIGNAL_APP_ID);
+{{#if (eq auth "better-auth")}}
+
+// Links push subscriptions to the signed-in user and unlinks them on sign-out.
+authClient.useSession().subscribe(({ data, isPending }) => {
+  if (isPending) return;
+  const userId = data?.user.id ?? null;
+  syncOneSignalUser(userId);
+{{#if (includes addons "posthog")}}
+  syncPostHogUser(posthog, userId);
+{{/if}}
+});
+{{/if}}
+`],
+  ["addons/onesignal/web-sdk/onesignal.ts.hbs", `// Loads the OneSignal v16 web SDK and links push subscriptions to the signed-in user.
+// https://documentation.onesignal.com/docs/en/web-push-custom-code-setup
+
+type OneSignalSdk = {
+  init(options: { appId: string; allowLocalhostAsSecureOrigin?: boolean }): Promise<void>;
+  login(externalId: string): Promise<void>;
+  logout(): Promise<void>;
+  User: { externalId?: string | null };
+};
+
+declare global {
+  interface Window {
+    OneSignalDeferred?: ((oneSignal: OneSignalSdk) => void | Promise<void>)[];
+  }
+}
+
+const SDK_URL = "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js";
+
+let started = false;
+
+/** Loads the SDK once. OneSignal stays disabled until the app ID is set. */
+export function initOneSignal(appId: string | undefined) {
+  if (started || !appId || typeof window === "undefined") return;
+  started = true;
+
+  window.OneSignalDeferred ??= [];
+  window.OneSignalDeferred.push((oneSignal) =>
+    oneSignal.init({ appId, allowLocalhostAsSecureOrigin: location.hostname === "localhost" }),
+  );
+
+  const script = document.createElement("script");
+  script.src = SDK_URL;
+  script.defer = true;
+  document.head.append(script);
+}
+
+/**
+ * Links this browser's push subscription to the signed-in user, so the backend
+ * can target them by external_id, and unlinks it on sign-out.
+ */
+export function syncOneSignalUser(userId: string | null) {
+  if (!started) return;
+  window.OneSignalDeferred?.push(async (oneSignal) => {
+    const externalId = oneSignal.User.externalId;
+    if (userId && externalId !== userId) await oneSignal.login(userId);
+    else if (!userId && externalId) await oneSignal.logout();
+  });
+}
+{{#if (includes addons "posthog")}}
+
+type PostHogClient = {
+  __loaded?: boolean;
+  get_distinct_id(): string;
+  get_property(name: string): unknown;
+  identify(distinctId: string): void;
+  reset(): void;
+};
+
+/** Identifies the signed-in user in PostHog and resets it on sign-out. */
+export function syncPostHogUser(posthog: PostHogClient | undefined, userId: string | null) {
+  if (!posthog?.__loaded) return;
+  if (userId && posthog.get_distinct_id() !== userId) posthog.identify(userId);
+  else if (!userId && posthog.get_property("$user_state") === "identified") posthog.reset();
+}
+{{/if}}
+`],
+  ["addons/onesignal/worker/OneSignalSDKWorker.js", `// OneSignal's web push service worker. It must be served from the site root.
+// https://documentation.onesignal.com/docs/en/onesignal-service-worker
+importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");
+`],
   ["addons/posthog/astro/src/components/PostHog.astro.hbs", `---
 // Loads PostHog in the browser. Rendered from the <head> of Layout.astro.
 ---
@@ -1531,7 +1894,12 @@ import * as Sentry from "@sentry/sveltekit";
 {{#if (includes addons "posthog")}}
 import posthog from "posthog-js";
 {{/if}}
+{{#if (or (includes addons "sentry") (includes addons "posthog"))}}
 import { {{#if (includes addons "posthog")}}PUBLIC_POSTHOG_HOST, PUBLIC_POSTHOG_PROJECT_TOKEN{{#if (includes addons "sentry")}}, {{/if}}{{/if}}{{#if (includes addons "sentry")}}PUBLIC_SENTRY_DSN{{/if}} } from "$app/env/public";
+{{/if}}
+{{#if (includes addons "onesignal")}}
+import "#lib/onesignal-sync.ts";
+{{/if}}
 {{#if (includes addons "sentry")}}
 
 // Sentry stays disabled until PUBLIC_SENTRY_DSN is set.
@@ -30363,6 +30731,9 @@ import Header from "../components/Header.astro";
 {{#if (includes addons "posthog")}}
 import PostHog from "../components/PostHog.astro";
 {{/if}}
+{{#if (includes addons "onesignal")}}
+import OneSignal from "../components/OneSignal.astro";
+{{/if}}
 
 interface Props {
   title?: string;
@@ -30381,6 +30752,9 @@ const { title = "{{projectName}}" } = Astro.props;
     <title>{title}</title>
 {{#if (includes addons "posthog")}}
     <PostHog />
+{{/if}}
+{{#if (includes addons "onesignal")}}
+    <OneSignal />
 {{/if}}
   </head>
   <body class="min-h-screen bg-neutral-950 text-white">
@@ -34774,7 +35148,7 @@ export default defineNuxtConfig({
     url: process.env.NUXT_PUBLIC_CONVEX_URL,
   },
   {{/if}}
-  {{#if (or (and (ne backend "convex") (ne backend "self") (ne backend "none")) (includes addons "turnstile") (includes addons "sentry"))}}
+  {{#if (or (and (ne backend "convex") (ne backend "self") (ne backend "none")) (includes addons "turnstile") (includes addons "sentry") (includes addons "onesignal"))}}
   runtimeConfig: {
     {{#if (and (ne backend "convex") (ne backend "self") (ne backend "none"))}}
     // server-side override for SSR fetches (NUXT_SERVER_URL); falls back to the public URL
@@ -34789,6 +35163,10 @@ export default defineNuxtConfig({
       {{/if}}
       {{#if (includes addons "sentry")}}
       sentryDsn: process.env.NUXT_PUBLIC_SENTRY_DSN ?? "",
+      {{/if}}
+      {{#if (includes addons "onesignal")}}
+      // OneSignal stays disabled until NUXT_PUBLIC_ONESIGNAL_APP_ID is set.
+      onesignalAppId: process.env.NUXT_PUBLIC_ONESIGNAL_APP_ID ?? "",
       {{/if}}
     }
   },
@@ -37540,6 +37918,9 @@ import { createQueryClient } from "~/utils/orpc";
 import "./styles.css";
 {{#if (or (includes addons "sentry") (includes addons "posthog"))}}
 import "~/lib/telemetry";
+{{/if}}
+{{#if (includes addons "onesignal")}}
+import "~/lib/onesignal-sync";
 {{/if}}
 
 export default function App() {
@@ -54950,4 +55331,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 910;
+export const TEMPLATE_COUNT = 918;

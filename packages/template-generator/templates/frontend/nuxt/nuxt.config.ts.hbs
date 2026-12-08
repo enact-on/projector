@@ -170,7 +170,7 @@ export default defineNuxtConfig({
     url: process.env.NUXT_PUBLIC_CONVEX_URL,
   },
   {{/if}}
-  {{#if (or (and (ne backend "convex") (ne backend "self") (ne backend "none")) (includes addons "turnstile") (includes addons "sentry"))}}
+  {{#if (or (and (ne backend "convex") (ne backend "self") (ne backend "none")) (includes addons "turnstile") (includes addons "sentry") (includes addons "onesignal"))}}
   runtimeConfig: {
     {{#if (and (ne backend "convex") (ne backend "self") (ne backend "none"))}}
     // server-side override for SSR fetches (NUXT_SERVER_URL); falls back to the public URL
@@ -185,6 +185,10 @@ export default defineNuxtConfig({
       {{/if}}
       {{#if (includes addons "sentry")}}
       sentryDsn: process.env.NUXT_PUBLIC_SENTRY_DSN ?? "",
+      {{/if}}
+      {{#if (includes addons "onesignal")}}
+      // OneSignal stays disabled until NUXT_PUBLIC_ONESIGNAL_APP_ID is set.
+      onesignalAppId: process.env.NUXT_PUBLIC_ONESIGNAL_APP_ID ?? "",
       {{/if}}
     }
   },

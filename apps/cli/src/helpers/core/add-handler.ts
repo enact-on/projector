@@ -535,6 +535,24 @@ async function addHandlerInternal(
     );
   }
 
+  if (addonsToAdd.includes("onesignal")) {
+    return Result.err(
+      new CLIError({
+        message:
+          "Select OneSignal during project creation because it wires the SDK into app entry points, auth sessions, and the Expo config.",
+      }),
+    );
+  }
+
+  if (addonsToAdd.includes("pwa") && existingConfig.addons.includes("onesignal")) {
+    return Result.err(
+      new CLIError({
+        message:
+          "The pwa addon cannot be added to a project that uses OneSignal because both register a service worker at the site root.",
+      }),
+    );
+  }
+
   if (addonsToAdd.includes("turnstile")) {
     return Result.err(
       new CLIError({

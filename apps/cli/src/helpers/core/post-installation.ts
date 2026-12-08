@@ -2,6 +2,7 @@ import {
   getPaymentProvider,
   getSentryServerSetup,
   isPaymentProvider,
+  ONESIGNAL_NATIVE_FRONTENDS,
   type PaymentProviderId,
 } from "@better-t-stack/types";
 import { box, log } from "@clack/prompts";
@@ -309,6 +310,8 @@ export async function displayPostInstallInstructions(
   if (starlightInstructions) output += `\n${starlightInstructions.trim()}\n`;
   const telemetryInstructions = getTelemetryInstructions(config);
   if (telemetryInstructions) output += `\n${telemetryInstructions.trim()}\n`;
+  const oneSignalInstructions = getOneSignalInstructions(config);
+  if (oneSignalInstructions) output += `\n${oneSignalInstructions.trim()}\n`;
   if (clerkInstructions) output += `\n${clerkInstructions.trim()}\n`;
   if (betterAuthConvexInstructions) output += `\n${betterAuthConvexInstructions.trim()}\n`;
   if (paymentsInstructions) output += `\n${paymentsInstructions.trim()}\n`;
@@ -652,6 +655,41 @@ function getTelemetryInstructions(config: ProjectConfig) {
     lines.push(`${pc.cyan("•")} PostHog: set ${prefix}POSTHOG_PROJECT_TOKEN in apps/web/.env`);
   }
   lines.push(pc.dim("   Both stay disabled until these are set. The README covers source maps."));
+  return lines.join("\n");
+}
+
+function getOneSignalInstructions(config: ProjectConfig) {
+  if (!config.addons.includes("onesignal")) return "";
+
+  const frontend = config.frontend.find((value) =>
+    (webFrontends as readonly string[]).includes(value),
+  );
+  const hasNative = config.frontend.some((value) => ONESIGNAL_NATIVE_FRONTENDS.includes(value));
+  const prefix =
+    frontend === "next"
+      ? "NEXT_PUBLIC_"
+      : frontend === "nuxt"
+        ? "NUXT_PUBLIC_"
+        : frontend === "svelte" || frontend === "astro"
+          ? "PUBLIC_"
+          : "VITE_";
+
+  const lines = [pc.bold("Push notifications (OneSignal):")];
+  if (frontend) {
+    lines.push(`${pc.cyan("•")} Web: set ${prefix}ONESIGNAL_APP_ID in apps/web/.env`);
+  }
+  if (hasNative) {
+    lines.push(
+      `${pc.cyan("•")} Native: set EXPO_PUBLIC_ONESIGNAL_APP_ID in apps/native/.env`,
+      `${pc.cyan("•")} Native push needs a development build (expo run:android, expo run:ios, or EAS). Expo Go cannot load it.`,
+    );
+  }
+  if (config.auth !== "none") {
+    lines.push(
+      `${pc.cyan("•")} Signed-in users are linked to OneSignal by their user ID (external_id)`,
+    );
+  }
+  lines.push(pc.dim("   OneSignal stays disabled until the app ID is set."));
   return lines.join("\n");
 }
 

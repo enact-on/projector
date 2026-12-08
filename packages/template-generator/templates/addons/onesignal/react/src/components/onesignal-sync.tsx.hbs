@@ -1,0 +1,105 @@
+{{#if (includes frontend "next")}}
+"use client";
+
+{{/if}}
+import { useEffect } from "react";
+import OneSignal from "react-onesignal";
+{{#if (includes addons "posthog")}}
+import posthog from "posthog-js";
+{{/if}}
+{{#if (eq auth "better-auth")}}
+
+import { authClient } from "@/lib/auth-client";
+{{else if (eq auth "clerk")}}
+{{#if (includes frontend "next")}}
+import { useAuth } from "@clerk/nextjs";
+{{else if (includes frontend "react-router")}}
+import { useAuth } from "@clerk/react-router";
+{{else if (includes frontend "tanstack-start")}}
+import { useAuth } from "@clerk/tanstack-react-start";
+{{else}}
+import { useAuth } from "@clerk/react";
+{{/if}}
+{{/if}}
+
+{{#if (includes frontend "next")}}
+const appId = process.env.NEXT_PUBLIC_ONESIGNAL_APP_ID;
+const isDev = process.env.NODE_ENV !== "production";
+{{else}}
+const appId = import.meta.env.VITE_ONESIGNAL_APP_ID as string | undefined;
+const isDev = import.meta.env.DEV;
+{{/if}}
+
+let ready: Promise<boolean> | undefined;
+
+// OneSignal.init() throws when it runs twice, so it runs once per page load.
+function initOneSignal(id: string) {
+  ready ??= OneSignal.init({ appId: id, allowLocalhostAsSecureOrigin: isDev }).then(
+    () => true,
+    (error: unknown) => {
+      // Rejects in browsers without web push support, such as Safari on iOS outside a home screen app.
+      console.warn("OneSignal is unavailable", error);
+      return false;
+    },
+  );
+  return ready;
+}
+{{#if (ne auth "none")}}
+
+// Links this browser's push subscription to the signed-in user, so the backend
+// can target them by external_id, and unlinks it on sign-out.
+async function syncOneSignalUser(id: string, userId: string | null) {
+  if (!(await initOneSignal(id))) return;
+  const externalId = OneSignal.User.externalId;
+  if (userId && externalId !== userId) await OneSignal.login(userId);
+  else if (!userId && externalId) await OneSignal.logout();
+}
+{{/if}}
+{{#if (and (includes addons "posthog") (ne auth "none"))}}
+
+function syncPostHogUser(userId: string | null) {
+  if (!posthog.__loaded) return;
+  if (userId && posthog.get_distinct_id() !== userId) posthog.identify(userId);
+  else if (!userId && posthog.get_property("$user_state") === "identified") posthog.reset();
+}
+{{/if}}
+
+/**
+ * Starts OneSignal web push. OneSignal stays disabled until
+ * {{#if (includes frontend "next")}}NEXT_PUBLIC_{{else}}VITE_{{/if}}ONESIGNAL_APP_ID is set.
+ */
+export function OneSignalSync() {
+{{#if (eq auth "better-auth")}}
+  const { data: session, isPending } = authClient.useSession();
+  // undefined while the session loads, null when signed out.
+  const userId = isPending ? undefined : (session?.user.id ?? null);
+{{else if (eq auth "clerk")}}
+  const { isLoaded, userId: clerkUserId } = useAuth();
+  // undefined while Clerk loads, null when signed out.
+  const userId = isLoaded ? (clerkUserId ?? null) : undefined;
+{{/if}}
+
+  useEffect(() => {
+    if (!appId) return;
+{{#if (ne auth "none")}}
+    if (userId === undefined) {
+      void initOneSignal(appId);
+      return;
+    }
+    syncOneSignalUser(appId, userId).catch((error: unknown) => {
+      console.error("OneSignal failed to sync the signed-in user", error);
+    });
+  }, [userId]);
+{{else}}
+    void initOneSignal(appId);
+  }, []);
+{{/if}}
+{{#if (and (includes addons "posthog") (ne auth "none"))}}
+
+  useEffect(() => {
+    if (userId !== undefined) syncPostHogUser(userId);
+  }, [userId]);
+{{/if}}
+
+  return null;
+}

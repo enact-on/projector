@@ -99,6 +99,7 @@ const VALUE_LABELS = {
   axiom: "Axiom",
   sentry: "Sentry",
   posthog: "PostHog",
+  onesignal: "OneSignal",
   turnstile: "Cloudflare Turnstile",
   varlock: "Varlock",
   "bundle-analyzer": "Bundle Analyzer",

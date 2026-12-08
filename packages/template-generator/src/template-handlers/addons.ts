@@ -100,10 +100,71 @@ export async function processAddonTemplates(
     // emitted once after this loop so selecting both addons does not overwrite them.
     if (addon === "sentry" || addon === "posthog") continue;
 
+    if (addon === "onesignal") {
+      processOneSignalAddonTemplates(vfs, templates, config);
+      continue;
+    }
+
     processTemplatesFromPrefix(vfs, templates, `addons/${addon}`, "", config);
   }
 
   processTelemetryAddonTemplates(vfs, templates, config);
+}
+
+const ONESIGNAL_REACT_FRONTENDS = ["next", "tanstack-start", "tanstack-router", "react-router"];
+const ONESIGNAL_NATIVE_FRONTENDS = ["native-bare", "native-uniwind", "native-unistyles"];
+
+/**
+ * Emits the OneSignal files: the root service worker and a sync module for each
+ * web framework, and a sync component for the Expo app. Mounting them in
+ * providers and layouts happens in `processors/onesignal.ts`.
+ */
+function processOneSignalAddonTemplates(
+  vfs: VirtualFileSystem,
+  templates: TemplateData,
+  config: ProjectConfig,
+): void {
+  const web = "apps/web";
+  const frontend = config.frontend;
+  const emit = (prefix: string, dest: string) =>
+    processTemplatesFromPrefix(vfs, templates, prefix, dest, config);
+
+  const hasWeb = frontend.some((value) =>
+    [...ONESIGNAL_REACT_FRONTENDS, "nuxt", "svelte", "solid", "astro"].includes(value),
+  );
+  if (hasWeb) {
+    // The worker must be served from the site root; SvelteKit serves static/, the rest public/.
+    emit(
+      "addons/onesignal/worker",
+      frontend.includes("svelte") ? `${web}/static` : `${web}/public`,
+    );
+  }
+
+  if (frontend.some((value) => ONESIGNAL_REACT_FRONTENDS.includes(value))) {
+    emit("addons/onesignal/react", web);
+  }
+  if (frontend.includes("nuxt")) {
+    emit("addons/onesignal/web-sdk", `${web}/app/lib`);
+    emit("addons/onesignal/nuxt", web);
+  }
+  if (frontend.includes("svelte")) {
+    emit("addons/onesignal/web-sdk", `${web}/src/lib`);
+    emit("addons/onesignal/svelte", web);
+    // hooks.client.ts imports the sync module; it also renders any Sentry or PostHog setup.
+    emit("addons/telemetry/svelte", web);
+  }
+  if (frontend.includes("solid")) {
+    emit("addons/onesignal/web-sdk", `${web}/src/lib`);
+    emit("addons/onesignal/solid", web);
+  }
+  if (frontend.includes("astro")) {
+    emit("addons/onesignal/web-sdk", `${web}/src/lib`);
+    emit("addons/onesignal/astro", web);
+  }
+
+  if (frontend.some((value) => ONESIGNAL_NATIVE_FRONTENDS.includes(value))) {
+    emit("addons/onesignal/native", "apps/native");
+  }
 }
 
 /**

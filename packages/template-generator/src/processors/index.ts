@@ -16,6 +16,7 @@ import { processFrontendDeps } from "./frontend-deps";
 import { processI18nDeps } from "./i18n-deps";
 import { processInfraDeps } from "./infra-deps";
 import { processNxConfig } from "./nx-generator";
+import { processOneSignalDeps } from "./onesignal";
 import { processOxlintConfig } from "./oxlint-generator";
 import { processPaymentsDeps } from "./payments-deps";
 import { processPortlessMode } from "./portless";
@@ -43,6 +44,7 @@ export function processDependencies(vfs: VirtualFileSystem, config: ProjectConfi
   processDeployDeps(vfs, config);
   processAddonsDeps(vfs, config);
   processTelemetryDeps(vfs, config);
+  processOneSignalDeps(vfs, config);
   processExamplesDeps(vfs, config);
   processTurboConfig(vfs, config);
   processNxConfig(vfs, config);
