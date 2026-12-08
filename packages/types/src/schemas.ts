@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  AI_CHAT_UI_ADDONS,
   TASK_RUNNER_ADDONS,
   OBSERVABILITY_ADDONS,
   ROOT_SERVICE_WORKER_ADDONS,
@@ -70,6 +71,9 @@ export const AddonsSchema = z
     "sentry",
     "posthog",
     "onesignal",
+    "mastra",
+    "assistant-ui",
+    "copilotkit",
     "turnstile",
     "cloudflare-durable-objects",
     "cloudflare-containers",
@@ -140,6 +144,14 @@ const AddonsListSchema = z.array(AddonsSchema).superRefine((addons, ctx) => {
 
   if (ROOT_SERVICE_WORKER_ADDONS.every((addon) => addons.includes(addon))) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: ROOT_SERVICE_WORKER_CONFLICT_MESSAGE });
+  }
+
+  const chatUiAddons = addons.filter((addon) => AI_CHAT_UI_ADDONS.includes(addon));
+  if (chatUiAddons.length > 1) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "`assistant-ui` and `copilotkit` cannot be used together; pick one chat UI",
+    });
   }
 
   if (addons.includes("eslint") && addons.includes("vite-plus")) {

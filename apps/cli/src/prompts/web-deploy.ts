@@ -13,6 +13,7 @@ import { WEB_FRAMEWORKS } from "../utils/compatibility";
 import {
   supportsAwsWebDeploy,
   supportsPrismaWebDeploy,
+  validateAiAgentDeployCompatibility,
   validateCloudflareWebDeployKnownIssues,
   validateSentryCompatibility,
 } from "../utils/compatibility-rules";
@@ -105,6 +106,7 @@ export async function getDeploymentChoice(
   const supportsCloudflare =
     (!addons.includes("sentry") ||
       validateSentryCompatibility({ webDeploy: "cloudflare", frontend }).isCompatible) &&
+    validateAiAgentDeployCompatibility({ addons, backend, webDeploy: "cloudflare" }).isCompatible &&
     validateCloudflareWebDeployKnownIssues({
       webDeploy: "cloudflare",
       frontend,

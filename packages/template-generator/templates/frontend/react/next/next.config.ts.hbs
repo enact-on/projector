@@ -30,11 +30,14 @@ const nextConfig: NextConfig = {
 	{{#if (includes examples "ai")}}
 	transpilePackages: ["shiki"],
 	{{/if}}
-	{{#if (and (eq backend "self") (or (eq dbSetup "turso") (eq payments "polar")))}}
+	{{#if (and (eq backend "self") (or (eq dbSetup "turso") (eq payments "polar") (includes addons "mastra")))}}
 	{{#if (eq payments "polar")}}
 	// @polar-sh/sdk lazily imports optional peers (ioredis, OpenTelemetry) that bundlers cannot resolve
 	{{/if}}
-	serverExternalPackages: [{{#if (eq dbSetup "turso")}}"libsql", "@libsql/client"{{#if (eq payments "polar")}}, {{/if}}{{/if}}{{#if (eq payments "polar")}}"@polar-sh/sdk"{{/if}}],
+	{{#if (includes addons "mastra")}}
+	// Mastra runs on the Node.js server and must not be bundled
+	{{/if}}
+	serverExternalPackages: [{{#if (eq dbSetup "turso")}}"libsql", "@libsql/client"{{#if (or (eq payments "polar") (includes addons "mastra"))}}, {{/if}}{{/if}}{{#if (eq payments "polar")}}"@polar-sh/sdk"{{#if (includes addons "mastra")}}, {{/if}}{{/if}}{{#if (includes addons "mastra")}}"@mastra/*"{{/if}}],
 	{{/if}}
 };
 

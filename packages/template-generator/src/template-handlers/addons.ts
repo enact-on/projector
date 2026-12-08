@@ -1,4 +1,5 @@
 import {
+  getAiAgentHost,
   getSentryServerSetup,
   getSvelteKitSentryServerSetup,
   type ProjectConfig,
@@ -104,11 +105,70 @@ export async function processAddonTemplates(
       processOneSignalAddonTemplates(vfs, templates, config);
       continue;
     }
+    // The AI addons share the chat endpoint and are emitted together below.
+    if (addon === "mastra" || addon === "assistant-ui" || addon === "copilotkit") continue;
 
     processTemplatesFromPrefix(vfs, templates, `addons/${addon}`, "", config);
   }
 
   processTelemetryAddonTemplates(vfs, templates, config);
+  processAiAddonTemplates(vfs, templates, config);
+}
+
+/**
+ * Emits the Mastra, assistant-ui and CopilotKit files. The agent and endpoint handlers
+ * live in the Hono server (`apps/server`) or, with backend `self`, in the web app, which
+ * mounts them as server routes. `/chat` is served when Mastra or assistant-ui is selected
+ * and streams from Mastra when it is present, otherwise from the AI SDK directly.
+ */
+function processAiAddonTemplates(
+  vfs: VirtualFileSystem,
+  templates: TemplateData,
+  config: ProjectConfig,
+): void {
+  const host = getAiAgentHost(config);
+  if (host === "none") return;
+
+  const hasMastra = config.addons.includes("mastra");
+  const hasAssistantUi = config.addons.includes("assistant-ui");
+  const hasCopilotKit = config.addons.includes("copilotkit");
+  const web = "apps/web";
+  const hostDir = host === "server" ? "apps/server" : web;
+  const emit = (prefix: string, dest: string) =>
+    processTemplatesFromPrefix(vfs, templates, prefix, dest, config);
+
+  const fullstackFramework =
+    host === "web"
+      ? config.frontend.find((frontend) => frontend === "next" || frontend === "tanstack-start")
+      : undefined;
+
+  if (hasMastra) emit("addons/mastra", hostDir);
+
+  if (hasMastra || hasAssistantUi) {
+    emit("addons/ai-chat/base", hostDir);
+    if (fullstackFramework) emit(`addons/ai-chat/routes/${fullstackFramework}`, web);
+  }
+
+  if (hasCopilotKit) {
+    emit("addons/copilotkit/server", hostDir);
+    if (fullstackFramework) emit(`addons/copilotkit/routes/${fullstackFramework}`, web);
+  }
+
+  const reactFramework = config.frontend.find((frontend) =>
+    ["next", "tanstack-router", "tanstack-start", "react-router"].includes(frontend),
+  );
+  if (!reactFramework) return;
+  const pageDir =
+    reactFramework === "next" || reactFramework === "react-router" ? reactFramework : "tanstack";
+
+  if (hasAssistantUi) {
+    emit("addons/assistant-ui/web", web);
+    emit(`addons/assistant-ui/${pageDir}`, web);
+  }
+  if (hasCopilotKit) {
+    emit("addons/copilotkit/web", web);
+    emit(`addons/copilotkit/${pageDir}`, web);
+  }
 }
 
 const ONESIGNAL_REACT_FRONTENDS = ["next", "tanstack-start", "tanstack-router", "react-router"];

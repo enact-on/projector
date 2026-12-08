@@ -1,5 +1,10 @@
 import type { ProjectConfig } from "@better-t-stack/types";
-import { getPaymentProvider, getSentryServerSetup, isPaymentProvider } from "@better-t-stack/types";
+import {
+  getPaymentProvider,
+  getSentryServerSetup,
+  isPaymentProvider,
+  usesGoogleGenerativeAI,
+} from "@better-t-stack/types";
 
 import { activeAddons, addonBindings, addonEnv } from "./addons";
 import type { AlchemyDeploymentPlan, DeployedWebFramework } from "./plan";
@@ -10,13 +15,6 @@ function providerEnvEntries(payments: ProjectConfig["payments"]): string[] {
     const accessor = /(SECRET|TOKEN|PASSWORD|API_KEY)/i.test(entry.key) ? "Redacted" : "String";
     return `${entry.key}: Config.${accessor}("${entry.key}"),`;
   });
-}
-
-function hasExample(
-  plan: AlchemyDeploymentPlan,
-  example: ProjectConfig["examples"][number],
-): boolean {
-  return plan.config.examples.includes(example);
 }
 
 /** An optional binding: deploys keep working while the value is unset. */
@@ -73,7 +71,7 @@ function commonRuntimeEntries(plan: AlchemyDeploymentPlan, includeCorsOrigin = t
       "BETTER_AUTH_URL: Cloudflare.Worker.URL,",
     );
   }
-  if (hasExample(plan, "ai")) {
+  if (usesGoogleGenerativeAI(plan.config)) {
     entries.push('GOOGLE_GENERATIVE_AI_API_KEY: Config.Redacted("GOOGLE_GENERATIVE_AI_API_KEY"),');
   }
   if (payments === "polar") {
@@ -142,7 +140,7 @@ export function prismaServerEnvEntries(plan: AlchemyDeploymentPlan): string[] {
       entries.push('CLERK_PUBLISHABLE_KEY: Config.String("CLERK_PUBLISHABLE_KEY"),');
     }
   }
-  if (hasExample(plan, "ai")) {
+  if (usesGoogleGenerativeAI(plan.config)) {
     entries.push('GOOGLE_GENERATIVE_AI_API_KEY: Config.Redacted("GOOGLE_GENERATIVE_AI_API_KEY"),');
   }
   if (payments === "polar") {
@@ -192,7 +190,7 @@ export function neonServerEnvEntries(plan: AlchemyDeploymentPlan): string[] {
       entries.push('CLERK_PUBLISHABLE_KEY: Config.String("CLERK_PUBLISHABLE_KEY"),');
     }
   }
-  if (hasExample(plan, "ai")) {
+  if (usesGoogleGenerativeAI(plan.config)) {
     entries.push('GOOGLE_GENERATIVE_AI_API_KEY: Config.Redacted("GOOGLE_GENERATIVE_AI_API_KEY"),');
   }
   if (payments === "polar") {
@@ -350,7 +348,7 @@ export function prismaWebEnvEntries(
         entries.push('CLERK_PUBLISHABLE_KEY: Config.String("CLERK_PUBLISHABLE_KEY"),');
       }
     }
-    if (hasExample(plan, "ai")) {
+    if (usesGoogleGenerativeAI(plan.config)) {
       entries.push(
         'GOOGLE_GENERATIVE_AI_API_KEY: Config.Redacted("GOOGLE_GENERATIVE_AI_API_KEY"),',
       );
@@ -388,7 +386,7 @@ function awsRuntimeEntries(plan: AlchemyDeploymentPlan, includeCorsOrigin: boole
       "BETTER_AUTH_URL: process.env.BETTER_AUTH_URL!,",
     );
   }
-  if (hasExample(plan, "ai")) {
+  if (usesGoogleGenerativeAI(plan.config)) {
     entries.push("GOOGLE_GENERATIVE_AI_API_KEY: process.env.GOOGLE_GENERATIVE_AI_API_KEY!,");
   }
   if (payments === "polar") {

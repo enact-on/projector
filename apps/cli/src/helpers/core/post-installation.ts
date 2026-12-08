@@ -1,4 +1,5 @@
 import {
+  getAiAgentHost,
   getPaymentProvider,
   getSentryServerSetup,
   isPaymentProvider,
@@ -312,6 +313,8 @@ export async function displayPostInstallInstructions(
   if (telemetryInstructions) output += `\n${telemetryInstructions.trim()}\n`;
   const oneSignalInstructions = getOneSignalInstructions(config);
   if (oneSignalInstructions) output += `\n${oneSignalInstructions.trim()}\n`;
+  const aiAgentInstructions = getAiAgentInstructions(config, runCmd);
+  if (aiAgentInstructions) output += `\n${aiAgentInstructions.trim()}\n`;
   if (clerkInstructions) output += `\n${clerkInstructions.trim()}\n`;
   if (betterAuthConvexInstructions) output += `\n${betterAuthConvexInstructions.trim()}\n`;
   if (paymentsInstructions) output += `\n${paymentsInstructions.trim()}\n`;
@@ -690,6 +693,25 @@ function getOneSignalInstructions(config: ProjectConfig) {
     );
   }
   lines.push(pc.dim("   OneSignal stays disabled until the app ID is set."));
+  return lines.join("\n");
+}
+
+function getAiAgentInstructions(config: ProjectConfig, runCmd: string) {
+  const host = getAiAgentHost(config);
+  if (host === "none") return "";
+  const app = host === "server" ? "apps/server" : "apps/web";
+
+  const lines = [pc.bold("AI agent:")];
+  lines.push(`${pc.cyan("•")} Set GOOGLE_GENERATIVE_AI_API_KEY in ${app}/.env`);
+  if (config.addons.includes("mastra")) {
+    lines.push(`${pc.cyan("•")} Mastra Studio: cd ${app} && ${runCmd} mastra:dev`);
+  }
+  if (config.addons.includes("assistant-ui")) {
+    lines.push(`${pc.cyan("•")} assistant-ui chat: open /assistant in the web app`);
+  }
+  if (config.addons.includes("copilotkit")) {
+    lines.push(`${pc.cyan("•")} CopilotKit chat: open /copilot in the web app`);
+  }
   return lines.join("\n");
 }
 

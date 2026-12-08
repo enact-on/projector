@@ -1,0 +1,89 @@
+{{#if (includes frontend "next")}}
+"use client";
+
+{{/if}}
+import { AssistantChatTransport, useChatRuntime } from "@assistant-ui/ai-sdk";
+import {
+  AssistantRuntimeProvider,
+  ComposerPrimitive,
+  MessagePrimitive,
+  ThreadPrimitive,
+} from "@assistant-ui/react";
+import { MarkdownTextPrimitive } from "@assistant-ui/react-markdown";
+import { ArrowUpIcon, SquareIcon } from "lucide-react";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+
+function MarkdownText() {
+  return (
+    <MarkdownTextPrimitive className="space-y-2 leading-relaxed [&_a]:underline [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_ul]:list-disc [&_ul]:pl-5" />
+  );
+}
+
+function UserMessage() {
+  return (
+    <MessagePrimitive.Root className="flex justify-end">
+      <div className="max-w-[80%] rounded-2xl bg-primary px-4 py-2 text-primary-foreground">
+        <MessagePrimitive.Parts />
+      </div>
+    </MessagePrimitive.Root>
+  );
+}
+
+function AssistantMessage() {
+  return (
+    <MessagePrimitive.Root className="flex">
+      <div className="max-w-[80%]">
+        <MessagePrimitive.Parts components=\{{ Text: MarkdownText }} />
+        <MessagePrimitive.Error>
+          <p className="text-sm text-destructive">Something went wrong. Check the server logs.</p>
+        </MessagePrimitive.Error>
+      </div>
+    </MessagePrimitive.Root>
+  );
+}
+
+/** A chat thread built from assistant-ui primitives, streaming from an AI SDK endpoint. */
+export function AssistantThread({ api }: { api: string }) {
+  const runtime = useChatRuntime({
+    transport: new AssistantChatTransport({ api }),
+  });
+
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      <ThreadPrimitive.Root className="mx-auto flex h-full w-full max-w-3xl flex-col">
+        <ThreadPrimitive.Viewport className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+          <ThreadPrimitive.Empty>
+            <div className="flex flex-1 flex-col items-center justify-center gap-1 text-center">
+              <p className="text-lg font-medium">How can I help?</p>
+              <p className="text-sm text-muted-foreground">Ask anything to start a conversation.</p>
+            </div>
+          </ThreadPrimitive.Empty>
+          <ThreadPrimitive.Messages components=\{{ UserMessage, AssistantMessage }} />
+        </ThreadPrimitive.Viewport>
+        <ComposerPrimitive.Root className="flex items-end gap-2 border-t p-4">
+          <ComposerPrimitive.Input
+            autoFocus
+            placeholder="Send a message..."
+            rows={1}
+            className="max-h-40 min-h-10 flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+          <ThreadPrimitive.If running={false}>
+            <ComposerPrimitive.Send asChild>
+              <Button size="icon" aria-label="Send message">
+                <ArrowUpIcon />
+              </Button>
+            </ComposerPrimitive.Send>
+          </ThreadPrimitive.If>
+          <ThreadPrimitive.If running>
+            <ComposerPrimitive.Cancel asChild>
+              <Button size="icon" variant="outline" aria-label="Stop generating">
+                <SquareIcon />
+              </Button>
+            </ComposerPrimitive.Cancel>
+          </ThreadPrimitive.If>
+        </ComposerPrimitive.Root>
+      </ThreadPrimitive.Root>
+    </AssistantRuntimeProvider>
+  );
+}

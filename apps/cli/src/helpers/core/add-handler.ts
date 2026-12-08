@@ -553,6 +553,17 @@ async function addHandlerInternal(
     );
   }
 
+  const aiAddon = addonsToAdd.find(
+    (addon) => addon === "mastra" || addon === "assistant-ui" || addon === "copilotkit",
+  );
+  if (aiAddon) {
+    return Result.err(
+      new CLIError({
+        message: `Select ${aiAddon} during project creation because it wires the agent and chat endpoints into the server entry point and the web app routes.`,
+      }),
+    );
+  }
+
   if (addonsToAdd.includes("turnstile")) {
     return Result.err(
       new CLIError({

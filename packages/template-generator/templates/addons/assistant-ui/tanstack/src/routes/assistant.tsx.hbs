@@ -1,0 +1,18 @@
+import { createFileRoute } from "@tanstack/react-router";
+
+import { AssistantThread } from "../components/assistant-thread";
+{{#unless (eq backend "self")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+export const Route = createFileRoute("/assistant")({
+  component: AssistantPage,
+});
+
+function AssistantPage() {
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <AssistantThread api={ {{~#if (eq backend "self")}}"/api/chat"{{else}}`${ENV.VITE_SERVER_URL}/chat`{{/if~}} } />
+    </div>
+  );
+}

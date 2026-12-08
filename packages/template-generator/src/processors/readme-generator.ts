@@ -2,6 +2,7 @@ import {
   I18N_LIBRARY_META,
   getI18nIntegrations,
   getLocalD1Owner,
+  getAiAgentHost,
   getSentryServerSetup,
   isAlchemyDeployTarget,
   ONESIGNAL_NATIVE_FRONTENDS,
@@ -287,6 +288,7 @@ ${
 }
 ${generateTelemetrySection(options)}
 ${generateOneSignalSection(options)}
+${generateAiAgentSection(options, packageManagerRunCmd)}
 ${generateDeploymentCommands(
   packageManagerRunCmd,
   webDeploy,
@@ -742,6 +744,9 @@ function generateFeaturesList(
       "- **Bundle Analyzer** - Client bundle treemaps and a size budget for the web app",
     "env-check": "- **Env check** - `.env` files linted against each app's Zod spec",
     onesignal: "- **OneSignal** - Web and mobile push notifications",
+    mastra: "- **Mastra** - TypeScript AI agent framework with a Gemini agent and Studio",
+    "assistant-ui": "- **assistant-ui** - Chat page built from assistant-ui primitives",
+    copilotkit: "- **CopilotKit** - Chat page and runtime endpoint over AG-UI",
   } satisfies Record<string, string>;
 
   for (const addon of addons) {
@@ -879,6 +884,49 @@ function generateOneSignalSection(config: ProjectConfig): string {
     lines.push("");
   }
 
+  return lines.join("\n");
+}
+
+function generateAiAgentSection(config: ProjectConfig, runCmd: string): string {
+  const host = getAiAgentHost(config);
+  if (host === "none") return "";
+  const { addons } = config;
+  const app = host === "server" ? "apps/server" : "apps/web";
+  // Matches the Hono template's apiPrefix helper: Vercel-to-Vercel deploys mount routes under /api.
+  const routePrefix =
+    host === "web" || (config.webDeploy === "vercel" && config.serverDeploy === "vercel")
+      ? "/api"
+      : "";
+  const hasMastra = addons.includes("mastra");
+  const engine = hasMastra ? "the Mastra assistant agent" : "Gemini through the AI SDK";
+
+  const lines = [
+    "## AI Agent",
+    "",
+    `- Set \`GOOGLE_GENERATIVE_AI_API_KEY\` in \`${app}/.env\` ([get a key](https://aistudio.google.com/apikey)).`,
+  ];
+  if (hasMastra) {
+    lines.push(
+      `- The agent lives in \`${app}/src/mastra\`. Add agents, tools, and workflows there and register them in \`src/mastra/index.ts\`.`,
+      `- Mastra Studio: \`cd ${app} && ${runCmd} mastra:dev\` opens a local playground for your agents.`,
+    );
+  }
+  if (hasMastra || addons.includes("assistant-ui")) {
+    lines.push(
+      `- \`POST ${routePrefix}/chat\` streams ${engine} as an AI SDK UI message stream (\`${app}/src/ai/chat.ts\`).`,
+    );
+  }
+  if (addons.includes("assistant-ui")) {
+    lines.push(
+      "- `/assistant` renders the chat with [assistant-ui](https://www.assistant-ui.com) primitives (`apps/web/src/components/assistant-thread.tsx`).",
+    );
+  }
+  if (addons.includes("copilotkit")) {
+    lines.push(
+      `- \`${routePrefix}/copilotkit\` serves the CopilotKit runtime with ${hasMastra ? "your Mastra agents over AG-UI" : "CopilotKit's built-in Gemini agent"} (\`${app}/src/ai/copilotkit.ts\`); \`/copilot\` renders [CopilotKit](https://docs.copilotkit.ai)'s chat.`,
+    );
+  }
+  lines.push("");
   return lines.join("\n");
 }
 

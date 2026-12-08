@@ -29,11 +29,13 @@ import {
   validateBundleAnalyzerCompatibility,
   validateSentryCompatibility,
   validateTurnstileCompatibility,
+  validateAiAgentDeployCompatibility,
 } from "@better-t-stack/types";
 export {
   TASK_RUNNER_ADDONS,
   OBSERVABILITY_ADDONS,
   ROOT_SERVICE_WORKER_ADDONS,
+  AI_CHAT_UI_ADDONS,
   CONVEX_BETTER_AUTH_INCOMPATIBLE_FRONTENDS,
   CONVEX_BETTER_AUTH_SUPPORTED_FRONTENDS,
   supportsEvlogAddon,
@@ -48,6 +50,7 @@ export {
   validateBundleAnalyzerCompatibility,
   validateSentryCompatibility,
   validateTurnstileCompatibility,
+  validateAiAgentDeployCompatibility,
   type AddonCompatibility,
 } from "@better-t-stack/types";
 import { Result } from "better-result";
@@ -666,6 +669,13 @@ export function validateAddonsAgainstConfig(
     });
     if (!analyzer.isCompatible) return validationErr(analyzer.reason);
   }
+  const aiAgent = validateAiAgentDeployCompatibility({
+    addons,
+    backend: config.backend,
+    webDeploy: config.webDeploy,
+    serverDeploy: config.serverDeploy,
+  });
+  if (!aiAgent.isCompatible) return validationErr(aiAgent.reason);
 
   const cloudflareResult = validateCloudflareWebDeployKnownIssues(config);
   if (cloudflareResult.isErr()) return cloudflareResult;

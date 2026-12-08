@@ -1,0 +1,18 @@
+{{#if (includes frontend "next")}}
+"use client";
+
+{{/if}}
+import { CopilotChat, CopilotKit } from "@copilotkit/react-core/v2";
+import "@copilotkit/react-core/v2/styles.css";
+
+/** CopilotKit chat connected to the CopilotKit runtime endpoint. */
+export function CopilotChatPanel({ runtimeUrl }: { runtimeUrl: string }) {
+  return (
+    <CopilotKit runtimeUrl={runtimeUrl} useSingleEndpoint>
+      <CopilotChat
+        agentId="{{#if (includes addons "mastra")}}assistantAgent{{else}}default{{/if}}"
+        className="mx-auto h-full w-full max-w-3xl"
+      />
+    </CopilotKit>
+  );
+}

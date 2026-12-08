@@ -1,0 +1,41 @@
+{{#if (includes addons "mastra")}}
+import { MastraAgent } from "@ag-ui/mastra";
+import { CopilotRuntime, createCopilotRuntimeHandler } from "@copilotkit/runtime/v2";
+
+import { mastra } from "../mastra";
+
+type RuntimeAgents = ConstructorParameters<typeof CopilotRuntime>[0]["agents"];
+
+// Every Mastra agent is exposed to CopilotKit under its key, e.g. "assistantAgent".
+// @copilotkit/runtime pins zod 3, so package managers can install its @ag-ui/client
+// separately from the one @ag-ui/mastra uses; the agents work the same at runtime.
+const runtime = new CopilotRuntime({
+  agents: MastraAgent.getLocalAgents({
+    mastra,
+    resourceId: "copilotkit",
+  }) as unknown as RuntimeAgents,
+});
+{{else}}
+import {
+  BuiltInAgent,
+  CopilotRuntime,
+  createCopilotRuntimeHandler,
+} from "@copilotkit/runtime/v2";
+
+const runtime = new CopilotRuntime({
+  agents: {
+    default: new BuiltInAgent({
+      model: "google/gemini-2.5-flash",
+      apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+      prompt: "You are a friendly, concise assistant. Answer clearly and use Markdown for lists and code.",
+    }),
+  },
+});
+{{/if}}
+
+/** CopilotKit runtime endpoint; the client connects with `useSingleEndpoint`. */
+export const handleCopilotKit = createCopilotRuntimeHandler({
+  runtime,
+  basePath: "{{#if (eq backend "self")}}/api{{else}}{{apiPrefix webDeploy serverDeploy}}{{/if}}/copilotkit",
+  mode: "single-route",
+});

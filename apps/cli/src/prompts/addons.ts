@@ -12,6 +12,7 @@ import { isProviderAddon, PROVIDER_ADDON_META } from "../types";
 import {
   OBSERVABILITY_ADDONS,
   ROOT_SERVICE_WORKER_ADDONS,
+  AI_CHAT_UI_ADDONS,
   TASK_RUNNER_ADDONS,
   getCompatibleAddons,
   validateAddonCompatibility,
@@ -140,6 +141,18 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
       label = "OneSignal";
       hint = "Web and mobile push notifications, linked to signed-in users";
       break;
+    case "mastra":
+      label = "Mastra";
+      hint = "TypeScript AI agent framework with a Gemini agent, chat endpoint, and Studio";
+      break;
+    case "assistant-ui":
+      label = "assistant-ui";
+      hint = "ChatGPT-style chat page built from assistant-ui primitives";
+      break;
+    case "copilotkit":
+      label = "CopilotKit";
+      hint = "CopilotKit chat page and runtime endpoint (AG-UI)";
+      break;
     case "turnstile":
       label = "Cloudflare Turnstile";
       hint = "CAPTCHA on Better Auth sign-up and sign-in (Cloudflare + Alchemy)";
@@ -207,7 +220,7 @@ const ADDON_GROUPS = {
   Notifications: ["onesignal"],
   Security: ["turnstile"],
   Configuration: ["varlock", "env-check"],
-  "AI & Agent Tools": ["skills", "mcp"],
+  "AI & Agent Tools": ["mastra", "assistant-ui", "copilotkit", "skills", "mcp"],
 };
 
 const ESLINT_VITE_PLUS_EXCLUSIVE = ["eslint", "vite-plus"] as const satisfies readonly Addons[];
@@ -265,6 +278,11 @@ function validateAddonSelection(selected: Addons[] | undefined) {
   if (selectedObservabilityAddons.length > 1) {
     return "Choose evlog or Axiom, not both. Axiom already includes evlog.";
   }
+
+  const selectedChatUiAddons = selected?.filter((addon) => AI_CHAT_UI_ADDONS.includes(addon)) ?? [];
+  if (selectedChatUiAddons.length > 1) {
+    return "Choose assistant-ui or CopilotKit as your chat UI, not both.";
+  }
 }
 
 export async function getAddonsChoice(
@@ -318,6 +336,7 @@ export async function getAddonsChoice(
       ESLINT_VITE_PLUS_EXCLUSIVE,
       VITEST_VITE_PLUS_EXCLUSIVE,
       ROOT_SERVICE_WORKER_ADDONS,
+      AI_CHAT_UI_ADDONS,
     ],
     validate: validateAddonSelection,
   });
@@ -341,6 +360,9 @@ export async function getAddonsToAdd(config: AddonProjectConfig) {
         addon !== "sentry" &&
         addon !== "posthog" &&
         addon !== "onesignal" &&
+        addon !== "mastra" &&
+        addon !== "assistant-ui" &&
+        addon !== "copilotkit" &&
         !isProviderAddon(addon) &&
         addon !== "varlock" &&
         addon !== "env-check",
@@ -374,6 +396,7 @@ export async function getAddonsToAdd(config: AddonProjectConfig) {
       ESLINT_VITE_PLUS_EXCLUSIVE,
       VITEST_VITE_PLUS_EXCLUSIVE,
       ROOT_SERVICE_WORKER_ADDONS,
+      AI_CHAT_UI_ADDONS,
     ],
     validate: validateAddonSelection,
   });

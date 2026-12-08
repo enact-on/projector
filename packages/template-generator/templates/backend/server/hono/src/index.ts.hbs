@@ -42,6 +42,12 @@ import { createUIMessageStreamResponse, streamText, toUIMessageStream, convertTo
 import { google } from "@ai-sdk/google";
 import { devToolsMiddleware } from "@ai-sdk/devtools";
 {{/if}}
+{{#if (or (includes addons "mastra") (includes addons "assistant-ui"))}}
+import { handleChat } from "./ai/chat";
+{{/if}}
+{{#if (includes addons "copilotkit")}}
+import { handleCopilotKit } from "./ai/copilotkit";
+{{/if}}
 {{#if (and (includes examples "ai") (eq runtime "workers"))}}
 import { createUIMessageStreamResponse, streamText, toUIMessageStream, convertToModelMessages, wrapLanguageModel } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
@@ -253,6 +259,14 @@ app.post("{{apiPrefix webDeploy serverDeploy}}/ai", async (c) => {
 });
 {{/if}}
 
+{{#if (or (includes addons "mastra") (includes addons "assistant-ui"))}}
+app.post("{{apiPrefix webDeploy serverDeploy}}/chat", (c) => handleChat(c.req.raw));
+
+{{/if}}
+{{#if (includes addons "copilotkit")}}
+app.post("{{apiPrefix webDeploy serverDeploy}}/copilotkit", (c) => handleCopilotKit(c.req.raw));
+
+{{/if}}
 app.get("/", (c) => {
 	return c.text("OK");
 });
