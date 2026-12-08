@@ -913,6 +913,14 @@ export const TECH_OPTIONS: TechOptions = {
       default: false,
     },
     {
+      id: "knip",
+      name: "knip",
+      description: "Find unused files, exports and dependencies with lint:unused",
+      icon: "",
+      color: "from-yellow-500 to-orange-600",
+      default: false,
+    },
+    {
       id: "varlock",
       name: "Varlock",
       description: "Environment schemas, validation, and typed accessors",

@@ -236,3 +236,83 @@ describe("dependency-cruiser addon", () => {
     expect(pkg.scripts["lint:deps"]).toBe("node scripts/check-deps.mjs");
   });
 });
+
+type KnipWorkspace = {
+  entry?: string[];
+  ignoreDependencies?: string[];
+  ignoreIssues?: Record<string, string[]>;
+  prisma?: boolean;
+};
+type KnipConfig = {
+  ignoreUnresolved?: string[];
+  rules: Record<string, string>;
+  workspaces?: Record<string, KnipWorkspace>;
+};
+
+async function knipConfig(overrides: Partial<CreateOptions>) {
+  const files = await generate({ addons: ["turborepo", "knip"], ...overrides });
+  return JSON.parse(file(files, "knip.json")) as KnipConfig;
+}
+
+describe("knip addon", () => {
+  it("adds knip.json and lint:unused", async () => {
+    const files = await generate({ addons: ["turborepo", "knip"] });
+    const pkg = JSON.parse(file(files, "package.json")) as { scripts: Record<string, string> };
+    expect(pkg.scripts["lint:unused"]).toBe("knip");
+    expect(devDependencies(files).knip).toBeDefined();
+    const config = JSON.parse(file(files, "knip.json")) as KnipConfig;
+    expect(config.rules.dependencies).toBe("warn");
+    expect(config.rules.files).toBeUndefined();
+  });
+
+  it("treats TanStack route files as entries until the route tree is generated", async () => {
+    const config = await knipConfig({ frontend: ["tanstack-router"] });
+    expect(config.workspaces?.["apps/web"]?.entry).toEqual([
+      "src/env.ts",
+      "src/routes/**/*.{ts,tsx}",
+    ]);
+    expect(config.ignoreUnresolved).toEqual([String.raw`(^|/)routeTree\.gen$`]);
+  });
+
+  it("only ignores what knip's own plugins miss", async () => {
+    const config = await knipConfig({ frontend: ["next"] });
+    expect(config.ignoreUnresolved).toBeUndefined();
+    expect(config.workspaces?.["apps/web"]?.entry).toEqual(["src/env.ts"]);
+
+    const reactRouter = await knipConfig({ frontend: ["react-router"] });
+    expect(reactRouter.ignoreUnresolved).toEqual([String.raw`(^|/)\+types/`]);
+  });
+
+  it("covers SvelteKit's empty #lib barrel, Expo updates and prisma.config.ts", async () => {
+    const svelte = await knipConfig({ frontend: ["svelte"] });
+    expect(svelte.workspaces?.["apps/web"]?.entry).toContain("src/lib/index.ts");
+    expect(svelte.workspaces?.["apps/web"]?.ignoreIssues).toEqual({ "package.json": ["subpaths"] });
+
+    const native = await knipConfig({ frontend: ["tanstack-router", "native-bare"] });
+    expect(native.workspaces?.["apps/native"]?.ignoreDependencies).toEqual(["expo-updates"]);
+
+    const prisma = await knipConfig({ orm: "prisma" });
+    expect(prisma.workspaces?.["packages/db"]).toEqual({
+      entry: ["prisma.config.ts"],
+      prisma: false,
+    });
+  });
+
+  it("lists env-check specs as entries, because check-env.ts imports them dynamically", async () => {
+    const config = await knipConfig({ addons: ["turborepo", "knip", "env-check"] });
+    expect(config.workspaces?.["apps/web"]?.entry).toContain("src/env.schema.ts");
+    expect(config.workspaces?.["apps/server"]?.entry).toEqual(["src/env.schema.ts"]);
+
+    const varlock = await knipConfig({ addons: ["turborepo", "knip", "env-check", "varlock"] });
+    expect(varlock.workspaces?.["apps/server"]).toBeUndefined();
+  });
+
+  it("is added to an existing project", async () => {
+    const projectDir = await createOnDisk("knip-add", ["turborepo"]);
+    const added = await add({ projectDir, addons: ["knip"], install: false });
+    expect(added.success).toBe(true);
+    expect(await fs.pathExists(join(projectDir, "knip.json"))).toBe(true);
+    const pkg = await fs.readJson(join(projectDir, "package.json"));
+    expect(pkg.scripts["lint:unused"]).toBe("knip");
+  });
+});

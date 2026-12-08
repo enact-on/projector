@@ -6,6 +6,7 @@ import {
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { writeArchitectureLintConfig } from "../processors/architecture-lint";
+import { writeKnipConfig } from "../processors/knip-config";
 import { type TemplateData, processTemplatesFromPrefix } from "./utils";
 
 export async function processAddonTemplates(
@@ -70,6 +71,11 @@ export async function processAddonTemplates(
 
     if (addon === "boundaries") {
       writeArchitectureLintConfig(vfs, config);
+      continue;
+    }
+
+    if (addon === "knip") {
+      writeKnipConfig(vfs, config);
       continue;
     }
 

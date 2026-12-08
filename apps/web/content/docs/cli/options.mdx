@@ -471,6 +471,7 @@ Additional features to include:
 - `commitlint`: Conventional Commits checked in the commit-msg hook (requires `husky` or `lefthook`)
 - `boundaries`: JS Boundaries architecture rules for the monorepo, run with `lint:architecture`
 - `dependency-cruiser`: Circular, unresolvable and undeclared imports per workspace, run with `lint:deps`
+- `knip`: Unused files, exports and dependencies, run with `lint:unused`
 - `turborepo`: Turborepo monorepo setup
 - `nx`: Nx monorepo setup
 - `vite-plus`: Vite+ unified toolchain, workspace task runner, linting, formatting, and optional native Git hooks
@@ -538,6 +539,23 @@ The `dependency-cruiser` addon adds `.dependency-cruiser.cjs` and a `lint:deps` 
 Bundled apps may import devDependencies. Modules that frameworks generate or provide virtually are skipped: the TanStack route tree, React Router types, Prisma and Convex generated code, `virtual:` modules, and SvelteKit, Nuxt and Astro aliases.
 
 It complements `boundaries`: dependency-cruiser checks that imports are sound, and JS Boundaries checks that they follow the architecture.
+
+### Knip
+
+The `knip` addon adds `knip.json` and a `lint:unused` script that runs [Knip](https://knip.dev) across every workspace. It fails on:
+
+- unused files and exports;
+- packages imported without being declared;
+- imports that do not resolve.
+
+Unused dependencies, unused exported types and duplicate exports are warnings. Apps often list the dependencies of the workspace packages they bundle, and scaffolded modules export types on purpose.
+
+The generated config fills the gaps in Knip's framework plugins:
+
+- TanStack route files are entry points, and the generated route tree and React Router `+types` imports are ignored until the first build.
+- Each web app's `src/env.ts` is an entry.
+- Expo's optional `expo-updates` is ignored.
+- `prisma.config.ts` is read as a plain file, so Knip runs without a `DATABASE_URL`.
 
 ### commitlint
 

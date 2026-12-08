@@ -99,6 +99,7 @@ export const AddonsSchema = z
     "commitlint",
     "boundaries",
     "dependency-cruiser",
+    "knip",
     "none",
   ])
   .describe("Additional addons");

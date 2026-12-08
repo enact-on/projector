@@ -147,6 +147,10 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
       label = "dependency-cruiser";
       hint = "Catch circular, missing and undeclared imports with lint:deps";
       break;
+    case "knip":
+      label = "knip";
+      hint = "Find unused files, exports and dependencies with lint:unused";
+      break;
     case "varlock":
       label = "Varlock";
       hint = "Validate environment variables and generate typed accessors";
@@ -175,6 +179,7 @@ const ADDON_GROUPS = {
     "commitlint",
     "boundaries",
     "dependency-cruiser",
+    "knip",
   ],
   Documentation: ["starlight", "fumadocs"],
   "Platform Extensions": ["pwa", "tauri", "electrobun", "opentui", "wxt"],

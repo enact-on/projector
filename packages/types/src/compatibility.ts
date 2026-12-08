@@ -171,6 +171,7 @@ export const ADDON_COMPATIBILITY = {
   commitlint: [],
   boundaries: [],
   "dependency-cruiser": [],
+  knip: [],
   none: [],
 } as const;
 

@@ -36,6 +36,7 @@ import {
 import {
   validateArchitectureLint,
   validateDependencyCruiser,
+  validateKnip,
 } from "./generated-builds/quality-tooling";
 import { getSelectedBuildSamples } from "./generated-builds/samples";
 import { SMOKE_DIR } from "./setup";
@@ -109,6 +110,7 @@ describe.skipIf(!shouldRunBuildSamples)("Generated project install/build samples
           }
           await validateArchitectureLint(sample, projectDir);
           await validateDependencyCruiser(sample, projectDir);
+          await validateKnip(sample, projectDir);
           const build = getPackageManagerCommand(sample.packageManager, "build");
           const envKey = prismaNextEnvKey(sample);
           if (envKey) process.env._VARLOCK_ENV_KEY = envKey;

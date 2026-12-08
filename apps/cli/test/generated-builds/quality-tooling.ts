@@ -63,3 +63,23 @@ export async function validateDependencyCruiser(sample: SelectedBuildSample, pro
     await fs.remove(second);
   }
 }
+
+/**
+ * Knip: the scaffold has no unused files, exports or unlisted dependencies, and an
+ * orphaned module fails.
+ */
+export async function validateKnip(sample: SelectedBuildSample, projectDir: string) {
+  if (!sample.config.addons?.includes("knip")) return;
+
+  await runCommand(sample.name, projectDir, sample.packageManager, ["run", "lint:unused"]);
+
+  const orphan = path.join(projectDir, "apps/web/src/lib/knip-probe.ts");
+  await fs.outputFile(orphan, "export const orphan = 1;\n");
+  try {
+    const output = await runScriptExpectingFailure(sample, projectDir, "lint:unused");
+    expect(output).toContain("Unused files");
+    expect(output).toContain("knip-probe.ts");
+  } finally {
+    await fs.remove(orphan);
+  }
+}

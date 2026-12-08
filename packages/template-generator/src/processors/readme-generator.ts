@@ -731,6 +731,7 @@ function generateFeaturesList(
     boundaries: "- **JS Boundaries** - Architecture rules between apps, packages and layers",
     "dependency-cruiser":
       "- **dependency-cruiser** - Circular, missing and undeclared imports caught per workspace",
+    knip: "- **Knip** - Unused files, exports and dependencies reported across the monorepo",
     "env-check": "- **Env check** - `.env` files linted against each app's Zod spec",
   } satisfies Record<string, string>;
 
@@ -1398,6 +1399,13 @@ function generateArchitectureSection(runCmd: string, addons: ProjectConfig["addo
 - devDependencies imported by server or package code. Bundled apps may import them.
 
 It also warns when a package is listed in more than one dependency section. The rules live in \`.dependency-cruiser.cjs\`.
+
+`);
+  }
+  if (addons.includes("knip")) {
+    sections.push(`## Unused Code
+
+\`${runCmd} lint:unused\` runs [Knip](https://knip.dev) across every workspace. It fails on unused files and exports, on packages imported without being declared, and on imports that do not resolve. Unused dependencies, unused exported types and duplicate exports are reported as warnings. The configuration lives in \`knip.json\`.
 
 `);
   }

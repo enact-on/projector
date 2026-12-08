@@ -38,6 +38,11 @@ export function processQualityToolingDeps(vfs: VirtualFileSystem, config: Projec
     addRootScripts(vfs, { "lint:deps": "node scripts/check-deps.mjs" });
   }
 
+  if (config.addons.includes("knip")) {
+    addPackageDependency({ vfs, packagePath: "package.json", devDependencies: ["knip"] });
+    addRootScripts(vfs, { "lint:unused": "knip" });
+  }
+
   if (config.addons.includes("boundaries")) {
     addPackageDependency({
       vfs,
