@@ -957,7 +957,7 @@ console.log("Electrobun desktop shell started.");
 //
 //   env:check            .env.example sync, dotenv formatting, and the values in .env/.env.local
 //   env:check:examples   only .env.example sync and formatting (git hooks and CI, where .env is absent)
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -978,7 +978,14 @@ interface EnvSpec {
   publicEnvKeys: readonly string[];
 }
 
-const APPS = ["apps/web", "apps/server", "apps/native"];
+const root = resolve(import.meta.dirname, "..");
+// Every app with an env spec, including apps added with \`generate app\`.
+const APPS = existsSync(join(root, "apps"))
+  ? readdirSync(join(root, "apps"), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => \`apps/\${entry.name}\`)
+      .sort()
+  : [];
 const KEY_PATTERN = /^[A-Z][A-Z0-9_]*$/;
 const LINE_BREAK = /\\r?\\n/;
 const TRAILING_SPACE = /\\s$/;
@@ -987,7 +994,6 @@ const EXPORT_PREFIX = /^export\\s+/;
 const INLINE_COMMENT = /\\s+#.*$/;
 const WHITESPACE = /\\s/;
 
-const root = resolve(import.meta.dirname, "..");
 const examplesOnly = process.argv.includes("--examples");
 const issues: Issue[] = [];
 

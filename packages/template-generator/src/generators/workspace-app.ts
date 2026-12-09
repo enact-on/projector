@@ -387,6 +387,14 @@ export async function planWorkspaceApp(
         "env:generate": appendCommand(envGenerate, command),
         postinstall: appendCommand(postinstall, command),
       };
+      // env-check's varlock form validates each app's schema in turn.
+      const envCheck = rootScripts?.["env:check"];
+      if (envCheck?.startsWith("varlock load ")) {
+        rootPackageJson.scripts["env:check"] = appendCommand(
+          envCheck,
+          `varlock load --path ./apps/${input.name}/`,
+        );
+      }
       vfs.writeJson("package.json", rootPackageJson);
       envGeneratePath = `apps/${input.name}`;
     } else {

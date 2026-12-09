@@ -104,6 +104,17 @@ function schema(keys: Set<string>, config: ProjectConfig, envFile: string, app: 
       );
       continue;
     }
+    if (key === "GOOGLE_GENERATIVE_AI_API_KEY") {
+      // Dev and tests start without a key; the agent answers once it is set.
+      lines.push(
+        "# Google AI key for the agent. Required in production; in development the",
+        "# server starts without it and agent requests fail until it is set.",
+        "# @required=forEnv(production) @type=string(minLength=1)",
+        `${key}=`,
+        "",
+      );
+      continue;
+    }
     if (key.startsWith("AXIOM_")) {
       lines.push(
         "# Supplied by Alchemy at runtime; builds do not need ingest credentials.",
@@ -329,10 +340,11 @@ export function processEnvironment(
       "packages/db/.env.schema",
       `# @import(../../${server}/, pick=[${keys.join(", ")}])\n# @generateTsTypes(path=./src/env.ts, exposeEnv=local, auto=not(forEnv(production)))\n# ---\n`,
     );
+    // src/env.ts imports varlock/env at runtime.
     addPackageDependency({
       vfs,
       packagePath: "packages/db/package.json",
-      devDependencies: ["varlock"],
+      dependencies: ["varlock"],
     });
     commands.push("varlock codegen --path ./packages/db/");
     const ignore = "packages/db/.gitignore";
