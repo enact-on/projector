@@ -3,25 +3,46 @@ import { MastraAgent } from "@ag-ui/mastra";
 import { CopilotRuntime, createCopilotRuntimeHandler } from "@copilotkit/runtime/v2";
 
 import { mastra } from "../mastra";
-
-type RuntimeAgents = ConstructorParameters<typeof CopilotRuntime>[0]["agents"];
-
-// Every Mastra agent is exposed to CopilotKit under its key, e.g. "assistantAgent".
-// @copilotkit/runtime pins zod 3, so package managers can install its @ag-ui/client
-// separately from the one @ag-ui/mastra uses; the agents work the same at runtime.
-const runtime = new CopilotRuntime({
-  agents: MastraAgent.getLocalAgents({
-    mastra,
-    resourceId: "copilotkit",
-  }) as unknown as RuntimeAgents,
-});
 {{else}}
 import {
   BuiltInAgent,
   CopilotRuntime,
   createCopilotRuntimeHandler,
 } from "@copilotkit/runtime/v2";
+{{/if}}
+{{#if (eq auth "better-auth")}}
 
+import { auth } from "@{{projectName}}/app-services";
+{{/if}}
+
+{{#if (includes addons "mastra")}}
+type RuntimeAgents = ConstructorParameters<typeof CopilotRuntime>[0]["agents"];
+
+// Every Mastra agent is exposed to CopilotKit under its key, e.g. "assistantAgent".
+// @copilotkit/runtime pins zod 3, so package managers can install its @ag-ui/client
+// separately from the one @ag-ui/mastra uses; the agents work the same at runtime.
+{{#if (eq auth "better-auth")}}
+const runtime = new CopilotRuntime({
+  // Resolved per request so Mastra memory belongs to the signed-in user, never to a shared id.
+  agents: async ({ request }) => {
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (!session) throw new Error("CopilotKit agents requested without a session");
+    return MastraAgent.getLocalAgents({
+      mastra,
+      resourceId: session.user.id,
+    }) as unknown as Extract<RuntimeAgents, Record<string, unknown>>;
+  },
+});
+{{else}}
+// Without auth there is no user to own a conversation, so the agent runs without memory.
+const runtime = new CopilotRuntime({
+  agents: MastraAgent.getLocalAgents({
+    mastra,
+    resourceId: "copilotkit",
+  }) as unknown as RuntimeAgents,
+});
+{{/if}}
+{{else}}
 const runtime = new CopilotRuntime({
   agents: {
     default: new BuiltInAgent({
@@ -33,9 +54,26 @@ const runtime = new CopilotRuntime({
 });
 {{/if}}
 
-/** CopilotKit runtime endpoint; the client connects with `useSingleEndpoint`. */
-export const handleCopilotKit = createCopilotRuntimeHandler({
+const copilotKitHandler = createCopilotRuntimeHandler({
   runtime,
   basePath: "{{#if (eq backend "self")}}/api{{else}}{{apiPrefix webDeploy serverDeploy}}{{/if}}/copilotkit",
   mode: "single-route",
 });
+
+/** CopilotKit runtime endpoint; the client connects with `useSingleEndpoint`. */
+export async function handleCopilotKit(request: Request): Promise<Response> {
+{{#if (eq auth "better-auth")}}
+  // Every reply spends model credits, so only signed-in users may run agents.
+  const session = await auth.api.getSession({ headers: request.headers });
+  if (!session) return new Response("Sign in to use the assistant.", { status: 401 });
+
+{{/if}}
+  if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
+    return new Response(
+      "The assistant is not configured: set GOOGLE_GENERATIVE_AI_API_KEY in {{#if (eq backend "self")}}apps/web{{else}}apps/server{{/if}}/.env and restart the server.",
+      { status: 503 },
+    );
+  }
+
+  return copilotKitHandler(request);
+}

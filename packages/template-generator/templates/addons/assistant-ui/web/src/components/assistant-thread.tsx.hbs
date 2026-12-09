@@ -6,6 +6,7 @@ import { AssistantChatTransport, useChatRuntime } from "@assistant-ui/ai-sdk";
 import {
   AssistantRuntimeProvider,
   ComposerPrimitive,
+  ErrorPrimitive,
   MessagePrimitive,
   ThreadPrimitive,
 } from "@assistant-ui/react";
@@ -36,7 +37,10 @@ function AssistantMessage() {
       <div className="max-w-[80%]">
         <MessagePrimitive.Parts components=\{{ Text: MarkdownText }} />
         <MessagePrimitive.Error>
-          <p className="text-sm text-destructive">Something went wrong. Check the server logs.</p>
+          {/* Shows the endpoint's message, e.g. a missing API key or an expired session. */}
+          <ErrorPrimitive.Root className="text-sm text-destructive">
+            <ErrorPrimitive.Message />
+          </ErrorPrimitive.Root>
         </MessagePrimitive.Error>
       </div>
     </MessagePrimitive.Root>

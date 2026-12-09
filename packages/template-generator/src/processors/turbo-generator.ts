@@ -201,6 +201,12 @@ function getDatabaseTasks(dbSupport: DbScriptSupport, orm: ProjectConfig["orm"])
     tasks["db:migrate"] = { cache: false, interactive: true };
   }
 
+  if (dbSupport.hasDbScripts) {
+    // Applies committed migrations without prompting, so CI and deploys can run it without a
+    // terminal; Turbo refuses interactive tasks there.
+    tasks["db:migrate:deploy"] = { cache: false };
+  }
+
   if (dbSupport.hasDbStudio) {
     tasks["db:studio"] = { cache: false, persistent: true };
   }

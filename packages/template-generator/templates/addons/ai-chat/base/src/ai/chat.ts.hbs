@@ -34,8 +34,15 @@ interface ChatRequest {
   trigger?: "submit-message" | "regenerate-message";
 }
 
-function jsonError(status: number, error: string): Response {
-  return Response.json({ error }, { status });
+// The AI SDK client shows the response body as the error message, so errors are plain text.
+function errorResponse(status: number, message: string): Response {
+  return new Response(message, { status });
+}
+
+/** Logs a failed reply on the server and gives the client a message without internal details. */
+function onStreamError(error: unknown): string {
+  console.error("Chat reply failed:", error);
+  return "The assistant could not reply. Please try again.";
 }
 
 /**
@@ -67,11 +74,19 @@ export async function handleChat(request: Request): Promise<Response> {
 {{#if (eq auth "better-auth")}}
   // Every reply spends model credits, so only signed-in users may chat.
   const session = await auth.api.getSession({ headers: request.headers });
-  if (!session) return jsonError(401, "Unauthorized");
+  if (!session) return errorResponse(401, "Sign in to use the assistant.");
 
 {{/if}}
+  // Mastra and the AI SDK both read this key from the environment.
+  if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
+    return errorResponse(
+      503,
+      "The assistant is not configured: set GOOGLE_GENERATIVE_AI_API_KEY in {{#if (eq backend "self")}}apps/web{{else}}apps/server{{/if}}/.env and restart the server.",
+    );
+  }
+
   const chat = await parseChatRequest(request);
-  if (!chat) return jsonError(400, "Expected a JSON body with a valid `messages` array");
+  if (!chat) return errorResponse(400, "Expected a JSON body with a valid `messages` array.");
 
 {{#if (includes addons "mastra")}}
   const stream = await handleChatStream({
@@ -79,6 +94,14 @@ export async function handleChat(request: Request): Promise<Response> {
     agentId: "assistantAgent",
     version: "v7",
     params: chat,
+{{#if (eq auth "better-auth")}}
+    // Memory belongs to the signed-in user. Thread ids come from the client, so they are
+    // namespaced per user: another user's id can never select an existing thread.
+    defaultOptions: chat.id
+      ? { memory: { resource: session.user.id, thread: `${session.user.id}:${chat.id}` } }
+      : undefined,
+{{/if}}
+    onError: onStreamError,
   });
   return createUIMessageStreamResponse({ stream });
 {{else}}
@@ -88,7 +111,7 @@ export async function handleChat(request: Request): Promise<Response> {
     messages: await convertToModelMessages(chat.messages),
   });
   return createUIMessageStreamResponse({
-    stream: toUIMessageStream({ stream: result.stream }),
+    stream: toUIMessageStream({ stream: result.stream, onError: onStreamError }),
   });
 {{/if}}
 }

@@ -8,7 +8,12 @@ import "@copilotkit/react-core/v2/styles.css";
 /** CopilotKit chat connected to the CopilotKit runtime endpoint. */
 export function CopilotChatPanel({ runtimeUrl }: { runtimeUrl: string }) {
   return (
+{{#if (and (eq auth "better-auth") (ne backend "self"))}}
+    // The runtime is a separate origin: send the session cookie with each request.
+    <CopilotKit runtimeUrl={runtimeUrl} useSingleEndpoint credentials="include">
+{{else}}
     <CopilotKit runtimeUrl={runtimeUrl} useSingleEndpoint>
+{{/if}}
       <CopilotChat
         agentId="{{#if (includes addons "mastra")}}assistantAgent{{else}}default{{/if}}"
         className="mx-auto h-full w-full max-w-3xl"

@@ -134,6 +134,10 @@ function getDatabaseTargets(dbSupport: DbScriptSupport): NxTargetMap {
     targets["db:migrate"] = { cache: false };
   }
 
+  if (dbSupport.hasDbScripts) {
+    targets["db:migrate:deploy"] = { cache: false };
+  }
+
   if (dbSupport.hasDbStudio) {
     targets["db:studio"] = { cache: false, continuous: true };
   }

@@ -316,6 +316,8 @@ export const dependencyVersionMap = {
   "onesignal-expo-plugin": "^2.8.2",
   "@mastra/core": "^1.87.0",
   "@mastra/ai-sdk": "^1.12.2",
+  "@mastra/libsql": "^1.34.0",
+  "@mastra/memory": "^1.43.0",
   "@mastra/client-js": "^1.63.0",
   mastra: "^1.41.0",
   "@assistant-ui/react": "^0.15.38",
