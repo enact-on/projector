@@ -6,9 +6,7 @@ import {
   boolean,
   index,
   bigint,
-{{#if (or (includes addons "auth-two-factor") (includes addons "auth-passkey") (eq payments "stripe"))}}
   integer,
-{{/if}}
 } from "drizzle-orm/pg-core";
 
 export const user = pgTable("user", {
