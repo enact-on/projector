@@ -1,6 +1,12 @@
 import type { z } from "zod";
 
-import type { AppSpecSchema, BackendSchema, FrontendSchema, RuntimeSchema } from "./schemas";
+import type {
+  AppSpecSchema,
+  BackendSchema,
+  ExtraAppSchema,
+  FrontendSchema,
+  RuntimeSchema,
+} from "./schemas";
 
 export type AppSpec = z.infer<typeof AppSpecSchema>;
 type Frontend = z.infer<typeof FrontendSchema>;
@@ -8,10 +14,7 @@ type Backend = z.infer<typeof BackendSchema>;
 type Runtime = z.infer<typeof RuntimeSchema>;
 
 /** An app after the first of its kind, generated into `apps/<name>`. */
-export type ExtraApp =
-  | { kind: "frontend"; name: string; frontend: Frontend }
-  | { kind: "backend"; name: string; backend: Backend; runtime?: Runtime }
-  | { kind: "mobile"; name: string; frontend: Frontend };
+export type ExtraApp = z.infer<typeof ExtraAppSchema>;
 
 /**
  * `apps` split into the single-app fields the generator already understands
@@ -45,6 +48,7 @@ const CANONICAL_FOLDERS = new Map<AppSpec["kind"], string>([
 ]);
 
 export function normalizeApps(apps: readonly AppSpec[]): NormalizeAppsResult {
+  if (apps.length === 0) return { ok: false, errors: ["apps: list at least one app"] };
   const errors: string[] = [];
   const seenKinds = new Set<AppSpec["kind"]>();
   const usedFolders = new Set<string>();

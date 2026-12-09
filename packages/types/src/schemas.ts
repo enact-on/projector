@@ -727,6 +727,19 @@ export const AppSpecSchema = z
   ])
   .describe("An app of the project");
 
+export const ExtraAppSchema = z
+  .discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("frontend"), name: AppNameSchema, frontend: FrontendSchema }),
+    z.strictObject({
+      kind: z.literal("backend"),
+      name: AppNameSchema,
+      backend: BackendSchema,
+      runtime: RuntimeSchema.optional(),
+    }),
+    z.strictObject({ kind: z.literal("mobile"), name: AppNameSchema, frontend: FrontendSchema }),
+  ])
+  .describe("An app after the first of its kind, in apps/<name>");
+
 export const CreateInputSchema = z
   .object({
     shadcn: ShadcnConfigSchema.optional(),
@@ -969,6 +982,10 @@ export const ProjectConfigSchema = z.object({
   webDeploy: WebDeploySchema,
   serverDeploy: ServerDeploySchema,
   portless: z.boolean().optional(),
+  extraApps: z
+    .array(ExtraAppSchema)
+    .optional()
+    .describe("Apps after the first of each kind, in apps/<name>"),
 });
 
 export const BetterTStackConfigSchema = z.object({
@@ -998,6 +1015,10 @@ export const BetterTStackConfigSchema = z.object({
   webDeploy: WebDeploySchema,
   serverDeploy: ServerDeploySchema,
   portless: z.boolean().optional(),
+  extraApps: z
+    .array(ExtraAppSchema)
+    .optional()
+    .describe("Apps after the first of each kind, in apps/<name>"),
 });
 
 export const BetterTStackConfigFileSchema = BetterTStackConfigSchema.safeExtend({

@@ -205,9 +205,24 @@ export async function generate(
       // Apps after the first of each kind, planned against the project as
       // `generate app` would plan them against it on disk.
       const warnings: string[] = [];
-      for (const app of options.extraApps ?? []) {
+      for (const app of config.extraApps ?? []) {
         const composed = await composeWorkspaceApp(vfs, { config, templates, ...app });
         warnings.push(...composed.warnings);
+        // Deploy wiring covers the first app of each kind; extras deploy on their own for now.
+        const deploy =
+          app.kind === "backend"
+            ? config.serverDeploy
+            : app.kind === "frontend"
+              ? config.webDeploy
+              : "none";
+        const wiredIntoDeploy = composed.warnings.some((warning) =>
+          warning.startsWith(`Added apps/${app.name} to`),
+        );
+        if (deploy !== "none" && !wiredIntoDeploy) {
+          warnings.push(
+            `apps/${app.name} is not part of the ${deploy} deploy setup yet; deploy it separately.`,
+          );
+        }
       }
 
       // Write bts.jsonc config file

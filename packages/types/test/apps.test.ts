@@ -99,3 +99,9 @@ describe("CreateInputSchema apps", () => {
     expect(parsed.success).toBe(true);
   });
 });
+
+describe("normalizeApps edge cases", () => {
+  it("rejects an empty list", () => {
+    expect(normalizeApps([])).toEqual({ ok: false, errors: ["apps: list at least one app"] });
+  });
+});

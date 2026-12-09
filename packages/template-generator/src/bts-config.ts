@@ -40,6 +40,7 @@ export function writeBtsConfigToVfs(
     webDeploy: projectConfig.webDeploy,
     serverDeploy: projectConfig.serverDeploy,
     portless: projectConfig.portless,
+    extraApps: projectConfig.extraApps,
   };
 
   const baseContent = {

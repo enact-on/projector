@@ -10,6 +10,7 @@ import {
 } from "@better-t-stack/template-generator";
 import type { PlanWorkspacePackageInput } from "@better-t-stack/template-generator";
 import { writeTree } from "@better-t-stack/template-generator/fs-writer";
+import type { ExtraApp } from "@better-t-stack/types";
 import { intro, log, outro } from "@clack/prompts";
 import { Result } from "better-result";
 import fs from "fs-extra";
@@ -23,6 +24,7 @@ import type {
   ScaffoldAppInput,
   ScaffoldPackageInput,
 } from "../../types";
+import { readBtsConfig, updateBtsConfig } from "../../utils/bts-config";
 import { TASK_RUNNER_ADDONS } from "../../utils/compatibility-rules";
 import { isSilent, resolveInvocationMode, runWithContextAsync } from "../../utils/context";
 import { errorClass, failureStage, reportDiagnostic, scrubReason } from "../../utils/diagnostics";
@@ -677,6 +679,22 @@ async function generateAppInternal(
       warnings.push(warning);
       if (!isSilent()) log.warn(pc.yellow(warning));
     }
+  }
+
+  // Record the app in bts.jsonc so the project's apps stay listed in one place.
+  const btsConfig = await readBtsConfig(projectDir);
+  const newApp: ExtraApp =
+    input.kind === "backend"
+      ? { kind: "backend", name: input.name, backend: input.backend ?? "hono" }
+      : { kind: input.kind, name: input.name, frontend: input.frontend ?? "none" };
+  if (newApp.kind === "backend" && input.runtime !== undefined) newApp.runtime = input.runtime;
+  const recorded = await updateBtsConfig(projectDir, {
+    extraApps: [...(btsConfig?.extraApps ?? []), newApp],
+  });
+  if (recorded.isErr()) {
+    const warning = `Could not list apps/${input.name} in bts.jsonc: ${recorded.error.message}`;
+    warnings.push(warning);
+    if (!isSilent()) log.warn(pc.yellow(warning));
   }
 
   beginInterruptibleScope();
