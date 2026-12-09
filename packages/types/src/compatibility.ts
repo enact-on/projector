@@ -832,13 +832,13 @@ export function supportsDatabaseSetup(dbSetup: DatabaseSetup, database: Database
   );
 }
 
-const FUNCTION_RUNTIMES: readonly Runtime[] = ["workers", "lambda"];
-
 export function supportsRuntimeBackend(runtime: Runtime | undefined, backend: Backend | undefined) {
   if (!runtime || !backend) return true;
   if (getBackendDisabledOptions(backend).some((key) => key === "runtime"))
     return runtime === "none";
-  if (FUNCTION_RUNTIMES.some((value) => value === runtime)) return backend === "hono";
+  // Hono and Nitro (cloudflare-module preset) both ship Workers entries; only Hono has a Lambda handler.
+  if (runtime === "workers") return backend === "hono" || backend === "nitro";
+  if (runtime === "lambda") return backend === "hono";
   return runtime !== "none";
 }
 

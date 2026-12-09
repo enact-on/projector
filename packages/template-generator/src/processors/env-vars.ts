@@ -602,6 +602,25 @@ function buildServerVars(
       value: polarSuccessUrl,
       condition: payments === "polar",
     },
+    // Payment providers stay in their sandbox/test mode until these are switched for production.
+    {
+      key: "POLAR_SERVER",
+      value: "sandbox",
+      condition: payments === "polar",
+      comment: "Polar API server: sandbox or production",
+    },
+    {
+      key: "DODO_PAYMENTS_ENVIRONMENT",
+      value: "test_mode",
+      condition: payments === "dodo",
+      comment: "Dodo Payments environment: test_mode or live_mode",
+    },
+    {
+      key: "CREEM_TEST_MODE",
+      value: "true",
+      condition: payments === "creem",
+      comment: "Set to false to use Creem live mode",
+    },
     ...(isPaymentProvider(payments) && payments !== "polar"
       ? getPaymentProvider(payments).env.map((entry) => ({
           key: entry.key,

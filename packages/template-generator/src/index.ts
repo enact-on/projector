@@ -18,6 +18,13 @@ export type {
 } from "./generators/workspace-package";
 export { buildWorkspaceAppConfig, planWorkspaceApp } from "./generators/workspace-app";
 export {
+  appPlanningFilePaths,
+  collectAppPlanningFiles,
+  composeWorkspaceApp,
+  type ComposeWorkspaceAppInput,
+  type ComposeWorkspaceAppResult,
+} from "./generators/compose-apps";
+export {
   AUTH_PACKAGE_FILE,
   CORS_SOURCE_FILES,
   PORT_CONFIG_FILES,

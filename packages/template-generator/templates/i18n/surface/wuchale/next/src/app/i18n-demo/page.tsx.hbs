@@ -39,7 +39,12 @@ export default function I18nDemoPage() {
       <p>{date(new Date("2026-10-14T12:00:00Z"))}</p>
       <div className="flex gap-2">
         {locales.map((next) => (
-          <button key={next} type="button" onClick={() => setLocale(next)}>
+          <button
+            key={next}
+            type="button"
+            aria-pressed={next === locale}
+            onClick={() => setLocale(next)}
+          >
             {next}
           </button>
         ))}

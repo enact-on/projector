@@ -27,6 +27,8 @@ export interface VirtualFileTree {
   fileCount: number;
   directoryCount: number;
   config: ProjectConfig;
+  /** Notes about the generated project to show the user, such as extra apps left out of deploy. */
+  warnings?: string[];
 }
 
 export interface GeneratorOptions {

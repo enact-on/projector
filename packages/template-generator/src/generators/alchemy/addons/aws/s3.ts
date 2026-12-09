@@ -69,5 +69,4 @@ export const awsS3Renderer: AddonRenderer = {
   appDeps() {
     return ["@aws-sdk/client-s3"];
   },
-  exampleTemplatePrefix: "addons/aws-s3",
 };

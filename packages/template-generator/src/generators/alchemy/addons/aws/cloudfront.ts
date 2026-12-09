@@ -168,5 +168,4 @@ export const awsCloudfrontRenderer: AddonRenderer = {
   appDeps(plan) {
     return usesSharedBucket(plan) ? [] : ["@aws-sdk/client-s3"];
   },
-  exampleTemplatePrefix: "addons/aws-cloudfront",
 };

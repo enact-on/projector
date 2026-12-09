@@ -472,7 +472,7 @@ describe("routing generation", () => {
     const elysiaEntry = elysia.readFile("apps/server/src/index.ts") ?? "";
     expect(elysiaEntry).toContain("const app = new Elysia(");
     expect(elysiaEntry).toContain("withLocale(app);");
-    expect(elysiaEntry).toContain("app.listen(3000");
+    expect(elysiaEntry).toContain("app.listen(port");
 
     const nitro = await generateVfs(baseConfig({ backend: "nitro" }));
     expect(nitro.exists("apps/server/server/middleware/locale.ts")).toBe(true);

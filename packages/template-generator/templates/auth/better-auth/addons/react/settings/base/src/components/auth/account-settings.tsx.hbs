@@ -34,7 +34,7 @@ function ProfileSection({ name: initialName }: { name: string }) {
       <Label htmlFor="profile-name">Name</Label>
       <div className="flex gap-2">
         <Input id="profile-name" value={name} onChange={(event) => setName(event.target.value)} />
-        <Button disabled={pending || name.trim().length < 2} onClick={save}>
+        <Button {{disabledProp @root.shadcn}}={pending || name.trim().length < 2} onClick={save}>
           Save
         </Button>
       </div>
@@ -83,7 +83,7 @@ function PasswordSection() {
         value={newPassword}
         onChange={(event) => setNewPassword(event.target.value)}
       />
-      <Button disabled={pending || !currentPassword || newPassword.length < 8} onClick={save}>
+      <Button {{disabledProp @root.shadcn}}={pending || !currentPassword || newPassword.length < 8} onClick={save}>
         Change password
       </Button>
     </section>
@@ -107,7 +107,7 @@ function SessionsSection() {
       <p className="text-muted-foreground text-sm">
         Signed in somewhere you do not recognize? End every session except this one.
       </p>
-      <Button variant="outline" disabled={pending} onClick={signOutOthers}>
+      <Button variant="outline" {{disabledProp @root.shadcn}}={pending} onClick={signOutOthers}>
         Sign out other devices
       </Button>
     </section>

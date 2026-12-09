@@ -19,5 +19,4 @@ export const cloudflareContainersRenderer: AddonRenderer = {
   appDeps() {
     return ["@cloudflare/containers"];
   },
-  exampleTemplatePrefix: "addons/cloudflare-containers",
 };

@@ -1,16 +1,29 @@
 {{#if (eq emailDeploy "ses")}}
 import { createSesEmailSender } from "@{{projectName}}/email";
 {{/if}}
+{{#if (eq emailDeploy "cloudflare")}}
+import { createCloudflareEmailSender, type CloudflareEmailBinding } from "@{{projectName}}/email";
+{{/if}}
 {{#if (eq emailRenderer "react-email")}}
 import { renderResetPasswordEmail, renderVerifyEmail } from "@{{projectName}}/email";
 {{/if}}
 
-export type AuthEmailConfig = {
+export interface AuthEmailConfig {
   /** Sender address, for example `Acme <auth@acme.com>`. */
   EMAIL_FROM?: string;
   /** Resend API key. Without a provider, development logs each email to the server console. */
   RESEND_API_KEY?: string;
-};
+  /**
+   * Set to `true` to log emails instead of failing when no provider is configured. Needed for
+   * local development on Cloudflare Workers, where NODE_ENV cannot tell development apart.
+   * Never set it in production: logged emails contain sign-in links and codes.
+   */
+  AUTH_EMAIL_DEV_LOG?: string;
+{{#if (eq emailDeploy "cloudflare")}}
+  /** Cloudflare Email Routing `send_email` binding; sends when bound and `EMAIL_FROM` is set. */
+  EMAIL?: CloudflareEmailBinding;
+{{/if}}
+}
 
 export type AuthEmail =
   | { kind: "verify-email"; to: string; name: string; url: string }
@@ -108,9 +121,16 @@ async function compose(email: AuthEmail): Promise<ComposedEmail> {
   }
 }
 
-function isProduction(): boolean {
-  const runtime = globalThis as { process?: { env?: Record<string, string | undefined> } };
-  return runtime.process?.env?.NODE_ENV === "production";
+/** Whether an unsent email may be logged instead: never in production, since it holds secrets. */
+function mayLogEmail(config: AuthEmailConfig): boolean {
+  if (config.AUTH_EMAIL_DEV_LOG === "true") return true;
+  const runtime = globalThis as {
+    process?: { env?: Record<string, string | undefined> };
+    navigator?: { userAgent?: string };
+  };
+  // Workers usually leave NODE_ENV unset, so treat them as production unless opted in.
+  if (runtime.navigator?.userAgent === "Cloudflare-Workers") return false;
+  return runtime.process?.env?.NODE_ENV !== "production";
 }
 
 async function sendWithResend(
@@ -142,10 +162,14 @@ async function sendWithResend(
  * organization invitations.
 {{#if (eq emailDeploy "ses")}}
  * Amazon SES sends when `EMAIL_FROM` is set, then Resend when `RESEND_API_KEY` is set.
+{{else if (eq emailDeploy "cloudflare")}}
+ * Cloudflare Email Routing sends when the `EMAIL` binding and `EMAIL_FROM` are set, then Resend
+ * when `RESEND_API_KEY` is set.
 {{else}}
  * Resend sends when `RESEND_API_KEY` is set.
 {{/if}}
- * Development falls back to logging the email; production refuses to drop it.
+ * Development falls back to logging the email; production (and Workers, unless
+ * `AUTH_EMAIL_DEV_LOG=true`) refuses to drop it.
  */
 export async function sendAuthEmail(config: AuthEmailConfig, email: AuthEmail): Promise<void> {
   const message = await compose(email);
@@ -155,13 +179,23 @@ export async function sendAuthEmail(config: AuthEmailConfig, email: AuthEmail): 
     return;
   }
 {{/if}}
+{{#if (eq emailDeploy "cloudflare")}}
+  if (config.EMAIL && config.EMAIL_FROM) {
+    await createCloudflareEmailSender({ EMAIL: config.EMAIL }).send({
+      from: config.EMAIL_FROM,
+      to: email.to,
+      ...message,
+    });
+    return;
+  }
+{{/if}}
   if (config.RESEND_API_KEY) {
     await sendWithResend({ ...config, RESEND_API_KEY: config.RESEND_API_KEY }, email.to, message);
     return;
   }
-  if (isProduction()) {
+  if (!mayLogEmail(config)) {
     throw new Error(
-      "No email provider is configured for auth email. Set RESEND_API_KEY{{#if (eq emailDeploy "ses")}} or EMAIL_FROM for SES{{/if}}.",
+      "No email provider is configured for auth email. Set RESEND_API_KEY{{#if (eq emailDeploy "ses")}} or EMAIL_FROM for SES{{/if}}{{#if (eq emailDeploy "cloudflare")}} or bind EMAIL with EMAIL_FROM{{/if}} (or AUTH_EMAIL_DEV_LOG=true to log emails in local development).",
     );
   }
   console.info(`[auth email] ${message.subject} -> ${email.to}\n${message.text}`);

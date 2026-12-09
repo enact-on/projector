@@ -15,7 +15,8 @@ export function usePayment(): {
   portal: () => Promise<void>;
 } {
   const { $authClient } = useNuxtApp();
-{{#if (eq backend "self")}}
+{{#if (or (eq backend "self") (and (eq webDeploy "vercel") (eq serverDeploy "vercel")))}}
+  // Same origin: the web app serves the checkout route itself or proxies /api to the server.
   const serverUrl = "";
 {{else}}
   const serverUrl = useRuntimeConfig().public.serverUrl;
@@ -32,6 +33,10 @@ export function usePayment(): {
   const checkout = async () => {
     const response = await fetch(`${serverUrl.replace(/\/$/, "")}/api/payments/commet/checkout`, {
       method: "POST",
+{{#if (ne backend "self")}}
+      // The server runs on another origin: send the session cookie with the request.
+      credentials: "include",
+{{/if}}
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ planCode: PRO_PLAN_CODE }),
     });

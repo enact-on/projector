@@ -13,7 +13,7 @@ services:
 {{#if (and (ne backend "self") (ne backend "none") (ne backend "convex"))}}
         - server_env
 {{/if}}
-{{#if (or (includes frontend "svelte") (and (ne backend "self") (ne backend "none") (ne backend "convex")) (eq backend "convex") (and (eq auth "clerk") (or (includes frontend "next") (includes frontend "react-router") (includes frontend "tanstack-router") (includes frontend "tanstack-start"))))}}
+{{#if (or (includes frontend "svelte") (and (ne backend "self") (ne backend "none") (ne backend "convex")) (and (eq backend "convex") (not (includes frontend "nuxt"))) (and (eq auth "clerk") (or (includes frontend "next") (includes frontend "react-router") (includes frontend "tanstack-router") (includes frontend "tanstack-start"))))}}
       args:
 {{#if (includes frontend "svelte")}}
         ORIGIN: ${ORIGIN:-http://localhost:3001}
@@ -21,7 +21,7 @@ services:
 {{#if (and (ne backend "self") (ne backend "none") (ne backend "convex"))}}
         {{#if (includes frontend "next")}}NEXT_PUBLIC_SERVER_URL{{else if (includes frontend "nuxt")}}NUXT_PUBLIC_SERVER_URL{{else if (or (includes frontend "svelte") (includes frontend "astro"))}}PUBLIC_SERVER_URL{{else}}VITE_SERVER_URL{{/if}}: http://localhost:3000
 {{/if}}
-{{#if (eq backend "convex")}}
+{{#if (and (eq backend "convex") (not (includes frontend "nuxt")))}}
         {{#if (includes frontend "next")}}NEXT_PUBLIC_CONVEX_URL: ${NEXT_PUBLIC_CONVEX_URL:-}{{else if (or (includes frontend "svelte") (includes frontend "astro"))}}PUBLIC_CONVEX_URL: ${PUBLIC_CONVEX_URL:-}{{else}}VITE_CONVEX_URL: ${VITE_CONVEX_URL:-}{{/if}}
 {{/if}}
 {{#if (and (eq auth "clerk") (or (includes frontend "next") (includes frontend "react-router") (includes frontend "tanstack-router") (includes frontend "tanstack-start")))}}
@@ -82,23 +82,18 @@ services:
 {{/if}}
 {{else}}
 {{#if (or (eq serverDeploy "docker") (and (includes addons "axiom") (or (includes frontend "next") (includes frontend "tanstack-start") (includes frontend "nuxt") (includes frontend "svelte") (includes frontend "astro"))))}}
-{{#unless (includes frontend "tanstack-router")}}
+{{#if (and (not (includes frontend "tanstack-router")) (or (and (eq serverDeploy "docker") (includes frontend "nuxt")) (and (includes addons "axiom") (or (includes frontend "next") (includes frontend "tanstack-start") (includes frontend "nuxt") (includes frontend "svelte") (includes frontend "astro")))))}}
     environment:
 {{#if (and (includes addons "axiom") (or (includes frontend "next") (includes frontend "tanstack-start") (includes frontend "nuxt") (includes frontend "svelte") (includes frontend "astro")))}}
       AXIOM_API_KEY: ${AXIOM_API_KEY:?Set AXIOM_API_KEY}
       AXIOM_DATASET: ${AXIOM_DATASET:?Set AXIOM_DATASET}
       AXIOM_EDGE_URL: ${AXIOM_EDGE_URL:?Set AXIOM_EDGE_URL}
 {{/if}}
-{{#if (eq serverDeploy "docker")}}
-      SERVER_URL: http://server:3000
-{{#if (includes frontend "next")}}
-      NEXT_PUBLIC_SERVER_URL: http://server:3000
-{{/if}}
-{{#if (includes frontend "nuxt")}}
+{{#if (and (eq serverDeploy "docker") (includes frontend "nuxt"))}}
+      # Server-side override for Nuxt SSR fetches inside the compose network
       NUXT_SERVER_URL: http://server:3000
 {{/if}}
 {{/if}}
-{{/unless}}
 {{#if (eq serverDeploy "docker")}}
     depends_on:
       server:

@@ -37,6 +37,9 @@ export async function runCreateTest({
   ...config
 }: TestConfig): Promise<TestResult> {
   const yes = config.yes ?? false;
+  // `apps` replaces the default stack's frontend, backend and runtime.
+  const { frontend: _frontend, backend: _backend, runtime: _runtime, ...appsStack } = defaultStack;
+  const stack = config.apps === undefined ? defaultStack : appsStack;
   const result = await create(join(SMOKE_DIR, projectName), {
     install: false,
     git: false,
@@ -44,7 +47,7 @@ export async function runCreateTest({
     directoryConflict: "overwrite",
     disableAnalytics: true,
     yes,
-    ...(yes ? undefined : defaultStack),
+    ...(yes ? undefined : stack),
     ...config,
   });
 

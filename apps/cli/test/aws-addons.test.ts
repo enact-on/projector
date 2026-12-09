@@ -32,6 +32,12 @@ async function generate(overrides: Partial<CreateOptions>) {
   return collectFiles(result.value.root, result.value.root.path);
 }
 
+async function expectRejected(overrides: Partial<CreateOptions>, message: string) {
+  const result = await createVirtual({ ...baseConfig, ...overrides });
+  expect(result.isErr()).toBe(true);
+  if (result.isErr()) expect(result.error.message).toContain(message);
+}
+
 type AddonCase = {
   addon: AddonId;
   declarations: string[];
@@ -278,29 +284,29 @@ describe("AWS provider addons", () => {
     expect(serverPackage.dependencies?.["@aws-sdk/client-s3"]).toBeDefined();
   });
 
-  it("ignores AWS addons when no AWS server target is active", async () => {
-    const files = await generate({
-      projectName: "aws-inactive-addons",
-      serverDeploy: "none",
-      runtime: "bun",
-      addons: ["aws-s3", "aws-sqs"],
-    });
-
-    expect(files.get("packages/infra/alchemy.run.ts")).toBeUndefined();
+  it("rejects AWS addons when no AWS server target is active", async () => {
+    await expectRejected(
+      {
+        projectName: "aws-inactive-addons",
+        serverDeploy: "none",
+        runtime: "bun",
+        addons: ["aws-s3", "aws-sqs"],
+      },
+      "requires AWS server deployment",
+    );
   });
 
-  it("does not import AWS addon resources into non-AWS deployments", async () => {
-    const files = await generate({
-      projectName: "aws-addons-cloudflare",
-      webDeploy: "cloudflare",
-      serverDeploy: "cloudflare",
-      runtime: "workers",
-      frontend: ["next"],
-      addons: ["aws-s3"],
-    });
-    const infra = files.get("packages/infra/alchemy.run.ts") ?? "";
-
-    expect(infra).toContain("export const server = Cloudflare.Worker(");
-    expect(infra).not.toContain("awsS3");
+  it("rejects AWS addons on non-AWS deployments", async () => {
+    await expectRejected(
+      {
+        projectName: "aws-addons-cloudflare",
+        webDeploy: "cloudflare",
+        serverDeploy: "cloudflare",
+        runtime: "workers",
+        frontend: ["next"],
+        addons: ["aws-s3"],
+      },
+      "requires AWS server deployment",
+    );
   });
 });

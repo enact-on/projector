@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* Tokens shared with the React UI package, so shared class names resolve here too. */
+@theme {
+  --color-muted-foreground: var(--color-neutral-400);
+}
+
 body {
   @apply bg-neutral-950 text-neutral-100;
 }

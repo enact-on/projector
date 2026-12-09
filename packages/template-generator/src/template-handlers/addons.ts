@@ -2,7 +2,11 @@ import {
   getAiAgentHost,
   getSentryServerSetup,
   getSvelteKitSentryServerSetup,
+  isProviderAddon,
+  isProviderAddonAvailable,
+  PROVIDER_ADDON_PROVIDER,
   type ProjectConfig,
+  type ProviderAddon,
 } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
@@ -108,11 +112,45 @@ export async function processAddonTemplates(
     // The AI addons share the chat endpoint and are emitted together below.
     if (addon === "mastra" || addon === "assistant-ui" || addon === "copilotkit") continue;
 
+    if (isProviderAddon(addon)) {
+      processProviderAddonTemplates(vfs, templates, config, addon);
+      continue;
+    }
+
     processTemplatesFromPrefix(vfs, templates, `addons/${addon}`, "", config);
   }
 
   processTelemetryAddonTemplates(vfs, templates, config);
   processAiAddonTemplates(vfs, templates, config);
+}
+
+/**
+ * Provider addon modules (aws-*, cloudflare-*, neon-*) read bindings that only the
+ * Alchemy renderer provisions, and their SDKs come from the renderer's app deps. Emit
+ * them only when the addon is available for this deploy target, so an unavailable
+ * addon never leaves modules that fail to typecheck. The templates target the server
+ * Worker; with a self (fullstack) backend on Cloudflare the web Worker hosts them.
+ */
+function processProviderAddonTemplates(
+  vfs: VirtualFileSystem,
+  templates: TemplateData,
+  config: ProjectConfig,
+  addon: ProviderAddon,
+): void {
+  if (!isProviderAddonAvailable(addon, config)) return;
+
+  const hostedByWebWorker =
+    PROVIDER_ADDON_PROVIDER[addon] === "cloudflare" &&
+    config.backend === "self" &&
+    config.webDeploy === "cloudflare" &&
+    config.serverDeploy !== "cloudflare";
+
+  if (hostedByWebWorker) {
+    processTemplatesFromPrefix(vfs, templates, `addons/${addon}/apps/server`, "apps/web", config);
+    return;
+  }
+
+  processTemplatesFromPrefix(vfs, templates, `addons/${addon}`, "", config);
 }
 
 /**

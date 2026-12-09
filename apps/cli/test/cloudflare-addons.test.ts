@@ -32,6 +32,12 @@ async function generate(overrides: Partial<CreateOptions>) {
   return collectFiles(result.value.root, result.value.root.path);
 }
 
+async function expectRejected(overrides: Partial<CreateOptions>, message: string) {
+  const result = await createVirtual({ ...baseConfig, ...overrides });
+  expect(result.isErr()).toBe(true);
+  if (result.isErr()) expect(result.error.message).toContain(message);
+}
+
 type AddonCase = {
   addon: AddonId;
   declarations: string[];
@@ -236,15 +242,67 @@ describe("Cloudflare provider addons", () => {
     expect(infra).not.toContain("Cloudflare.Queues.Consumer");
   });
 
-  it("ignores Cloudflare addons when no Cloudflare target is active", async () => {
+  it("rejects Cloudflare addons when no Cloudflare target is active", async () => {
+    await expectRejected(
+      {
+        projectName: "cf-inactive-addons",
+        serverDeploy: "none",
+        webDeploy: "none",
+        runtime: "bun",
+        addons: ["cloudflare-r2", "cloudflare-kv"],
+      },
+      "requires Cloudflare server deployment",
+    );
+  });
+
+  it("rejects Cloudflare addons on a web-only Cloudflare deploy in front of a separate server", async () => {
+    await expectRejected(
+      {
+        projectName: "cf-web-only-addons",
+        frontend: ["tanstack-router"],
+        serverDeploy: "none",
+        webDeploy: "cloudflare",
+        runtime: "bun",
+        addons: ["cloudflare-r2"],
+      },
+      "requires Cloudflare server deployment",
+    );
+  });
+
+  it("rejects class-based Cloudflare addons on a self-hosted web Worker", async () => {
+    await expectRejected(
+      {
+        projectName: "cf-self-durable-objects",
+        frontend: ["next"],
+        backend: "self",
+        runtime: "none",
+        database: "postgres",
+        orm: "prisma",
+        dbSetup: "neon",
+        webDeploy: "cloudflare",
+        serverDeploy: "none",
+        addons: ["cloudflare-durable-objects"],
+      },
+      "requires a Cloudflare server deployment",
+    );
+  });
+
+  it("emits Cloudflare addon modules into the self-hosted web Worker", async () => {
     const files = await generate({
-      projectName: "cf-inactive-addons",
+      projectName: "cf-self-addon-modules",
+      frontend: ["next"],
+      backend: "self",
+      runtime: "none",
+      database: "postgres",
+      orm: "prisma",
+      dbSetup: "neon",
+      webDeploy: "cloudflare",
       serverDeploy: "none",
-      webDeploy: "none",
-      runtime: "bun",
-      addons: ["cloudflare-r2", "cloudflare-kv"],
+      addons: ["cloudflare-r2"],
     });
 
-    expect(files.get("packages/infra/alchemy.run.ts")).toBeUndefined();
+    expect(files.get("apps/web/src/cloudflare/r2.ts")).toContain('from "../env.server"');
+    expect(files.has("apps/web/src/env.server.ts")).toBe(true);
+    expect([...files.keys()].some((path) => path.startsWith("apps/server/"))).toBe(false);
   });
 });

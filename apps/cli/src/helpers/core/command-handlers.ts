@@ -7,6 +7,7 @@ import pc from "picocolors";
 
 import { getDefaultConfig } from "../../constants";
 import { gatherConfig } from "../../prompts/config-prompts";
+import { promptExtraApps } from "../../prompts/extra-apps";
 import { getProjectName } from "../../prompts/project-name";
 import type { AnalyticsMode, CreateInput, DirectoryConflict, ProjectConfig } from "../../types";
 import { trackProjectCreation } from "../../utils/analytics";
@@ -56,6 +57,7 @@ import {
   validateConfigCompatibility,
   validateResolvedConfigCompatibility,
 } from "../../validation";
+import { splitCreateApps, validateExtraApps } from "./create-apps";
 import { createProject } from "./create-project";
 import { resolveProjectDbSetupOptions } from "./db-setup-options";
 
@@ -226,11 +228,15 @@ export async function createProjectHandler(
 }
 
 async function createProjectHandlerInternal(
-  input: CreateCommandInput,
+  rawInput: CreateCommandInput,
   startTime: number,
   timeScaffolded: string,
 ): Promise<Result<CreateProjectResult, CreateHandlerError>> {
   return Result.gen(async function* () {
+    // `apps` becomes the usual single-app fields plus the extra apps.
+    const split = yield* splitCreateApps(rawInput);
+    const { input } = split;
+    let extraApps = split.extraApps;
     if (!isSilent() && input.renderTitle !== false) {
       await renderTitle();
     }
@@ -313,6 +319,11 @@ async function createProjectHandlerInternal(
     const originalInput = i18nFlagsResult.value;
 
     const providedFlags = getProvidedFlags(originalInput);
+    // Fields derived from `apps` are not stack flags the user typed, so `--yes`
+    // still fills in the rest of the stack around the given apps.
+    if (rawInput.apps !== undefined && input.yes) {
+      for (const flag of ["frontend", "backend", "runtime"]) providedFlags.delete(flag);
+    }
 
     let cliInput = originalInput;
 
@@ -430,6 +441,24 @@ async function createProjectHandlerInternal(
       }
     }
 
+    // Only a person at a terminal can answer; scripted runs pass --apps instead.
+    if (!isSilent() && !input.yes && rawInput.apps === undefined && process.stdin.isTTY) {
+      const added = yield* Result.await(
+        Result.tryPromise({
+          try: () => promptExtraApps(config),
+          catch: (cause: unknown) => {
+            if (cause instanceof UserCancelledError) return cause;
+            return new CLIError({
+              message: cause instanceof Error ? cause.message : String(cause),
+              cause,
+            });
+          },
+        }),
+      );
+      config = added.config;
+      extraApps = added.extraApps;
+    }
+
     const localRequirements = yield* Result.await(checkLocalRequirements(config));
     if (!isSilent()) {
       for (const warning of localRequirements.warnings) {
@@ -451,6 +480,9 @@ async function createProjectHandlerInternal(
         }),
       );
     }
+
+    yield* validateExtraApps(config, extraApps);
+    if (extraApps.length > 0) config = { ...config, extraApps };
 
     if (!isSilent()) {
       log.info(pc.magenta(pc.bold("Stack ready")));
@@ -503,7 +535,7 @@ async function createProjectHandlerInternal(
     if (created.interrupted) {
       warnings.push("One or more setup steps were cancelled.");
     }
-    warnings.push(...created.stepFailures);
+    warnings.push(...created.stepFailures, ...created.warnings);
     if (created.installError) {
       warnings.push(created.installError.message);
       await reportDiagnostic("cli_failed", {

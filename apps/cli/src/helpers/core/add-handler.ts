@@ -61,6 +61,7 @@ import {
 } from "../../utils/interrupt";
 import { renderTitle } from "../../utils/render-title";
 import { checkLocalRequirements } from "../../utils/requirements";
+import { warnRetiredSelections } from "../../utils/retired-selections";
 import { setupAddons } from "../addons/addons-setup";
 import { detectProjectConfig } from "./detect-project-config";
 import {
@@ -447,6 +448,7 @@ async function addHandlerInternal(
   if (!isSilent()) {
     log.info(pc.dim(`Detected project: ${existingConfig.projectName}`));
   }
+  warnRetiredSelections(existingConfig.retiredSelections);
 
   const existingLibrary: I18nLibrary | "none" = existingConfig.i18n ?? "none";
   const hasI18nFlags = input.i18n !== undefined || input.i18nOptions !== undefined;

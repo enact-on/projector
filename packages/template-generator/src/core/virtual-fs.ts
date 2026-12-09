@@ -29,6 +29,11 @@ export class VirtualFileSystem {
     }
   }
 
+  /** The template a binary file is copied from when the tree is written. */
+  getSourcePath(filePath: string): string | undefined {
+    return this._sourcePathMap.get(this.normalizePath(filePath));
+  }
+
   readFile(filePath: string): string | undefined {
     try {
       return this._fs.readFileSync(this.normalizePath(filePath), "utf-8") as string;

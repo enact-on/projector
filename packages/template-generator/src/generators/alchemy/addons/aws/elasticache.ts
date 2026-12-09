@@ -88,5 +88,4 @@ export const awsElastiCacheRenderer: AddonRenderer = {
   appDeps() {
     return ["ioredis"];
   },
-  exampleTemplatePrefix: "addons/aws-elasticache",
 };

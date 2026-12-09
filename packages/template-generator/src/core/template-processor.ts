@@ -45,6 +45,14 @@ Handlebars.registerHelper(
   (addons, payments) =>
     Array.isArray(addons) && addons.includes("auth-organization") && payments === "stripe",
 );
+/**
+ * The shadcn Button's disabled prop: React Aria components take `isDisabled`,
+ * the Base UI and Radix ones the native `disabled`.
+ * Usage: `<Button {{disabledProp @root.shadcn}}={pending}>`.
+ */
+Handlebars.registerHelper("disabledProp", (shadcn: ProjectConfig["shadcn"]) =>
+  shadcn?.base === "react-aria" ? "isDisabled" : "disabled",
+);
 Handlebars.registerHelper("usesShadcnDirection", (shadcn, i18n, i18nOptions) =>
   usesShadcnLocaleDirection({ shadcn, i18n, i18nOptions }),
 );
@@ -160,6 +168,19 @@ Handlebars.registerHelper(
     webDeploy === "cloudflare" &&
     Array.isArray(frontend) &&
     (frontend.includes("nuxt") || frontend.includes("svelte")),
+);
+
+// Whether an API createContext awaits anything: a session lookup, an async Clerk
+// check, or a Workers database binding. Without one it is a plain function.
+Handlebars.registerHelper(
+  "contextAwaits",
+  (auth, database, runtime, serverDeploy, backend, webDeploy) =>
+    auth === "better-auth" ||
+    (auth === "clerk" && backend !== "express" && backend !== "fastify") ||
+    (database !== "none" &&
+      (runtime === "workers" ||
+        serverDeploy === "cloudflare" ||
+        (backend === "self" && webDeploy === "cloudflare"))),
 );
 
 for (const [name, spec] of Object.entries(PRECOMPILED_PARTIALS)) {

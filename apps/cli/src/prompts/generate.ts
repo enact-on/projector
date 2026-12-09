@@ -71,13 +71,13 @@ export function validateAppName(value: string): string | undefined {
   return result.error.issues[0]?.message ?? "Invalid app name";
 }
 
-const CATEGORY_OPTIONS: Array<{ value: GenerateCategory; label: string; hint: string }> = [
+export const CATEGORY_OPTIONS: Array<{ value: GenerateCategory; label: string; hint: string }> = [
   { value: "frontend", label: "Web app", hint: "React, Vue, Svelte or Astro web application" },
   { value: "backend", label: "Backend server", hint: "Hono, Express, Fastify or Elysia API" },
   { value: "mobile", label: "Mobile app", hint: "React Native/Expo app" },
 ];
 
-const FRAMEWORK_MESSAGES = {
+export const FRAMEWORK_MESSAGES = {
   frontend: "Choose a web framework",
   backend: "Choose a backend framework",
   mobile: "Choose a native setup",
@@ -101,7 +101,9 @@ const FRAMEWORK_LABELS = new Map<string, string>([
   ["elysia", "Elysia"],
 ]);
 
-function frameworkOptions(category: GenerateCategory): Array<{ value: string; label: string }> {
+export function frameworkOptions(
+  category: GenerateCategory,
+): Array<{ value: string; label: string }> {
   const values =
     category === "frontend"
       ? WEB_FRONTEND_VALUES

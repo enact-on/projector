@@ -35,6 +35,7 @@ export default function I18nDemo() {
           <button
             key={option}
             type="button"
+            aria-pressed={option === locale}
             className="rounded-md border px-3 py-1 text-sm"
             onClick={() => void setLocale(option)}
           >

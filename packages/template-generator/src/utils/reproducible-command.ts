@@ -27,6 +27,23 @@ function getBaseCommand(packageManager: ProjectConfig["packageManager"]): string
   return "npx create-better-t-stack@latest";
 }
 
+/** Every app of the project as `--apps` values: the first of each kind, then the extras. */
+function appsFlagValues(config: ProjectConfig): string[] {
+  const apps: object[] = [];
+  for (const frontend of normalizeMultiValues(config.frontend)) {
+    apps.push({ kind: frontend.startsWith("native-") ? "mobile" : "frontend", frontend });
+  }
+  if (config.backend !== "none") {
+    apps.push(
+      config.runtime === "none"
+        ? { kind: "backend", backend: config.backend }
+        : { kind: "backend", backend: config.backend, runtime: config.runtime },
+    );
+  }
+  apps.push(...(config.extraApps ?? []));
+  return apps.map((app) => `'${JSON.stringify(app)}'`);
+}
+
 export function generateReproducibleCommand(config: ProjectConfig): string {
   const baseCommand = getBaseCommand(config.packageManager);
 
@@ -35,10 +52,13 @@ export function generateReproducibleCommand(config: ProjectConfig): string {
   const addons = normalizeMultiValues(config.addons);
   const examples = normalizeMultiValues(config.examples);
 
-  flags.push(formatMultiFlag("--frontend", frontend));
-
-  flags.push(`--backend ${config.backend}`);
-  flags.push(`--runtime ${config.runtime}`);
+  if (config.extraApps !== undefined && config.extraApps.length > 0) {
+    flags.push(`--apps ${appsFlagValues(config).join(" ")}`);
+  } else {
+    flags.push(formatMultiFlag("--frontend", frontend));
+    flags.push(`--backend ${config.backend}`);
+    flags.push(`--runtime ${config.runtime}`);
+  }
   flags.push(`--database ${config.database}`);
   flags.push(`--orm ${config.orm}`);
   flags.push(`--api ${config.api}`);

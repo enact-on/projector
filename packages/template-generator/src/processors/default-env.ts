@@ -48,7 +48,7 @@ export function writeDefaultPublicEnv(
         .toLowerCase()
         .replace(/_([a-z])/g, (_, c) => c.toUpperCase());
       lines.push(`  get ${key}() { return useRuntimeConfig().public.${name}; },`);
-    } else if (native || next) lines.push(`  ${key}: process.env.${key}!,`);
+    } else if (native || next) lines.push(`  ${key}: process.env.${key} as string,`);
     else lines.push(`  ${key}: import.meta.env.${key} as string,`);
   }
   lines.push("};", "");

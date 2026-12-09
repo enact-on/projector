@@ -213,6 +213,17 @@ function getI18nEntries(
   return entries;
 }
 
+function formatExtraApps(apps: ProjectConfig["extraApps"]): string | undefined {
+  if (apps === undefined || apps.length === 0) return undefined;
+  return apps
+    .map((app) => {
+      const framework = app.kind === "backend" ? app.backend : app.frontend;
+      const runtime = app.kind === "backend" && app.runtime ? ` on ${app.runtime}` : "";
+      return `apps/${app.name} (${framework}${runtime})`;
+    })
+    .join(", ");
+}
+
 export function getConfigSections(config: Partial<ProjectConfig>): ConfigDisplaySection[] {
   return [
     section("Project", [
@@ -224,6 +235,7 @@ export function getConfigSections(config: Partial<ProjectConfig>): ConfigDisplay
       ["Backend", config.backend],
       ["Runtime", config.runtime],
       ["API", config.api],
+      ["More apps", formatExtraApps(config.extraApps), "raw"],
     ]),
     section("Data", [
       ["Database", config.database],

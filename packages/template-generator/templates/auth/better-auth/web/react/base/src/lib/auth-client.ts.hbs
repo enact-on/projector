@@ -56,9 +56,9 @@ export const authClient = createAuthClient({
 {{/if}}
 {{#unless (eq backend "self")}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
-  baseURL: {{#if (eq webDeploy "vercel")}}`${getServerUrl({{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_SERVER_URL!{{else}}ENV.VITE_SERVER_URL{{/if}})}/auth`{{else}}new URL("/api/auth", getServerUrl({{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_SERVER_URL!{{else}}ENV.VITE_SERVER_URL{{/if}})).toString(){{/if}},
+  baseURL: {{#if (eq webDeploy "vercel")}}`${getServerUrl({{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_SERVER_URL{{else}}ENV.VITE_SERVER_URL{{/if}})}/auth`{{else}}new URL("/api/auth", getServerUrl({{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_SERVER_URL{{else}}ENV.VITE_SERVER_URL{{/if}})).toString(){{/if}},
 {{else}}
-  baseURL: {{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_SERVER_URL!{{else}}ENV.VITE_SERVER_URL{{/if}},
+  baseURL: {{#if (includes frontend "next")}}(process.env.NEXT_PUBLIC_SERVER_URL ?? ""){{else}}ENV.VITE_SERVER_URL{{/if}},
 {{/if}}
 {{/unless}}
 	plugins: [

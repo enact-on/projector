@@ -9,9 +9,7 @@
  * browser/device language, then the base locale.
  */
 export default {
-{{#if (eq i18nOptions.routing.strategy "prefix")}}
-  strategy: ["url", "cookie", "baseLocale"],
-{{else if (eq i18nOptions.routing.strategy "domain")}}
+{{#if (or (eq i18nOptions.routing.strategy "prefix") (eq i18nOptions.routing.strategy "domain"))}}
   strategy: ["url", "cookie", "baseLocale"],
 {{else}}
   strategy: ["cookie", "preferredLanguage", "baseLocale"],

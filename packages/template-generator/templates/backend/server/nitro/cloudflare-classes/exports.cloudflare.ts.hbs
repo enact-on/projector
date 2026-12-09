@@ -1,0 +1,11 @@
+// Nitro's cloudflare_module preset re-exports this file's named exports from the
+// Worker entry, where Alchemy binds Durable Object and container classes by name.
+{{#if (includes addons "cloudflare-durable-objects")}}
+export { Counter } from "./src/cloudflare/counter";
+{{/if}}
+{{#if (includes addons "cloudflare-containers")}}
+export { AppContainer } from "./src/cloudflare/app-container";
+{{/if}}
+{{#if (includes addons "cloudflare-sandboxes")}}
+export { Sandbox } from "./src/cloudflare/sandbox";
+{{/if}}

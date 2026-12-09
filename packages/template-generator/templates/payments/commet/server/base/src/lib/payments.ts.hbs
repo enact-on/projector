@@ -17,11 +17,18 @@ function getCommetClient(): Commet {
   return client;
 }
 
+/** Plan codes clients may check out. Keep in sync with the plans in the Commet auth plugin. */
+export const COMMET_PLAN_CODES: readonly string[] = ["pro"];
+
 export async function createCommetCheckoutUrl(params: {
   userId: string;
   planCode: string;
   successUrl: string;
 }): Promise<string | null> {
+  // The plan code comes from the browser: only offer plans this app sells.
+  if (!COMMET_PLAN_CODES.includes(params.planCode)) {
+    throw new Error(`Unknown Commet plan code: ${params.planCode}`);
+  }
   const subscription = await getCommetClient().subscriptions.create({
     customerId: params.userId,
     planCode: params.planCode,

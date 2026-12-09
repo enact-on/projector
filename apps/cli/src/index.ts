@@ -19,6 +19,7 @@ import {
   type AddInput,
   type Addons,
   AddonsSchema,
+  AppSpecSchema,
   type AddonOptions,
   type DbSetupOptions,
   DbSetupOptionsSchema,
@@ -335,6 +336,12 @@ export const router = os.router({
           dbSetupOptions: DbSetupOptionsSchema.optional().describe(
             "Structured database setup options",
           ),
+          apps: z
+            .array(AppSpecSchema)
+            .optional()
+            .describe(
+              `The project's apps, in place of --frontend/--backend/--runtime: [{"kind":"frontend","frontend":"next"},{"kind":"backend","backend":"hono"},{"kind":"backend","name":"worker","backend":"fastify"}]`,
+            ),
           shadcnPreset: z
             .string()
             .min(2)

@@ -45,7 +45,7 @@ export default function Dashboard({
 	{{/if}}
 
 	return (
-		<>
+		<div className="space-y-2">
 			{{#if (eq api "orpc")}}
 			<p>API: {privateData.data?.message}</p>
 			{{/if}}
@@ -72,6 +72,6 @@ export default function Dashboard({
 				onPortal={portal}
 			/>
 			{{/if}}
-		</>
+		</div>
 	);
 }

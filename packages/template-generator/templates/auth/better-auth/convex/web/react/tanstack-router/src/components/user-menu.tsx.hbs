@@ -1,6 +1,14 @@
 import { useNavigate } from "@tanstack/react-router";
 
 import {
+{{#if (eq shadcn.base "react-aria")}}
+    DropdownMenu,
+    DropdownMenuGroup,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+{{else}}
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuGroup,
@@ -8,6 +16,7 @@ import {
     DropdownMenuLabel,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
+{{/if}}
 } from "@{{projectName}}/ui/components/dropdown-menu";
 import { authClient } from "@/lib/auth-client";
 import { useQuery } from "convex/react";
@@ -20,10 +29,44 @@ export default function UserMenu() {
     const user = useQuery(api.auth.getCurrentUser)
 
     return (
+{{#if (eq shadcn.base "react-aria")}}
+        <DropdownMenuTrigger>
+            <Button variant="outline">{user?.name}</Button>
+            <DropdownMenu placement="bottom end">
+                  <DropdownMenuGroup>
+                      <DropdownMenuLabel>My Account</DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem>{user?.email}</DropdownMenuItem>
+                      <DropdownMenuItem
+                          variant="destructive"
+                          onAction={() => {
+                              authClient.signOut({
+                                  fetchOptions: {
+                                      onSuccess: () => {
+                                          navigate({
+                                              to: "/dashboard",
+                                          });
+                                      },
+                                  },
+                              });
+                          }}
+                      >
+                          Sign Out
+                      </DropdownMenuItem>
+                  </DropdownMenuGroup>
+            </DropdownMenu>
+        </DropdownMenuTrigger>
+{{else}}
         <DropdownMenu>
+{{#if (eq shadcn.base "radixui")}}
+            <DropdownMenuTrigger asChild>
+                <Button variant="outline">{user?.name}</Button>
+            </DropdownMenuTrigger>
+{{else}}
             <DropdownMenuTrigger render={<Button variant="outline" />}>
                 {user?.name}
             </DropdownMenuTrigger>
+{{/if}}
             <DropdownMenuContent>
                 <DropdownMenuGroup>
                     <DropdownMenuLabel>My Account</DropdownMenuLabel>
@@ -48,5 +91,6 @@ export default function UserMenu() {
                 </DropdownMenuGroup>
             </DropdownMenuContent>
         </DropdownMenu>
+{{/if}}
     );
 }

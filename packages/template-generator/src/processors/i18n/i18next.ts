@@ -79,14 +79,37 @@ function workspaceVersion(config: ProjectConfig): string {
   return config.packageManager === "npm" ? "*" : "workspace:*";
 }
 
+/** Keys the auth email templates (`surface/i18next/email`) look up. */
+const EMAIL_MESSAGES = [
+  "Verify your email address",
+  "Verify your email",
+  "Hi {{name}}, confirm your email address to continue.",
+  "Verify email",
+  "This link expires in {{expiresIn}}.",
+  "If you did not request this, you can safely ignore this email.",
+  "Reset your password",
+  "Hi {{name}}, we received a request to reset your password.",
+  "Reset password",
+  "For your security, never share this link with anyone.",
+] as const;
+
+function withEmailMessages(catalog: string): string {
+  const messages = JSON.parse(catalog) as Record<string, string>;
+  for (const key of EMAIL_MESSAGES) messages[key] ??= key;
+  return `${JSON.stringify(messages, null, 2)}\n`;
+}
+
 /**
  * Seeds one catalog per configured locale from the English source catalog.
  * Non-source catalogs start as copies of the source text: that is the standard
  * i18next fallback, and `i18n:pending` reports those entries as pending.
  */
 function writeCatalogs(vfs: VirtualFileSystem, config: ProjectConfig): void {
-  const sourceCatalog = vfs.readFile(SOURCE_CATALOG_PATH);
-  if (!sourceCatalog) return;
+  const templateCatalog = vfs.readFile(SOURCE_CATALOG_PATH);
+  if (!templateCatalog) return;
+  const sourceCatalog = getI18nSurfaces(config).includes("email")
+    ? withEmailMessages(templateCatalog)
+    : templateCatalog;
   const locales = config.i18nOptions?.locales ?? [...I18N_DEFAULT_LOCALES];
   for (const locale of locales) {
     vfs.writeFile(`${LOCALES_DIR}/${locale}/common.json`, sourceCatalog);

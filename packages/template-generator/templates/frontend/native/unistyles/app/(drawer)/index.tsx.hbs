@@ -121,7 +121,7 @@ export default function Home() {
           BETTER T STACK
         </Text>
 
-        {{#unless (and (eq backend "convex") (eq auth "better-auth"))}}
+        {{#if (and (not (and (eq backend "convex") (eq auth "better-auth"))) (or (eq backend "convex") (ne api "none")))}}
         <View style={styles.statusCard}>
           <View style={styles.statusHeader}>
             <Text style={styles.statusTitle}>System Status</Text>
@@ -180,7 +180,7 @@ export default function Home() {
             {{/unless}}
           {{/if}}
         </View>
-        {{/unless}}
+        {{/if}}
 
         {{#if (and (eq backend "convex") (eq auth "clerk"))}}
         <Authenticated>

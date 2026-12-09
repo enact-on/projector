@@ -5,4 +5,6 @@
 
 @theme {
   --font-sans: "Inter", sans-serif;
+  /* Shared with the React UI package, so shared class names resolve here too. */
+  --color-muted-foreground: var(--color-neutral-400);
 }

@@ -4,8 +4,9 @@ import { api } from "@{{ projectName }}/backend/convex/_generated/api";
 import { useConvexQuery } from "convex-vue";
 {{else}}
   {{#unless (eq api "none")}}
-const { $orpc } = useNuxtApp()
 import { useQuery } from '@tanstack/vue-query'
+
+const { $orpc } = useNuxtApp()
   {{/unless}}
 {{/if}}
 
@@ -24,7 +25,10 @@ const TITLE_TEXT = `
  `;
 
 {{#if (eq backend "convex")}}
-const healthCheck = useConvexQuery(api.healthCheck.get, {});
+const { data: healthData, isPending: healthPending, error: healthError } = useConvexQuery(
+  api.healthCheck.get,
+  {},
+);
 {{else}}
   {{#unless (eq api "none")}}
 const healthCheck = useQuery($orpc.healthCheck.queryOptions())
@@ -43,6 +47,7 @@ onServerPrefetch(async () => {
     <pre class="overflow-x-auto font-mono text-sm whitespace-pre-wrap">\{{ TITLE_TEXT }}</pre>
 
     <div class="grid gap-6 mt-6">
+{{#if (or (eq backend "convex") (ne api "none"))}}
       <UCard>
         <template #header>
           <div class="font-medium">API Status</div>
@@ -51,20 +56,17 @@ onServerPrefetch(async () => {
         {{#if (eq backend "convex")}}
         <div class="flex items-center gap-2">
           <UIcon
-            :name="healthCheck === undefined ? 'i-lucide-loader-2' : healthCheck.data.value === 'OK' ? 'i-lucide-check-circle' : 'i-lucide-x-circle'"
+            :name="healthPending ? 'i-lucide-loader-2' : healthData === 'OK' ? 'i-lucide-check-circle' : 'i-lucide-x-circle'"
             :class="[
-              healthCheck === undefined ? 'animate-spin text-muted' : '',
-              healthCheck?.data.value === 'OK' ? 'text-success' : 'text-error'
+              healthPending ? 'animate-spin text-muted' : '',
+              !healthPending && healthData === 'OK' ? 'text-success' : '',
+              !healthPending && healthData !== 'OK' ? 'text-error' : ''
             ]"
           />
           <span class="text-sm">
-            \{{
-              healthCheck === undefined
-                ? "Checking..."
-                : healthCheck.data.value === "OK"
-                  ? "Connected"
-                  : "Error"
-            }}
+            <template v-if="healthPending">Checking...</template>
+            <template v-else-if="healthData === 'OK'">Connected</template>
+            <template v-else>Error: \{{ healthError?.message ?? 'Failed to connect' }}</template>
           </span>
         </div>
         {{else}}
@@ -96,6 +98,7 @@ onServerPrefetch(async () => {
         {{/unless}}
         {{/if}}
       </UCard>
+{{/if}}
     </div>
   </UContainer>
 </template>

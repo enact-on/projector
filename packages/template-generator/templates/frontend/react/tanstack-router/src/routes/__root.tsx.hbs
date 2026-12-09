@@ -69,20 +69,6 @@ function RootComponent() {
 {{#if (eq payments "autumn")}}
       <AutumnProvider useBetterAuth={true}>
 {{/if}}
-      {{#if (eq api "orpc")}}
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="dark"
-          disableTransitionOnChange
-          storageKey="vite-ui-theme"
-        >
-          <div className="grid grid-rows-[auto_1fr] h-svh">
-            <Header />
-            <Outlet />
-          </div>
-          <Toaster richColors />
-        </ThemeProvider>
-      {{else}}
       <ThemeProvider
         attribute="class"
         defaultTheme="dark"
@@ -95,7 +81,6 @@ function RootComponent() {
         </div>
         <Toaster richColors />
       </ThemeProvider>
-      {{/if}}
 {{#if (eq payments "autumn")}}
       </AutumnProvider>
 {{/if}}

@@ -8,6 +8,10 @@ import type { SessionAuthObject } from "@clerk/backend";
 import type { Database } from "@{{projectName}}/db";
 {{/if}}
 
+{{#if (or (eq auth "better-auth") (eq auth "clerk") (ne database "none"))}}
+{{#if (includes addons "ultracite")}}
+// biome-ignore lint/style/useConsistentTypeDefinitions: tRPC adapters need a type alias, which is assignable to Record<string, unknown>.
+{{/if}}
 export type Context = {
 {{#if (eq auth "clerk")}}
   auth: Pick<SessionAuthObject, "userId"> | null;
@@ -18,3 +22,8 @@ export type Context = {
   db: Database;
 {{/if}}
 };
+{{else}}
+// No session or database yet: add fields here as the API grows.
+export type Context = Record<string, never>;
+{{/if}}
+

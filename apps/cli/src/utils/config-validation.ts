@@ -29,8 +29,10 @@ import {
   validateEmailDeployCompatibility,
   validatePaymentsCompatibility,
   validateSelfBackendCompatibility,
+  validateDeployTargetsSupported,
   validateDockerServerDeploy,
   validateDockerWebDeployDesktopAddons,
+  validateProviderAddonsAvailable,
   validateServerDeployRequiresBackend,
   validateVercelServerDeploy,
   validatePrismaServerDeploy,
@@ -233,6 +235,13 @@ export function validateDatabaseSetup(
     },
     none: { errorMessage: "" },
   } satisfies Record<DatabaseSetup, { errorMessage: string }>;
+
+  if (dbSetup === "fly" || dbSetup === "railway") {
+    // Accepted by the schema, but no provisioning step or Alchemy emitter exists yet.
+    return validationErr(
+      `'--db-setup ${dbSetup}' is not supported yet: the generator has no ${dbSetup} database setup. Choose another setup or 'none'.`,
+    );
+  }
 
   if (dbSetup && dbSetup !== "none") {
     const validation = setupValidations[dbSetup];
@@ -542,6 +551,7 @@ export function validateFullConfig(
     yield* validateApiConstraints(config, options);
 
     yield* validateServerDeployRequiresBackend(config.serverDeploy, config.backend);
+    yield* validateDeployTargetsSupported(config.webDeploy, config.serverDeploy);
     yield* validateDockerServerDeploy(config.serverDeploy, config.backend, config.runtime);
     yield* validateVercelServerDeploy(config.serverDeploy, config.backend, config.runtime);
     yield* validatePrismaServerDeploy(config.serverDeploy, config.backend, config.runtime);
@@ -587,6 +597,7 @@ export function validateFullConfig(
         config.backend,
         config.runtime,
       );
+      yield* validateProviderAddonsAvailable(config.addons, config);
 
       const turnstileError = addonDeployError(config);
       if (turnstileError) yield* turnstileError;
@@ -630,6 +641,7 @@ export function validateConfigForProgrammaticUse(
     }
 
     yield* validateApiFrontendCompatibility(config.api, config.frontend);
+    yield* validateDeployTargetsSupported(config.webDeploy, config.serverDeploy);
 
     yield* validatePaymentsCompatibility(
       config.payments,
@@ -648,6 +660,7 @@ export function validateConfigForProgrammaticUse(
         config.backend,
         config.runtime,
       );
+      yield* validateProviderAddonsAvailable(config.addons, config);
 
       const turnstileError = addonDeployError(config);
       if (turnstileError) yield* turnstileError;

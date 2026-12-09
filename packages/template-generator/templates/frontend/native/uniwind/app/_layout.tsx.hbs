@@ -86,6 +86,9 @@ function StackLayout() {
   );
 }
 
+// Expo Router renders this when a route throws, with a retry button.
+export { ErrorBoundary } from "expo-router";
+
 export default function Layout() {
   return (
     {{#if (eq backend "convex")}}

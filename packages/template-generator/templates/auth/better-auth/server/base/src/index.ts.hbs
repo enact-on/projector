@@ -63,11 +63,11 @@ import { chargebee } from "@chargebee/better-auth";
 import Chargebee from "chargebee";
 {{/if}}
 {{#if (eq payments "commet")}}
-import { commet, portal, subscriptions, features, usage, seats } from "@commet/better-auth";
+import { commet, portal, subscriptions, features, usage, seats, webhooks } from "@commet/better-auth";
 import { Commet } from "@commet/node";
 {{/if}}
 
-export type AuthConfig = {
+export interface AuthConfig{{#if (hasAuthEmail addons)}} extends AuthEmailConfig{{/if}} {
   BETTER_AUTH_URL: string;
   BETTER_AUTH_SECRET: string;
 {{#if (ne backend "self")}}
@@ -76,6 +76,7 @@ export type AuthConfig = {
 {{#if (eq payments "polar")}}
   POLAR_ACCESS_TOKEN: string;
   POLAR_SUCCESS_URL: string;
+  POLAR_SERVER?: string;
 {{/if}}
 {{#if (eq payments "stripe")}}
   STRIPE_SECRET_KEY: string;
@@ -87,10 +88,12 @@ export type AuthConfig = {
 {{#if (eq payments "dodo")}}
   DODO_PAYMENTS_API_KEY: string;
   DODO_PAYMENTS_WEBHOOK_SECRET: string;
+  DODO_PAYMENTS_ENVIRONMENT?: string;
 {{/if}}
 {{#if (eq payments "creem")}}
   CREEM_API_KEY: string;
   CREEM_WEBHOOK_SECRET: string;
+  CREEM_TEST_MODE?: string;
 {{/if}}
 {{#if (eq payments "chargebee")}}
   CHARGEBEE_API_KEY: string;
@@ -115,14 +118,14 @@ export type AuthConfig = {
   GITHUB_CLIENT_SECRET?: string;
 {{/if}}
 {{#if (includes addons "auth-admin")}}
-  /** Comma-separated emails that become admins when they sign up. */
+  /** Comma-separated emails that become admins once the address is verified. */
   ADMIN_EMAILS?: string;
 {{/if}}
 {{#if (hasOrgBilling addons payments)}}
   STRIPE_PRO_PRICE_ID?: string;
   STRIPE_TEAM_PRICE_ID?: string;
 {{/if}}
-}{{#if (hasAuthEmail addons)}} & AuthEmailConfig{{/if}};
+}
 
 export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database: Database{{/if}}{{#if (ne backend "self")}}, desktopOrigins: readonly string[] = []{{/if}}) {
 {{#if (eq payments "stripe")}}
@@ -133,7 +136,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{#if (eq payments "dodo")}}
   const dodoPayments = new DodoPayments({
     bearerToken: env.DODO_PAYMENTS_API_KEY,
-    environment: "test_mode",
+    // Test mode unless DODO_PAYMENTS_ENVIRONMENT=live_mode.
+    environment: env.DODO_PAYMENTS_ENVIRONMENT === "live_mode" ? "live_mode" : "test_mode",
   });
 {{/if}}
 {{#if (eq payments "chargebee")}}
@@ -298,11 +302,26 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{#if (or (includes addons "auth-admin") (includes addons "auth-organization"))}}
     databaseHooks: {
 {{#if (includes addons "auth-admin")}}
+      // ADMIN_EMAILS grants the admin role only once the address is proven to belong
+      // to the user (a verified email or a provider-verified social login), so nobody
+      // can claim admin by signing up first with an admin address.
       user: {
         create: {
           before: async (user) => {
-            if (!adminEmails.has(user.email.toLowerCase())) return;
+            if (!user.emailVerified || !adminEmails.has(user.email.toLowerCase())) return;
             return { data: { ...user, role: "admin" } };
+          },
+        },
+        update: {
+          after: async (user, ctx) => {
+            if (!ctx || !user.emailVerified) return;
+            if (!adminEmails.has(user.email.toLowerCase())) return;
+            if ((user as { role?: string | null }).role === "admin") return;
+            await ctx.context.adapter.update({
+              model: "user",
+              where: [{ field: "id", value: user.id }],
+              update: { role: "admin" },
+            });
           },
         },
       },
@@ -493,7 +512,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
       creem({
         apiKey: env.CREEM_API_KEY,
         webhookSecret: env.CREEM_WEBHOOK_SECRET,
-        testMode: true,
+        // Test mode unless CREEM_TEST_MODE=false.
+        testMode: env.CREEM_TEST_MODE !== "false",
         defaultSuccessUrl: "/success",
         persistSubscriptions: true,
       }),
@@ -521,6 +541,13 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
           features(),
           usage(),
           seats(),
+          // Commet posts subscription changes to /api/auth/commet/webhooks, signed with this secret.
+          webhooks({
+            secret: env.COMMET_WEBHOOK_SECRET,
+            onPayload: (payload) => {
+              console.info("[commet webhook]", payload);
+            },
+          }),
         ],
       }),
 {{/if}}

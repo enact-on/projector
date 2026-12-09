@@ -686,6 +686,60 @@ export const ShadcnConfigSchema = z.strictObject({
   pointer: z.boolean().optional(),
 });
 
+export const AppKindSchema = z
+  .enum(["frontend", "backend", "mobile"])
+  .describe("Kind of app to generate");
+
+export const AppNameSchema = z
+  .string()
+  .min(1, "App name cannot be empty")
+  .max(64, "App name must not exceed 64 characters")
+  .regex(/^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/, "App name must be an unscoped lowercase npm name")
+  .refine((name) => name !== "node_modules", "App name is reserved")
+  .describe("Name of an app to scaffold");
+
+const AppSpecNameSchema = AppNameSchema.optional().describe(
+  "Folder name under apps/; required for every app after the first of its kind",
+);
+
+export const AppSpecSchema = z
+  .discriminatedUnion("kind", [
+    z.strictObject({
+      kind: z.literal("frontend"),
+      name: AppSpecNameSchema,
+      frontend: FrontendSchema.describe("Web frontend framework"),
+    }),
+    z.strictObject({
+      kind: z.literal("backend"),
+      name: AppSpecNameSchema,
+      backend: BackendSchema.describe(
+        'Backend framework; "self" and "convex" only as the first backend',
+      ),
+      runtime: RuntimeSchema.optional().describe(
+        "Runtime for this backend (defaults to the first backend's runtime, or bun)",
+      ),
+    }),
+    z.strictObject({
+      kind: z.literal("mobile"),
+      name: AppSpecNameSchema,
+      frontend: FrontendSchema.describe("Native frontend framework"),
+    }),
+  ])
+  .describe("An app of the project");
+
+export const ExtraAppSchema = z
+  .discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("frontend"), name: AppNameSchema, frontend: FrontendSchema }),
+    z.strictObject({
+      kind: z.literal("backend"),
+      name: AppNameSchema,
+      backend: BackendSchema,
+      runtime: RuntimeSchema.optional(),
+    }),
+    z.strictObject({ kind: z.literal("mobile"), name: AppNameSchema, frontend: FrontendSchema }),
+  ])
+  .describe("An app after the first of its kind, in apps/<name>");
+
 export const CreateInputSchema = z
   .object({
     shadcn: ShadcnConfigSchema.optional(),
@@ -723,12 +777,25 @@ export const CreateInputSchema = z
     disableAnalytics: z.boolean().optional(),
     manualDb: z.boolean().optional(),
     portless: z.boolean().optional(),
+    apps: z
+      .array(AppSpecSchema)
+      .optional()
+      .describe("The project's apps, added one by one; replaces frontend, backend and runtime"),
   })
   .strict()
   .refine((input) => !(input.manualDb !== undefined && input.dbSetupOptions?.mode !== undefined), {
     message: "`manualDb` and `dbSetupOptions.mode` are mutually exclusive",
     path: ["dbSetupOptions", "mode"],
-  });
+  })
+  .refine(
+    (input) =>
+      input.apps === undefined ||
+      (input.frontend === undefined && input.backend === undefined && input.runtime === undefined),
+    {
+      message: "`apps` replaces `frontend`, `backend` and `runtime`; pass one or the other",
+      path: ["apps"],
+    },
+  );
 
 export const WorkspacePackageNameSchema = z
   .string()
@@ -761,18 +828,6 @@ export const AddInputSchema = z
   })
   .strict();
 
-export const AppKindSchema = z
-  .enum(["frontend", "backend", "mobile"])
-  .describe("Kind of app to generate");
-
-export const AppNameSchema = z
-  .string()
-  .min(1, "App name cannot be empty")
-  .max(64, "App name must not exceed 64 characters")
-  .regex(/^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/, "App name must be an unscoped lowercase npm name")
-  .refine((name) => name !== "node_modules", "App name is reserved")
-  .describe("Name of an app to scaffold");
-
 export const ScaffoldPackageInputSchema = z
   .strictObject({
     name: WorkspacePackageNameSchema,
@@ -802,6 +857,9 @@ const ScaffoldAppInputBaseSchema = z.strictObject({
   name: AppNameSchema,
   frontend: FrontendSchema.optional().describe("Frontend framework for the app"),
   backend: BackendSchema.optional().describe("Backend framework for the app"),
+  runtime: RuntimeSchema.optional().describe(
+    "Runtime for a backend app (defaults to the project's runtime, or bun)",
+  ),
   projectDir: z.string().optional(),
   install: z.boolean().optional(),
   dryRun: z.boolean().optional(),
@@ -813,6 +871,14 @@ export const ScaffoldAppInputSchema = ScaffoldAppInputBaseSchema.superRefine((in
   const hasNativeFrontend = input.frontend !== undefined && NATIVE_FRONTENDS.has(input.frontend);
   const hasWebFrontend =
     input.frontend !== undefined && input.frontend !== "none" && !hasNativeFrontend;
+
+  if (input.runtime !== undefined && input.kind !== "backend") {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["runtime"],
+      message: `\`runtime\` is only allowed when \`kind\` is "backend"`,
+    });
+  }
 
   if (input.backend !== undefined && input.kind !== "backend") {
     ctx.addIssue({
@@ -916,6 +982,10 @@ export const ProjectConfigSchema = z.object({
   webDeploy: WebDeploySchema,
   serverDeploy: ServerDeploySchema,
   portless: z.boolean().optional(),
+  extraApps: z
+    .array(ExtraAppSchema)
+    .optional()
+    .describe("Apps after the first of each kind, in apps/<name>"),
 });
 
 export const BetterTStackConfigSchema = z.object({
@@ -945,6 +1015,10 @@ export const BetterTStackConfigSchema = z.object({
   webDeploy: WebDeploySchema,
   serverDeploy: ServerDeploySchema,
   portless: z.boolean().optional(),
+  extraApps: z
+    .array(ExtraAppSchema)
+    .optional()
+    .describe("Apps after the first of each kind, in apps/<name>"),
 });
 
 export const BetterTStackConfigFileSchema = BetterTStackConfigSchema.safeExtend({

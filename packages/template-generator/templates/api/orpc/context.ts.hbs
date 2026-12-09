@@ -41,7 +41,7 @@ import { auth } from "@{{projectName}}/auth";
 {{/if}}
 {{/if}}
 
-export async function createContext({{#if (eq auth "none")}}_req{{else}}req{{/if}}: NextRequest): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_req{{else}}req{{/if}}: NextRequest): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -81,7 +81,7 @@ import { auth } from "@{{projectName}}/auth";
 {{/if}}
 {{/if}}
 
-export async function createContext({{#if (eq auth "none")}}_options{{else}}{ req }{{/if}}: { req: Request }): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_options{{else}}{ req }{{/if}}: { req: Request }): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -124,14 +124,14 @@ import { auth } from "@{{projectName}}/auth";
 import type { CloudflareEnv } from "./env.server";
 {{/if}}
 
-export type CreateContextOptions = {
+export interface CreateContextOptions {
 	headers: Headers;
 {{#if (eq webDeploy "cloudflare")}}
 	env: CloudflareEnv;
 {{/if}}
-};
+}
 
-export async function createContext({{#if (eq auth "none")}}{{#if (eq webDeploy "cloudflare")}}{ env }{{else}}_options{{/if}}{{else}}{ headers{{#if (eq webDeploy "cloudflare")}}, env{{/if}} }{{/if}}: CreateContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}{{#if (eq webDeploy "cloudflare")}}{ env }{{else}}_options{{/if}}{{else}}{ headers{{#if (eq webDeploy "cloudflare")}}, env{{/if}} }{{/if}}: CreateContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -164,14 +164,14 @@ import { auth } from "@{{projectName}}/auth";
 import type { CloudflareEnv } from "./env.server";
 {{/if}}
 
-export type CreateContextOptions = {
+export interface CreateContextOptions {
 	headers: Headers;
 {{#if (eq webDeploy "cloudflare")}}
 	env: CloudflareEnv;
 {{/if}}
-};
+}
 
-export async function createContext({{#if (eq auth "none")}}{{#if (eq webDeploy "cloudflare")}}{ env }{{else}}_options{{/if}}{{else}}{ headers{{#if (eq webDeploy "cloudflare")}}, env{{/if}} }{{/if}}: CreateContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}{{#if (eq webDeploy "cloudflare")}}{ env }{{else}}_options{{/if}}{{else}}{ headers{{#if (eq webDeploy "cloudflare")}}, env{{/if}} }{{/if}}: CreateContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -201,11 +201,11 @@ import { auth } from "@{{projectName}}/auth";
 {{/if}}
 {{/if}}
 
-export type CreateContextOptions = {
+export interface CreateContextOptions {
 	headers: Headers;
-};
+}
 
-export async function createContext({{#if (eq auth "none")}}_options{{else}}{ headers }{{/if}}: CreateContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_options{{else}}{ headers }{{/if}}: CreateContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -235,11 +235,11 @@ import { auth } from "@{{projectName}}/auth";
 {{/if}}
 {{/if}}
 
-export type CreateContextOptions = {
+export interface CreateContextOptions {
 	headers: Headers;
-};
+}
 
-export async function createContext({{#if (eq auth "none")}}_options{{else}}{ headers }{{/if}}: CreateContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_options{{else}}{ headers }{{/if}}: CreateContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -270,11 +270,11 @@ import { auth } from "@{{projectName}}/auth";
 {{/if}}
 {{/if}}
 
-export type CreateContextOptions = {
+export interface CreateContextOptions {
 	context: HonoContext;
-};
+}
 
-export async function createContext({{#if (eq auth "none")}}_options{{else}}{ context }{{/if}}: CreateContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_options{{else}}{ context }{{/if}}: CreateContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -311,11 +311,11 @@ import type { Context as ElysiaContext } from "elysia";
 import { auth } from "@{{projectName}}/auth";
 {{/if}}
 
-export type CreateContextOptions = {
+export interface CreateContextOptions {
 	context: ElysiaContext;
-};
+}
 
-export async function createContext({{#if (eq auth "none")}}_options{{else}}{ context }{{/if}}: CreateContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_options{{else}}{ context }{{/if}}: CreateContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -359,7 +359,7 @@ interface CreateContextOptions {
 	req: Request;
 }
 
-export async function createContext({{#if (eq auth "none")}}_opts{{else}}opts{{/if}}: CreateContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_opts{{else}}opts{{/if}}: CreateContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -401,7 +401,7 @@ import { getAuth } from "@clerk/fastify";
 import type { IncomingHttpHeaders } from "node:http";
 {{/if}}
 
-export async function createContext(req: {{#if (eq auth "clerk")}}Parameters<typeof getAuth>[0]{{else}}IncomingHttpHeaders{{/if}}): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext(req: {{#if (eq auth "clerk")}}Parameters<typeof getAuth>[0]{{else}}IncomingHttpHeaders{{/if}}): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -442,11 +442,11 @@ import { auth } from "@{{projectName}}/auth";
 {{/if}}
 {{/if}}
 
-export type CreateContextOptions = {
+export interface CreateContextOptions {
 	request: Request;
-};
+}
 
-export async function createContext({{#if (eq auth "none")}}_options{{else}}{ request }{{/if}}: CreateContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_options{{else}}{ request }{{/if}}: CreateContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare")))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -476,7 +476,7 @@ export async function createContext({{#if (eq auth "none")}}_options{{else}}{ re
 }
 
 {{else}}
-export async function createContext(): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext(): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}

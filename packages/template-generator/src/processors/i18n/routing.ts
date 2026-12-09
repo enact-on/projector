@@ -558,8 +558,7 @@ function registerServerLocaleMiddleware(vfs: VirtualFileSystem, config: ProjectC
 
 /**
  * Elysia lifecycle hooks have no `next()` to wrap, so `withLocale(app)` must
- * run before `.listen()`. The non-Vercel entry is one chained expression, so
- * it is bound to `app` first.
+ * run before `app.listen()`.
  */
 function registerElysiaLocale(vfs: VirtualFileSystem, config: ProjectConfig): void {
   const content = vfs.readFile(SERVER_ENTRY_PATH);
@@ -578,17 +577,10 @@ function registerElysiaLocale(vfs: VirtualFileSystem, config: ProjectConfig): vo
     return;
   }
 
-  // With Sentry the chain starts at `Sentry.withElysia(new Elysia())`; bind the whole expression.
-  const chainStart = withImport.includes("Sentry.withElysia(new Elysia(")
-    ? "Sentry.withElysia(new Elysia("
-    : "new Elysia(";
-  const bound = insertBeforeOnce(withImport, chainStart, "const app = ");
-  if (bound === undefined) return;
-
   const updated = replaceOnce(
-    bound,
-    "\n\t.listen(3000, () => {",
-    ";\n\nwithLocale(app);\n\napp.listen(3000, () => {",
+    withImport,
+    "\napp.listen(port, () => {",
+    "\nwithLocale(app);\n\napp.listen(port, () => {",
   );
   if (updated !== undefined) vfs.writeFile(SERVER_ENTRY_PATH, updated);
 }

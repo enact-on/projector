@@ -302,6 +302,7 @@ ${generateDeploymentCommands(
   database,
   dbSetup,
   addons,
+  runtime,
 )}
 ${generateGitHooksSection(packageManagerRunCmd, addons)}${generateArchitectureSection(packageManagerRunCmd, addons, hasBundleAnalyzeScript(options))}
 
@@ -731,7 +732,7 @@ function generateFeaturesList(
     starlight: "- **Starlight** - Documentation site with Astro",
     turborepo: "- **Turborepo** - Optimized monorepo build system",
     nx: "- **Nx** - Smart monorepo task orchestration and caching",
-    vitest: "- **Vitest** - Unit tests with coverage",
+    vitest: "- **Vitest** - Unit and component tests with coverage",
     playwright: "- **Playwright** - Browser end-to-end tests",
     "vite-plus":
       "- **Vite+** - Unified Vite toolchain, workspace task runner, linting, and formatting",
@@ -1259,6 +1260,7 @@ function generateDeploymentCommands(
   database: ProjectConfig["database"],
   dbSetup: ProjectConfig["dbSetup"],
   addons: ProjectConfig["addons"],
+  runtime: ProjectConfig["runtime"],
 ): string {
   const hasAxiom = addons.includes("axiom");
   const hasTurnstile = addons.includes("turnstile");
@@ -1313,6 +1315,13 @@ function generateDeploymentCommands(
       `cd packages/infra && ${alchemyExec} alchemy deploy --stage production`,
       "```",
     );
+
+    if (serverDeploy === "aws" && backend !== "self" && runtime !== "lambda") {
+      lines.push(
+        "",
+        "The AWS server image installs from your lockfile (its Dockerfile runs `turbo prune` and a frozen install), so install dependencies once before your first deploy.",
+      );
+    }
 
     if (hasAxiom) {
       lines.push(
@@ -1625,7 +1634,7 @@ function generateBetterAuthAddonsSection(config: ProjectConfig): string {
   }
   if (has("auth-admin")) {
     lines.push(
-      "Accounts whose email is listed in `ADMIN_EMAILS` (comma-separated) get the admin role when they sign up. Admins manage users at `/admin`.",
+      "Accounts whose email is listed in `ADMIN_EMAILS` (comma-separated) get the admin role once that email is verified. Admins manage users at `/admin`.",
       "",
     );
   }

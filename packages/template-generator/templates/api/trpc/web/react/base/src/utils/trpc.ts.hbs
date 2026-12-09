@@ -57,9 +57,9 @@ export function makeTRPCClient() {
 				url: "/api/trpc",
 {{else}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
-				url: `${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL!)}/trpc`,
+				url: `${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL)}/trpc`,
 {{else}}
-				url: `${process.env.NEXT_PUBLIC_SERVER_URL!.replace(/\/$/, "")}/trpc`,
+				url: `${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\/$/, "")}/trpc`,
 {{/if}}
 {{/if}}
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
@@ -81,19 +81,17 @@ export function makeTRPCClient() {
 {{/if}}
 {{#if (eq auth "better-auth")}}
 {{#if (and i18n (ne i18n "none"))}}
-				fetch(url, options) {
-					return fetch(url, localeInit({
+				fetch: (url, options) =>
+					fetch(url, localeInit({
 						...options,
 						credentials: "include",
-					}));
-				},
+					})),
 {{else}}
-				fetch(url, options) {
-					return fetch(url, {
+				fetch: (url, options) =>
+					fetch(url, {
 						...options,
 						credentials: "include",
-					});
-				},
+					}),
 {{/if}}
 {{/if}}
 			}),
@@ -161,19 +159,17 @@ export const trpcClient = createTRPCClient<AppRouter>({
 {{/if}}
 {{#if (eq auth "better-auth")}}
 {{#if (and i18n (ne i18n "none"))}}
-			fetch(url, options) {
-				return fetch(url, localeInit({
+			fetch: (url, options) =>
+				fetch(url, localeInit({
 					...options,
 					credentials: "include",
-				}));
-			},
+				})),
 {{else}}
-			fetch(url, options) {
-				return fetch(url, {
+			fetch: (url, options) =>
+				fetch(url, {
 					...options,
 					credentials: "include",
-				});
-			},
+				}),
 {{/if}}
 {{/if}}
 		}),

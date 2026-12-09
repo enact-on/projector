@@ -33,6 +33,12 @@ async function generate(overrides: Partial<CreateOptions>) {
   return collectFiles(result.value.root, result.value.root.path);
 }
 
+async function expectRejected(overrides: Partial<CreateOptions>, message: string) {
+  const result = await createVirtual({ ...baseConfig, ...overrides });
+  expect(result.isErr()).toBe(true);
+  if (result.isErr()) expect(result.error.message).toContain(message);
+}
+
 describe("Neon Functions server deployment", () => {
   it("narrows only the Neon server target into the Alchemy emitter", () => {
     expect(ALCHEMY_DEPLOY_TARGETS).toEqual(["cloudflare", "prisma", "aws", "neon"]);
@@ -139,24 +145,18 @@ describe("Neon Functions server deployment", () => {
     expect(infra).toContain("providers: Layer.mergeAll(Neon.providers(), databaseProviders),");
   });
 
-  it("ignores Neon addons when no Neon server target is active", async () => {
-    const files = await generate({
-      projectName: "neon-inactive-addons",
-      serverDeploy: "cloudflare",
-      runtime: "workers",
-      dbSetup: "none",
-      database: "none",
-      orm: "none",
-      addons: ["neon-buckets", "neon-ai-gateway"],
-    });
-    const infra = files.get("packages/infra/alchemy.run.ts") ?? "";
-    const serverPackage = JSON.parse(files.get("apps/server/package.json") ?? "{}") as {
-      dependencies?: Record<string, string>;
-    };
-
-    expect(infra).toContain("export const server = Cloudflare.Worker(");
-    expect(infra).not.toContain("Neon.");
-    expect(serverPackage.dependencies?.["@aws-sdk/client-s3"]).toBeUndefined();
-    expect(serverPackage.dependencies?.["@neon/ai-sdk-provider"]).toBeUndefined();
+  it("rejects Neon addons when no Neon server target is active", async () => {
+    await expectRejected(
+      {
+        projectName: "neon-inactive-addons",
+        serverDeploy: "cloudflare",
+        runtime: "workers",
+        dbSetup: "none",
+        database: "none",
+        orm: "none",
+        addons: ["neon-buckets", "neon-ai-gateway"],
+      },
+      "requires Neon server deployment",
+    );
   });
 });

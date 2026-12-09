@@ -33,7 +33,7 @@ function PasskeySignIn() {
   };
 
   return (
-    <Button type="button" variant="outline" className="w-full" disabled={pending} onClick={signIn}>
+    <Button type="button" variant="outline" className="w-full" {{disabledProp @root.shadcn}}={pending} onClick={signIn}>
       {pending ? "Waiting for passkey..." : "Sign in with a passkey"}
     </Button>
   );
@@ -129,7 +129,7 @@ function PasswordlessSignIn() {
           <Button
             type="button"
             className="w-full"
-            disabled={pending || code.length !== 6}
+            {{disabledProp @root.shadcn}}={pending || code.length !== 6}
             onClick={verifyCode}
           >
             Verify code
@@ -139,12 +139,12 @@ function PasswordlessSignIn() {
 {{/if}}
       <div className="grid grid-cols-{{#if (and (includes addons "auth-magic-link") (includes addons "auth-email-otp"))}}2{{else}}1{{/if}} gap-2">
 {{#if (includes addons "auth-magic-link")}}
-        <Button type="button" variant="outline" disabled={pending || !email} onClick={sendLink}>
+        <Button type="button" variant="outline" {{disabledProp @root.shadcn}}={pending || !email} onClick={sendLink}>
           Email me a link
         </Button>
 {{/if}}
 {{#if (includes addons "auth-email-otp")}}
-        <Button type="button" variant="outline" disabled={pending || !email} onClick={sendCode}>
+        <Button type="button" variant="outline" {{disabledProp @root.shadcn}}={pending || !email} onClick={sendCode}>
           {codeSent ? "Resend code" : "Email me a code"}
         </Button>
 {{/if}}

@@ -11,5 +11,4 @@ export const cloudflareRealtimeKitRenderer: AddonRenderer = {
   bindings() {
     return ["REALTIME_KIT_APP_ID: realtimeKitAppId,"];
   },
-  exampleTemplatePrefix: "addons/cloudflare-realtime-kit",
 };

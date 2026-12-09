@@ -43,6 +43,8 @@ const EVLOG_WEB_FRONTENDS: readonly string[] = [
 
 /** Files `generate app` may touch outside the new app and the packages it adds. */
 const SHARED_EDITABLE = new Set([
+  // Lists the new app under extraApps.
+  "bts.jsonc",
   "package.json",
   "pnpm-workspace.yaml",
   "apps/server/.env",
@@ -72,7 +74,10 @@ async function devPort(projectDir: string, app: string): Promise<number | undefi
   // Backends: a literal listen port, or Bun's PORT from the app's .env.
   const entry = join(dir, "src/index.ts");
   if (await fs.pathExists(entry)) {
-    const port = /(?:\bport:\s*|\.listen\(\s*)(\d{4})\b/.exec(await fs.readFile(entry, "utf8"));
+    const port =
+      /(?:\bport:\s*|\.listen\(\s*|\bconst port = (?:Number\(process\.env\.PORT\) \|\| )?)(\d{4})\b/.exec(
+        await fs.readFile(entry, "utf8"),
+      );
     if (port) return Number(port[1]);
   }
   const env = join(dir, ".env");

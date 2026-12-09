@@ -110,5 +110,4 @@ export const awsLambdaMicrovmRenderer: AddonRenderer = {
   appDeps() {
     return ["@aws-sdk/client-lambda-microvms"];
   },
-  exampleTemplatePrefix: "addons/aws-lambda-microvm",
 };

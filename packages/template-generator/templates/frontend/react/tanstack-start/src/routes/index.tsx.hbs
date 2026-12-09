@@ -17,6 +17,16 @@ export const Route = createFileRoute("/")({
   component: HomeComponent,
 });
 
+{{#unless (eq backend "convex")}}
+{{#unless (eq api "none")}}
+const API_STATUS_LABELS = {
+  pending: "Checking...",
+  error: "Disconnected",
+  success: "Connected",
+} as const;
+
+{{/unless}}
+{{/unless}}
 const TITLE_TEXT = `
  _|_|_|    _|_|_|_|  _|_|_|_|_|  _|_|_|_|_|  _|_|_|_|  _|_|_|
  _|    _|  _|            _|          _|      _|        _|    _|
@@ -45,6 +55,7 @@ function HomeComponent() {
     <div className="container mx-auto max-w-3xl px-4 py-2">
       <pre className="overflow-x-auto font-mono text-sm">{TITLE_TEXT}</pre>
       <div className="grid gap-6">
+{{#if (or (eq backend "convex") (ne api "none"))}}
         <section className="rounded-lg border p-4">
           <h2 className="mb-2 font-medium">API Status</h2>
           {{#if (eq backend "convex")}}
@@ -67,16 +78,13 @@ function HomeComponent() {
                 className={`h-2 w-2 rounded-full ${healthCheck.data ? "bg-success" : "bg-destructive"}`}
               />
               <span className="text-muted-foreground text-sm">
-                {healthCheck.isLoading
-                  ? "Checking..."
-                  : healthCheck.data
-                    ? "Connected"
-                    : "Disconnected"}
+                {API_STATUS_LABELS[healthCheck.status]}
               </span>
             </div>
             {{/unless}}
           {{/if}}
         </section>
+{{/if}}
       </div>
     </div>
   );

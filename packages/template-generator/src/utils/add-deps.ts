@@ -275,6 +275,12 @@ export const dependencyVersionMap = {
   "@testing-library/dom": "^10.4.2",
   jsdom: "^31.0.1",
   "@vitejs/plugin-react": "^6.3.1",
+  // Solid 2 support is only in the 1.0 prerelease line.
+  "@solidjs/testing-library": "1.0.0-rc.2",
+  "@testing-library/svelte": "^5.4.2",
+  "@nuxt/test-utils": "^4.4.0",
+  "@vue/test-utils": "^2.6.0",
+  "happy-dom": "^21.0.4",
   "@playwright/test": "^1.65.2",
   zod: "^4.6.7",
 

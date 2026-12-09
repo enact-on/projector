@@ -145,7 +145,7 @@ describe("theme provider migration to @wrksz/themes", () => {
   });
 
   describe("tanstack-start", () => {
-    it("ships no dead theme dependency", async () => {
+    it("themes the SSR document with a first-paint script and a mode toggle", async () => {
       const files = await generateFiles({
         frontend: ["tanstack-start"],
         backend: "self",
@@ -157,7 +157,21 @@ describe("theme provider migration to @wrksz/themes", () => {
       const pkg = files.get("apps/web/package.json");
       expect(pkg).toBeDefined();
       expect(pkg).not.toContain("next-themes");
-      expect(pkg).not.toContain("@wrksz/themes");
+      expect(pkg).toContain('"@wrksz/themes"');
+
+      const root = files.get("apps/web/src/routes/__root.tsx");
+      expect(root).toContain("@wrksz/themes/script");
+      expect(root).toContain("<ThemeScript");
+      expect(root).toContain("<ThemeProvider");
+      expect(root).toContain("suppressHydrationWarning");
+      expect(root).not.toContain('className="dark"');
+
+      // Base UI's menu breaks Nitro SSR (a second React copy), so the toggle
+      // renders only in the browser.
+      const header = files.get("apps/web/src/components/header.tsx");
+      expect(header).toContain("<ClientOnly");
+      expect(header).toContain("<ModeToggle />");
+      expect(files.get("apps/web/src/components/mode-toggle.tsx")).toBeDefined();
 
       expectNoNextThemes(files);
     });
@@ -181,13 +195,9 @@ describe("theme provider migration to @wrksz/themes", () => {
       const sonner = files.get("packages/ui/src/components/sonner.tsx");
       expect(sonner).toBeDefined();
       expect(sonner).toContain("@wrksz/themes/client");
-      // Regression guard: the shared Toaster is rendered by frontends that have no
-      // ThemeProvider (tanstack-start). @wrksz/themes' `useTheme` THROWS outside a
-      // provider (next-themes silently returned a fallback), so the shared component
-      // must read the context defensively instead of hard-requiring a provider.
-      // TanStack Start renders <Toaster /> without a ThemeProvider, and
-      // @wrksz/themes' useTheme throws outside a provider, so the shared Toaster
-      // must read the context directly instead of calling the hook.
+      // Regression guard: @wrksz/themes' `useTheme` THROWS outside a provider
+      // (next-themes silently returned a fallback), so the shared Toaster reads the
+      // context directly and keeps working in apps that render it without a provider.
       expect(sonner).toContain("ThemeContext");
       expect(sonner).not.toContain("useTheme(");
       expect(sonner).not.toContain("useTheme()");

@@ -13,6 +13,9 @@ import { onError } from "@orpc/server";
 import { appRouter } from "@{{projectName}}/api/routers/index";
 import { createContext } from "@{{projectName}}/api/context";
 {{/if}}
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+import * as Sentry from "{{#if (eq runtime "bun")}}@sentry/bun{{else}}@sentry/node{{/if}}";
+{{/if}}
 import cors from "cors";
 import express from "express";
 {{#if (includes examples "ai")}}
@@ -38,7 +41,7 @@ app.use(
 		origin: {{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}[ENV.CORS_ORIGIN, ...desktopOrigins]{{else}}ENV.CORS_ORIGIN{{/if}},
 		methods: ["GET", "POST", "OPTIONS"],
 {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
-		allowedHeaders: ["Content-Type", "Authorization"{{#if (includes addons "turnstile")}}, "x-captcha-response"{{/if}}],
+		allowedHeaders: ["Content-Type", "Authorization"{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}, "x-captcha-response"{{/if}}],
 {{/if}}
 {{#if (eq auth "better-auth")}}
 		credentials: true,
@@ -110,17 +113,21 @@ const apiHandler = new OpenAPIHandler(appRouter, {
 	],
 });
 
+const RPC_PREFIX = "{{apiPrefix webDeploy serverDeploy}}/rpc";
+const API_REFERENCE_PREFIX = "{{apiPrefix webDeploy serverDeploy}}/api-reference";
+
 app.use(async (req, res, next) => {
-	const rpcResult = await rpcHandler.handle(req, res, {
-		prefix: "{{apiPrefix webDeploy serverDeploy}}/rpc",
-		context: await createContext({ req }),
-	});
+	// Only oRPC requests need a context (a session lookup), built once per request.
+	if (!req.path.startsWith(RPC_PREFIX) && !req.path.startsWith(API_REFERENCE_PREFIX)) {
+		next();
+		return;
+	}
+	const context = await createContext({ req });
+
+	const rpcResult = await rpcHandler.handle(req, res, { prefix: RPC_PREFIX, context });
 	if (rpcResult.matched) return;
 
-	const apiResult = await apiHandler.handle(req, res, {
-		prefix: "{{apiPrefix webDeploy serverDeploy}}/api-reference",
-		context: await createContext({ req }),
-	});
+	const apiResult = await apiHandler.handle(req, res, { prefix: API_REFERENCE_PREFIX, context });
 	if (apiResult.matched) return;
 
 	next();
@@ -154,14 +161,33 @@ app.post("/api/payments/commet/checkout", async (req, res) => {
 {{/if}}
 
 {{#if (includes examples "ai")}}
+const MAX_AI_MESSAGES = 50;
+const MAX_AI_REQUEST_CHARS = 64_000;
+
+/** The chat's UI messages, or `undefined` for a malformed or oversized request. */
+function readAiMessages(body: unknown): UIMessage[] | undefined {
+	const messages = (body as { messages?: unknown } | null | undefined)?.messages;
+	if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_AI_MESSAGES) {
+		return undefined;
+	}
+	if (JSON.stringify(messages).length > MAX_AI_REQUEST_CHARS) return undefined;
+	return messages as UIMessage[];
+}
+
+/** DevTools writes every prompt and response to disk, so it only wraps the model in development. */
+const aiModel =
+	process.env.NODE_ENV === "production"
+		? google("gemini-2.5-flash")
+		: wrapLanguageModel({ model: google("gemini-2.5-flash"), middleware: devToolsMiddleware() });
+
 app.post("{{apiPrefix webDeploy serverDeploy}}/ai", async (req, res) => {
-	const { messages = [] } = (req.body || {}) as { messages: UIMessage[] };
-	const model = wrapLanguageModel({
-		model: google("gemini-2.5-flash"),
-		middleware: devToolsMiddleware(),
-	});
+	const messages = readAiMessages(req.body);
+	if (!messages) {
+		res.status(400).json({ error: "Invalid chat request" });
+		return;
+	}
 	const result = streamText({
-		model,
+		model: aiModel,
 		messages: await convertToModelMessages(messages),
 	});
 	pipeUIMessageStreamToResponse({
@@ -180,6 +206,11 @@ app.use((_req, res) => {
 	res.status(404).json({ error: "Not Found" });
 });
 
+{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
+// Reports unhandled errors to Sentry before the JSON error handler below responds.
+Sentry.setupExpressErrorHandler(app);
+
+{{/if}}
 const errorHandler: express.ErrorRequestHandler = (error, _req, res, next) => {
 	if (res.headersSent) {
 		next(error);
@@ -190,6 +221,14 @@ const errorHandler: express.ErrorRequestHandler = (error, _req, res, next) => {
 };
 app.use(errorHandler);
 
-app.listen({{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}}, () => {
-	console.log("Server is running on http://localhost:3000");
+const port = {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}};
+const server = app.listen(port, () => {
+	console.log(`Server is running on http://localhost:${port}`);
 });
+
+// Stop accepting connections and let in-flight requests finish before exiting.
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+	process.once(signal, () => {
+		server.close(() => process.exit(0));
+	});
+}

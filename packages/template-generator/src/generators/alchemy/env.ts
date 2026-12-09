@@ -9,8 +9,25 @@ import {
 import { activeAddons, addonBindings, addonEnv } from "./addons";
 import type { AlchemyDeploymentPlan, DeployedWebFramework } from "./plan";
 
+/** Optional env vars that switch a payment provider out of its sandbox/test default. */
+const PAYMENT_MODE_ENV = new Map<ProjectConfig["payments"], string>([
+  ["polar", "POLAR_SERVER"],
+  ["dodo", "DODO_PAYMENTS_ENVIRONMENT"],
+  ["creem", "CREEM_TEST_MODE"],
+]);
+
+function paymentModeEntries(payments: ProjectConfig["payments"]): string[] {
+  const key = PAYMENT_MODE_ENV.get(payments);
+  return key ? [optionalStringEntry(key)] : [];
+}
+
 function providerEnvEntries(payments: ProjectConfig["payments"]): string[] {
-  if (!isPaymentProvider(payments) || payments === "polar") return [];
+  if (!isPaymentProvider(payments) || payments === "polar") return paymentModeEntries(payments);
+  return [...providerSecretEntries(payments), ...paymentModeEntries(payments)];
+}
+
+function providerSecretEntries(payments: ProjectConfig["payments"]): string[] {
+  if (!isPaymentProvider(payments)) return [];
   return getPaymentProvider(payments).env.map((entry) => {
     const accessor = /(SECRET|TOKEN|PASSWORD|API_KEY)/i.test(entry.key) ? "Redacted" : "String";
     return `${entry.key}: Config.${accessor}("${entry.key}"),`;
@@ -200,6 +217,7 @@ export function neonServerEnvEntries(plan: AlchemyDeploymentPlan): string[] {
     entries.push(
       'POLAR_ACCESS_TOKEN: Config.Redacted("POLAR_ACCESS_TOKEN"),',
       'POLAR_SUCCESS_URL: Config.String("POLAR_SUCCESS_URL"),',
+      optionalStringEntry("POLAR_SERVER"),
     );
   }
   if (dbSetup === "turso") {
@@ -396,6 +414,7 @@ function awsRuntimeEntries(plan: AlchemyDeploymentPlan, includeCorsOrigin: boole
     entries.push(
       "POLAR_ACCESS_TOKEN: process.env.POLAR_ACCESS_TOKEN!,",
       "POLAR_SUCCESS_URL: process.env.POLAR_SUCCESS_URL!,",
+      'POLAR_SERVER: process.env.POLAR_SERVER ?? "",',
     );
   }
   if (dbSetup === "turso") {
@@ -448,7 +467,9 @@ export function awsWebEnvEntries(
 
   if (framework === "astro") {
     if (backend !== "none") {
-      entries.push(`PUBLIC_SERVER_URL: ${serverValue ?? "process.env.PUBLIC_SERVER_URL!"},`);
+      entries.push(
+        `PUBLIC_SERVER_URL: ${serverValue ?? "process.env.PUBLIC_SERVER_URL as string"},`,
+      );
     }
     return entries;
   }
@@ -467,7 +488,9 @@ export function awsWebEnvEntries(
       entries.push(`${prefix}_CONVEX_SITE_URL: process.env.${prefix}_CONVEX_SITE_URL!,`);
     }
   } else if (backend !== "none") {
-    entries.push(`${prefix}_SERVER_URL: ${serverValue ?? `process.env.${prefix}_SERVER_URL!`},`);
+    entries.push(
+      `${prefix}_SERVER_URL: ${serverValue ?? `process.env.${prefix}_SERVER_URL as string`},`,
+    );
   }
 
   if (auth === "clerk" && ["next", "tanstack-start", "react-router"].includes(framework)) {

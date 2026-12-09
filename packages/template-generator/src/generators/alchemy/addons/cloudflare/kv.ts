@@ -7,5 +7,4 @@ export const cloudflareKvRenderer: AddonRenderer = {
   bindings() {
     return ["KV_NAMESPACE: kvNamespace,"];
   },
-  exampleTemplatePrefix: "addons/cloudflare-kv",
 };

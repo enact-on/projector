@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { buildWorkspaceAppConfig, EMBEDDED_TEMPLATES } from "@better-t-stack/template-generator";
 import { Result } from "better-result";
 import fs from "fs-extra";
 
@@ -121,6 +122,21 @@ export async function setupAddons(config: ProjectConfig): Promise<void> {
 
   if (addons.includes("evlog") || addons.includes("axiom")) {
     await runSetup(() => setupEvlog(config));
+    // Extra apps, wired as `generate app` wires them.
+    for (const app of config.extraApps ?? []) {
+      if (app.kind === "mobile") continue;
+      const appConfig = buildWorkspaceAppConfig({
+        config,
+        ...app,
+        existingFiles: new Map(),
+        templates: EMBEDDED_TEMPLATES,
+      });
+      if (!appConfig.addons.some((addon) => addon === "evlog" || addon === "axiom")) continue;
+      const target = { dir: `apps/${app.name}`, service: app.name };
+      await runSetup(() =>
+        setupEvlog(appConfig, app.kind === "backend" ? { server: target } : { web: target }),
+      );
+    }
   }
 }
 

@@ -1,19 +1,34 @@
 import { devToolsMiddleware } from "@ai-sdk/devtools";
 import { google } from "@ai-sdk/google";
-import { createUIMessageStreamResponse, streamText, toUIMessageStream, convertToModelMessages, wrapLanguageModel } from "ai";
+import { createUIMessageStreamResponse, streamText, toUIMessageStream, convertToModelMessages, type UIMessage, wrapLanguageModel } from "ai";
+
+const MAX_AI_MESSAGES = 50;
+const MAX_AI_REQUEST_CHARS = 64_000;
+
+/** The chat's UI messages, or `undefined` for a malformed or oversized request. */
+function readAiMessages(body: unknown): UIMessage[] | undefined {
+  const messages = (body as { messages?: unknown } | null | undefined)?.messages;
+  if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_AI_MESSAGES) {
+    return undefined;
+  }
+  if (JSON.stringify(messages).length > MAX_AI_REQUEST_CHARS) return undefined;
+  return messages as UIMessage[];
+}
+
+/** DevTools writes every prompt and response to disk, so it only wraps the model in development. */
+const aiModel = import.meta.dev
+  ? wrapLanguageModel({ model: google("gemini-2.5-flash"), middleware: devToolsMiddleware() })
+  : google("gemini-2.5-flash");
 
 export default defineEventHandler(async (event) => {
-  const body = await readBody(event);
-  const uiMessages = body.messages || [];
-
-  const model = wrapLanguageModel({
-    model: google("gemini-2.5-flash"),
-    middleware: devToolsMiddleware(),
-  });
+  const messages = readAiMessages(await readBody(event).catch(() => undefined));
+  if (!messages) {
+    throw createError({ statusCode: 400, statusMessage: "Invalid chat request" });
+  }
 
   const result = streamText({
-    model,
-    messages: await convertToModelMessages(uiMessages),
+    model: aiModel,
+    messages: await convertToModelMessages(messages),
   });
 
   return createUIMessageStreamResponse({

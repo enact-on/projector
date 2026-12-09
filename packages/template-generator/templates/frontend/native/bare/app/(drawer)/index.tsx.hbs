@@ -124,11 +124,11 @@ return (
         </ExpoUIText>
       </Host>
 
-      {{#unless (and (eq backend "convex") (eq auth "better-auth"))}}
+      {{#if (and (not (and (eq backend "convex") (eq auth "better-auth"))) (or (eq backend "convex") (ne api "none")))}}
       <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
         {{#if (eq backend "convex")}}
         <View style={styles.statusRow}>
-          <View style={[styles.statusIndicator, { backgroundColor: healthCheck ? "#10b981" : "#f59e0b" }]} />
+          <View style={[styles.statusIndicator, { backgroundColor: healthCheck === "OK" ? "#10b981" : healthCheck === undefined ? "#f59e0b" : "#ef4444" }]} />
           <View style={styles.statusContent}>
             <Host matchContents=\{{ vertical: true }}>
               <Column spacing={4}>
@@ -154,7 +154,7 @@ return (
         {{else}}
         {{#unless (eq api "none")}}
         <View style={styles.statusRow}>
-          <View style={[styles.statusIndicator, { backgroundColor: healthCheck.data ? "#10b981" : "#f59e0b" }]} />
+          <View style={[styles.statusIndicator, { backgroundColor: healthCheck.data ? "#10b981" : healthCheck.isLoading ? "#f59e0b" : "#ef4444" }]} />
           <View style={styles.statusContent}>
             <Host matchContents=\{{ vertical: true }}>
               <Column spacing={4}>
@@ -180,7 +180,7 @@ return (
         {{/unless}}
         {{/if}}
       </View>
-      {{/unless}}
+      {{/if}}
 
       {{#if (and (eq backend "convex") (eq auth "clerk"))}}
       <Authenticated>
@@ -273,7 +273,7 @@ return (
           </ExpoUIText>
         </Host>
         <View style={styles.statusRow}>
-          <View style={[styles.statusIndicator, { backgroundColor: healthCheck ? "#10b981" : "#f59e0b" }]} />
+          <View style={[styles.statusIndicator, { backgroundColor: healthCheck === "OK" ? "#10b981" : healthCheck === undefined ? "#f59e0b" : "#ef4444" }]} />
           <View style={styles.statusContent}>
             <Host matchContents=\{{ vertical: true }}>
               <ExpoUIText

@@ -1,22 +1,16 @@
 import path from "node:path";
 
 import {
-  ALCHEMY_RUN_FILE,
-  AUTH_PACKAGE_FILE,
+  appPlanningFilePaths,
   buildWorkspaceAppConfig,
-  CORS_SOURCE_FILES,
   EMBEDDED_TEMPLATES,
   planWorkspaceApp,
   planWorkspacePackage,
-  PORT_CONFIG_FILES,
-  SERVER_ENV_FILES,
-  SERVER_ENV_SCHEMA_FILE,
-  SERVER_ENV_RUNTIME_FILE,
   VirtualFileSystem,
-  WORKSPACE_PACKAGE_DIRS,
 } from "@better-t-stack/template-generator";
 import type { PlanWorkspacePackageInput } from "@better-t-stack/template-generator";
 import { writeTree } from "@better-t-stack/template-generator/fs-writer";
+import type { ExtraApp } from "@better-t-stack/types";
 import { intro, log, outro } from "@clack/prompts";
 import { Result } from "better-result";
 import fs from "fs-extra";
@@ -30,6 +24,7 @@ import type {
   ScaffoldAppInput,
   ScaffoldPackageInput,
 } from "../../types";
+import { readBtsConfig, updateBtsConfig } from "../../utils/bts-config";
 import { TASK_RUNNER_ADDONS } from "../../utils/compatibility-rules";
 import { isSilent, resolveInvocationMode, runWithContextAsync } from "../../utils/context";
 import { errorClass, failureStage, reportDiagnostic, scrubReason } from "../../utils/diagnostics";
@@ -38,6 +33,7 @@ import { validateAgentSafePathInput } from "../../utils/input-hardening";
 import { beginInterruptibleScope, endInterruptibleScope } from "../../utils/interrupt";
 import { renderTitle } from "../../utils/render-title";
 import { checkLocalRequirements } from "../../utils/requirements";
+import { warnRetiredSelections } from "../../utils/retired-selections";
 import { validateResolvedConfigCompatibility } from "../../validation";
 import { setupEvlog } from "../addons/evlog-setup";
 import { detectProjectConfig } from "./detect-project-config";
@@ -106,6 +102,9 @@ function buildProjectConfig(
     projectDir,
     relativePath: ".",
     addonOptions: detected.addonOptions,
+    // Templates branch on the shadcn base (Radix, Base UI, React Aria); the
+    // project's components in packages/ui were scaffolded for that base.
+    shadcn: detected.shadcn,
     database: detected.database,
     orm: detected.orm,
     backend: detected.backend,
@@ -343,6 +342,7 @@ async function generatePackageInternal(
       }),
     );
   }
+  warnRetiredSelections(detected.retiredSelections);
 
   if (!isSilent()) {
     log.info(pc.dim(`Detected project: ${detected.projectName}`));
@@ -476,49 +476,27 @@ async function generatePackageInternal(
 }
 
 async function preloadExistingAppFiles(projectDir: string): Promise<Map<string, string>> {
+  const dirsUnder = async (parent: string) => {
+    const fullPath = path.join(projectDir, parent);
+    if (!(await fs.pathExists(fullPath))) return [];
+    return (await fs.readdir(fullPath, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+  };
+  // Every existing workspace package, so a shared package the project already
+  // has (including ones a template does not list, such as packages/i18n) is
+  // reused and never regenerated over the project's own files; each app's
+  // port files, so the new app gets a free port.
   const existingFiles = new Map<string, string>();
-  const load = async (filePath: string) => {
+  for (const filePath of appPlanningFilePaths(
+    await dirsUnder("packages"),
+    await dirsUnder("apps"),
+  )) {
     const fullPath = path.join(projectDir, filePath);
     if (await fs.pathExists(fullPath)) {
       existingFiles.set(filePath, await fs.readFile(fullPath, "utf-8"));
     }
-  };
-
-  for (const filePath of ["package.json", "pnpm-workspace.yaml"]) await load(filePath);
-  // Every existing workspace package, so a shared package the project already
-  // has (including ones a template does not list, such as packages/i18n) is
-  // reused and never regenerated over the project's own files.
-  const packagesDir = path.join(projectDir, "packages");
-  const packageDirs = (await fs.pathExists(packagesDir))
-    ? (await fs.readdir(packagesDir, { withFileTypes: true })).filter((entry) =>
-        entry.isDirectory(),
-      )
-    : [];
-  for (const entry of packageDirs) await load(`packages/${entry.name}/package.json`);
-  for (const dir of WORKSPACE_PACKAGE_DIRS) await load(`${dir}/package.json`);
-
-  // Each existing app's port, so the new app gets a free one.
-  const appsDir = path.join(projectDir, "apps");
-  const appDirs = (await fs.pathExists(appsDir))
-    ? (await fs.readdir(appsDir, { withFileTypes: true })).filter((entry) => entry.isDirectory())
-    : [];
-  for (const entry of appDirs) {
-    await load(`apps/${entry.name}/package.json`);
-    for (const file of PORT_CONFIG_FILES) await load(`apps/${entry.name}/${file}`);
   }
-
-  // Server and auth files that decide which origins may call the API.
-  for (const filePath of [
-    ...CORS_SOURCE_FILES,
-    SERVER_ENV_RUNTIME_FILE,
-    AUTH_PACKAGE_FILE,
-    ...SERVER_ENV_FILES,
-    SERVER_ENV_SCHEMA_FILE,
-  ]) {
-    await load(filePath);
-  }
-  // The Alchemy stack, which an Astro app joins to build and deploy.
-  await load(ALCHEMY_RUN_FILE);
   return existingFiles;
 }
 
@@ -548,6 +526,7 @@ async function generateAppInternal(
       }),
     );
   }
+  warnRetiredSelections(detected.retiredSelections);
 
   const taskRunners = TASK_RUNNER_ADDONS.filter((addon) => detected.addons.includes(addon));
   if (taskRunners.length === 0) {
@@ -580,6 +559,7 @@ async function generateAppInternal(
         name: input.name,
         frontend: input.frontend,
         backend: input.backend,
+        runtime: input.runtime,
         existingFiles: new Map(),
         templates: EMBEDDED_TEMPLATES,
       }),
@@ -606,6 +586,7 @@ async function generateAppInternal(
         name: input.name,
         frontend: input.frontend,
         backend: input.backend,
+        runtime: input.runtime,
         existingFiles,
         templates: EMBEDDED_TEMPLATES,
       }),
@@ -621,7 +602,7 @@ async function generateAppInternal(
 
   const vfs = new VirtualFileSystem();
   for (const [filePath, content] of planResult.value.files) {
-    vfs.writeFile(filePath, content);
+    vfs.writeFile(filePath, content, planResult.value.binarySources.get(filePath));
   }
   for (const [filePath, content] of planResult.value.rootFiles) {
     vfs.writeFile(filePath, content);
@@ -698,6 +679,22 @@ async function generateAppInternal(
       warnings.push(warning);
       if (!isSilent()) log.warn(pc.yellow(warning));
     }
+  }
+
+  // Record the app in bts.jsonc so the project's apps stay listed in one place.
+  const btsConfig = await readBtsConfig(projectDir);
+  const newApp: ExtraApp =
+    input.kind === "backend"
+      ? { kind: "backend", name: input.name, backend: input.backend ?? "hono" }
+      : { kind: input.kind, name: input.name, frontend: input.frontend ?? "none" };
+  if (newApp.kind === "backend" && input.runtime !== undefined) newApp.runtime = input.runtime;
+  const recorded = await updateBtsConfig(projectDir, {
+    extraApps: [...(btsConfig?.extraApps ?? []), newApp],
+  });
+  if (recorded.isErr()) {
+    const warning = `Could not list apps/${input.name} in bts.jsonc: ${recorded.error.message}`;
+    warnings.push(warning);
+    if (!isSilent()) log.warn(pc.yellow(warning));
   }
 
   beginInterruptibleScope();

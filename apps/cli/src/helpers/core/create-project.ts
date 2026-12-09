@@ -24,6 +24,7 @@ import {
 import { runOptionalStep } from "../../utils/optional-step";
 import { cliLog } from "../../utils/terminal-output";
 import { setupAddons } from "../addons/addons-setup";
+import { runUltraciteFix } from "../addons/ultracite-setup";
 import { setupDatabase } from "../core/db-setup";
 import { initializeGit } from "./git";
 import { installDependencies } from "./install-dependencies";
@@ -41,6 +42,8 @@ export interface CreateProjectOutcome {
   installError: ProjectCreationError | null;
   interrupted: boolean;
   stepFailures: string[];
+  /** Notes from generation, such as extra apps left out of deploy. */
+  warnings: string[];
 }
 
 /**
@@ -85,6 +88,10 @@ export async function createProject(
       ),
     );
 
+    if (!isSilent()) {
+      for (const warning of tree.warnings ?? []) log.warn(pc.yellow(warning));
+    }
+
     yield* Result.await(
       writeTree(tree, projectDir).then((result) =>
         result.mapError(
@@ -105,7 +112,13 @@ export async function createProject(
     // Files are on disk from here: Ctrl-C only stops the current step
     beginInterruptibleScope();
     try {
-      return yield* runPostScaffoldSteps(options, cliInput, projectDir, isConvex);
+      return yield* runPostScaffoldSteps(
+        options,
+        cliInput,
+        projectDir,
+        isConvex,
+        tree.warnings ?? [],
+      );
     } finally {
       endInterruptibleScope();
     }
@@ -117,6 +130,7 @@ async function* runPostScaffoldSteps(
   cliInput: CreateProjectOptions,
   projectDir: string,
   isConvex: boolean,
+  warnings: string[],
 ) {
   if (!isConvex && options.database !== "none") {
     yield* Result.await(
@@ -167,6 +181,12 @@ async function* runPostScaffoldSteps(
     }
   }
 
+  // Ultracite's safe fixes need its linter installed; then the first commit starts clean.
+  if (install === "installed" && options.addons.includes("ultracite")) {
+    const fixed = await runUltraciteFix(projectDir, options.packageManager);
+    if (fixed.isErr() && !isSilent()) cliLog.warn(pc.yellow(fixed.error.message));
+  }
+
   await runOptionalStep(
     () => initializeGit(projectDir, options.git, getInterruptSignal()),
     "Git initialization cancelled.",
@@ -185,6 +205,7 @@ async function* runPostScaffoldSteps(
     installError,
     interrupted: wasAnyStepInterrupted(),
     stepFailures: getStepFailures(),
+    warnings,
   });
 }
 

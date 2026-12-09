@@ -67,6 +67,14 @@ describe("generateApp()", () => {
         await readFile(join(seeded.projectDir, "apps", "admin", "package.json"), "utf8"),
       ),
     ).toBe("admin");
+    // The app is listed in bts.jsonc.
+    expect(await readFile(join(seeded.projectDir, "bts.jsonc"), "utf8")).toContain(
+      '"name": "admin"',
+    );
+    // Binary template files, such as the Next app's favicon, are copied too.
+    expect(existsSync(join(seeded.projectDir, "apps", "admin", "src", "app", "favicon.ico"))).toBe(
+      true,
+    );
   });
 
   it("fails when the project has no task runner", async () => {

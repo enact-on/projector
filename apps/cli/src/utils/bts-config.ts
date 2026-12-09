@@ -30,7 +30,13 @@ export async function updateBtsConfig(
   updates: Partial<
     Pick<
       BetterTStackConfig,
-      "addons" | "addonOptions" | "dbSetupOptions" | "webDeploy" | "serverDeploy" | "shadcn"
+      | "addons"
+      | "addonOptions"
+      | "dbSetupOptions"
+      | "webDeploy"
+      | "serverDeploy"
+      | "shadcn"
+      | "extraApps"
     >
   >,
 ): Promise<Result<void, CLIError>> {

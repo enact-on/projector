@@ -34,7 +34,7 @@
   <p>{formatters.date(new Date("2026-10-14T12:00:00Z"))}</p>
   <div class="flex gap-2">
     {#each locales as next}
-      <button type="button" onclick={() => (locale = next)}>{next}</button>
+      <button type="button" aria-pressed={next === locale} onclick={() => (locale = next)}>{next}</button>
     {/each}
   </div>
 </section>

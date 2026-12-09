@@ -1,12 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  getProviderAddonIssue,
   getProviderAddonsFor,
   isProviderAddon,
   isProviderAddonAvailable,
+  isProviderAddonImplemented,
   PROVIDER_ADDON_META,
   PROVIDER_ADDON_PROVIDER,
   PROVIDER_ADDONS,
+  UNIMPLEMENTED_PROVIDER_ADDONS,
 } from "../src/provider-addons";
 
 const PROVIDER_ADDON_PROVIDERS = ["cloudflare", "aws", "fly", "railway", "neon", "prisma"] as const;
@@ -59,30 +62,72 @@ describe("provider addon availability", () => {
     expect(isProviderAddonAvailable(addon, { webDeploy: "aws" })).toBe(false);
   });
 
-  test("gates Fly, Railway, and Neon addons on their server targets", () => {
-    expect(isProviderAddonAvailable("fly-redis", { serverDeploy: "fly" })).toBe(true);
-    expect(isProviderAddonAvailable("fly-redis", { serverDeploy: "railway" })).toBe(false);
-    expect(isProviderAddonAvailable("railway-buckets", { serverDeploy: "railway" })).toBe(true);
-    expect(isProviderAddonAvailable("railway-buckets", { serverDeploy: "fly" })).toBe(false);
+  test("gates Neon addons on the Neon server target", () => {
     expect(isProviderAddonAvailable("neon-buckets", { serverDeploy: "neon" })).toBe(true);
     expect(isProviderAddonAvailable("neon-buckets", { serverDeploy: "railway" })).toBe(false);
   });
 
-  test("gates Prisma addons on a Prisma server target or Prisma Postgres setup", () => {
-    expect(isProviderAddonAvailable("prisma-buckets", {})).toBe(false);
-    expect(isProviderAddonAvailable("prisma-buckets", { serverDeploy: "prisma" })).toBe(true);
-    expect(isProviderAddonAvailable("prisma-buckets", { dbSetup: "prisma-postgres" })).toBe(true);
-    expect(isProviderAddonAvailable("prisma-buckets", { dbSetup: "neon" })).toBe(false);
+  test("never offers provider addons the generator has no output for", () => {
+    for (const addon of UNIMPLEMENTED_PROVIDER_ADDONS) {
+      expect(isProviderAddonImplemented(addon)).toBe(false);
+      for (const serverDeploy of ["fly", "railway", "prisma"] as const) {
+        expect(isProviderAddonAvailable(addon, { serverDeploy })).toBe(false);
+      }
+      expect(isProviderAddonAvailable(addon, { dbSetup: "prisma-postgres" })).toBe(false);
+      expect(getProviderAddonIssue(addon, { serverDeploy: "fly" })).toContain("not supported yet");
+    }
+  });
+
+  test("hosts Cloudflare addons only in a Worker that can bind them", () => {
+    expect(
+      isProviderAddonAvailable("cloudflare-r2", { backend: "self", webDeploy: "cloudflare" }),
+    ).toBe(true);
+    expect(
+      isProviderAddonAvailable("cloudflare-r2", {
+        backend: "hono",
+        webDeploy: "cloudflare",
+        serverDeploy: "docker",
+      }),
+    ).toBe(false);
+    expect(
+      getProviderAddonIssue("cloudflare-r2", { backend: "hono", webDeploy: "cloudflare" }),
+    ).toContain("requires");
+  });
+
+  test("class-based Cloudflare addons need a Cloudflare server deploy", () => {
+    for (const addon of [
+      "cloudflare-durable-objects",
+      "cloudflare-containers",
+      "cloudflare-sandboxes",
+    ] as const) {
+      expect(isProviderAddonAvailable(addon, { backend: "hono", serverDeploy: "cloudflare" })).toBe(
+        true,
+      );
+      expect(isProviderAddonAvailable(addon, { backend: "self", webDeploy: "cloudflare" })).toBe(
+        false,
+      );
+      expect(getProviderAddonIssue(addon, { backend: "self", webDeploy: "cloudflare" })).toContain(
+        "requires a Cloudflare server deployment",
+      );
+    }
+    expect(
+      isProviderAddonAvailable("cloudflare-kv", { backend: "self", webDeploy: "cloudflare" }),
+    ).toBe(true);
   });
 
   test("collects the addons for a configuration", () => {
     expect(getProviderAddonsFor({})).toEqual([]);
-    expect(getProviderAddonsFor({ webDeploy: "cloudflare" })).toHaveLength(12);
+    // A web-only Cloudflare deploy has no server Worker to export Durable Object and
+    // container classes from, so the three class-based addons need a server deploy.
+    expect(getProviderAddonsFor({ webDeploy: "cloudflare" })).toHaveLength(9);
+    expect(getProviderAddonsFor({ webDeploy: "cloudflare" })).not.toContain(
+      "cloudflare-durable-objects",
+    );
     expect(getProviderAddonsFor({ serverDeploy: "cloudflare" })).toHaveLength(12);
     expect(getProviderAddonsFor({ serverDeploy: "aws" })).toHaveLength(10);
-    expect(getProviderAddonsFor({ serverDeploy: "fly" })).toHaveLength(3);
-    expect(getProviderAddonsFor({ serverDeploy: "railway" })).toHaveLength(3);
+    expect(getProviderAddonsFor({ serverDeploy: "fly" })).toEqual([]);
+    expect(getProviderAddonsFor({ serverDeploy: "railway" })).toEqual([]);
     expect(getProviderAddonsFor({ serverDeploy: "neon" })).toHaveLength(2);
-    expect(getProviderAddonsFor({ dbSetup: "prisma-postgres" })).toEqual(["prisma-buckets"]);
+    expect(getProviderAddonsFor({ dbSetup: "prisma-postgres" })).toEqual([]);
   });
 });

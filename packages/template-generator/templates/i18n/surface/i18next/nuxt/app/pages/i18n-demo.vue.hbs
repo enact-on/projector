@@ -52,6 +52,7 @@ function changeLocale(option: string) {
         v-for="option in locales"
         :key="option"
         type="button"
+        :aria-pressed="option === locale"
         class="rounded-md border px-3 py-1 text-sm"
         @click="changeLocale(option)"
       >

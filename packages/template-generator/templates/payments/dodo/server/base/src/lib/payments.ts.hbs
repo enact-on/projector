@@ -1,8 +1,12 @@
 import { DodoPayments } from "dodopayments";
 
-export function createDodoPayments(config: { DODO_PAYMENTS_API_KEY: string }) {
+export function createDodoPayments(config: {
+  DODO_PAYMENTS_API_KEY: string;
+  DODO_PAYMENTS_ENVIRONMENT?: string;
+}) {
   return new DodoPayments({
     bearerToken: config.DODO_PAYMENTS_API_KEY,
-    environment: "test_mode",
+    // Test mode unless DODO_PAYMENTS_ENVIRONMENT=live_mode.
+    environment: config.DODO_PAYMENTS_ENVIRONMENT === "live_mode" ? "live_mode" : "test_mode",
   });
 }
