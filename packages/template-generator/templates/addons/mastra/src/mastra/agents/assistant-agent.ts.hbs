@@ -1,4 +1,7 @@
 import { Agent } from "@mastra/core/agent";
+{{#if (eq auth "better-auth")}}
+import { Memory } from "@mastra/memory";
+{{/if}}
 
 export const assistantAgent = new Agent({
   id: "assistant-agent",
@@ -7,4 +10,8 @@ export const assistantAgent = new Agent({
     "You are a friendly, concise assistant. Answer clearly and use Markdown for lists and code.",
   // Mastra's model router reads GOOGLE_GENERATIVE_AI_API_KEY for Google models.
   model: "google/gemini-2.5-flash",
+{{#if (eq auth "better-auth")}}
+  // Conversations are stored per signed-in user; the chat endpoints pass the user as the resource.
+  memory: new Memory(),
+{{/if}}
 });

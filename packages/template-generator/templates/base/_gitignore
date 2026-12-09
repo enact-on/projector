@@ -12,6 +12,8 @@ build
 apps/web/src/routeTree.gen.ts
 local.db
 local.db-*
+mastra.db
+mastra.db-*
 
 # Environment variables
 .env

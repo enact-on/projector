@@ -199,13 +199,17 @@ function processAiAddonTemplates(
   const pageDir =
     reactFramework === "next" || reactFramework === "react-router" ? reactFramework : "tanstack";
 
+  // With Better Auth, TanStack mounts the chat page under the `_auth` layout, which redirects
+  // signed-out visitors: the chat endpoints only answer signed-in users.
+  const chatPageDir =
+    pageDir === "tanstack" && config.auth === "better-auth" ? "tanstack-auth" : pageDir;
   if (hasAssistantUi) {
     emit("addons/assistant-ui/web", web);
-    emit(`addons/assistant-ui/${pageDir}`, web);
+    emit(`addons/assistant-ui/${chatPageDir}`, web);
   }
   if (hasCopilotKit) {
     emit("addons/copilotkit/web", web);
-    emit(`addons/copilotkit/${pageDir}`, web);
+    emit(`addons/copilotkit/${chatPageDir}`, web);
   }
 }
 

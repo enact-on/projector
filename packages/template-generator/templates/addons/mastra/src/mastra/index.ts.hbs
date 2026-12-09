@@ -1,11 +1,15 @@
 import { Mastra } from "@mastra/core/mastra";
-import { InMemoryStore } from "@mastra/core/storage";
+import { LibSQLStore } from "@mastra/libsql";
 
 import { assistantAgent } from "./agents/assistant-agent";
 
 export const mastra = new Mastra({
   agents: { assistantAgent },
-  // In-memory storage is lost on restart. Swap in a database store for production:
-  // https://mastra.ai/docs/storage
-  storage: new InMemoryStore(),
+  // Mastra keeps threads, memory and traces in its own database, apart from the app database,
+  // so ORM migrations never touch its tables. Relative file paths resolve from the working
+  // directory; in production set MASTRA_DATABASE_URL to a libSQL/Turso URL or an absolute path.
+  storage: new LibSQLStore({
+    id: "mastra-storage",
+    url: process.env.MASTRA_DATABASE_URL || "file:../../mastra.db",
+  }),
 });

@@ -26,7 +26,9 @@ export function processAiAddonDeps(vfs: VirtualFileSystem, config: ProjectConfig
     const devDependencies: AvailableDependencies[] = [];
 
     if (hasMastra) {
-      dependencies.push("@mastra/core", "@mastra/ai-sdk", "ai", "zod");
+      dependencies.push("@mastra/core", "@mastra/ai-sdk", "@mastra/libsql", "ai", "zod");
+      // Per-user conversation memory needs a signed-in user to own each thread.
+      if (config.auth === "better-auth") dependencies.push("@mastra/memory");
       devDependencies.push("mastra");
     } else if (hasAssistantUi) {
       dependencies.push("ai", "@ai-sdk/google");

@@ -223,6 +223,160 @@ describe("AI addon generation", () => {
     expect(read(files, "apps/web/src/components/copilot-chat.tsx")).toContain('agentId="default"');
   });
 
+  describe("with Better Auth", () => {
+    const withAuth = {
+      auth: "better-auth",
+      database: "sqlite",
+      orm: "drizzle",
+      addons: ["mastra", "assistant-ui"],
+    } satisfies Partial<CreateOptions>;
+
+    it("requires a session on /chat and forwards only the chat fields to Mastra", async () => {
+      const files = await generate({
+        ...withAuth,
+        frontend: ["next"],
+        backend: "hono",
+        runtime: "bun",
+        api: "trpc",
+      });
+
+      const chat = read(files, "apps/server/src/ai/chat.ts");
+      expect(chat).toContain('import { auth } from "../services"');
+      expect(chat).toContain("auth.api.getSession");
+      expect(chat).toContain("safeValidateUIMessages");
+      // The raw request body must never reach handleChatStream: it accepts agent options.
+      expect(chat).toContain("params: chat");
+      expect(chat).not.toContain("await request.json()) as");
+
+      expect(read(files, "apps/web/src/components/assistant-thread.tsx")).toContain(
+        'credentials: "include"',
+      );
+      // The session cookie belongs to the API's domain, so the page checks it in the browser.
+      const page = read(files, "apps/web/src/app/assistant/page.tsx");
+      expect(page).toContain('"use client"');
+      expect(page).toContain("useRequiredSession()");
+      expect(read(files, "apps/web/src/app/dashboard/page.tsx")).toContain("useRequiredSession()");
+      // Confirms with the server before redirecting: the session store can lag a fresh sign-in.
+      const hook = read(files, "apps/web/src/lib/use-required-session.ts");
+      expect(hook).toContain("authClient.getSession()");
+      expect(hook).toContain('router.replace("/login")');
+
+      // Memory belongs to the signed-in user, in Mastra's own database.
+      expect(chat).toContain("resource: session.user.id");
+      expect(chat).toContain("thread: `${session.user.id}:${chat.id}`");
+      expect(read(files, "apps/server/src/mastra/agents/assistant-agent.ts")).toContain(
+        "memory: new Memory()",
+      );
+      expect(read(files, "apps/server/src/mastra/index.ts")).toContain("new LibSQLStore(");
+      expect(deps(files, "apps/server/package.json").dependencies).toEqual(
+        expect.arrayContaining(["@mastra/libsql", "@mastra/memory"]),
+      );
+    });
+
+    it("guards the CopilotKit runtime and scopes Mastra memory per user", async () => {
+      const files = await generate({
+        ...withAuth,
+        addons: ["mastra", "copilotkit"],
+        frontend: ["tanstack-router"],
+        backend: "hono",
+        runtime: "bun",
+        api: "trpc",
+      });
+
+      const runtime = read(files, "apps/server/src/ai/copilotkit.ts");
+      expect(runtime).toContain("auth.api.getSession");
+      expect(runtime).toContain("resourceId: session.user.id");
+      expect(runtime).not.toContain('resourceId: "copilotkit"');
+      expect(read(files, "apps/web/src/components/copilot-chat.tsx")).toContain(
+        'credentials="include"',
+      );
+      expect(read(files, "apps/web/src/routes/_auth/copilot.tsx")).toContain(
+        'createFileRoute("/_auth/copilot")',
+      );
+      expect(files.has("apps/web/src/routes/copilot.tsx")).toBe(false);
+    });
+
+    it("mounts the TanStack Router page under the _auth layout", async () => {
+      const files = await generate({
+        ...withAuth,
+        frontend: ["tanstack-router"],
+        backend: "hono",
+        runtime: "bun",
+        api: "trpc",
+      });
+
+      expect(files.has("apps/web/src/routes/_auth/route.tsx")).toBe(true);
+      expect(read(files, "apps/web/src/routes/_auth/assistant.tsx")).toContain(
+        'createFileRoute("/_auth/assistant")',
+      );
+      expect(files.has("apps/web/src/routes/assistant.tsx")).toBe(false);
+    });
+
+    it("gates the React Router page with a session loader", async () => {
+      const files = await generate({
+        ...withAuth,
+        addons: ["assistant-ui"],
+        frontend: ["react-router"],
+        backend: "hono",
+        runtime: "node",
+        api: "trpc",
+      });
+
+      const page = read(files, "apps/web/src/routes/assistant.tsx");
+      expect(page).toContain("export async function clientLoader");
+      expect(page).toContain('throw redirect("/login")');
+      expect(read(files, "apps/server/src/ai/chat.ts")).toContain("auth.api.getSession");
+    });
+
+    it("checks the session in-process when Next.js hosts the agent", async () => {
+      const files = await generate({ ...withAuth, frontend: ["next"], backend: "self" });
+
+      expect(read(files, "apps/web/src/ai/chat.ts")).toContain(
+        'import { auth } from "../services"',
+      );
+      expect(read(files, "apps/web/src/app/assistant/page.tsx")).toContain("auth.api.getSession");
+      expect(read(files, "apps/web/src/app/dashboard/page.tsx")).toContain("auth.api.getSession");
+      expect(files.has("apps/web/src/lib/use-required-session.ts")).toBe(false);
+      // Same-origin requests already carry the session cookie.
+      expect(read(files, "apps/web/src/components/assistant-thread.tsx")).not.toContain(
+        "credentials",
+      );
+    });
+  });
+
+  it("leaves the chat endpoint and page open without auth", async () => {
+    const files = await generate({
+      frontend: ["next"],
+      backend: "hono",
+      runtime: "bun",
+      addons: ["mastra", "assistant-ui"],
+    });
+
+    const chat = read(files, "apps/server/src/ai/chat.ts");
+    expect(chat).not.toContain("getSession");
+    expect(chat).not.toContain("memory:");
+    expect(read(files, "apps/web/src/app/assistant/page.tsx")).not.toContain("redirect");
+    expect(read(files, "apps/server/src/mastra/agents/assistant-agent.ts")).not.toContain("Memory");
+    expect(deps(files, "apps/server/package.json").dependencies).not.toContain("@mastra/memory");
+  });
+
+  it("answers 503 with setup instructions when the model key is missing", async () => {
+    const hono = await generate({
+      frontend: ["next"],
+      backend: "hono",
+      runtime: "bun",
+      addons: ["mastra", "copilotkit"],
+    });
+    for (const path of ["apps/server/src/ai/chat.ts", "apps/server/src/ai/copilotkit.ts"]) {
+      expect(read(hono, path)).toContain("set GOOGLE_GENERATIVE_AI_API_KEY in apps/server/.env");
+    }
+
+    const self = await generate({ frontend: ["next"], backend: "self", addons: ["assistant-ui"] });
+    expect(read(self, "apps/web/src/ai/chat.ts")).toContain(
+      "set GOOGLE_GENERATIVE_AI_API_KEY in apps/web/.env",
+    );
+  });
+
   it("keeps the ai example route next to the Mastra chat route", async () => {
     const files = await generate({
       frontend: ["next"],

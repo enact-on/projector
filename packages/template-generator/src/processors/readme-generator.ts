@@ -925,7 +925,13 @@ function generateAiAgentSection(config: ProjectConfig, runCmd: string): string {
     lines.push(
       `- The agent lives in \`${app}/src/mastra\`. Add agents, tools, and workflows there and register them in \`src/mastra/index.ts\`.`,
       `- Mastra Studio: \`cd ${app} && ${runCmd} mastra:dev\` opens a local playground for your agents.`,
+      "- Mastra stores threads, memory and traces in its own libSQL database (`mastra.db` at the repository root by default). In production, set `MASTRA_DATABASE_URL` to a Turso/libSQL URL or an absolute file path.",
     );
+    if (config.auth === "better-auth") {
+      lines.push(
+        "- Conversation memory is scoped to the signed-in user: each chat thread belongs to the user who started it.",
+      );
+    }
   }
   if (hasMastra || addons.includes("assistant-ui")) {
     lines.push(
@@ -1147,6 +1153,7 @@ function generateScriptsList(
     if (dbSupport.hasDbMigrate) {
       scripts += `\n- \`${packageManagerRunCmd} db:migrate\`: Run database migrations`;
     }
+    scripts += `\n- \`${packageManagerRunCmd} db:migrate:deploy\`: Apply committed migrations without prompts (CI and deploys)`;
     if (dbSupport.hasDbStudio) {
       scripts += `\n- \`${packageManagerRunCmd} db:studio\`: Open database studio UI`;
     }

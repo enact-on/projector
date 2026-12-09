@@ -188,6 +188,9 @@ function updateRootPackageJson(vfs: VirtualFileSystem, config: ProjectConfig): v
       scripts["db:studio"] = pmConfig.filter(dbPackageName, "db:studio");
     }
 
+    // Non-interactive: applies committed migrations in CI and deploys.
+    scripts["db:migrate:deploy"] = pmConfig.filter(dbPackageName, "db:migrate:deploy");
+
     if (orm === "prisma") {
       scripts["db:generate"] = pmConfig.filter(dbPackageName, "db:generate");
       scripts["db:migrate"] = pmConfig.filter(dbPackageName, "db:migrate");

@@ -1,12 +1,50 @@
+{{#if (and (eq auth "better-auth") (or (ne backend "self") (includes addons "tauri") (includes addons "electrobun")))}}
+"use client";
+
 import { AssistantThread } from "../../components/assistant-thread";
 {{#unless (eq backend "self")}}
 import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/unless}}
+import { useRequiredSession } from "../../lib/use-required-session";
 
 export default function AssistantPage() {
+  // The chat endpoint rejects anonymous requests, so signed-out visitors go to /login.
+  const session = useRequiredSession();
+  if (!session) {
+    return null;
+  }
+
   return (
     <div className="h-full min-h-0 overflow-hidden">
       <AssistantThread api={ {{~#if (eq backend "self")}}"/api/chat"{{else}}`${ENV.NEXT_PUBLIC_SERVER_URL}/chat`{{/if~}} } />
     </div>
   );
 }
+{{else}}
+{{#if (eq auth "better-auth")}}
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+
+import { auth } from "@{{projectName}}/auth";
+{{/if}}
+import { AssistantThread } from "../../components/assistant-thread";
+{{#unless (eq backend "self")}}
+import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+export default {{#if (eq auth "better-auth")}}async {{/if}}function AssistantPage() {
+{{#if (eq auth "better-auth")}}
+  // The chat endpoint rejects anonymous requests, so send signed-out visitors to sign in first.
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session?.user) {
+    redirect("/login");
+  }
+
+{{/if}}
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <AssistantThread api={ {{~#if (eq backend "self")}}"/api/chat"{{else}}`${ENV.NEXT_PUBLIC_SERVER_URL}/chat`{{/if~}} } />
+    </div>
+  );
+}
+{{/if}}

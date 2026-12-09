@@ -1,43 +1,117 @@
 {{#if (includes addons "mastra")}}
 import { handleChatStream } from "@mastra/ai-sdk";
-import { createUIMessageStreamResponse } from "ai";
+import { createUIMessageStreamResponse, safeValidateUIMessages } from "ai";
 
 import { mastra } from "../mastra";
-
-// The request body as handleChatStream expects it: `{ messages }` from the AI SDK client.
-type ChatParams = Parameters<typeof handleChatStream>[0]["params"];
-
-/** Streams the Mastra assistant agent as an AI SDK UI message stream. */
-export async function handleChat(request: Request): Promise<Response> {
-  const params = (await request.json()) as ChatParams;
-  const stream = await handleChatStream({
-    mastra,
-    agentId: "assistantAgent",
-    version: "v7",
-    params,
-  });
-  return createUIMessageStreamResponse({ stream });
-}
 {{else}}
 import { google } from "@ai-sdk/google";
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
+  safeValidateUIMessages,
   streamText,
   toUIMessageStream,
   type UIMessage,
 } from "ai";
+{{/if}}
+{{#if (eq auth "better-auth")}}
 
+import { auth } from "@{{projectName}}/app-services";
+{{/if}}
+
+{{#if (includes addons "mastra")}}
+// Mastra types messages with its own bundled copy of the AI SDK types, which can lag the
+// installed `ai` package. The messages are validated with `ai` below, then passed on as-is.
+type ChatMessage = Parameters<typeof handleChatStream>[0]["params"]["messages"][number];
+{{else}}
+type ChatMessage = UIMessage;
+{{/if}}
+
+/** The fields this endpoint reads from the AI SDK client's request body. */
+interface ChatRequest {
+  id?: string;
+  messages: ChatMessage[];
+  trigger?: "submit-message" | "regenerate-message";
+}
+
+// The AI SDK client shows the response body as the error message, so errors are plain text.
+function errorResponse(status: number, message: string): Response {
+  return new Response(message, { status });
+}
+
+/** Logs a failed reply on the server and gives the client a message without internal details. */
+function onStreamError(error: unknown): string {
+  console.error("Chat reply failed:", error);
+  return "The assistant could not reply. Please try again.";
+}
+
+/**
+ * Parses the body the AI SDK client sends. Only the chat id, the messages and the trigger are
+ * kept: every other field is dropped, so a client cannot override the agent's instructions,
+ * model settings or memory.
+ */
+async function parseChatRequest(request: Request): Promise<ChatRequest | null> {
+  const body: unknown = await request.json().catch(() => null);
+  if (typeof body !== "object" || body === null) return null;
+  const { id, messages, trigger } = body as Record<string, unknown>;
+
+  const validated = await safeValidateUIMessages({ messages });
+  if (!validated.success) return null;
+
+  return {
+    id: typeof id === "string" ? id : undefined,
+    messages: validated.data{{#if (includes addons "mastra")}} as ChatMessage[]{{/if}},
+    trigger: trigger === "regenerate-message" ? "regenerate-message" : "submit-message",
+  };
+}
+
+{{#if (includes addons "mastra")}}
+/** Streams the Mastra assistant agent as an AI SDK UI message stream. */
+{{else}}
 /** Streams a Gemini reply with the AI SDK as a UI message stream. */
+{{/if}}
 export async function handleChat(request: Request): Promise<Response> {
-  const { messages } = (await request.json()) as { messages: UIMessage[] };
+{{#if (eq auth "better-auth")}}
+  // Every reply spends model credits, so only signed-in users may chat.
+  const session = await auth.api.getSession({ headers: request.headers });
+  if (!session) return errorResponse(401, "Sign in to use the assistant.");
+
+{{/if}}
+  // Mastra and the AI SDK both read this key from the environment.
+  if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
+    return errorResponse(
+      503,
+      "The assistant is not configured: set GOOGLE_GENERATIVE_AI_API_KEY in {{#if (eq backend "self")}}apps/web{{else}}apps/server{{/if}}/.env and restart the server.",
+    );
+  }
+
+  const chat = await parseChatRequest(request);
+  if (!chat) return errorResponse(400, "Expected a JSON body with a valid `messages` array.");
+
+{{#if (includes addons "mastra")}}
+  const stream = await handleChatStream({
+    mastra,
+    agentId: "assistantAgent",
+    version: "v7",
+    params: chat,
+{{#if (eq auth "better-auth")}}
+    // Memory belongs to the signed-in user. Thread ids come from the client, so they are
+    // namespaced per user: another user's id can never select an existing thread.
+    defaultOptions: chat.id
+      ? { memory: { resource: session.user.id, thread: `${session.user.id}:${chat.id}` } }
+      : undefined,
+{{/if}}
+    onError: onStreamError,
+  });
+  return createUIMessageStreamResponse({ stream });
+{{else}}
   const result = streamText({
     model: google("gemini-2.5-flash"),
     system: "You are a friendly, concise assistant. Answer clearly and use Markdown for lists and code.",
-    messages: await convertToModelMessages(messages),
+    messages: await convertToModelMessages(chat.messages),
   });
   return createUIMessageStreamResponse({
-    stream: toUIMessageStream({ stream: result.stream }),
+    stream: toUIMessageStream({ stream: result.stream, onError: onStreamError }),
   });
-}
 {{/if}}
+}

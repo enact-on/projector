@@ -215,6 +215,24 @@ export async function processAuthTemplates(
         processBetterAuthReactAddons(vfs, templates, config, reactFramework);
       }
 
+      // Next.js pages resolve the session in the browser when Better Auth runs on a separate
+      // server (its cookie is not visible to Next.js) or the app is a static desktop export.
+      if (
+        authProvider === "better-auth" &&
+        reactFramework === "next" &&
+        config.backend !== "convex" &&
+        (config.backend !== "self" ||
+          config.addons.some((addon) => addon === "tauri" || addon === "electrobun"))
+      ) {
+        processTemplatesFromPrefix(
+          vfs,
+          templates,
+          "auth/better-auth/web/react/next-browser-session",
+          "apps/web",
+          config,
+        );
+      }
+
       if (
         config.backend === "self" &&
         (reactFramework === "next" || reactFramework === "tanstack-start")

@@ -1,0 +1,33 @@
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+
+import { authClient } from "./auth-client";
+
+/**
+ * Returns the signed-in session, or `null` while it loads, and redirects to /login when the
+ * visitor is signed out.
+ *
+ * The session is read in the browser: the session cookie belongs to the API server, which this
+ * app's server cannot see in production, and desktop builds are statically exported. Right after
+ * sign-in the shared session store can still hold the signed-out state, so the server is asked
+ * before redirecting.
+ */
+export function useRequiredSession() {
+  const router = useRouter();
+  const { data: session, isPending, refetch } = authClient.useSession();
+
+  useEffect(() => {
+    if (isPending || session) return;
+    let active = true;
+    void authClient.getSession().then(({ data }) => {
+      if (!active) return;
+      if (data) void refetch();
+      else router.replace("/login");
+    });
+    return () => {
+      active = false;
+    };
+  }, [isPending, refetch, router, session]);
+
+  return session ?? null;
+}

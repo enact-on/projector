@@ -1,14 +1,32 @@
 import { initTRPC{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}, TRPCError{{/if}} } from "@trpc/server";
 import type { Context } from "./context";
 
-export const t = initTRPC.context<Context>().create();
+export const t = initTRPC.context<Context>().create({
+  // tRPC adds stack traces unless NODE_ENV is "production", and unexpected errors carry their
+  // original message (SQL errors, file paths). Neither belongs in a response to the client.
+  errorFormatter({ shape, error }) {
+    const { stack: _stack, ...data } = shape.data;
+    const message =
+      error.code === "INTERNAL_SERVER_ERROR" ? "Internal server error" : shape.message;
+    return { ...shape, message, data };
+  },
+});
 
 export const { router } = t;
 
-export const publicProcedure = t.procedure;
+/** Logs unexpected errors on the server, since the client only receives a generic message. */
+const logUnexpectedErrors = t.middleware(async ({ path, next }) => {
+  const result = await next();
+  if (!result.ok && result.error.code === "INTERNAL_SERVER_ERROR") {
+    console.error(`tRPC procedure "${path}" failed:`, result.error.cause ?? result.error);
+  }
+  return result;
+});
+
+export const publicProcedure = t.procedure.use(logUnexpectedErrors);
 
 {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
-export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
+export const protectedProcedure = publicProcedure.use(({ ctx, next }) => {
   {{#if (eq auth "better-auth")}}
   if (!ctx.session) {
     throw new TRPCError({

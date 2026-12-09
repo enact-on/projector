@@ -4,47 +4,121 @@
 export const EMBEDDED_TEMPLATES: Map<string, string> = new Map([
   ["addons/ai-chat/base/src/ai/chat.ts.hbs", `{{#if (includes addons "mastra")}}
 import { handleChatStream } from "@mastra/ai-sdk";
-import { createUIMessageStreamResponse } from "ai";
+import { createUIMessageStreamResponse, safeValidateUIMessages } from "ai";
 
 import { mastra } from "../mastra";
-
-// The request body as handleChatStream expects it: \`{ messages }\` from the AI SDK client.
-type ChatParams = Parameters<typeof handleChatStream>[0]["params"];
-
-/** Streams the Mastra assistant agent as an AI SDK UI message stream. */
-export async function handleChat(request: Request): Promise<Response> {
-  const params = (await request.json()) as ChatParams;
-  const stream = await handleChatStream({
-    mastra,
-    agentId: "assistantAgent",
-    version: "v7",
-    params,
-  });
-  return createUIMessageStreamResponse({ stream });
-}
 {{else}}
 import { google } from "@ai-sdk/google";
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
+  safeValidateUIMessages,
   streamText,
   toUIMessageStream,
   type UIMessage,
 } from "ai";
+{{/if}}
+{{#if (eq auth "better-auth")}}
 
+import { auth } from "@{{projectName}}/app-services";
+{{/if}}
+
+{{#if (includes addons "mastra")}}
+// Mastra types messages with its own bundled copy of the AI SDK types, which can lag the
+// installed \`ai\` package. The messages are validated with \`ai\` below, then passed on as-is.
+type ChatMessage = Parameters<typeof handleChatStream>[0]["params"]["messages"][number];
+{{else}}
+type ChatMessage = UIMessage;
+{{/if}}
+
+/** The fields this endpoint reads from the AI SDK client's request body. */
+interface ChatRequest {
+  id?: string;
+  messages: ChatMessage[];
+  trigger?: "submit-message" | "regenerate-message";
+}
+
+// The AI SDK client shows the response body as the error message, so errors are plain text.
+function errorResponse(status: number, message: string): Response {
+  return new Response(message, { status });
+}
+
+/** Logs a failed reply on the server and gives the client a message without internal details. */
+function onStreamError(error: unknown): string {
+  console.error("Chat reply failed:", error);
+  return "The assistant could not reply. Please try again.";
+}
+
+/**
+ * Parses the body the AI SDK client sends. Only the chat id, the messages and the trigger are
+ * kept: every other field is dropped, so a client cannot override the agent's instructions,
+ * model settings or memory.
+ */
+async function parseChatRequest(request: Request): Promise<ChatRequest | null> {
+  const body: unknown = await request.json().catch(() => null);
+  if (typeof body !== "object" || body === null) return null;
+  const { id, messages, trigger } = body as Record<string, unknown>;
+
+  const validated = await safeValidateUIMessages({ messages });
+  if (!validated.success) return null;
+
+  return {
+    id: typeof id === "string" ? id : undefined,
+    messages: validated.data{{#if (includes addons "mastra")}} as ChatMessage[]{{/if}},
+    trigger: trigger === "regenerate-message" ? "regenerate-message" : "submit-message",
+  };
+}
+
+{{#if (includes addons "mastra")}}
+/** Streams the Mastra assistant agent as an AI SDK UI message stream. */
+{{else}}
 /** Streams a Gemini reply with the AI SDK as a UI message stream. */
+{{/if}}
 export async function handleChat(request: Request): Promise<Response> {
-  const { messages } = (await request.json()) as { messages: UIMessage[] };
+{{#if (eq auth "better-auth")}}
+  // Every reply spends model credits, so only signed-in users may chat.
+  const session = await auth.api.getSession({ headers: request.headers });
+  if (!session) return errorResponse(401, "Sign in to use the assistant.");
+
+{{/if}}
+  // Mastra and the AI SDK both read this key from the environment.
+  if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
+    return errorResponse(
+      503,
+      "The assistant is not configured: set GOOGLE_GENERATIVE_AI_API_KEY in {{#if (eq backend "self")}}apps/web{{else}}apps/server{{/if}}/.env and restart the server.",
+    );
+  }
+
+  const chat = await parseChatRequest(request);
+  if (!chat) return errorResponse(400, "Expected a JSON body with a valid \`messages\` array.");
+
+{{#if (includes addons "mastra")}}
+  const stream = await handleChatStream({
+    mastra,
+    agentId: "assistantAgent",
+    version: "v7",
+    params: chat,
+{{#if (eq auth "better-auth")}}
+    // Memory belongs to the signed-in user. Thread ids come from the client, so they are
+    // namespaced per user: another user's id can never select an existing thread.
+    defaultOptions: chat.id
+      ? { memory: { resource: session.user.id, thread: \`\${session.user.id}:\${chat.id}\` } }
+      : undefined,
+{{/if}}
+    onError: onStreamError,
+  });
+  return createUIMessageStreamResponse({ stream });
+{{else}}
   const result = streamText({
     model: google("gemini-2.5-flash"),
     system: "You are a friendly, concise assistant. Answer clearly and use Markdown for lists and code.",
-    messages: await convertToModelMessages(messages),
+    messages: await convertToModelMessages(chat.messages),
   });
   return createUIMessageStreamResponse({
-    stream: toUIMessageStream({ stream: result.stream }),
+    stream: toUIMessageStream({ stream: result.stream, onError: onStreamError }),
   });
-}
 {{/if}}
+}
 `],
   ["addons/ai-chat/routes/next/src/app/api/chat/route.ts.hbs", `import { handleChat } from "../../../ai/chat";
 
@@ -67,26 +141,117 @@ export const Route = createFileRoute("/api/chat")({
   },
 });
 `],
-  ["addons/assistant-ui/next/src/app/assistant/page.tsx.hbs", `import { AssistantThread } from "../../components/assistant-thread";
+  ["addons/assistant-ui/next/src/app/assistant/page.tsx.hbs", `{{#if (and (eq auth "better-auth") (or (ne backend "self") (includes addons "tauri") (includes addons "electrobun")))}}
+"use client";
+
+import { AssistantThread } from "../../components/assistant-thread";
 {{#unless (eq backend "self")}}
 import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/unless}}
+import { useRequiredSession } from "../../lib/use-required-session";
 
 export default function AssistantPage() {
+  // The chat endpoint rejects anonymous requests, so signed-out visitors go to /login.
+  const session = useRequiredSession();
+  if (!session) {
+    return null;
+  }
+
   return (
     <div className="h-full min-h-0 overflow-hidden">
       <AssistantThread api={ {{~#if (eq backend "self")}}"/api/chat"{{else}}\`\${ENV.NEXT_PUBLIC_SERVER_URL}/chat\`{{/if~}} } />
     </div>
   );
 }
+{{else}}
+{{#if (eq auth "better-auth")}}
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+
+import { auth } from "@{{projectName}}/auth";
+{{/if}}
+import { AssistantThread } from "../../components/assistant-thread";
+{{#unless (eq backend "self")}}
+import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+export default {{#if (eq auth "better-auth")}}async {{/if}}function AssistantPage() {
+{{#if (eq auth "better-auth")}}
+  // The chat endpoint rejects anonymous requests, so send signed-out visitors to sign in first.
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session?.user) {
+    redirect("/login");
+  }
+
+{{/if}}
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <AssistantThread api={ {{~#if (eq backend "self")}}"/api/chat"{{else}}\`\${ENV.NEXT_PUBLIC_SERVER_URL}/chat\`{{/if~}} } />
+    </div>
+  );
+}
+{{/if}}
 `],
-  ["addons/assistant-ui/react-router/src/routes/assistant.tsx.hbs", `import { AssistantThread } from "../components/assistant-thread";
+  ["addons/assistant-ui/react-router/src/routes/assistant.tsx.hbs", `{{#if (eq auth "better-auth")}}
+import type { BetterFetchOption } from "better-auth/client";
+import { redirect } from "react-router";
+
+{{/if}}
+import { AssistantThread } from "../components/assistant-thread";
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{#if (eq auth "better-auth")}}
+import { authClient } from "../lib/auth-client";
+import type { Route } from "./+types/assistant";
+
+// The chat endpoint rejects anonymous requests, so send signed-out visitors to sign in first.
+{{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
+export async function loader({ request }: Route.LoaderArgs) {
+{{else}}
+export async function clientLoader({ request }: Route.ClientLoaderArgs) {
+{{/if}}
+  const fetchOptions = {
+    signal: request.signal,
+{{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
+    headers: { cookie: request.headers.get("cookie") ?? "" },
+{{/if}}
+    throw: true,
+  } satisfies BetterFetchOption;
+  const session = await authClient.getSession({ fetchOptions });
+  if (!session) throw redirect("/login");
+  return null;
+}
+{{#unless (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
+
+export function HydrateFallback() {
+  return null;
+}
+{{/unless}}
+{{/if}}
 
 export default function AssistantPage() {
   return (
     <div className="h-full min-h-0 overflow-hidden">
       <AssistantThread api={\`\${ENV.VITE_SERVER_URL}/chat\`} />
+    </div>
+  );
+}
+`],
+  ["addons/assistant-ui/tanstack-auth/src/routes/_auth/assistant.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { AssistantThread } from "../../components/assistant-thread";
+{{#unless (eq backend "self")}}
+import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+// The \`_auth\` layout redirects signed-out visitors to /login: the chat endpoint requires a session.
+export const Route = createFileRoute("/_auth/assistant")({
+  component: AssistantPage,
+});
+
+function AssistantPage() {
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <AssistantThread api={ {{~#if (eq backend "self")}}"/api/chat"{{else}}\`\${ENV.VITE_SERVER_URL}/chat\`{{/if~}} } />
     </div>
   );
 }
@@ -118,6 +283,7 @@ import { AssistantChatTransport, useChatRuntime } from "@assistant-ui/ai-sdk";
 import {
   AssistantRuntimeProvider,
   ComposerPrimitive,
+  ErrorPrimitive,
   MessagePrimitive,
   ThreadPrimitive,
 } from "@assistant-ui/react";
@@ -148,7 +314,10 @@ function AssistantMessage() {
       <div className="max-w-[80%]">
         <MessagePrimitive.Parts components=\\{{ Text: MarkdownText }} />
         <MessagePrimitive.Error>
-          <p className="text-sm text-destructive">Something went wrong. Check the server logs.</p>
+          {/* Shows the endpoint's message, e.g. a missing API key or an expired session. */}
+          <ErrorPrimitive.Root className="text-sm text-destructive">
+            <ErrorPrimitive.Message />
+          </ErrorPrimitive.Root>
         </MessagePrimitive.Error>
       </div>
     </MessagePrimitive.Root>
@@ -158,7 +327,12 @@ function AssistantMessage() {
 /** A chat thread built from assistant-ui primitives, streaming from an AI SDK endpoint. */
 export function AssistantThread({ api }: { api: string }) {
   const runtime = useChatRuntime({
+{{#if (and (eq auth "better-auth") (ne backend "self"))}}
+    // The chat server is a separate origin: send the session cookie with each request.
+    transport: new AssistantChatTransport({ api, credentials: "include" }),
+{{else}}
     transport: new AssistantChatTransport({ api }),
+{{/if}}
   });
 
   return (
@@ -593,21 +767,92 @@ pnpm exec commitlint --edit "$1"
 npx --no -- commitlint --edit "$1"
 {{/if}}
 `],
-  ["addons/copilotkit/next/src/app/copilot/page.tsx.hbs", `import { CopilotChatPanel } from "../../components/copilot-chat";
+  ["addons/copilotkit/next/src/app/copilot/page.tsx.hbs", `{{#if (and (eq auth "better-auth") (or (ne backend "self") (includes addons "tauri") (includes addons "electrobun")))}}
+"use client";
+
+import { CopilotChatPanel } from "../../components/copilot-chat";
 {{#unless (eq backend "self")}}
 import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/unless}}
+import { useRequiredSession } from "../../lib/use-required-session";
 
 export default function CopilotPage() {
+  // The CopilotKit endpoint rejects anonymous requests, so signed-out visitors go to /login.
+  const session = useRequiredSession();
+  if (!session) {
+    return null;
+  }
+
   return (
     <div className="h-full min-h-0 overflow-hidden">
       <CopilotChatPanel runtimeUrl={ {{~#if (eq backend "self")}}"/api/copilotkit"{{else}}\`\${ENV.NEXT_PUBLIC_SERVER_URL}/copilotkit\`{{/if~}} } />
     </div>
   );
 }
+{{else}}
+{{#if (eq auth "better-auth")}}
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+
+import { auth } from "@{{projectName}}/auth";
+{{/if}}
+import { CopilotChatPanel } from "../../components/copilot-chat";
+{{#unless (eq backend "self")}}
+import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+export default {{#if (eq auth "better-auth")}}async {{/if}}function CopilotPage() {
+{{#if (eq auth "better-auth")}}
+  // The CopilotKit endpoint rejects anonymous requests, so send signed-out visitors to sign in first.
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session?.user) {
+    redirect("/login");
+  }
+
+{{/if}}
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <CopilotChatPanel runtimeUrl={ {{~#if (eq backend "self")}}"/api/copilotkit"{{else}}\`\${ENV.NEXT_PUBLIC_SERVER_URL}/copilotkit\`{{/if~}} } />
+    </div>
+  );
+}
+{{/if}}
 `],
-  ["addons/copilotkit/react-router/src/routes/copilot.tsx.hbs", `import { CopilotChatPanel } from "../components/copilot-chat";
+  ["addons/copilotkit/react-router/src/routes/copilot.tsx.hbs", `{{#if (eq auth "better-auth")}}
+import type { BetterFetchOption } from "better-auth/client";
+import { redirect } from "react-router";
+
+{{/if}}
+import { CopilotChatPanel } from "../components/copilot-chat";
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{#if (eq auth "better-auth")}}
+import { authClient } from "../lib/auth-client";
+import type { Route } from "./+types/copilot";
+
+// The CopilotKit endpoint rejects anonymous requests, so send signed-out visitors to sign in first.
+{{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
+export async function loader({ request }: Route.LoaderArgs) {
+{{else}}
+export async function clientLoader({ request }: Route.ClientLoaderArgs) {
+{{/if}}
+  const fetchOptions = {
+    signal: request.signal,
+{{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
+    headers: { cookie: request.headers.get("cookie") ?? "" },
+{{/if}}
+    throw: true,
+  } satisfies BetterFetchOption;
+  const session = await authClient.getSession({ fetchOptions });
+  if (!session) throw redirect("/login");
+  return null;
+}
+{{#unless (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
+
+export function HydrateFallback() {
+  return null;
+}
+{{/unless}}
+{{/if}}
 
 export default function CopilotPage() {
   return (
@@ -642,25 +887,46 @@ import { MastraAgent } from "@ag-ui/mastra";
 import { CopilotRuntime, createCopilotRuntimeHandler } from "@copilotkit/runtime/v2";
 
 import { mastra } from "../mastra";
-
-type RuntimeAgents = ConstructorParameters<typeof CopilotRuntime>[0]["agents"];
-
-// Every Mastra agent is exposed to CopilotKit under its key, e.g. "assistantAgent".
-// @copilotkit/runtime pins zod 3, so package managers can install its @ag-ui/client
-// separately from the one @ag-ui/mastra uses; the agents work the same at runtime.
-const runtime = new CopilotRuntime({
-  agents: MastraAgent.getLocalAgents({
-    mastra,
-    resourceId: "copilotkit",
-  }) as unknown as RuntimeAgents,
-});
 {{else}}
 import {
   BuiltInAgent,
   CopilotRuntime,
   createCopilotRuntimeHandler,
 } from "@copilotkit/runtime/v2";
+{{/if}}
+{{#if (eq auth "better-auth")}}
 
+import { auth } from "@{{projectName}}/app-services";
+{{/if}}
+
+{{#if (includes addons "mastra")}}
+type RuntimeAgents = ConstructorParameters<typeof CopilotRuntime>[0]["agents"];
+
+// Every Mastra agent is exposed to CopilotKit under its key, e.g. "assistantAgent".
+// @copilotkit/runtime pins zod 3, so package managers can install its @ag-ui/client
+// separately from the one @ag-ui/mastra uses; the agents work the same at runtime.
+{{#if (eq auth "better-auth")}}
+const runtime = new CopilotRuntime({
+  // Resolved per request so Mastra memory belongs to the signed-in user, never to a shared id.
+  agents: async ({ request }) => {
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (!session) throw new Error("CopilotKit agents requested without a session");
+    return MastraAgent.getLocalAgents({
+      mastra,
+      resourceId: session.user.id,
+    }) as unknown as Extract<RuntimeAgents, Record<string, unknown>>;
+  },
+});
+{{else}}
+// Without auth there is no user to own a conversation, so the agent runs without memory.
+const runtime = new CopilotRuntime({
+  agents: MastraAgent.getLocalAgents({
+    mastra,
+    resourceId: "copilotkit",
+  }) as unknown as RuntimeAgents,
+});
+{{/if}}
+{{else}}
 const runtime = new CopilotRuntime({
   agents: {
     default: new BuiltInAgent({
@@ -672,12 +938,50 @@ const runtime = new CopilotRuntime({
 });
 {{/if}}
 
-/** CopilotKit runtime endpoint; the client connects with \`useSingleEndpoint\`. */
-export const handleCopilotKit = createCopilotRuntimeHandler({
+const copilotKitHandler = createCopilotRuntimeHandler({
   runtime,
   basePath: "{{#if (eq backend "self")}}/api{{else}}{{apiPrefix webDeploy serverDeploy}}{{/if}}/copilotkit",
   mode: "single-route",
 });
+
+/** CopilotKit runtime endpoint; the client connects with \`useSingleEndpoint\`. */
+export async function handleCopilotKit(request: Request): Promise<Response> {
+{{#if (eq auth "better-auth")}}
+  // Every reply spends model credits, so only signed-in users may run agents.
+  const session = await auth.api.getSession({ headers: request.headers });
+  if (!session) return new Response("Sign in to use the assistant.", { status: 401 });
+
+{{/if}}
+  if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
+    return new Response(
+      "The assistant is not configured: set GOOGLE_GENERATIVE_AI_API_KEY in {{#if (eq backend "self")}}apps/web{{else}}apps/server{{/if}}/.env and restart the server.",
+      { status: 503 },
+    );
+  }
+
+  return copilotKitHandler(request);
+}
+`],
+  ["addons/copilotkit/tanstack-auth/src/routes/_auth/copilot.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { CopilotChatPanel } from "../../components/copilot-chat";
+{{#unless (eq backend "self")}}
+import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+// The \`_auth\` layout redirects signed-out visitors to /login:
+// the CopilotKit endpoint requires a session.
+export const Route = createFileRoute("/_auth/copilot")({
+  component: CopilotPage,
+});
+
+function CopilotPage() {
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <CopilotChatPanel runtimeUrl={ {{~#if (eq backend "self")}}"/api/copilotkit"{{else}}\`\${ENV.VITE_SERVER_URL}/copilotkit\`{{/if~}} } />
+    </div>
+  );
+}
 `],
   ["addons/copilotkit/tanstack/src/routes/copilot.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
 
@@ -708,7 +1012,12 @@ import "@copilotkit/react-core/v2/styles.css";
 /** CopilotKit chat connected to the CopilotKit runtime endpoint. */
 export function CopilotChatPanel({ runtimeUrl }: { runtimeUrl: string }) {
   return (
+{{#if (and (eq auth "better-auth") (ne backend "self"))}}
+    // The runtime is a separate origin: send the session cookie with each request.
+    <CopilotKit runtimeUrl={runtimeUrl} useSingleEndpoint credentials="include">
+{{else}}
     <CopilotKit runtimeUrl={runtimeUrl} useSingleEndpoint>
+{{/if}}
       <CopilotChat
         agentId="{{#if (includes addons "mastra")}}assistantAgent{{else}}default{{/if}}"
         className="mx-auto h-full w-full max-w-3xl"
@@ -1282,6 +1591,9 @@ commit-msg:
 {{/if}}
 `],
   ["addons/mastra/src/mastra/agents/assistant-agent.ts.hbs", `import { Agent } from "@mastra/core/agent";
+{{#if (eq auth "better-auth")}}
+import { Memory } from "@mastra/memory";
+{{/if}}
 
 export const assistantAgent = new Agent({
   id: "assistant-agent",
@@ -1290,18 +1602,26 @@ export const assistantAgent = new Agent({
     "You are a friendly, concise assistant. Answer clearly and use Markdown for lists and code.",
   // Mastra's model router reads GOOGLE_GENERATIVE_AI_API_KEY for Google models.
   model: "google/gemini-2.5-flash",
+{{#if (eq auth "better-auth")}}
+  // Conversations are stored per signed-in user; the chat endpoints pass the user as the resource.
+  memory: new Memory(),
+{{/if}}
 });
 `],
   ["addons/mastra/src/mastra/index.ts.hbs", `import { Mastra } from "@mastra/core/mastra";
-import { InMemoryStore } from "@mastra/core/storage";
+import { LibSQLStore } from "@mastra/libsql";
 
 import { assistantAgent } from "./agents/assistant-agent";
 
 export const mastra = new Mastra({
   agents: { assistantAgent },
-  // In-memory storage is lost on restart. Swap in a database store for production:
-  // https://mastra.ai/docs/storage
-  storage: new InMemoryStore(),
+  // Mastra keeps threads, memory and traces in its own database, apart from the app database,
+  // so ORM migrations never touch its tables. Relative file paths resolve from the working
+  // directory; in production set MASTRA_DATABASE_URL to a libSQL/Turso URL or an absolute path.
+  storage: new LibSQLStore({
+    id: "mastra-storage",
+    url: process.env.MASTRA_DATABASE_URL || "file:../../mastra.db",
+  }),
 });
 `],
   ["addons/neon-ai-gateway/apps/server/src/neon/ai-gateway.ts", `import { createNeon } from "@neon/ai-sdk-provider";
@@ -5346,14 +5666,32 @@ export type Context = Record<string, never>;
   ["api/trpc/server/src/index.ts.hbs", `import { initTRPC{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}, TRPCError{{/if}} } from "@trpc/server";
 import type { Context } from "./context";
 
-export const t = initTRPC.context<Context>().create();
+export const t = initTRPC.context<Context>().create({
+  // tRPC adds stack traces unless NODE_ENV is "production", and unexpected errors carry their
+  // original message (SQL errors, file paths). Neither belongs in a response to the client.
+  errorFormatter({ shape, error }) {
+    const { stack: _stack, ...data } = shape.data;
+    const message =
+      error.code === "INTERNAL_SERVER_ERROR" ? "Internal server error" : shape.message;
+    return { ...shape, message, data };
+  },
+});
 
 export const { router } = t;
 
-export const publicProcedure = t.procedure;
+/** Logs unexpected errors on the server, since the client only receives a generic message. */
+const logUnexpectedErrors = t.middleware(async ({ path, next }) => {
+  const result = await next();
+  if (!result.ok && result.error.code === "INTERNAL_SERVER_ERROR") {
+    console.error(\`tRPC procedure "\${path}" failed:\`, result.error.cause ?? result.error);
+  }
+  return result;
+});
+
+export const publicProcedure = t.procedure.use(logUnexpectedErrors);
 
 {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
-export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
+export const protectedProcedure = publicProcedure.use(({ ctx, next }) => {
   {{#if (eq auth "better-auth")}}
   if (!ctx.session) {
     throw new TRPCError({
@@ -17382,6 +17720,40 @@ export const authClient = createAuthClient({
 	],
 });
 `],
+  ["auth/better-auth/web/react/next-browser-session/src/lib/use-required-session.ts.hbs", `import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+
+import { authClient } from "./auth-client";
+
+/**
+ * Returns the signed-in session, or \`null\` while it loads, and redirects to /login when the
+ * visitor is signed out.
+ *
+ * The session is read in the browser: the session cookie belongs to the API server, which this
+ * app's server cannot see in production, and desktop builds are statically exported. Right after
+ * sign-in the shared session store can still hold the signed-out state, so the server is asked
+ * before redirecting.
+ */
+export function useRequiredSession() {
+  const router = useRouter();
+  const { data: session, isPending, refetch } = authClient.useSession();
+
+  useEffect(() => {
+    if (isPending || session) return;
+    let active = true;
+    void authClient.getSession().then(({ data }) => {
+      if (!active) return;
+      if (data) void refetch();
+      else router.replace("/login");
+    });
+    return () => {
+      active = false;
+    };
+  }, [isPending, refetch, router, session]);
+
+  return session ?? null;
+}
+`],
   ["auth/better-auth/web/react/next/src/app/dashboard/dashboard.tsx.hbs", `"use client";
 {{#if (eq payments "polar")}}
 import type { models } from "@polar-sh/sdk/2026-10";
@@ -17460,21 +17832,18 @@ export default function Dashboard({
 	);
 }
 `],
-  ["auth/better-auth/web/react/next/src/app/dashboard/page.tsx.hbs", `{{#if (or (includes addons "tauri") (and (includes addons "electrobun") (or (ne backend "convex") (ne auth "better-auth"))))}}
+  ["auth/better-auth/web/react/next/src/app/dashboard/page.tsx.hbs", `{{#if (or (ne backend "self") (includes addons "tauri") (and (includes addons "electrobun") (or (ne backend "convex") (ne auth "better-auth"))))}}
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { authClient } from "@/lib/auth-client";
-import Dashboard from "./dashboard";
 {{#if (eq payments "polar")}}
 import { useQuery } from "@tanstack/react-query";
+import { authClient } from "@/lib/auth-client";
 {{/if}}
+import { useRequiredSession } from "@/lib/use-required-session";
+import Dashboard from "./dashboard";
 
-// Desktop builds are statically exported, so the session is resolved in the browser.
 export default function DashboardPage() {
-	const router = useRouter();
-	const { data: session, isPending } = authClient.useSession();
+	const session = useRequiredSession();
 {{#if (eq payments "polar")}}
 	const { data: customerState } = useQuery({
 		queryKey: ["polar", "customer-state"],
@@ -17485,13 +17854,7 @@ export default function DashboardPage() {
 	// Payment state is resolved inside the client dashboard component.
 {{/if}}
 
-	useEffect(() => {
-		if (!isPending && !session?.user) {
-			router.replace("/login");
-		}
-	}, [isPending, router, session]);
-
-	if (isPending || !session?.user) {
+	if (!session) {
 		return null;
 	}
 
@@ -17507,30 +17870,20 @@ export default function DashboardPage() {
 import { redirect } from "next/navigation";
 import Dashboard from "./dashboard";
 import { headers } from "next/headers";
-{{#if (eq backend "self")}}
-{{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}}
+{{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (eq webDeploy "cloudflare"))}}
 import { createAuth } from "@{{projectName}}/auth";
 {{else}}
 import { auth } from "@{{projectName}}/auth";
 {{/if}}
-{{/if}}
-{{#if (or (ne backend "self") (eq payments "polar"))}}
+{{#if (eq payments "polar")}}
 import { authClient } from "@/lib/auth-client";
 {{/if}}
 
+// Next.js hosts Better Auth here, so the session is read in-process on the server.
 export default async function DashboardPage() {
-	{{#if (eq backend "self")}}
-	const session = await {{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}}(await createAuth()){{else}}auth{{/if}}.api.getSession({
+	const session = await {{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (eq webDeploy "cloudflare"))}}(await createAuth()){{else}}auth{{/if}}.api.getSession({
 		headers: await headers(),
 	});
-	{{else}}
-	const session = await authClient.getSession({
-		fetchOptions: {
-			headers: await headers(),
-			throw: true
-		}
-	});
-	{{/if}}
 
 	if (!session?.user) {
 		redirect("/login");
@@ -24445,6 +24798,8 @@ build
 apps/web/src/routeTree.gen.ts
 local.db
 local.db-*
+mastra.db
+mastra.db-*
 
 # Environment variables
 .env
@@ -61523,4 +61878,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 986;
+export const TEMPLATE_COUNT = 989;
