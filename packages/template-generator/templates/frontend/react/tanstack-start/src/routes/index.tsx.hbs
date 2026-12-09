@@ -17,6 +17,16 @@ export const Route = createFileRoute("/")({
   component: HomeComponent,
 });
 
+{{#unless (eq backend "convex")}}
+{{#unless (eq api "none")}}
+const API_STATUS_LABELS = {
+  pending: "Checking...",
+  error: "Disconnected",
+  success: "Connected",
+} as const;
+
+{{/unless}}
+{{/unless}}
 const TITLE_TEXT = `
  _|_|_|    _|_|_|_|  _|_|_|_|_|  _|_|_|_|_|  _|_|_|_|  _|_|_|
  _|    _|  _|            _|          _|      _|        _|    _|
@@ -68,11 +78,7 @@ function HomeComponent() {
                 className={`h-2 w-2 rounded-full ${healthCheck.data ? "bg-success" : "bg-destructive"}`}
               />
               <span className="text-muted-foreground text-sm">
-                {healthCheck.isLoading
-                  ? "Checking..."
-                  : healthCheck.data
-                    ? "Connected"
-                    : "Disconnected"}
+                {API_STATUS_LABELS[healthCheck.status]}
               </span>
             </div>
             {{/unless}}

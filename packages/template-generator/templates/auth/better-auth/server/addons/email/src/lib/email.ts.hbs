@@ -8,7 +8,7 @@ import { createCloudflareEmailSender, type CloudflareEmailBinding } from "@{{pro
 import { renderResetPasswordEmail, renderVerifyEmail } from "@{{projectName}}/email";
 {{/if}}
 
-export type AuthEmailConfig = {
+export interface AuthEmailConfig {
   /** Sender address, for example `Acme <auth@acme.com>`. */
   EMAIL_FROM?: string;
   /** Resend API key. Without a provider, development logs each email to the server console. */
@@ -23,7 +23,7 @@ export type AuthEmailConfig = {
   /** Cloudflare Email Routing `send_email` binding; sends when bound and `EMAIL_FROM` is set. */
   EMAIL?: CloudflareEmailBinding;
 {{/if}}
-};
+}
 
 export type AuthEmail =
   | { kind: "verify-email"; to: string; name: string; url: string }

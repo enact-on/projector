@@ -53,7 +53,7 @@ import { createUIMessageStreamResponse, streamText, toUIMessageStream, convertTo
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 {{/if}}
 
-export const app = new Hono();
+{{#if (eq runtime "lambda")}}export {{/if}}const app = new Hono();
 
 {{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
 // Sentry is initialized in instrument.ts, which loads before this file.
@@ -184,7 +184,7 @@ const API_REFERENCE_PREFIX = "{{apiPrefix webDeploy serverDeploy}}/api-reference
 
 app.use("/*", async (c, next) => {
 	// Only oRPC requests need a context (a session lookup); everything else skips it.
-	const path = c.req.path;
+	const { path } = c.req;
 	if (!path.startsWith(RPC_PREFIX) && !path.startsWith(API_REFERENCE_PREFIX)) {
 		await next();
 		return;

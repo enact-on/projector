@@ -8,7 +8,8 @@ import type { SessionAuthObject } from "@clerk/backend";
 import type { Database } from "@{{projectName}}/db";
 {{/if}}
 
-export type Context = {
+{{#if (or (eq auth "better-auth") (eq auth "clerk") (ne database "none"))}}
+export interface Context {
 {{#if (eq auth "clerk")}}
   auth: Pick<SessionAuthObject, "userId"> | null;
 {{else if (eq auth "better-auth")}}
@@ -17,4 +18,9 @@ export type Context = {
 {{#if (ne database "none")}}
   db: Database;
 {{/if}}
-};
+}
+{{else}}
+// No session or database yet: add fields here as the API grows.
+export type Context = Record<string, never>;
+{{/if}}
+

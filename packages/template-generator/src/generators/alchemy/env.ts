@@ -467,7 +467,9 @@ export function awsWebEnvEntries(
 
   if (framework === "astro") {
     if (backend !== "none") {
-      entries.push(`PUBLIC_SERVER_URL: ${serverValue ?? "process.env.PUBLIC_SERVER_URL!"},`);
+      entries.push(
+        `PUBLIC_SERVER_URL: ${serverValue ?? "process.env.PUBLIC_SERVER_URL as string"},`,
+      );
     }
     return entries;
   }
@@ -486,7 +488,9 @@ export function awsWebEnvEntries(
       entries.push(`${prefix}_CONVEX_SITE_URL: process.env.${prefix}_CONVEX_SITE_URL!,`);
     }
   } else if (backend !== "none") {
-    entries.push(`${prefix}_SERVER_URL: ${serverValue ?? `process.env.${prefix}_SERVER_URL!`},`);
+    entries.push(
+      `${prefix}_SERVER_URL: ${serverValue ?? `process.env.${prefix}_SERVER_URL as string`},`,
+    );
   }
 
   if (auth === "clerk" && ["next", "tanstack-start", "react-router"].includes(framework)) {

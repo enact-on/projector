@@ -170,6 +170,19 @@ Handlebars.registerHelper(
     (frontend.includes("nuxt") || frontend.includes("svelte")),
 );
 
+// Whether an API createContext awaits anything: a session lookup, an async Clerk
+// check, or a Workers database binding. Without one it is a plain function.
+Handlebars.registerHelper(
+  "contextAwaits",
+  (auth, database, runtime, serverDeploy, backend, webDeploy) =>
+    auth === "better-auth" ||
+    (auth === "clerk" && backend !== "express" && backend !== "fastify") ||
+    (database !== "none" &&
+      (runtime === "workers" ||
+        serverDeploy === "cloudflare" ||
+        (backend === "self" && webDeploy === "cloudflare"))),
+);
+
 for (const [name, spec] of Object.entries(PRECOMPILED_PARTIALS)) {
   Handlebars.registerPartial(name, Handlebars.template(spec));
 }

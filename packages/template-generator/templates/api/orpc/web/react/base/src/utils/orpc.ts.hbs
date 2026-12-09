@@ -88,19 +88,17 @@ const getORPCClient = createIsomorphicFn()
 {{/if}}
 {{#if (eq auth "better-auth")}}
 {{#if (and i18n (ne i18n "none"))}}
-			fetch(url, options) {
-				return fetch(url, localeInit({
+			fetch: (url, options) =>
+				fetch(url, localeInit({
 					...options,
 					credentials: "include",
-				}));
-			},
+				})),
 {{else}}
-			fetch(url, options) {
-				return fetch(url, {
+			fetch: (url, options) =>
+				fetch(url, {
 					...options,
 					credentials: "include",
-				});
-			},
+				}),
 {{/if}}
 {{/if}}
 		});
@@ -127,19 +125,17 @@ const link = new RPCLink({
 {{/if}}
 {{#if (eq auth "better-auth")}}
 {{#if (and i18n (ne i18n "none"))}}
-	fetch(url, options) {
-		return fetch(url, localeInit({
+	fetch: (url, options) =>
+		fetch(url, localeInit({
 			...options,
 			credentials: "include",
-		}));
-	},
+		})),
 {{else}}
-	fetch(url, options) {
-		return fetch(url, {
+	fetch: (url, options) =>
+		fetch(url, {
 			...options,
 			credentials: "include",
-		});
-	},
+		}),
 {{/if}}
 {{/if}}
 });
@@ -151,9 +147,9 @@ export const link = new RPCLink({
 	url: `${typeof window !== "undefined" ? window.location.origin : "http://localhost:3001"}/api/rpc`,
 {{else if (includes frontend "next")}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
-	url: `${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL!)}/rpc`,
+	url: `${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL)}/rpc`,
 {{else}}
-	url: `${process.env.NEXT_PUBLIC_SERVER_URL!.replace(/\/$/, "")}/rpc`,
+	url: `${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\/$/, "")}/rpc`,
 {{/if}}
 {{else}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
@@ -186,19 +182,17 @@ export const link = new RPCLink({
 {{/if}}
 {{#if (eq auth "better-auth")}}
 {{#if (and i18n (ne i18n "none"))}}
-	fetch(url, options) {
-		return fetch(url, localeInit({
+	fetch: (url, options) =>
+		fetch(url, localeInit({
 			...options,
 			credentials: "include",
-		}));
-	},
+		})),
 {{else}}
-	fetch(url, options) {
-		return fetch(url, {
+	fetch: (url, options) =>
+		fetch(url, {
 			...options,
 			credentials: "include",
-		});
-	},
+		}),
 {{/if}}
 {{#if (includes frontend "next")}}
 	headers: async () => {

@@ -1,7 +1,7 @@
 {{#if (eq dbSetup "d1")}}
 /// <reference types="@cloudflare/workers-types" />
 {{/if}}
-export type DatabaseConfig = {
+export interface DatabaseConfig {
 {{#if (eq dbSetup "d1")}}
   DB: D1Database;
 {{else if (and (eq database "mysql") (eq orm "drizzle") (eq dbSetup "planetscale"))}}
@@ -18,4 +18,4 @@ export type DatabaseConfig = {
   DATABASE_AUTH_TOKEN: string;
 {{/if}}
 {{/if}}
-};
+}

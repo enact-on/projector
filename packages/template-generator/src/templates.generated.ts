@@ -3100,7 +3100,7 @@ import { auth } from "@{{projectName}}/auth";
 {{/if}}
 {{/if}}
 
-export async function createContext({{#if (eq auth "none")}}_req{{else}}req{{/if}}: NextRequest): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_req{{else}}req{{/if}}: NextRequest): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -3140,7 +3140,7 @@ import { auth } from "@{{projectName}}/auth";
 {{/if}}
 {{/if}}
 
-export async function createContext({{#if (eq auth "none")}}_options{{else}}{ req }{{/if}}: { req: Request }): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_options{{else}}{ req }{{/if}}: { req: Request }): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -3183,14 +3183,14 @@ import { auth } from "@{{projectName}}/auth";
 import type { CloudflareEnv } from "./env.server";
 {{/if}}
 
-export type CreateContextOptions = {
+export interface CreateContextOptions {
 	headers: Headers;
 {{#if (eq webDeploy "cloudflare")}}
 	env: CloudflareEnv;
 {{/if}}
-};
+}
 
-export async function createContext({{#if (eq auth "none")}}{{#if (eq webDeploy "cloudflare")}}{ env }{{else}}_options{{/if}}{{else}}{ headers{{#if (eq webDeploy "cloudflare")}}, env{{/if}} }{{/if}}: CreateContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}{{#if (eq webDeploy "cloudflare")}}{ env }{{else}}_options{{/if}}{{else}}{ headers{{#if (eq webDeploy "cloudflare")}}, env{{/if}} }{{/if}}: CreateContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -3223,14 +3223,14 @@ import { auth } from "@{{projectName}}/auth";
 import type { CloudflareEnv } from "./env.server";
 {{/if}}
 
-export type CreateContextOptions = {
+export interface CreateContextOptions {
 	headers: Headers;
 {{#if (eq webDeploy "cloudflare")}}
 	env: CloudflareEnv;
 {{/if}}
-};
+}
 
-export async function createContext({{#if (eq auth "none")}}{{#if (eq webDeploy "cloudflare")}}{ env }{{else}}_options{{/if}}{{else}}{ headers{{#if (eq webDeploy "cloudflare")}}, env{{/if}} }{{/if}}: CreateContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}{{#if (eq webDeploy "cloudflare")}}{ env }{{else}}_options{{/if}}{{else}}{ headers{{#if (eq webDeploy "cloudflare")}}, env{{/if}} }{{/if}}: CreateContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -3260,11 +3260,11 @@ import { auth } from "@{{projectName}}/auth";
 {{/if}}
 {{/if}}
 
-export type CreateContextOptions = {
+export interface CreateContextOptions {
 	headers: Headers;
-};
+}
 
-export async function createContext({{#if (eq auth "none")}}_options{{else}}{ headers }{{/if}}: CreateContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_options{{else}}{ headers }{{/if}}: CreateContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -3294,11 +3294,11 @@ import { auth } from "@{{projectName}}/auth";
 {{/if}}
 {{/if}}
 
-export type CreateContextOptions = {
+export interface CreateContextOptions {
 	headers: Headers;
-};
+}
 
-export async function createContext({{#if (eq auth "none")}}_options{{else}}{ headers }{{/if}}: CreateContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_options{{else}}{ headers }{{/if}}: CreateContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -3329,11 +3329,11 @@ import { auth } from "@{{projectName}}/auth";
 {{/if}}
 {{/if}}
 
-export type CreateContextOptions = {
+export interface CreateContextOptions {
 	context: HonoContext;
-};
+}
 
-export async function createContext({{#if (eq auth "none")}}_options{{else}}{ context }{{/if}}: CreateContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_options{{else}}{ context }{{/if}}: CreateContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -3370,11 +3370,11 @@ import type { Context as ElysiaContext } from "elysia";
 import { auth } from "@{{projectName}}/auth";
 {{/if}}
 
-export type CreateContextOptions = {
+export interface CreateContextOptions {
 	context: ElysiaContext;
-};
+}
 
-export async function createContext({{#if (eq auth "none")}}_options{{else}}{ context }{{/if}}: CreateContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_options{{else}}{ context }{{/if}}: CreateContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -3418,7 +3418,7 @@ interface CreateContextOptions {
 	req: Request;
 }
 
-export async function createContext({{#if (eq auth "none")}}_opts{{else}}opts{{/if}}: CreateContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_opts{{else}}opts{{/if}}: CreateContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -3460,7 +3460,7 @@ import { getAuth } from "@clerk/fastify";
 import type { IncomingHttpHeaders } from "node:http";
 {{/if}}
 
-export async function createContext(req: {{#if (eq auth "clerk")}}Parameters<typeof getAuth>[0]{{else}}IncomingHttpHeaders{{/if}}): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext(req: {{#if (eq auth "clerk")}}Parameters<typeof getAuth>[0]{{else}}IncomingHttpHeaders{{/if}}): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -3501,11 +3501,11 @@ import { auth } from "@{{projectName}}/auth";
 {{/if}}
 {{/if}}
 
-export type CreateContextOptions = {
+export interface CreateContextOptions {
 	request: Request;
-};
+}
 
-export async function createContext({{#if (eq auth "none")}}_options{{else}}{ request }{{/if}}: CreateContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_options{{else}}{ request }{{/if}}: CreateContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare")))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -3535,7 +3535,7 @@ export async function createContext({{#if (eq auth "none")}}_options{{else}}{ re
 }
 
 {{else}}
-export async function createContext(): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext(): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -3668,19 +3668,17 @@ export default defineNuxtPlugin(() => {
     {{/if}}
     {{#if (eq auth "better-auth")}}
 {{#if (and i18n (ne i18n "none"))}}
-    fetch(url, options) {
-        return fetch(url, localeInit({
+    fetch: (url, options) =>
+        fetch(url, localeInit({
         ...options,
         credentials: "include",
-        }));
-    },
+        })),
 {{else}}
-    fetch(url, options) {
-        return fetch(url, {
+    fetch: (url, options) =>
+        fetch(url, {
         ...options,
         credentials: "include",
-        });
-    },
+        }),
 {{/if}}
     {{/if}}
   });
@@ -4175,7 +4173,8 @@ import type { SessionAuthObject } from "@clerk/backend";
 import type { Database } from "@{{projectName}}/db";
 {{/if}}
 
-export type Context = {
+{{#if (or (eq auth "better-auth") (eq auth "clerk") (ne database "none"))}}
+export interface Context {
 {{#if (eq auth "clerk")}}
   auth: Pick<SessionAuthObject, "userId"> | null;
 {{else if (eq auth "better-auth")}}
@@ -4184,7 +4183,12 @@ export type Context = {
 {{#if (ne database "none")}}
   db: Database;
 {{/if}}
-};
+}
+{{else}}
+// No session or database yet: add fields here as the API grows.
+export type Context = Record<string, never>;
+{{/if}}
+
 `],
   ["api/orpc/server/src/index.ts.hbs", `import { {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}ORPCError, {{/if}}os } from "@orpc/server";
 import type { Context } from "./context";
@@ -4194,7 +4198,7 @@ export const o = os.$context<Context>();
 export const publicProcedure = o;
 
 {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
-const requireAuth = o.middleware(async ({ context, next }) => {
+const requireAuth = o.middleware(({ context, next }) => {
   {{#if (eq auth "better-auth")}}
   if (!context.session?.user) {
     throw new ORPCError("UNAUTHORIZED");
@@ -4297,19 +4301,17 @@ export const link = new RPCLink({
 {{/if}}
 {{#if (eq auth "better-auth")}}
 {{#if (and i18n (ne i18n "none"))}}
-  fetch(url, options) {
-    return fetch(url, localeInit({
+  fetch: (url, options) =>
+    fetch(url, localeInit({
       ...options,
       credentials: "include",
-    }));
-  },
+    })),
 {{else}}
-  fetch(url, options) {
-    return fetch(url, {
+  fetch: (url, options) =>
+    fetch(url, {
       ...options,
       credentials: "include",
-    });
-  },
+    }),
 {{/if}}
 {{/if}}
 });
@@ -4349,19 +4351,17 @@ export default defineNuxtPlugin(() => {
     }),
     {{#if (eq auth "better-auth")}}
 {{#if (and i18n (ne i18n "none"))}}
-    fetch(url, options) {
-        return fetch(url, localeInit({
+    fetch: (url, options) =>
+        fetch(url, localeInit({
         ...options,
         credentials: "include",
-        }));
-    },
+        })),
 {{else}}
-    fetch(url, options) {
-        return fetch(url, {
+    fetch: (url, options) =>
+        fetch(url, {
         ...options,
         credentials: "include",
-        });
-    },
+        }),
 {{/if}}
     {{/if}}
   })
@@ -4520,19 +4520,17 @@ const getORPCClient = createIsomorphicFn()
 {{/if}}
 {{#if (eq auth "better-auth")}}
 {{#if (and i18n (ne i18n "none"))}}
-			fetch(url, options) {
-				return fetch(url, localeInit({
+			fetch: (url, options) =>
+				fetch(url, localeInit({
 					...options,
 					credentials: "include",
-				}));
-			},
+				})),
 {{else}}
-			fetch(url, options) {
-				return fetch(url, {
+			fetch: (url, options) =>
+				fetch(url, {
 					...options,
 					credentials: "include",
-				});
-			},
+				}),
 {{/if}}
 {{/if}}
 		});
@@ -4559,19 +4557,17 @@ const link = new RPCLink({
 {{/if}}
 {{#if (eq auth "better-auth")}}
 {{#if (and i18n (ne i18n "none"))}}
-	fetch(url, options) {
-		return fetch(url, localeInit({
+	fetch: (url, options) =>
+		fetch(url, localeInit({
 			...options,
 			credentials: "include",
-		}));
-	},
+		})),
 {{else}}
-	fetch(url, options) {
-		return fetch(url, {
+	fetch: (url, options) =>
+		fetch(url, {
 			...options,
 			credentials: "include",
-		});
-	},
+		}),
 {{/if}}
 {{/if}}
 });
@@ -4583,9 +4579,9 @@ export const link = new RPCLink({
 	url: \`\${typeof window !== "undefined" ? window.location.origin : "http://localhost:3001"}/api/rpc\`,
 {{else if (includes frontend "next")}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
-	url: \`\${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL!)}/rpc\`,
+	url: \`\${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL)}/rpc\`,
 {{else}}
-	url: \`\${process.env.NEXT_PUBLIC_SERVER_URL!.replace(/\\/$/, "")}/rpc\`,
+	url: \`\${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\\/$/, "")}/rpc\`,
 {{/if}}
 {{else}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
@@ -4618,19 +4614,17 @@ export const link = new RPCLink({
 {{/if}}
 {{#if (eq auth "better-auth")}}
 {{#if (and i18n (ne i18n "none"))}}
-	fetch(url, options) {
-		return fetch(url, localeInit({
+	fetch: (url, options) =>
+		fetch(url, localeInit({
 			...options,
 			credentials: "include",
-		}));
-	},
+		})),
 {{else}}
-	fetch(url, options) {
-		return fetch(url, {
+	fetch: (url, options) =>
+		fetch(url, {
 			...options,
 			credentials: "include",
-		});
-	},
+		}),
 {{/if}}
 {{#if (includes frontend "next")}}
 	headers: async () => {
@@ -4690,19 +4684,17 @@ const link = new RPCLink({
 {{/if}}
 {{#if (eq auth "better-auth")}}
 {{#if (and i18n (ne i18n "none"))}}
-	fetch(url, options) {
-		return fetch(url, localeInit({
+	fetch: (url, options) =>
+		fetch(url, localeInit({
 			...options,
 			credentials: "include",
-		}));
-	},
+		})),
 {{else}}
-	fetch(url, options) {
-		return fetch(url, {
+	fetch: (url, options) =>
+		fetch(url, {
 			...options,
 			credentials: "include",
-		});
-	},
+		}),
 {{/if}}
 {{/if}}
 });
@@ -4721,19 +4713,17 @@ const link = new RPCLink({
 {{/if}}
 {{#if (eq auth "better-auth")}}
 {{#if (and i18n (ne i18n "none"))}}
-	fetch(url, options) {
-		return fetch(url, localeInit({
+	fetch: (url, options) =>
+		fetch(url, localeInit({
 			...options,
 			credentials: "include",
-		}));
-	},
+		})),
 {{else}}
-	fetch(url, options) {
-		return fetch(url, {
+	fetch: (url, options) =>
+		fetch(url, {
 			...options,
 			credentials: "include",
-		});
-	},
+		}),
 {{/if}}
 {{/if}}
 });
@@ -4805,19 +4795,17 @@ export const link = new RPCLink({
 	{{/if}}
 	{{#if (eq auth "better-auth")}}
 {{#if (and i18n (ne i18n "none"))}}
-	fetch(url, options) {
-		return fetch(url, localeInit({
+	fetch: (url, options) =>
+		fetch(url, localeInit({
 			...options,
 			credentials: "include",
-		}));
-	},
+		})),
 {{else}}
-	fetch(url, options) {
-		return fetch(url, {
+	fetch: (url, options) =>
+		fetch(url, {
 			...options,
 			credentials: "include",
-		});
-	},
+		}),
 {{/if}}
 	{{/if}}
 });
@@ -4870,7 +4858,7 @@ import { auth } from "@{{projectName}}/auth";
 {{/if}}
 {{/if}}
 
-export async function createContext({{#if (eq auth "none")}}_req{{else}}req{{/if}}: NextRequest): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_req{{else}}req{{/if}}: NextRequest): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -4910,7 +4898,7 @@ import { auth } from "@{{projectName}}/auth";
 {{/if}}
 {{/if}}
 
-export async function createContext({{#if (eq auth "none")}}_options{{else}}{ req }{{/if}}: { req: Request }): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_options{{else}}{ req }{{/if}}: { req: Request }): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -4951,11 +4939,11 @@ import { auth } from "@{{projectName}}/auth";
 {{/if}}
 {{/if}}
 
-export type CreateContextOptions = {
+export interface CreateContextOptions {
 	context: HonoContext;
-};
+}
 
-export async function createContext({{#if (eq auth "none")}}_options{{else}}{ context }{{/if}}: CreateContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_options{{else}}{ context }{{/if}}: CreateContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -4992,11 +4980,11 @@ import type { Context as ElysiaContext } from "elysia";
 import { auth } from "@{{projectName}}/auth";
 {{/if}}
 
-export type CreateContextOptions = {
+export interface CreateContextOptions {
 	context: ElysiaContext;
-};
+}
 
-export async function createContext({{#if (eq auth "none")}}_options{{else}}{ context }{{/if}}: CreateContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_options{{else}}{ context }{{/if}}: CreateContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -5036,7 +5024,7 @@ import { auth } from "@{{projectName}}/auth";
 import { getAuth } from "@clerk/express";
 {{/if}}
 
-export async function createContext({{#if (eq auth "none")}}_opts{{else}}opts{{/if}}: CreateExpressContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_opts{{else}}opts{{/if}}: CreateExpressContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -5076,7 +5064,7 @@ import { auth } from "@{{projectName}}/auth";
 import { getAuth } from "@clerk/fastify";
 {{/if}}
 
-export async function createContext({ req }: CreateFastifyContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({ req }: CreateFastifyContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -5117,11 +5105,11 @@ import { auth } from "@{{projectName}}/auth";
 {{/if}}
 {{/if}}
 
-export type CreateContextOptions = {
+export interface CreateContextOptions {
 	request: Request;
-};
+}
 
-export async function createContext({{#if (eq auth "none")}}_options{{else}}{ request }{{/if}}: CreateContextOptions): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext({{#if (eq auth "none")}}_options{{else}}{ request }{{/if}}: CreateContextOptions): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare")))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -5151,7 +5139,7 @@ export async function createContext({{#if (eq auth "none")}}_options{{else}}{ re
 }
 
 {{else}}
-export async function createContext(): Promise<ApiContext> {
+export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}async {{/if}}function createContext(): {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy)}}Promise<ApiContext>{{else}}ApiContext{{/if}} {
 {{#if (and (ne database "none") (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare"))))}}
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
@@ -5335,6 +5323,10 @@ import type { SessionAuthObject } from "@clerk/backend";
 import type { Database } from "@{{projectName}}/db";
 {{/if}}
 
+{{#if (or (eq auth "better-auth") (eq auth "clerk") (ne database "none"))}}
+{{#if (includes addons "ultracite")}}
+// biome-ignore lint/style/useConsistentTypeDefinitions: tRPC adapters need a type alias, which is assignable to Record<string, unknown>.
+{{/if}}
 export type Context = {
 {{#if (eq auth "clerk")}}
   auth: Pick<SessionAuthObject, "userId"> | null;
@@ -5345,13 +5337,18 @@ export type Context = {
   db: Database;
 {{/if}}
 };
+{{else}}
+// No session or database yet: add fields here as the API grows.
+export type Context = Record<string, never>;
+{{/if}}
+
 `],
   ["api/trpc/server/src/index.ts.hbs", `import { initTRPC{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}, TRPCError{{/if}} } from "@trpc/server";
 import type { Context } from "./context";
 
 export const t = initTRPC.context<Context>().create();
 
-export const router = t.router;
+export const { router } = t;
 
 export const publicProcedure = t.procedure;
 
@@ -5483,9 +5480,9 @@ export function makeTRPCClient() {
 				url: "/api/trpc",
 {{else}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
-				url: \`\${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL!)}/trpc\`,
+				url: \`\${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL)}/trpc\`,
 {{else}}
-				url: \`\${process.env.NEXT_PUBLIC_SERVER_URL!.replace(/\\/$/, "")}/trpc\`,
+				url: \`\${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\\/$/, "")}/trpc\`,
 {{/if}}
 {{/if}}
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
@@ -5507,19 +5504,17 @@ export function makeTRPCClient() {
 {{/if}}
 {{#if (eq auth "better-auth")}}
 {{#if (and i18n (ne i18n "none"))}}
-				fetch(url, options) {
-					return fetch(url, localeInit({
+				fetch: (url, options) =>
+					fetch(url, localeInit({
 						...options,
 						credentials: "include",
-					}));
-				},
+					})),
 {{else}}
-				fetch(url, options) {
-					return fetch(url, {
+				fetch: (url, options) =>
+					fetch(url, {
 						...options,
 						credentials: "include",
-					});
-				},
+					}),
 {{/if}}
 {{/if}}
 			}),
@@ -5587,19 +5582,17 @@ export const trpcClient = createTRPCClient<AppRouter>({
 {{/if}}
 {{#if (eq auth "better-auth")}}
 {{#if (and i18n (ne i18n "none"))}}
-			fetch(url, options) {
-				return fetch(url, localeInit({
+			fetch: (url, options) =>
+				fetch(url, localeInit({
 					...options,
 					credentials: "include",
-				}));
-			},
+				})),
 {{else}}
-			fetch(url, options) {
-				return fetch(url, {
+			fetch: (url, options) =>
+				fetch(url, {
 					...options,
 					credentials: "include",
-				});
-			},
+				}),
 {{/if}}
 {{/if}}
 		}),
@@ -13430,7 +13423,7 @@ import { createCloudflareEmailSender, type CloudflareEmailBinding } from "@{{pro
 import { renderResetPasswordEmail, renderVerifyEmail } from "@{{projectName}}/email";
 {{/if}}
 
-export type AuthEmailConfig = {
+export interface AuthEmailConfig {
   /** Sender address, for example \`Acme <auth@acme.com>\`. */
   EMAIL_FROM?: string;
   /** Resend API key. Without a provider, development logs each email to the server console. */
@@ -13445,7 +13438,7 @@ export type AuthEmailConfig = {
   /** Cloudflare Email Routing \`send_email\` binding; sends when bound and \`EMAIL_FROM\` is set. */
   EMAIL?: CloudflareEmailBinding;
 {{/if}}
-};
+}
 
 export type AuthEmail =
   | { kind: "verify-email"; to: string; name: string; url: string }
@@ -13744,7 +13737,7 @@ import { commet, portal, subscriptions, features, usage, seats, webhooks } from 
 import { Commet } from "@commet/node";
 {{/if}}
 
-export type AuthConfig = {
+export interface AuthConfig{{#if (hasAuthEmail addons)}} extends AuthEmailConfig{{/if}} {
   BETTER_AUTH_URL: string;
   BETTER_AUTH_SECRET: string;
 {{#if (ne backend "self")}}
@@ -13802,7 +13795,7 @@ export type AuthConfig = {
   STRIPE_PRO_PRICE_ID?: string;
   STRIPE_TEAM_PRICE_ID?: string;
 {{/if}}
-}{{#if (hasAuthEmail addons)}} & AuthEmailConfig{{/if}};
+}
 
 export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database: Database{{/if}}{{#if (ne backend "self")}}, desktopOrigins: readonly string[] = []{{/if}}) {
 {{#if (eq payments "stripe")}}
@@ -14268,9 +14261,7 @@ import {
   boolean,
   index,
   bigint,
-{{#if (or (includes addons "auth-two-factor") (includes addons "auth-passkey") (eq payments "stripe"))}}
   int,
-{{/if}}
 } from "drizzle-orm/mysql-core";
 
 export const user = mysqlTable("user", {
@@ -14619,9 +14610,7 @@ import {
   boolean,
   index,
   bigint,
-{{#if (or (includes addons "auth-two-factor") (includes addons "auth-passkey") (eq payments "stripe"))}}
   integer,
-{{/if}}
 } from "drizzle-orm/pg-core";
 
 export const user = pgTable("user", {
@@ -17344,9 +17333,9 @@ export const authClient = createAuthClient({
 {{/if}}
 {{#unless (eq backend "self")}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
-  baseURL: {{#if (eq webDeploy "vercel")}}\`\${getServerUrl({{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_SERVER_URL!{{else}}ENV.VITE_SERVER_URL{{/if}})}/auth\`{{else}}new URL("/api/auth", getServerUrl({{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_SERVER_URL!{{else}}ENV.VITE_SERVER_URL{{/if}})).toString(){{/if}},
+  baseURL: {{#if (eq webDeploy "vercel")}}\`\${getServerUrl({{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_SERVER_URL{{else}}ENV.VITE_SERVER_URL{{/if}})}/auth\`{{else}}new URL("/api/auth", getServerUrl({{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_SERVER_URL{{else}}ENV.VITE_SERVER_URL{{/if}})).toString(){{/if}},
 {{else}}
-  baseURL: {{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_SERVER_URL!{{else}}ENV.VITE_SERVER_URL{{/if}},
+  baseURL: {{#if (includes frontend "next")}}(process.env.NEXT_PUBLIC_SERVER_URL ?? ""){{else}}ENV.VITE_SERVER_URL{{/if}},
 {{/if}}
 {{/unless}}
 	plugins: [
@@ -17440,7 +17429,7 @@ export default function Dashboard({
 	{{/if}}
 
 	return (
-		<>
+		<div className="space-y-2">
 			{{#if (eq api "orpc")}}
 			<p>API: {privateData.data?.message}</p>
 			{{/if}}
@@ -17467,7 +17456,7 @@ export default function Dashboard({
 				onPortal={portal}
 			/>
 			{{/if}}
-		</>
+		</div>
 	);
 }
 `],
@@ -23635,7 +23624,7 @@ fastify.get("{{apiPrefix webDeploy serverDeploy}}/polar/success", async (request
 
 {{/if}}
 {{#if (eq api "orpc")}}
-fastify.register(async (rpcApp) => {
+fastify.register((rpcApp, _options, registered) => {
 	// Fully utilize oRPC features by letting oRPC parse the request body.
 	rpcApp.addContentTypeParser("*", (_, _payload, done) => {
 		done(null, undefined);
@@ -23662,6 +23651,8 @@ fastify.register(async (rpcApp) => {
 			reply.status(404).send();
 		}
 	});
+
+	registered();
 });
 {{/if}}
 
@@ -23673,9 +23664,9 @@ fastify.route({
 		try {
 			const url = new URL(request.url, \`http://\${request.headers.host}\`);
 			const headers = new Headers();
-			Object.entries(request.headers).forEach(([key, value]) => {
+			for (const [key, value] of Object.entries(request.headers)) {
 				if (value) headers.append(key, value.toString());
-			});
+			}
 			const req = new Request(url.toString(), {
 				method: request.method,
 				headers,
@@ -23683,7 +23674,9 @@ fastify.route({
 			});
 			const response = await auth.handler(req);
 			reply.status(response.status);
-			response.headers.forEach((value, key) => reply.header(key, value));
+			for (const [key, value] of response.headers) {
+				reply.header(key, value);
+			}
 			reply.send(response.body ? await response.text() : null);
 		} catch (error) {
 			fastify.log.error({ err: error }, "Authentication Error:");
@@ -23699,9 +23692,9 @@ fastify.route({
 {{#if (eq payments "commet")}}
 fastify.post("/api/payments/commet/checkout", async (request, reply) => {
 	const headers = new Headers();
-	Object.entries(request.headers).forEach(([key, value]) => {
+	for (const [key, value] of Object.entries(request.headers)) {
 		if (value) headers.append(key, value.toString());
-	});
+	}
 	const session = await auth.api.getSession({ headers });
 	if (!session?.user) {
 		reply.status(401).send({ error: "Unauthorized" });
@@ -23868,7 +23861,7 @@ import { createUIMessageStreamResponse, streamText, toUIMessageStream, convertTo
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 {{/if}}
 
-export const app = new Hono();
+{{#if (eq runtime "lambda")}}export {{/if}}const app = new Hono();
 
 {{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "preload")}}
 // Sentry is initialized in instrument.ts, which loads before this file.
@@ -23999,7 +23992,7 @@ const API_REFERENCE_PREFIX = "{{apiPrefix webDeploy serverDeploy}}/api-reference
 
 app.use("/*", async (c, next) => {
 	// Only oRPC requests need a context (a session lookup); everything else skips it.
-	const path = c.req.path;
+	const { path } = c.req;
 	if (!path.startsWith(RPC_PREFIX) && !path.startsWith(API_REFERENCE_PREFIX)) {
 		await next();
 		return;
@@ -24939,7 +24932,7 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
   ["db/base/src/config.ts.hbs", `{{#if (eq dbSetup "d1")}}
 /// <reference types="@cloudflare/workers-types" />
 {{/if}}
-export type DatabaseConfig = {
+export interface DatabaseConfig {
 {{#if (eq dbSetup "d1")}}
   DB: D1Database;
 {{else if (and (eq database "mysql") (eq orm "drizzle") (eq dbSetup "planetscale"))}}
@@ -24956,7 +24949,7 @@ export type DatabaseConfig = {
   DATABASE_AUTH_TOKEN: string;
 {{/if}}
 {{/if}}
-};
+}
 `],
   ["db/base/tsconfig.json.hbs", `{
   "extends": "@{{projectName}}/config/tsconfig.base.json",
@@ -41325,6 +41318,16 @@ import { useTRPC } from "@/utils/trpc";
   {{/if}}
 {{/if}}
 
+{{#unless (eq backend "convex")}}
+{{#unless (eq api "none")}}
+const API_STATUS_LABELS = {
+  pending: "Checking...",
+  error: "Disconnected",
+  success: "Connected",
+} as const;
+
+{{/unless}}
+{{/unless}}
 const TITLE_TEXT = \`
  _|_|_|    _|_|_|_|  _|_|_|_|_|  _|_|_|_|_|  _|_|_|_|  _|_|_|
  _|    _|  _|            _|          _|      _|        _|    _|
@@ -41376,11 +41379,7 @@ export default function Home() {
                 className={\`h-2 w-2 rounded-full \${healthCheck.data ? "bg-success" : "bg-destructive"}\`}
               />
               <span className="text-sm text-muted-foreground">
-                {healthCheck.isLoading
-                  ? "Checking..."
-                  : healthCheck.data
-                    ? "Connected"
-                    : "Disconnected"}
+                {API_STATUS_LABELS[healthCheck.status]}
               </span>
             </div>
             {{/unless}}
@@ -42081,6 +42080,16 @@ import { useQuery } from "@tanstack/react-query";
   {{/if}}
 {{/if}}
 
+{{#unless (eq backend "convex")}}
+{{#unless (eq api "none")}}
+const API_STATUS_LABELS = {
+  pending: "Checking...",
+  error: "Disconnected",
+  success: "Connected",
+} as const;
+
+{{/unless}}
+{{/unless}}
 const TITLE_TEXT = \`
  _|_|_|    _|_|_|_|  _|_|_|_|_|  _|_|_|_|_|  _|_|_|_|  _|_|_|
  _|    _|  _|            _|          _|      _|        _|    _|
@@ -42137,11 +42146,7 @@ export default function Home() {
                 }\`}
               />
               <span className="text-sm text-muted-foreground">
-                {healthCheck.isLoading
-                  ? "Checking..."
-                  : healthCheck.data
-                  ? "Connected"
-                  : "Disconnected"}
+                {API_STATUS_LABELS[healthCheck.status]}
               </span>
             </div>
             {{/unless}}
@@ -42663,6 +42668,16 @@ export const Route = createFileRoute("/")({
   component: HomeComponent,
 });
 
+{{#unless (eq backend "convex")}}
+{{#unless (eq api "none")}}
+const API_STATUS_LABELS = {
+  pending: "Checking...",
+  error: "Disconnected",
+  success: "Connected",
+} as const;
+
+{{/unless}}
+{{/unless}}
 const TITLE_TEXT = \`
  _|_|_|    _|_|_|_|  _|_|_|_|_|  _|_|_|_|_|  _|_|_|_|  _|_|_|
  _|    _|  _|            _|          _|      _|        _|    _|
@@ -42715,11 +42730,7 @@ function HomeComponent() {
                 className={\`h-2 w-2 rounded-full \${healthCheck.data ? "bg-success" : "bg-destructive"}\`}
               />
               <span className="text-sm text-muted-foreground">
-                {healthCheck.isLoading
-                  ? "Checking..."
-                  : healthCheck.data
-                    ? "Connected"
-                    : "Disconnected"}
+                {API_STATUS_LABELS[healthCheck.status]}
               </span>
             </div>
             {{/unless}}
@@ -43019,19 +43030,17 @@ const trpcClient = createTRPCClient<AppRouter>({
 {{/if}}
 {{#if (eq auth "better-auth")}}
 {{#if (and i18n (ne i18n "none"))}}
-			fetch(url, options) {
-				return fetch(url, localeInit({
+			fetch: (url, options) =>
+				fetch(url, localeInit({
 					...options,
 					credentials: "include",
-				}));
-			},
+				})),
 {{else}}
-			fetch(url, options) {
-				return fetch(url, {
+			fetch: (url, options) =>
+				fetch(url, {
 					...options,
 					credentials: "include",
-				});
-			},
+				}),
 {{/if}}
 {{/if}}
 		}),
@@ -43424,6 +43433,16 @@ export const Route = createFileRoute("/")({
   component: HomeComponent,
 });
 
+{{#unless (eq backend "convex")}}
+{{#unless (eq api "none")}}
+const API_STATUS_LABELS = {
+  pending: "Checking...",
+  error: "Disconnected",
+  success: "Connected",
+} as const;
+
+{{/unless}}
+{{/unless}}
 const TITLE_TEXT = \`
  _|_|_|    _|_|_|_|  _|_|_|_|_|  _|_|_|_|_|  _|_|_|_|  _|_|_|
  _|    _|  _|            _|          _|      _|        _|    _|
@@ -43475,11 +43494,7 @@ function HomeComponent() {
                 className={\`h-2 w-2 rounded-full \${healthCheck.data ? "bg-success" : "bg-destructive"}\`}
               />
               <span className="text-muted-foreground text-sm">
-                {healthCheck.isLoading
-                  ? "Checking..."
-                  : healthCheck.data
-                    ? "Connected"
-                    : "Disconnected"}
+                {API_STATUS_LABELS[healthCheck.status]}
               </span>
             </div>
             {{/unless}}
@@ -60169,7 +60184,7 @@ const ACTIVE_STATUSES = ["active", "trialing"];
 // Same origin: the web app serves the checkout route itself or proxies /api to the server.
 const COMMET_CHECKOUT_URL = "/api/payments/commet/checkout";
 {{else if (includes frontend "next")}}
-const COMMET_CHECKOUT_URL = \`\${process.env.NEXT_PUBLIC_SERVER_URL!}/api/payments/commet/checkout\`;
+const COMMET_CHECKOUT_URL = \`\${process.env.NEXT_PUBLIC_SERVER_URL ?? ""}/api/payments/commet/checkout\`;
 {{else}}
 const COMMET_CHECKOUT_URL = \`\${ENV.VITE_SERVER_URL.replace(/\\/$/, "")}/api/payments/commet/checkout\`;
 {{/if}}

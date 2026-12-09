@@ -12,6 +12,16 @@ import { useQuery } from "@tanstack/react-query";
   {{/if}}
 {{/if}}
 
+{{#unless (eq backend "convex")}}
+{{#unless (eq api "none")}}
+const API_STATUS_LABELS = {
+  pending: "Checking...",
+  error: "Disconnected",
+  success: "Connected",
+} as const;
+
+{{/unless}}
+{{/unless}}
 const TITLE_TEXT = `
  _|_|_|    _|_|_|_|  _|_|_|_|_|  _|_|_|_|_|  _|_|_|_|  _|_|_|
  _|    _|  _|            _|          _|      _|        _|    _|
@@ -68,11 +78,7 @@ export default function Home() {
                 }`}
               />
               <span className="text-sm text-muted-foreground">
-                {healthCheck.isLoading
-                  ? "Checking..."
-                  : healthCheck.data
-                  ? "Connected"
-                  : "Disconnected"}
+                {API_STATUS_LABELS[healthCheck.status]}
               </span>
             </div>
             {{/unless}}

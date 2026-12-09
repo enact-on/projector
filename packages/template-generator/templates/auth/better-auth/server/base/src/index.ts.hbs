@@ -67,7 +67,7 @@ import { commet, portal, subscriptions, features, usage, seats, webhooks } from 
 import { Commet } from "@commet/node";
 {{/if}}
 
-export type AuthConfig = {
+export interface AuthConfig{{#if (hasAuthEmail addons)}} extends AuthEmailConfig{{/if}} {
   BETTER_AUTH_URL: string;
   BETTER_AUTH_SECRET: string;
 {{#if (ne backend "self")}}
@@ -125,7 +125,7 @@ export type AuthConfig = {
   STRIPE_PRO_PRICE_ID?: string;
   STRIPE_TEAM_PRICE_ID?: string;
 {{/if}}
-}{{#if (hasAuthEmail addons)}} & AuthEmailConfig{{/if}};
+}
 
 export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database: Database{{/if}}{{#if (ne backend "self")}}, desktopOrigins: readonly string[] = []{{/if}}) {
 {{#if (eq payments "stripe")}}

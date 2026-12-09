@@ -387,7 +387,7 @@ ${coverageBlock(["src/**/*.ts"])}
   const routerSource = vfs.readFile(`${API_DIR}/src/routers/index.ts`) ?? "";
   const hasPrivateData =
     config.auth === "better-auth" && /privateData:\s*protectedProcedure/.test(routerSource);
-  const hasContextType = /export type Context\b/.test(
+  const hasContextType = /export (?:type|interface) Context\b/.test(
     vfs.readFile(`${API_DIR}/src/context.ts`) ?? "",
   );
 

@@ -12,6 +12,16 @@ import { useTRPC } from "@/utils/trpc";
   {{/if}}
 {{/if}}
 
+{{#unless (eq backend "convex")}}
+{{#unless (eq api "none")}}
+const API_STATUS_LABELS = {
+  pending: "Checking...",
+  error: "Disconnected",
+  success: "Connected",
+} as const;
+
+{{/unless}}
+{{/unless}}
 const TITLE_TEXT = `
  _|_|_|    _|_|_|_|  _|_|_|_|_|  _|_|_|_|_|  _|_|_|_|  _|_|_|
  _|    _|  _|            _|          _|      _|        _|    _|
@@ -63,11 +73,7 @@ export default function Home() {
                 className={`h-2 w-2 rounded-full ${healthCheck.data ? "bg-success" : "bg-destructive"}`}
               />
               <span className="text-sm text-muted-foreground">
-                {healthCheck.isLoading
-                  ? "Checking..."
-                  : healthCheck.data
-                    ? "Connected"
-                    : "Disconnected"}
+                {API_STATUS_LABELS[healthCheck.status]}
               </span>
             </div>
             {{/unless}}
