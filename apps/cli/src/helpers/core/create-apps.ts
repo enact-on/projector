@@ -1,5 +1,5 @@
 import { buildWorkspaceAppConfig, EMBEDDED_TEMPLATES } from "@better-t-stack/template-generator";
-import { normalizeApps, type ExtraApp } from "@better-t-stack/types";
+import { FULLSTACK_FRONTENDS, normalizeApps, type ExtraApp } from "@better-t-stack/types";
 import { Result } from "better-result";
 
 import type { ProjectConfig } from "../../types";
@@ -9,6 +9,7 @@ import { validateResolvedConfigCompatibility } from "../../validation";
 
 interface AppsInput {
   apps?: Parameters<typeof normalizeApps>[0];
+  template?: string;
   frontend?: ProjectConfig["frontend"];
   backend?: ProjectConfig["backend"];
   runtime?: ProjectConfig["runtime"];
@@ -24,6 +25,11 @@ export function splitCreateApps<T extends AppsInput>(
 ): Result<{ input: Omit<T, "apps">; extraApps: ExtraApp[] }, CLIError> {
   const { apps, ...rest } = input;
   if (apps === undefined) return Result.ok({ input: rest, extraApps: [] });
+  if (input.template !== undefined && input.template !== "none") {
+    return Result.err(
+      new CLIError({ message: "`apps` cannot be combined with a template; pass one or the other" }),
+    );
+  }
   if (input.frontend !== undefined || input.backend !== undefined || input.runtime !== undefined) {
     return Result.err(
       new CLIError({
@@ -64,6 +70,17 @@ export function validateExtraApps(
     );
   }
   for (const app of extraApps) {
+    if (
+      config.backend === "self" &&
+      app.kind === "frontend" &&
+      !(FULLSTACK_FRONTENDS as readonly string[]).includes(app.frontend)
+    ) {
+      return Result.err(
+        new CLIError({
+          message: `apps/${app.name}: in a fullstack project (backend "self") every web app serves its own API, so "${app.frontend}" cannot be added. Pick one of: ${FULLSTACK_FRONTENDS.join(", ")}.`,
+        }),
+      );
+    }
     const appConfig = Result.try({
       try: () =>
         buildWorkspaceAppConfig({

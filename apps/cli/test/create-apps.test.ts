@@ -46,3 +46,25 @@ describe("splitCreateApps", () => {
     );
   });
 });
+
+describe("splitCreateApps with a template", () => {
+  it("rejects apps together with a template", () => {
+    const result = splitCreateApps({
+      template: "mern",
+      apps: [{ kind: "frontend", frontend: "next" }],
+    });
+    expect(result.isErr()).toBe(true);
+  });
+});
+
+describe("validateExtraApps", () => {
+  it("explains why a fullstack project cannot take a plain SPA", async () => {
+    const { validateExtraApps } = await import("../src/helpers/core/create-apps");
+    const result = validateExtraApps({ backend: "self", addons: ["turborepo"] } as never, [
+      { kind: "frontend", name: "admin", frontend: "react-router" },
+    ]);
+    expect(result.isErr() && result.error.message).toContain(
+      'in a fullstack project (backend "self")',
+    );
+  });
+});
