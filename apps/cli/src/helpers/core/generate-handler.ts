@@ -627,7 +627,7 @@ async function generateAppInternal(
 
   const vfs = new VirtualFileSystem();
   for (const [filePath, content] of planResult.value.files) {
-    vfs.writeFile(filePath, content);
+    vfs.writeFile(filePath, content, planResult.value.binarySources.get(filePath));
   }
   for (const [filePath, content] of planResult.value.rootFiles) {
     vfs.writeFile(filePath, content);

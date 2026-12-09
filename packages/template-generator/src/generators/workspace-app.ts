@@ -79,6 +79,11 @@ export interface PlanWorkspaceAppResult {
    * Write only the ones missing on disk; never overwrite the project's own.
    */
   packageFilesIfMissing: Map<string, string>;
+  /**
+   * Binary files among `files` (content "[Binary file]") mapped to the template
+   * they are copied from; write each with its source so it reaches disk.
+   */
+  binarySources: Map<string, string>;
   /** Dev port assigned to the app, when it serves one. */
   port?: number;
   /** Env generation target, only when the app was wired into the root scripts. */
@@ -342,6 +347,14 @@ export async function planWorkspaceApp(
   }
 
   const packageFilesIfMissing = existingPackageFiles(vfs, files, appDir, existingFiles);
+  const binarySources = new Map<string, string>();
+  for (const path of files.keys()) {
+    const original = path.startsWith(`${appDir}/`)
+      ? `${canonicalPath}${path.slice(appDir.length)}`
+      : path;
+    const source = vfs.getSourcePath(original);
+    if (source !== undefined) binarySources.set(path, source);
+  }
 
   const warnings: string[] =
     i18nCompatibility?.isCompatible === true ? [...i18nCompatibility.warnings] : [];
@@ -471,6 +484,7 @@ export async function planWorkspaceApp(
     projectFileUpdates,
     addedPackages,
     packageFilesIfMissing,
+    binarySources,
     warnings,
   };
   if (port !== undefined) result.port = port;
