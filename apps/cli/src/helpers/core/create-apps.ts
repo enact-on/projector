@@ -24,6 +24,13 @@ export function splitCreateApps<T extends AppsInput>(
 ): Result<{ input: Omit<T, "apps">; extraApps: ExtraApp[] }, CLIError> {
   const { apps, ...rest } = input;
   if (apps === undefined) return Result.ok({ input: rest, extraApps: [] });
+  if (input.frontend !== undefined || input.backend !== undefined || input.runtime !== undefined) {
+    return Result.err(
+      new CLIError({
+        message: "`apps` replaces `frontend`, `backend` and `runtime`; pass one or the other",
+      }),
+    );
+  }
 
   const normalized = normalizeApps(apps);
   if (!normalized.ok) {
