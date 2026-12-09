@@ -10,6 +10,7 @@ import {
 import type { Backend, Frontend, ProjectConfig, Runtime } from "@better-t-stack/types";
 
 import { generateApp } from "../src/index";
+import { formatProject } from "../src/utils/file-formatter";
 import { expectSuccess, runCreateTest } from "./test-utils";
 
 type ExtraApp =
@@ -103,4 +104,105 @@ describe("composeWorkspaceApp matches generate app", () => {
       [{ kind: "backend", name: "edge", backend: "elysia", runtime: "bun" }],
     );
   }, 120_000);
+});
+
+/**
+ * `create` with `apps` must give the project that creating the first apps and
+ * then running `generate app` for each extra app gives, once both are formatted
+ * the way `create` formats its output.
+ */
+async function expectCreateAppsMatchesGenerateApp(
+  projectName: string,
+  base: Partial<ProjectConfig>,
+  first: Parameters<typeof runCreateTest>[0]["apps"],
+  extras: ExtraApp[],
+) {
+  const stepwise = await runCreateTest({
+    projectName: `steps/${projectName}`,
+    addons: ["turborepo"],
+    ...base,
+    apps: first,
+  });
+  expectSuccess(stepwise);
+  for (const app of extras) {
+    const result = await generateApp({ projectDir: stepwise.projectDir, install: false, ...app });
+    expect(result.error).toBeUndefined();
+  }
+  const formatted = await formatProject(stepwise.projectDir);
+  expect(formatted.isOk()).toBe(true);
+
+  const together = await runCreateTest({
+    projectName: `together/${projectName}`,
+    addons: ["turborepo"],
+    ...base,
+    apps: [...(first ?? []), ...extras],
+  });
+  expectSuccess(together);
+
+  const expected = await snapshot(stepwise.projectDir);
+  const actual = await snapshot(together.projectDir);
+  for (const files of [expected, actual]) {
+    files.delete("bts.jsonc");
+    // Each project gets its own random auth secret.
+    for (const [path, content] of files) {
+      files.set(path, content.replace(/^BETTER_AUTH_SECRET=.*$/m, "BETTER_AUTH_SECRET=<random>"));
+    }
+  }
+  expect([...actual.keys()].sort()).toEqual([...expected.keys()].sort());
+  for (const [path, content] of expected) {
+    expect({ path, content: actual.get(path) }).toEqual({ path, content });
+  }
+}
+
+describe("create with apps matches create + generate app", () => {
+  it("A: Hono project with a second backend and a second web app", async () => {
+    await expectCreateAppsMatchesGenerateApp(
+      "oracle-a",
+      { api: "trpc" },
+      [
+        { kind: "frontend", frontend: "tanstack-router" },
+        { kind: "backend", backend: "hono", runtime: "bun" },
+      ],
+      [
+        { kind: "backend", name: "worker", backend: "fastify" },
+        { kind: "frontend", name: "admin", frontend: "next" },
+      ],
+    );
+  }, 180_000);
+
+  it("B: fullstack Next project with a separate Hono backend", async () => {
+    await expectCreateAppsMatchesGenerateApp(
+      "oracle-b",
+      { api: "orpc" },
+      [
+        { kind: "frontend", frontend: "next" },
+        { kind: "backend", backend: "self" },
+      ],
+      [{ kind: "backend", name: "api", backend: "hono", runtime: "bun" }],
+    );
+  }, 180_000);
+
+  it("Better Auth project with a second web app", async () => {
+    await expectCreateAppsMatchesGenerateApp(
+      "oracle-auth",
+      { api: "orpc", auth: "better-auth" },
+      [
+        { kind: "frontend", frontend: "react-router" },
+        { kind: "backend", backend: "hono", runtime: "bun" },
+      ],
+      [{ kind: "frontend", name: "admin", frontend: "next" }],
+    );
+  }, 180_000);
+
+  it("C: Node Express project with a Bun Elysia backend", async () => {
+    await expectCreateAppsMatchesGenerateApp(
+      "oracle-c",
+      { api: "orpc" },
+      [
+        { kind: "frontend", frontend: "react-router" },
+        { kind: "backend", backend: "express", runtime: "node" },
+      ],
+      [{ kind: "backend", name: "edge", backend: "elysia", runtime: "bun" }],
+    );
+  }, 180_000);
 });

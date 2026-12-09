@@ -2,6 +2,7 @@ import path from "node:path";
 
 import { generate, EMBEDDED_TEMPLATES } from "@better-t-stack/template-generator";
 import { writeTree } from "@better-t-stack/template-generator/fs-writer";
+import type { ExtraApp } from "@better-t-stack/types";
 import { log } from "@clack/prompts";
 import { Result } from "better-result";
 import fs from "fs-extra";
@@ -33,6 +34,8 @@ export interface CreateProjectOptions {
   manualDb?: boolean;
   dbSetupOptions?: DbSetupOptions;
   packageManagerVersion: string;
+  /** Apps after the first of each kind, generated under apps/<name>. */
+  extraApps?: ExtraApp[];
 }
 
 export interface CreateProjectOutcome {
@@ -73,6 +76,7 @@ export async function createProject(
         config: options,
         templates: EMBEDDED_TEMPLATES,
         version: getLatestCLIVersion(),
+        extraApps: cliInput.extraApps,
       }).then((result) =>
         result.mapError(
           (e) =>
@@ -84,6 +88,10 @@ export async function createProject(
         ),
       ),
     );
+
+    if (!isSilent()) {
+      for (const warning of tree.warnings ?? []) log.warn(pc.yellow(warning));
+    }
 
     yield* Result.await(
       writeTree(tree, projectDir).then((result) =>

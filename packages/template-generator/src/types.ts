@@ -1,4 +1,4 @@
-import type { ProjectConfig } from "@better-t-stack/types";
+import type { ExtraApp, ProjectConfig } from "@better-t-stack/types";
 import { TaggedError } from "better-result";
 
 import type { ResolvedShadcnTheme } from "./shadcn/resolve";
@@ -27,6 +27,8 @@ export interface VirtualFileTree {
   fileCount: number;
   directoryCount: number;
   config: ProjectConfig;
+  /** Notes about the generated project to show the user, such as extra apps left out of deploy. */
+  warnings?: string[];
 }
 
 export interface GeneratorOptions {
@@ -39,6 +41,8 @@ export interface GeneratorOptions {
   registry?: ShadcnRegistryClient;
   /** Pre-resolved shadcn theme; skips registry resolution when provided. */
   shadcn?: ResolvedShadcnTheme;
+  /** Apps after the first of each kind, added to the project under apps/<name>. */
+  extraApps?: ExtraApp[];
 }
 
 /**

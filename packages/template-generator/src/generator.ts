@@ -9,6 +9,7 @@ import { Result } from "better-result";
 
 import { writeBtsConfigToVfs } from "./bts-config";
 import { VirtualFileSystem } from "./core/virtual-fs";
+import { composeWorkspaceApp } from "./generators/compose-apps";
 import {
   finalizeAlchemyDevScripts,
   processCatalogs,
@@ -201,6 +202,14 @@ export async function generate(
       processVercelConfig(vfs, config);
       processReadme(vfs, config);
 
+      // Apps after the first of each kind, planned against the project as
+      // `generate app` would plan them against it on disk.
+      const warnings: string[] = [];
+      for (const app of options.extraApps ?? []) {
+        const composed = await composeWorkspaceApp(vfs, { config, templates, ...app });
+        warnings.push(...composed.warnings);
+      }
+
       // Write bts.jsonc config file
       if (options.version) {
         const reproducibleCommand = generateReproducibleCommand(config);
@@ -213,6 +222,7 @@ export async function generate(
         directoryCount: vfs.getDirectoryCount(),
         config,
       };
+      if (warnings.length > 0) tree.warnings = warnings;
 
       return tree;
     },

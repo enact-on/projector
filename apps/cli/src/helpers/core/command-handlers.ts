@@ -56,6 +56,7 @@ import {
   validateConfigCompatibility,
   validateResolvedConfigCompatibility,
 } from "../../validation";
+import { splitCreateApps, validateExtraApps } from "./create-apps";
 import { createProject } from "./create-project";
 import { resolveProjectDbSetupOptions } from "./db-setup-options";
 
@@ -226,11 +227,13 @@ export async function createProjectHandler(
 }
 
 async function createProjectHandlerInternal(
-  input: CreateCommandInput,
+  rawInput: CreateCommandInput,
   startTime: number,
   timeScaffolded: string,
 ): Promise<Result<CreateProjectResult, CreateHandlerError>> {
   return Result.gen(async function* () {
+    // `apps` becomes the usual single-app fields plus the extra apps.
+    const { input, extraApps } = yield* splitCreateApps(rawInput);
     if (!isSilent() && input.renderTitle !== false) {
       await renderTitle();
     }
@@ -457,6 +460,8 @@ async function createProjectHandlerInternal(
       log.message(displayConfig(config));
     }
 
+    yield* validateExtraApps(config, extraApps);
+
     const reproducibleCommand = generateReproducibleCommand(config);
 
     if (input.dryRun) {
@@ -493,6 +498,7 @@ async function createProjectHandlerInternal(
         manualDb: cliInput.manualDb ?? input.manualDb,
         dbSetupOptions: effectiveDbSetupOptions,
         packageManagerVersion: localRequirements.packageManagerVersion,
+        extraApps,
       }),
     );
 

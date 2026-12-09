@@ -337,7 +337,8 @@ export function allowOriginOnServer(
   const envSchema = existingFiles.get(SERVER_ENV_SCHEMA_FILE);
   if (envRuntime !== undefined) {
     if (!envRuntime.includes(EXTRA_ORIGINS_KEY)) {
-      const getter = /(\n([ \t]*)get CORS_ORIGIN\(\) \{\n[\s\S]*?\n\2\},)/;
+      // The getter as generated (one line) or as formatted (a block).
+      const getter = /(\n([ \t]*)get CORS_ORIGIN\(\) \{(?:[^\n]*\},|\n[\s\S]*?\n\2\},))/;
       const match = getter.exec(envRuntime);
       if (!match || !envRuntime.includes("process.env")) {
         return { updates, manualSteps: [manualServerStep] };
@@ -403,8 +404,9 @@ export function allowOriginOnServer(
           `$1\n$2${EXTRA_ORIGINS_KEY}?: readonly string[];`,
         )
         .replace(
-          /trustedOrigins: \[env\.CORS_ORIGIN(?=[,\]])/,
-          `trustedOrigins: [env.CORS_ORIGIN, ...(env.${EXTRA_ORIGINS_KEY} ?? [])`,
+          // On one line (formatted) or one origin per line (as generated).
+          /trustedOrigins: \[(\s*)env\.CORS_ORIGIN(?=\s*[,\]])/,
+          `trustedOrigins: [$1env.CORS_ORIGIN, ...(env.${EXTRA_ORIGINS_KEY} ?? [])`,
         );
       if (next.includes(`?: readonly string[];`) && next.includes(`...(env.${EXTRA_ORIGINS_KEY}`)) {
         updates.set(AUTH_PACKAGE_FILE, next);
