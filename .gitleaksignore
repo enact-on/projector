@@ -1,0 +1,7 @@
+# Reviewed gitleaks findings in history that are not secrets of this project.
+# Old template sample env files with a local-development BETTER_AUTH_SECRET.
+98b1262b415dee03408172301b9c26f795d5d92f:apps/cli/template/with-drizzle-sqlite/packages/server/_env:generic-api-key:1
+792885b9c45eb08f3a0db9b6255524f6eebcec2a:apps/cli/template/with-drizzle/packages/server/_env:generic-api-key:1
+# Showcase entry linking a third-party site's public screenshot image URL.
+e29f344e7e652d97ee7d445bf772e3352ceddf78:apps/web/src/app/(home)/showcase/page.tsx:generic-api-key:37
+e21f6defdd11add0f22f1ccd5d2843399d31e2b7:apps/web/src/app/(home)/showcase/page.tsx:generic-api-key:38
