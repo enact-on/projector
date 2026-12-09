@@ -14,7 +14,7 @@ import { parse, stringify } from "yaml";
 
 import type { JsonValue } from "../core/json-types";
 import type { VirtualFileSystem } from "../core/virtual-fs";
-import { dependencyVersionMap } from "../utils/add-deps";
+import { addPackageDependency, dependencyVersionMap } from "../utils/add-deps";
 import { getDbScriptSupport } from "../utils/db-scripts";
 import { getAllowedDependencyScripts } from "../utils/dependency-scripts";
 import { hasI18n, I18N_SCRIPT_NAMES } from "../utils/i18n";
@@ -56,6 +56,14 @@ const VITE_PLUS_CORE_VERSION = dependencyVersionMap["@voidzero-dev/vite-plus-cor
  */
 export function processPackageConfigs(vfs: VirtualFileSystem, config: ProjectConfig): void {
   updateRootPackageJson(vfs, config);
+  if (config.addons.includes("vite-plus")) {
+    addPackageDependency({
+      vfs,
+      packagePath: "package.json",
+      devDependencies: ["vite-plus", "rolldown"],
+      updateExisting: true,
+    });
+  }
   processNpmScriptApprovals(vfs, config);
   updateConfigPackageJson(vfs, config);
   updateUiPackageJson(vfs, config);

@@ -116,12 +116,12 @@ export const dependencyVersionMap = {
   "@vite-pwa/assets-generator": "^2.0.0",
   "workbox-window": "^7.4.1",
 
-  "@tauri-apps/cli": "^2.12.4",
+  "@tauri-apps/cli": "^2.13.0",
 
-  "@biomejs/biome": "^2.6.7",
+  "@biomejs/biome": "^2.6.10",
 
-  oxlint: "^1.93.0",
-  oxfmt: "^0.81.0",
+  oxlint: "^1.97.0",
+  oxfmt: "^0.82.0",
   "@shadcn/lint": "^0.2.5",
   "@google/design.md": "^0.4.0",
 
@@ -144,8 +144,8 @@ export const dependencyVersionMap = {
   "@commitlint/cli": "^21.3.0",
   "@commitlint/config-conventional": "^21.3.0",
   "@commitlint/types": "^21.3.0",
-  lefthook: "^2.2.2",
-  "lint-staged": "^17.6.0",
+  lefthook: "^2.3.2",
+  "lint-staged": "^17.7.0",
 
   tsx: "^4.23.15",
   "@types/node": "^26.6.6",
@@ -161,9 +161,10 @@ export const dependencyVersionMap = {
   // Peer dep of elysia; Bun isolated linker won't install peers, so Node/tsx fails without it.
   "@sinclair/typebox": "^0.34.52",
 
-  "@hono/node-server": "^2.1.8",
+  "@hono/node-server": "^2.1.11",
+  "@hono/aws-lambda": "^1.0.2",
   "@hono/trpc-server": "^0.4.2",
-  hono: "^4.13.18",
+  hono: "^5.0.0",
 
   cors: "^2.8.6",
   express: "^5.3.0",
@@ -173,11 +174,11 @@ export const dependencyVersionMap = {
   fastify: "^5.12.8",
   "@fastify/cors": "^11.4.1",
 
-  turbo: "^2.11.11",
-  nx: "^24.0.6",
-  "vite-plus": "1.8.0",
-  "@voidzero-dev/vite-plus-core": "8.3.8001",
-  rolldown: "1.3.4",
+  turbo: "^2.11.14",
+  nx: "^24.1.1",
+  "vite-plus": "1.9.0",
+  "@voidzero-dev/vite-plus-core": "8.4.0",
+  rolldown: "1.4.0",
   unwasm: "^0.6.3",
 
   ai: "^7.0.170",
@@ -236,26 +237,26 @@ export const dependencyVersionMap = {
   "@sveltejs/adapter-node": "^6.0.2",
   "@sveltejs/adapter-vercel": "^7.0.3",
   "@cloudflare/workers-types": "^5.20261112.1",
-  "@alchemy.run/frontend-frameworks": "2.0.0-beta.87",
+  "@alchemy.run/frontend-frameworks": "2.0.0-beta.88",
   "@astrojs/node": "^11.1.12",
   "@astrojs/vercel": "^11.0.21",
 
   // exact pins: caret ranges on prereleases can resolve to stray npm test tags
   "@vercel/nft": "^1.11.1",
-  alchemy: "2.0.0-beta.87",
-  "@alchemy.run/axiom": "2.0.0-beta.87",
-  "@alchemy.run/cloudflare": "2.0.0-beta.87",
-  "@alchemy.run/neon": "2.0.0-beta.87",
-  "@alchemy.run/planetscale": "2.0.0-beta.87",
-  "@alchemy.run/prisma": "2.0.0-beta.87",
-  effect: "4.1.7",
-  "@effect/platform-node": "4.1.7",
-  "@effect/platform-bun": "4.1.7",
+  alchemy: "2.0.0-beta.88",
+  "@alchemy.run/axiom": "2.0.0-beta.88",
+  "@alchemy.run/cloudflare": "2.0.0-beta.88",
+  "@alchemy.run/neon": "2.0.0-beta.88",
+  "@alchemy.run/planetscale": "2.0.0-beta.88",
+  "@alchemy.run/prisma": "2.0.0-beta.88",
+  effect: "4.2.1",
+  "@effect/platform-node": "4.2.1",
+  "@effect/platform-bun": "4.2.1",
   "@cloudflare/containers": "^0.3.7",
   "@cloudflare/sandbox": "0.12.6",
   "workers-ai-provider": "^4.0.0",
   "@aws-sdk/client-sesv2": "^3.910.0",
-  "@alchemy.run/aws": "2.0.0-beta.87",
+  "@alchemy.run/aws": "2.0.0-beta.88",
 
   "babel-preset-expo": "~58.0.25",
   dotenv: "^17.4.2",
@@ -290,7 +291,7 @@ export const dependencyVersionMap = {
   "@stripe/react-stripe-js": "^7.0.1",
   "@stripe/stripe-js": "^10.2.1",
 
-  evlog: "^2.35.1",
+  evlog: "^2.39.0",
 
   // Sentry ships every framework SDK from one monorepo at one version; keep them in lockstep.
   "@sentry/nextjs": "^11.23.0",
@@ -345,6 +346,7 @@ export type AddDepsOptions = {
   packagePath: string;
   dependencies?: AvailableDependencies[];
   devDependencies?: AvailableDependencies[];
+  updateExisting?: boolean;
   customDependencies?: Record<string, string>;
   customDevDependencies?: Record<string, string>;
 };
@@ -358,6 +360,7 @@ export function addPackageDependency(options: AddDepsOptions): void {
     packagePath,
     dependencies = [],
     devDependencies = [],
+    updateExisting = false,
     customDependencies = {},
     customDevDependencies = {},
   } = options;
@@ -371,7 +374,7 @@ export function addPackageDependency(options: AddDepsOptions): void {
 
   // Add regular dependencies
   for (const dep of dependencies) {
-    if (!pkgJson.dependencies[dep]) {
+    if (updateExisting || !pkgJson.dependencies[dep]) {
       const version = dependencyVersionMap[dep as AvailableDependencies];
       if (!version) {
         throw new Error(
@@ -386,14 +389,18 @@ export function addPackageDependency(options: AddDepsOptions): void {
 
   // Add dev dependencies
   for (const dep of devDependencies) {
-    if (!pkgJson.devDependencies[dep] && !pkgJson.dependencies[dep]) {
+    const section: Record<string, string> = pkgJson.dependencies[dep]
+      ? pkgJson.dependencies
+      : pkgJson.devDependencies;
+    if (updateExisting || !section[dep]) {
       const version = dependencyVersionMap[dep as AvailableDependencies];
       if (!version) {
         throw new Error(
           `Missing version for devDependency: ${dep}. Add it to dependencyVersionMap in add-deps.ts`,
         );
       }
-      pkgJson.devDependencies[dep] = version;
+      section[dep] = version;
+      if (section === pkgJson.dependencies) delete pkgJson.devDependencies[dep];
     }
   }
 

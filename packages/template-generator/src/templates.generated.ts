@@ -895,8 +895,8 @@ export default {
   "scripts": {},
   "devDependencies": {
     "@types/bun": "^1.4.4",
-    "concurrently": "^10.0.7",
-    "electrobun": "^2.0.6",
+    "concurrently": "^10.1.0",
+    "electrobun": "^2.0.8",
     "typescript": "^6.0.3"
   }
 }
@@ -24113,7 +24113,7 @@ app.onError((error, c) => {
 });
 
 {{#if (eq runtime "lambda")}}
-import { handle } from "hono/aws-lambda";
+import { handle } from "@hono/aws-lambda";
 
 export const handler = handle(app);
 {{else if (eq runtime "node")}}
@@ -26124,7 +26124,7 @@ export function createPrismaClient(env: DatabaseConfig) {
 
 export type Database = ReturnType<typeof createPrismaClient>;
 `],
-  ["deploy/aws/lambda/lambda.ts.hbs", `import { handle } from "hono/aws-lambda";
+  ["deploy/aws/lambda/lambda.ts.hbs", `import { handle } from "@hono/aws-lambda";
 
 import { app } from "./index";
 

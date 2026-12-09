@@ -94,5 +94,14 @@ export function processRuntimeDeps(vfs: VirtualFileSystem, config: ProjectConfig
       packagePath: serverPath,
       customDevDependencies: { "@types/aws-lambda": "^8.10.163" },
     });
+
+    // Hono 5 moved its runtime adapters out of `hono/<runtime>` into `@hono/*` packages.
+    if (backend === "hono") {
+      addPackageDependency({
+        vfs,
+        packagePath: serverPath,
+        dependencies: ["@hono/aws-lambda"],
+      });
+    }
   }
 }

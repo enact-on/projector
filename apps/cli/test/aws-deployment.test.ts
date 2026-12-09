@@ -80,8 +80,11 @@ describe("AWS Alchemy deployment", () => {
     expect(infra).toContain("AWS.Lambda.Function");
     expect(infra).toContain("functionUrl: true");
     expect(infra).toContain('handler: "handler"');
-    expect(handler).toContain("hono/aws-lambda");
+    // Hono 5 ships the Lambda adapter as its own package.
+    expect(handler).toContain('from "@hono/aws-lambda"');
     expect(handler).toContain("handle(app)");
+    const serverPkg = JSON.parse(files.get("apps/server/package.json") ?? "{}");
+    expect(serverPkg.dependencies?.["@hono/aws-lambda"]).toBeDefined();
   });
 
   it("emits Aurora Serverless V2 postgres with a network and composed DATABASE_URL", async () => {

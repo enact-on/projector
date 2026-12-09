@@ -305,7 +305,7 @@ app.onError((error, c) => {
 });
 
 {{#if (eq runtime "lambda")}}
-import { handle } from "hono/aws-lambda";
+import { handle } from "@hono/aws-lambda";
 
 export const handler = handle(app);
 {{else if (eq runtime "node")}}
