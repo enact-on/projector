@@ -3,6 +3,7 @@ import path from "node:path";
 import { Result } from "better-result";
 import { $ } from "execa";
 import fs from "fs-extra";
+import { applyEdits, modify, parse } from "jsonc-parser";
 import pc from "picocolors";
 
 import { navigableMultiselect, navigableSelect } from "../../prompts/navigable";
@@ -323,6 +324,13 @@ export async function setupUltracite(
     return initResult;
   }
 
+  if (linter === "biome") {
+    await Result.tryPromise({
+      try: () => adaptBiomeConfigToScaffold(projectDir),
+      catch: (e) => e,
+    });
+  }
+
   if (gitHooks.includes("husky")) {
     // best-effort: a failed sample-hook cleanup must not fail a successful init
     await Result.tryPromise({
@@ -333,4 +341,75 @@ export async function setupUltracite(
 
   s.stop("Ultracite setup successfully!");
   return Result.ok(undefined);
+}
+
+/**
+ * Biome settings for code this CLI scaffolds, on top of Ultracite's presets:
+ * - shadcn components in packages/ui come from the shadcn registry and are kept
+ *   as published, so they are not linted;
+ * - TanStack Form render props and the oRPC/Drizzle module layout need inline JSX
+ *   callbacks, namespace imports and re-export modules, which these rules ban.
+ */
+export const SCAFFOLD_BIOME_SETTINGS = {
+  rules: {
+    performance: { noJsxPropsBind: "off", noBarrelFile: "off", noNamespaceImport: "off" },
+  },
+  vendoredUi: ["packages/ui/src/components/**"],
+} as const;
+
+export async function adaptBiomeConfigToScaffold(projectDir: string): Promise<void> {
+  const configPath = path.join(projectDir, "biome.jsonc");
+  if (!(await fs.pathExists(configPath))) return;
+  let content = await fs.readFile(configPath, "utf8");
+  type BiomeOverride = { includes?: string[]; linter?: object; assist?: object };
+  type BiomeEdit = typeof SCAFFOLD_BIOME_SETTINGS.rules | BiomeOverride[];
+  const current: { overrides?: BiomeOverride[] } = parse(content) ?? {};
+  const edit = (jsonPath: string[], value: BiomeEdit) => {
+    content = applyEdits(
+      content,
+      modify(content, jsonPath, value, { formattingOptions: { tabSize: 2, insertSpaces: true } }),
+    );
+  };
+  edit(["linter", "rules"], SCAFFOLD_BIOME_SETTINGS.rules);
+  edit(
+    ["overrides"],
+    [
+      ...(current.overrides ?? []),
+      {
+        includes: [...SCAFFOLD_BIOME_SETTINGS.vendoredUi],
+        linter: { enabled: false },
+        assist: { enabled: false },
+      },
+    ],
+  );
+  await fs.writeFile(configPath, content, "utf8");
+}
+
+/**
+ * Applies Ultracite's safe fixes (sorted keys, attributes, classes and imports)
+ * once dependencies are installed, so a new project starts clean.
+ */
+export async function runUltraciteFix(
+  projectDir: string,
+  packageManager: ProjectConfig["packageManager"],
+): Promise<Result<void, AddonSetupError>> {
+  if (shouldSkipExternalCommands()) return Result.ok(undefined);
+  const command =
+    packageManager === "pnpm"
+      ? ["pnpm", "exec", "ultracite", "fix"]
+      : packageManager === "bun"
+        ? ["bunx", "ultracite", "fix"]
+        : ["npx", "ultracite", "fix"];
+  return Result.tryPromise({
+    // Exits non-zero while findings it cannot fix remain; that is not a failure here.
+    try: async () => {
+      await $({ cwd: projectDir, reject: false, env: { CI: "true" } })`${command}`;
+    },
+    catch: (e) =>
+      new AddonSetupError({
+        addon: "ultracite",
+        message: `Could not run ultracite fix: ${e instanceof Error ? e.message : String(e)}`,
+        cause: e,
+      }),
+  });
 }

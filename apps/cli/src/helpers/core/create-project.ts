@@ -2,7 +2,6 @@ import path from "node:path";
 
 import { generate, EMBEDDED_TEMPLATES } from "@better-t-stack/template-generator";
 import { writeTree } from "@better-t-stack/template-generator/fs-writer";
-import type { ExtraApp } from "@better-t-stack/types";
 import { log } from "@clack/prompts";
 import { Result } from "better-result";
 import fs from "fs-extra";
@@ -25,6 +24,7 @@ import {
 import { runOptionalStep } from "../../utils/optional-step";
 import { cliLog } from "../../utils/terminal-output";
 import { setupAddons } from "../addons/addons-setup";
+import { runUltraciteFix } from "../addons/ultracite-setup";
 import { setupDatabase } from "../core/db-setup";
 import { initializeGit } from "./git";
 import { installDependencies } from "./install-dependencies";
@@ -34,8 +34,6 @@ export interface CreateProjectOptions {
   manualDb?: boolean;
   dbSetupOptions?: DbSetupOptions;
   packageManagerVersion: string;
-  /** Apps after the first of each kind, generated under apps/<name>. */
-  extraApps?: ExtraApp[];
 }
 
 export interface CreateProjectOutcome {
@@ -44,6 +42,8 @@ export interface CreateProjectOutcome {
   installError: ProjectCreationError | null;
   interrupted: boolean;
   stepFailures: string[];
+  /** Notes from generation, such as extra apps left out of deploy. */
+  warnings: string[];
 }
 
 /**
@@ -76,7 +76,6 @@ export async function createProject(
         config: options,
         templates: EMBEDDED_TEMPLATES,
         version: getLatestCLIVersion(),
-        extraApps: cliInput.extraApps,
       }).then((result) =>
         result.mapError(
           (e) =>
@@ -113,7 +112,13 @@ export async function createProject(
     // Files are on disk from here: Ctrl-C only stops the current step
     beginInterruptibleScope();
     try {
-      return yield* runPostScaffoldSteps(options, cliInput, projectDir, isConvex);
+      return yield* runPostScaffoldSteps(
+        options,
+        cliInput,
+        projectDir,
+        isConvex,
+        tree.warnings ?? [],
+      );
     } finally {
       endInterruptibleScope();
     }
@@ -125,6 +130,7 @@ async function* runPostScaffoldSteps(
   cliInput: CreateProjectOptions,
   projectDir: string,
   isConvex: boolean,
+  warnings: string[],
 ) {
   if (!isConvex && options.database !== "none") {
     yield* Result.await(
@@ -175,6 +181,12 @@ async function* runPostScaffoldSteps(
     }
   }
 
+  // Ultracite's safe fixes need its linter installed; then the first commit starts clean.
+  if (install === "installed" && options.addons.includes("ultracite")) {
+    const fixed = await runUltraciteFix(projectDir, options.packageManager);
+    if (fixed.isErr() && !isSilent()) cliLog.warn(pc.yellow(fixed.error.message));
+  }
+
   await runOptionalStep(
     () => initializeGit(projectDir, options.git, getInterruptSignal()),
     "Git initialization cancelled.",
@@ -193,6 +205,7 @@ async function* runPostScaffoldSteps(
     installError,
     interrupted: wasAnyStepInterrupted(),
     stepFailures: getStepFailures(),
+    warnings,
   });
 }
 
