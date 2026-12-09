@@ -15,7 +15,6 @@ function createConfig(portless: boolean, projectName = "portless-app"): ProjectC
     runtime: "bun",
     frontend: ["next"],
     addons: [],
-    examples: [],
     auth: "none",
     payments: "none",
     emailRenderer: "none",

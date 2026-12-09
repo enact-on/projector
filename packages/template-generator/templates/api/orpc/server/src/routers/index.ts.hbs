@@ -1,8 +1,8 @@
-import { {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}publicProcedure } from "../index";
-import type { RouterClient } from "@orpc/server";
-{{#if (includes examples "todo")}}
-import { todoRouter } from "./todo";
+{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}
+import { hasRole, ORGANIZATION_MANAGER_ROLES } from "../access";
 {{/if}}
+import { {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgProcedure, {{/if}}{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}publicProcedure } from "../index";
+import type { RouterClient } from "@orpc/server";
 
 export const appRouter = {
   healthCheck: publicProcedure.handler(() => {
@@ -20,8 +20,20 @@ export const appRouter = {
     };
   }),
   {{/if}}
-  {{#if (includes examples "todo")}}
-  todo: todoRouter,
+  {{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}
+  // Tenant data goes through orgProcedure and filters by context.organization.id.
+  activeOrganization: orgProcedure.handler(({ context }) => {
+    return {
+      id: context.organization.id,
+      role: context.organization.role,
+      canManage: hasRole(context.organization.role, ORGANIZATION_MANAGER_ROLES),
+    };
+  }),
+  {{/if}}
+  {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}
+  adminData: adminProcedure.handler(({ context }) => {
+    return { message: "This is admin-only", userId: context.session.user.id };
+  }),
   {{/if}}
 };
 export type AppRouter = typeof appRouter;

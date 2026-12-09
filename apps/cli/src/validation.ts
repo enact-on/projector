@@ -15,7 +15,6 @@ const coreStackFlags = new Set([
   "runtime",
   "frontend",
   "addons",
-  "examples",
   "auth",
   "dbSetup",
   "payments",

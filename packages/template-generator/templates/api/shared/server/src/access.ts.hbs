@@ -1,0 +1,69 @@
+{{#if (includes addons "auth-organization")}}
+{{#if (eq orm "drizzle")}}
+import { member } from "@{{projectName}}/db/schema/auth";
+import { and, eq } from "drizzle-orm";
+{{else if (eq orm "mongoose")}}
+import mongoose from "mongoose";
+{{/if}}
+import type { Database } from "@{{projectName}}/db";
+
+{{/if}}
+/**
+ * Whether a Better Auth role value grants one of `allowed`. Better Auth stores several roles as a
+ * comma-separated string ("admin,support"), for users and for organization members alike.
+ */
+export function hasRole(role: string | null | undefined, allowed: readonly string[]): boolean {
+  return (role ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .some((value) => allowed.includes(value));
+}
+{{#if (includes addons "auth-organization")}}
+
+/** Roles that can manage an organization's members, settings and billing. */
+export const ORGANIZATION_MANAGER_ROLES = ["owner", "admin"] as const;
+
+export type Membership = { role: string };
+
+{{#if (eq orm "mongoose")}}
+/** Better Auth's MongoDB adapter stores ids and references to them as ObjectIds. */
+function toObjectId(value: string) {
+  return /^[0-9a-f]{24}$/i.test(value) ? new mongoose.Types.ObjectId(value) : value;
+}
+
+{{/if}}
+/**
+ * Reads the user's membership in an organization straight from the database.
+ *
+ * The session's `activeOrganizationId` only records which organization the user last selected:
+ * it is not revoked on the user's other sessions when they are removed from the organization.
+ * Check membership on every request that reads or writes tenant data.
+ */
+export async function findMembership(
+  db: Database,
+  organizationId: string,
+  userId: string,
+): Promise<Membership | null> {
+{{#if (eq orm "drizzle")}}
+  const [row] = await db
+    .select({ role: member.role })
+    .from(member)
+    .where(and(eq(member.organizationId, organizationId), eq(member.userId, userId)))
+    .limit(1);
+  return row ?? null;
+{{else if (eq orm "prisma")}}
+  return db.member.findFirst({
+    where: { organizationId, userId },
+    select: { role: true },
+  });
+{{else if (eq orm "mongoose")}}
+  const row = await db
+    .collection<{ organizationId: unknown; userId: unknown; role: string }>("member")
+    .findOne(
+      { organizationId: toObjectId(organizationId), userId: toObjectId(userId) },
+      { projection: { role: 1 } },
+    );
+  return row ? { role: row.role } : null;
+{{/if}}
+}
+{{/if}}

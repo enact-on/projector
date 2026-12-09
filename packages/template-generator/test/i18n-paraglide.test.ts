@@ -66,7 +66,6 @@ function baseConfig(overrides: Partial<ProjectConfig> = {}): ProjectConfig {
     runtime: "bun",
     frontend: ["tanstack-start"],
     addons: [],
-    examples: [],
     auth: "none",
     payments: "none",
     i18n: "paraglide",

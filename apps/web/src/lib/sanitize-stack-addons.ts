@@ -15,7 +15,6 @@ import { sanitizeI18nOptions } from "./stack-i18n";
 const validWebFrontendIds = TECH_OPTIONS.webFrontend.map((option) => option.id);
 const validNativeFrontendIds = TECH_OPTIONS.nativeFrontend.map((option) => option.id);
 const validAddonIds = ["none" as const, ...TECH_OPTIONS.addons.map((option) => option.id)];
-const validExampleIds = ["none" as const, ...TECH_OPTIONS.examples.map((option) => option.id)];
 
 function sanitizeSingleSelection<T extends string>(
   values: readonly string[] | null | undefined,
@@ -80,10 +79,6 @@ export function sanitizeAddons(addons: readonly string[] | null | undefined) {
   return resolveAddonConflicts(sanitized);
 }
 
-export function sanitizeExamples(examples: readonly string[] | null | undefined) {
-  return sanitizeMultiSelection(examples, validExampleIds, DEFAULT_STACK.examples);
-}
-
 export function sanitizeWebFrontends(webFrontend: readonly string[] | null | undefined) {
   return sanitizeSingleSelection(webFrontend, validWebFrontendIds, DEFAULT_STACK.webFrontend);
 }
@@ -108,14 +103,10 @@ function sanitizeShadcnBase(base: string | null | undefined) {
   return isShadcnBase(base) ? base : DEFAULT_STACK.shadcnBase;
 }
 
-export type RawStackLists = Omit<
-  StackState,
-  "webFrontend" | "nativeFrontend" | "addons" | "examples"
-> & {
+export type RawStackLists = Omit<StackState, "webFrontend" | "nativeFrontend" | "addons"> & {
   webFrontend: string[];
   nativeFrontend: string[];
   addons: string[];
-  examples: string[];
 };
 
 export function sanitizeStackState(stack: RawStackLists): StackState {
@@ -126,7 +117,6 @@ export function sanitizeStackState(stack: RawStackLists): StackState {
     webFrontend: sanitizeWebFrontends(stack.webFrontend),
     nativeFrontend: sanitizeNativeFrontends(stack.nativeFrontend),
     addons: sanitizeAddons(stack.addons),
-    examples: sanitizeExamples(stack.examples),
     i18nOptions: sanitizeI18nOptions(stack.i18n, stack.i18nOptions),
   };
 }

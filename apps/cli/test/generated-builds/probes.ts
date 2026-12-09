@@ -281,8 +281,6 @@ export async function bootAndValidateStartAuthRuntime(
     expect(await session.json()).toMatchObject({ user: { email: "generated@example.test" } });
     expect((await rpc("privateData", cookie)).status).toBe(200);
     expect((await rpc("privateData")).status).toBe(401);
-
-    // Todo CRUD and persistence are verified by the local live runner.
   } catch (error) {
     runtime.kill("SIGTERM");
     const result = await runtime;
@@ -813,21 +811,6 @@ export type TypeBoundaryProbeClient = RouterClient<typeof typeBoundaryProbe>;\n`
     "  // @ts-expect-error Health check output is not a number.",
     "  const invalidHealth: number = await client.healthCheck();",
   ];
-  if (sample.config.examples?.includes("todo")) {
-    checks.push(
-      '  await client.todo.create({ text: "valid" });',
-      "  // @ts-expect-error Todo input must retain its string type in the client.",
-      "  await client.todo.create({ text: 123 });",
-      "  const todos = await client.todo.getAll();",
-      "  const text: string = todos[0]!.text;",
-      "  const completed: boolean = todos[0]!.completed;",
-      "  // @ts-expect-error Database-derived output must not become any.",
-      "  todos[0]!.text = 123;",
-      "  // @ts-expect-error Unknown database fields must be rejected.",
-      "  todos[0]!.nonexistentField;",
-      "  void [text, completed];",
-    );
-  }
   if (sample.config.auth === "better-auth") {
     const authFile = path.join(projectDir, "packages/auth/src/index.ts");
     const authSource = await fs.readFile(authFile, "utf8");

@@ -54,34 +54,6 @@ const DrawerLayout = () => {
           ),
         }}
       />
-      {{#if (includes examples "todo")}}
-      <Drawer.Screen
-        name="todos"
-        options=\{{
-          headerTitle: "Todos",
-          drawerLabel: "Todos",
-          drawerIcon: ({ size, color }) => (
-            <Ionicons name="checkbox-outline" size={size} style=\{{ color: color ?? theme.text }} />
-          ),
-        }}
-      />
-      {{/if}}
-      {{#if (includes examples "ai")}}
-      <Drawer.Screen
-        name="ai"
-        options=\{{
-          headerTitle: "AI",
-          drawerLabel: "AI",
-          drawerIcon: ({ size, color }) => (
-            <Ionicons
-              name="chatbubble-ellipses-outline"
-              size={size}
-              style=\{{ color: color ?? theme.text }}
-            />
-          ),
-        }}
-      />
-      {{/if}}
     </Drawer>
   );
 };

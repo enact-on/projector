@@ -39,7 +39,6 @@ function baseConfig(overrides: Partial<ProjectConfig> = {}): ProjectConfig {
     runtime: "bun",
     frontend: ["tanstack-router"],
     addons: ["turborepo"],
-    examples: [],
     auth: "none",
     payments: "none",
     i18n: "lingui",

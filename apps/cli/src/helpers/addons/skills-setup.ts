@@ -247,8 +247,7 @@ function hasNativeFrontend(frontend: ProjectConfig["frontend"]): boolean {
 
 export function getRecommendedSourceKeys(config: ProjectConfig): SourceKey[] {
   const sources: SourceKey[] = [];
-  const { frontend, backend, dbSetup, auth, examples, addons, orm, webDeploy, serverDeploy } =
-    config;
+  const { frontend, backend, dbSetup, auth, addons, orm, webDeploy, serverDeploy } = config;
 
   if (hasReactBasedFrontend(frontend)) {
     sources.push("vercel-labs/agent-skills");
@@ -300,10 +299,6 @@ export function getRecommendedSourceKeys(config: ProjectConfig): SourceKey[] {
 
   if (orm === "prisma" || dbSetup === "prisma-postgres") {
     sources.push("prisma/skills");
-  }
-
-  if (examples.includes("ai")) {
-    sources.push("vercel/ai");
   }
 
   if (addons.includes("turborepo")) {

@@ -22,7 +22,6 @@ export type StackState = Pick<
   | "i18nOptions"
   | "packageManager"
   | "addons"
-  | "examples"
   | "api"
   | "webDeploy"
   | "serverDeploy"

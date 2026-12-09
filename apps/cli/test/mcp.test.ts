@@ -46,7 +46,6 @@ function getExplicitCreateInput(projectPath: string) {
     emailRenderer: "none" as const,
     emailDeploy: "none" as const,
     addons: ["turborepo"] as const,
-    examples: [] as const,
     git: true,
     packageManager: "bun" as const,
     install: false,
@@ -163,7 +162,6 @@ describe("MCP server", () => {
         "auth",
         "payments",
         "addons",
-        "examples",
         "git",
         "packageManager",
         "install",
@@ -265,17 +263,14 @@ describe("MCP server", () => {
     const result = await client.callTool({
       name: "bts_plan_project",
       arguments: {
-        ...getExplicitCreateInput(path.join(SMOKE_DIR, "mcp-astro-ai")),
+        ...getExplicitCreateInput(path.join(SMOKE_DIR, "mcp-astro-trpc")),
         frontend: ["astro"],
-        api: "orpc",
-        examples: ["ai"],
+        api: "trpc",
       },
     });
 
     expect(result.isError).toBe(true);
-    expect(getToolText(result)).toContain(
-      "The 'ai' example is not compatible with the Astro frontend",
-    );
+    expect(getToolText(result)).toContain("tRPC API is not supported with 'astro' frontend");
   });
 
   it("rejects unknown create input keys through MCP", async () => {
@@ -448,7 +443,6 @@ describe("MCP server", () => {
       auth: "none",
       payments: "none",
       addons: ["turborepo"],
-      examples: ["none"],
       dbSetup: "none",
       webDeploy: "none",
       serverDeploy: "none",
@@ -509,7 +503,6 @@ describe("MCP server", () => {
       auth: "none",
       payments: "none",
       addons: ["turborepo"],
-      examples: ["none"],
       dbSetup: "none",
       webDeploy: "none",
       serverDeploy: "none",

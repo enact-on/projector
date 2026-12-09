@@ -31,11 +31,3 @@ describe("local tech icons resolve to real files", () => {
     }
   }
 });
-
-describe("examples carry no icons", () => {
-  for (const option of TECH_OPTIONS.examples) {
-    test(`examples.${option.id} has no icon`, () => {
-      expect(option.icon).toBe("");
-    });
-  }
-});

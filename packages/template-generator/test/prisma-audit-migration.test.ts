@@ -34,7 +34,6 @@ function config(db: Db, addons: string[], payments: string): ProjectConfig {
     runtime: "node",
     frontend: ["tanstack-router"],
     addons,
-    examples: ["todo"],
     auth: "better-auth",
     payments,
     emailRenderer: "none",
@@ -107,9 +106,10 @@ describe("prisma 0000_init migration matches the rendered schema", () => {
     for (const combo of COMBOS) {
       test(`${db} addons=[${combo.addons.join(",")}] payments=${combo.payments}`, () => {
         const cfg = config(db, combo.addons, combo.payments);
-        const schema =
-          render(`auth/better-auth/server/db/prisma/${db}/prisma/schema/auth.prisma.hbs`, cfg) +
-          render(`examples/todo/server/prisma/${db}/prisma/schema/todo.prisma.hbs`, cfg);
+        const schema = render(
+          `auth/better-auth/server/db/prisma/${db}/prisma/schema/auth.prisma.hbs`,
+          cfg,
+        );
         const sql = render(`db/prisma/${db}/prisma/migrations/0000_init/migration.sql.hbs`, cfg);
 
         const expected = schemaTables(schema);

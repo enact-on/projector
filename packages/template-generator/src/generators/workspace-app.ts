@@ -298,7 +298,7 @@ export async function planWorkspaceApp(
   }
 
   // Run exactly what `create` runs, so the app gets the same auth, API client,
-  // dependencies, env and examples as the same app in a fresh project.
+  // dependencies and env as the same app in a fresh project.
   await runProjectPipeline(vfs, templates, config);
 
   // The pipeline rewrites root files and package manifests for a full scaffold

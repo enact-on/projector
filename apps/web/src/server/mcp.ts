@@ -6,7 +6,6 @@ import {
   BackendSchema,
   DatabaseSchema,
   DatabaseSetupSchema,
-  ExamplesSchema,
   FrontendSchema,
   FULLSTACK_FRONTENDS,
   ORMSchema,
@@ -51,7 +50,6 @@ const STACK_FIELDS = [
   "auth",
   "payments",
   "addons",
-  "examples",
   "dbSetup",
   "webDeploy",
   "serverDeploy",
@@ -73,9 +71,6 @@ const HostedProjectInputSchema = z
     addons: z
       .array(AddonsSchema)
       .describe("Explicit addon list. Use [] when no addons are needed."),
-    examples: z
-      .array(ExamplesSchema)
-      .describe("Explicit example list. Use [] when no examples are needed."),
     git: z.boolean().describe("Whether the generated command initializes a git repository"),
     packageManager: PackageManagerSchema.describe("Explicit package manager"),
     install: z.boolean().describe("Whether the generated command installs dependencies"),
@@ -156,7 +151,6 @@ function toStackState(input: HostedProjectInput): StackState {
     auth: input.auth,
     payments: input.payments,
     addons: input.addons.length ? input.addons : ["none"],
-    examples: input.examples.length ? input.examples : ["none"],
     dbSetup: input.dbSetup,
     webDeploy: input.webDeploy,
     serverDeploy: input.serverDeploy,
@@ -195,7 +189,7 @@ function resolveHostedStack(input: HostedProjectInput) {
   const nameError = validateProjectName(formatProjectName(input.projectName));
   if (nameError) throw new Error(nameError);
 
-  for (const field of ["frontend", "addons", "examples"] as const) {
+  for (const field of ["frontend", "addons"] as const) {
     if (input[field].includes("none") && input[field].length > 1) {
       throw new Error(
         `"none" can't be combined with other values in ${field}. Use [] or "none" alone.`,
@@ -263,7 +257,7 @@ function getStackGuidance() {
       rule: "Send the full explicit stack config. Use 'none', [], true or false instead of omitting fields.",
     },
     ambiguityRules: [
-      "Do not infer extra app surfaces, addons, examples, or provisioning choices from a template name or styling preference.",
+      "Do not infer extra app surfaces, addons, or provisioning choices from a template name or styling preference.",
       "When asking the user to choose, offer every valid option for their stack from bts_get_schema.",
     ],
   };

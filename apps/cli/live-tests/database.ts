@@ -83,18 +83,6 @@ export class DatabaseAssertions {
       { name: "Live Test" },
     ]);
   }
-  async todo(text: string, completed: boolean | undefined) {
-    const rows = await this.rows('SELECT "completed" FROM "todo" WHERE "text" = ?', text);
-    if (completed === undefined)
-      expect(rows, "Deleted todo is absent from the database").toEqual([]);
-    else {
-      expect(rows, "Todo persisted exactly once in the configured database").toHaveLength(1);
-      expect(rows[0]?.completed, "Todo completion column exists").toBeDefined();
-      expect(Boolean(rows[0]?.completed), "Database stores the expected completion state").toBe(
-        completed,
-      );
-    }
-  }
   async close() {
     this.sqlite?.close();
     await this.postgres?.close();

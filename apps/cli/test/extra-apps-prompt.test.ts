@@ -16,7 +16,6 @@ const baseConfig: ProjectConfig = {
   runtime: "bun",
   frontend: ["react-router"],
   addons: [],
-  examples: [],
   auth: "none",
   payments: "none",
   i18n: "none",

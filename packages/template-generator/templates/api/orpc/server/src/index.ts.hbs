@@ -1,4 +1,7 @@
 import { {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}ORPCError, {{/if}}os } from "@orpc/server";
+{{#if (and (eq auth "better-auth") (or (includes addons "auth-admin") (includes addons "auth-organization")))}}
+import { {{#if (includes addons "auth-organization")}}findMembership{{#if (includes addons "auth-admin")}}, {{/if}}{{/if}}{{#if (includes addons "auth-admin")}}hasRole{{/if}} } from "./access";
+{{/if}}
 import type { Context } from "./context";
 
 export const o = os.$context<Context>();
@@ -29,4 +32,35 @@ const requireAuth = o.middleware(({ context, next }) => {
 });
 
 export const protectedProcedure = publicProcedure.use(requireAuth);
+{{/if}}
+{{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}
+
+/** Platform administrators: users the Better Auth admin plugin gave the `admin` role. */
+export const adminProcedure = protectedProcedure.use(({ context, next }) => {
+  if (!hasRole(context.session.user.role, ["admin"])) {
+    throw new ORPCError("FORBIDDEN", { message: "Admin access required" });
+  }
+  return next();
+});
+{{/if}}
+{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}
+
+/**
+ * Tenant-scoped procedures. Requires an active organization the user still belongs to and exposes
+ * it as `context.organization`. Filter every tenant-owned query by `context.organization.id`, never
+ * by an organization id taken from the input.
+ */
+export const orgProcedure = protectedProcedure.use(async ({ context, next }) => {
+  const organizationId = context.session.session.activeOrganizationId;
+  if (!organizationId) {
+    throw new ORPCError("FORBIDDEN", { message: "Select an organization first" });
+  }
+  const membership = await findMembership(context.db, organizationId, context.session.user.id);
+  if (!membership) {
+    throw new ORPCError("FORBIDDEN", { message: "Not a member of this organization" });
+  }
+  return next({
+    context: { organization: { id: organizationId, role: membership.role } },
+  });
+});
 {{/if}}

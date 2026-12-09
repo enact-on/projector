@@ -12,7 +12,6 @@ import {
   isProviderAddon,
   getProviderAddonIssue,
   SERVER_BACKENDS,
-  CONVEX_AI_INCOMPATIBLE_FRONTENDS,
 } from "@better-t-stack/types";
 import {
   TASK_RUNNER_ADDONS,
@@ -24,8 +23,6 @@ import {
   hasCloudflareNextPostgresConflict,
   getDesktopDeployConflict,
   TRPC_INCOMPATIBLE_FRONTENDS,
-  isExampleAIAllowed,
-  isExampleTodoAllowed,
   NATIVE_FRONTENDS,
   PORTLESS_BLOCKED_ADDONS,
   ROOT_SERVICE_WORKER_ADDONS,
@@ -47,8 +44,6 @@ export {
   isFrontendAllowedWithBackend,
   supportsConvexBetterAuth,
   allowedApisForFrontends,
-  isExampleTodoAllowed,
-  isExampleAIAllowed,
   PRISMA_COMPUTE_WEB_FRONTENDS,
   supportsPrismaWebDeploy,
   validateAddonCompatibility,
@@ -770,62 +765,6 @@ export function validateEmailDeployCompatibility(
 
   if (!supportsCloudflareEmailDeploy(config.backend, config.webDeploy, config.serverDeploy)) {
     return validationErr(EMAIL_DEPLOY_CLOUDFLARE_REQUIRES_WORKERS);
-  }
-
-  return Result.ok(undefined);
-}
-
-export function validateExamplesCompatibility(
-  examples: string[] | undefined,
-  backend: ProjectConfig["backend"] | undefined,
-  database: ProjectConfig["database"] | undefined,
-  frontend?: Frontend[],
-  api?: API,
-): ValidationResult {
-  const examplesArr = examples ?? [];
-  if (examplesArr.length === 0 || examplesArr.includes("none")) return Result.ok(undefined);
-
-  if (examplesArr.includes("todo") && !isExampleTodoAllowed(backend, database, api)) {
-    if (database === "none") {
-      return validationErr(
-        "The 'todo' example requires a database. Cannot use --examples todo when database is 'none'.",
-      );
-    }
-    if (api === "none") {
-      return validationErr(
-        "The 'todo' example requires an API layer (tRPC or oRPC). Cannot use --examples todo when api is 'none'.",
-      );
-    }
-  }
-
-  if (
-    examplesArr.includes("ai") &&
-    !isExampleAIAllowed(backend, frontend) &&
-    frontend?.includes("solid")
-  ) {
-    return validationErr("The 'ai' example is not compatible with the Solid frontend.");
-  }
-
-  if (
-    examplesArr.includes("ai") &&
-    !isExampleAIAllowed(backend, frontend) &&
-    frontend?.includes("astro")
-  ) {
-    return validationErr("The 'ai' example is not compatible with the Astro frontend.");
-  }
-
-  if (examplesArr.includes("ai") && backend === "none") {
-    return validationErr("The 'ai' example requires a backend.");
-  }
-
-  // Convex AI example only supports React-based frontends
-  if (examplesArr.includes("ai") && backend === "convex") {
-    const frontendArr = frontend ?? [];
-    if (frontendArr.some((f) => CONVEX_AI_INCOMPATIBLE_FRONTENDS.some((value) => value === f))) {
-      return validationErr(
-        "The 'ai' example with Convex backend only supports React-based frontends (Next.js, TanStack Router, TanStack Start, React Router). Svelte and Nuxt are not supported with Convex AI.",
-      );
-    }
   }
 
   return Result.ok(undefined);

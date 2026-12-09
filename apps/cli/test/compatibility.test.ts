@@ -18,7 +18,6 @@ const base = {
   auth: "none",
   payments: "none",
   addons: ["none"],
-  examples: ["none"],
   webDeploy: "none",
   serverDeploy: "none",
   packageManager: "bun",
@@ -80,21 +79,6 @@ const invalidStacks = [
     name: "convex-database",
     options: { backend: "convex", runtime: "none", api: "none" },
     error: /Convex.*requires '--database none'/,
-  },
-  {
-    name: "todo-without-db",
-    options: { database: "none", orm: "none", examples: ["todo"] },
-    error: /todo.*requires a database/,
-  },
-  {
-    name: "todo-without-api",
-    options: { api: "none", examples: ["todo"] },
-    error: /todo.*requires an API layer/,
-  },
-  {
-    name: "solid-ai",
-    options: { frontend: ["solid"], api: "orpc", examples: ["ai"] },
-    error: /ai.*not compatible with the Solid/,
   },
   {
     name: "task-runner-conflict",

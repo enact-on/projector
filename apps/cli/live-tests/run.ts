@@ -159,7 +159,6 @@ async function executeCase(selection: ProjectConfig, id: string) {
         ...input,
         frontend: input.frontend.length ? input.frontend : ["none"],
         addons: input.addons.length ? input.addons : ["none"],
-        examples: input.examples.length ? input.examples : ["none"],
         directoryConflict: "error",
         disableAnalytics: true,
       }),

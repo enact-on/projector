@@ -17,7 +17,6 @@ function config(shadcn: ProjectConfig["shadcn"]): ProjectConfig {
     runtime: "bun",
     frontend: ["tanstack-router"],
     addons: ["turborepo", "auth-admin"],
-    examples: [],
     auth: "better-auth",
     payments: "none",
     emailRenderer: "none",

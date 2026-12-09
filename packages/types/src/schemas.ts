@@ -181,10 +181,6 @@ const AddonsListSchema = z.array(AddonsSchema).superRefine((addons, ctx) => {
   }
 });
 
-export const ExamplesSchema = z
-  .enum(["todo", "ai", "none"])
-  .describe("Example templates to include");
-
 export const PackageManagerSchema = z.enum(["npm", "pnpm", "bun"]).describe("Package manager");
 
 export const DatabaseSetupSchema = z
@@ -761,7 +757,6 @@ export const CreateInputSchema = z
     i18nOptions: I18nOptionsSchema.optional(),
     frontend: z.array(FrontendSchema).optional(),
     addons: AddonsListSchema.optional(),
-    examples: z.array(ExamplesSchema).optional(),
     git: z.boolean().optional(),
     packageManager: PackageManagerSchema.optional(),
     install: z.boolean().optional(),
@@ -967,7 +962,6 @@ export const ProjectConfigSchema = z.object({
   serverCompute: ServerComputeSchema.optional(),
   frontend: z.array(FrontendSchema),
   addons: AddonsListSchema,
-  examples: z.array(ExamplesSchema),
   auth: AuthSchema,
   payments: PaymentsSchema,
   emailRenderer: EmailRendererSchema,
@@ -1002,7 +996,6 @@ export const BetterTStackConfigSchema = z.object({
   serverCompute: ServerComputeSchema.optional(),
   frontend: z.array(FrontendSchema),
   addons: AddonsListSchema,
-  examples: z.array(ExamplesSchema),
   auth: AuthSchema,
   payments: PaymentsSchema,
   emailRenderer: EmailRendererSchema.optional(),
@@ -1050,7 +1043,6 @@ export const RUNTIME_VALUES = RuntimeSchema.options;
 export const SERVER_COMPUTE_VALUES = ServerComputeSchema.options;
 export const FRONTEND_VALUES = FrontendSchema.options;
 export const ADDONS_VALUES = AddonsSchema.options;
-export const EXAMPLES_VALUES = ExamplesSchema.options;
 export const PACKAGE_MANAGER_VALUES = PackageManagerSchema.options;
 export const DATABASE_SETUP_VALUES = DatabaseSetupSchema.options;
 export const API_VALUES = APISchema.options;

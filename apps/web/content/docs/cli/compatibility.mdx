@@ -102,7 +102,6 @@ When using `--backend none`, the following options are automatically set:
 - `--api none` (No backend for API)
 - `--runtime none` (No backend to run)
 - `--db-setup none` (No database to host)
-- `--examples none` (Examples require backend)
 
 ## Frontend & API Compatibility
 
@@ -441,20 +440,6 @@ create-better-t-stack --payments autumn --auth better-auth --frontend next --bac
 create-better-t-stack --payments autumn --auth better-auth --frontend nuxt --backend self
 ```
 
-## Example Compatibility
-
-### Todo Example
-
-- Requires a database when backend is present (except Convex)
-- Requires an API layer (`trpc` or `orpc`) for non-Convex backends
-- Cannot be used with `--backend none`
-
-### AI Example
-
-- Not compatible with `--frontend solid`
-- Not compatible with `--frontend astro`
-- With `--backend convex`, Nuxt and Svelte frontends are not supported
-
 ## Common Error Messages
 
 ### "Mongoose ORM requires MongoDB database"
@@ -498,6 +483,5 @@ The CLI validates compatibility in this order:
 1. **Basic validation**: Required parameters, valid enum values
 2. **Combination validation**: Database + ORM, Backend + Runtime compatibility
 3. **Feature validation**: Auth requirements, addon compatibility
-4. **Example validation**: Example + stack compatibility
 
 Understanding these rules helps you create valid configurations and troubleshoot issues when the CLI reports compatibility errors.

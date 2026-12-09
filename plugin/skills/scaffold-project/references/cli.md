@@ -16,7 +16,6 @@ npx create-better-t-stack@latest create-json --json '{
   "auth": "better-auth",
   "payments": "none",
   "addons": ["turborepo"],
-  "examples": [],
   "dbSetup": "none",
   "webDeploy": "none",
   "serverDeploy": "none",
@@ -47,7 +46,7 @@ Pass `"package": "shared"` to scaffold a workspace package as well as, or instea
 bun create better-t-stack@latest my-app \
   --frontend next --backend self --runtime none \
   --database postgres --orm drizzle --api orpc --auth better-auth \
-  --payments none --addons turborepo biome --examples none \
+  --payments none --addons turborepo biome \
   --db-setup none --web-deploy none --server-deploy none \
   --package-manager bun --no-install
 ```
@@ -80,7 +79,7 @@ When nothing can run, send the user to `https://www.better-t-stack.dev/new` with
 | `fe-w` | web frontend    | `pay` | payments        |
 | `fe-n` | native frontend | `pm`  | package manager |
 | `rt`   | runtime         | `add` | addons          |
-| `be`   | backend         | `ex`  | examples        |
+| `be`   | backend         |       |                 |
 | `api`  | API layer       | `wd`  | web deploy      |
 | `db`   | database        | `sd`  | server deploy   |
 | `orm`  | ORM             | `dbs` | database setup  |

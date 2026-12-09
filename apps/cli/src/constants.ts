@@ -25,7 +25,6 @@ export const DEFAULT_CONFIG_BASE = {
   emailDeploy: "none",
   i18n: "none",
   addons: ["turborepo"],
-  examples: [],
   git: true,
   install: true,
   dbSetup: "none",
@@ -44,7 +43,6 @@ export function getDefaultConfig() {
     packageManager: getUserPkgManager(),
     frontend: [...DEFAULT_CONFIG_BASE.frontend],
     addons: [...DEFAULT_CONFIG_BASE.addons],
-    examples: [...DEFAULT_CONFIG_BASE.examples],
   };
 }
 

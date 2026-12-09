@@ -314,7 +314,6 @@ function buildConvexBackendVars(
   frontend: string[],
   auth: ProjectConfig["auth"],
   payments: ProjectConfig["payments"],
-  examples: ProjectConfig["examples"],
 ): EnvVariable[] {
   const hasReactRouter = frontend.includes("react-router");
   const hasTanStackRouter = frontend.includes("tanstack-router");
@@ -342,15 +341,6 @@ function buildConvexBackendVars(
           : "http://localhost:3001";
 
   const vars: EnvVariable[] = [];
-
-  if (examples?.includes("ai")) {
-    vars.push({
-      key: "GOOGLE_GENERATIVE_AI_API_KEY",
-      value: "",
-      condition: true,
-      comment: "Google AI API key for AI agent",
-    });
-  }
 
   if (auth === "better-auth") {
     if (hasReactRouter || hasTanStackRouter) {
@@ -426,7 +416,6 @@ function buildConvexCommentBlocks(
   frontend: string[],
   auth: ProjectConfig["auth"],
   payments: ProjectConfig["payments"],
-  examples: ProjectConfig["examples"],
 ): string {
   const needsConvexSiteUrl =
     frontend.includes("react-router") || frontend.includes("tanstack-router");
@@ -453,13 +442,6 @@ function buildConvexCommentBlocks(
           : "http://localhost:3001";
 
   let commentBlocks = "";
-
-  if (examples?.includes("ai")) {
-    commentBlocks += `# Set Google AI API key for AI agent
-# npx convex env set GOOGLE_GENERATIVE_AI_API_KEY=your_google_api_key
-
-`;
-  }
 
   if (auth === "better-auth") {
     commentBlocks += `# Set Convex environment variables
@@ -493,7 +475,6 @@ function buildServerVars(
   webDeploy: ProjectConfig["webDeploy"],
   serverDeploy: ProjectConfig["serverDeploy"],
   payments: ProjectConfig["payments"],
-  examples: ProjectConfig["examples"],
   emailDeploy: ProjectConfig["emailDeploy"],
   addons: ProjectConfig["addons"],
 ): EnvVariable[] {
@@ -656,7 +637,7 @@ function buildServerVars(
     {
       key: "GOOGLE_GENERATIVE_AI_API_KEY",
       value: "",
-      condition: usesGoogleGenerativeAI({ examples, addons }),
+      condition: usesGoogleGenerativeAI({ addons }),
     },
     {
       key: "DATABASE_URL",
@@ -694,7 +675,6 @@ export function processEnvVariables(vfs: VirtualFileSystem, config: ProjectConfi
     database,
     auth,
     api,
-    examples,
     dbSetup,
     webDeploy,
     serverDeploy,
@@ -785,7 +765,7 @@ export function processEnvVariables(vfs: VirtualFileSystem, config: ProjectConfi
       const envLocalPath = `${convexBackendDir}/.env.local`;
 
       // Write comment blocks first
-      const commentBlocks = buildConvexCommentBlocks(frontend, auth, payments, examples);
+      const commentBlocks = buildConvexCommentBlocks(frontend, auth, payments);
       if (commentBlocks) {
         let currentContent = "";
         if (vfs.exists(envLocalPath)) {
@@ -795,7 +775,7 @@ export function processEnvVariables(vfs: VirtualFileSystem, config: ProjectConfi
       }
 
       // Then add variables
-      const convexBackendVars = buildConvexBackendVars(frontend, auth, payments, examples);
+      const convexBackendVars = buildConvexBackendVars(frontend, auth, payments);
       if (convexBackendVars.length > 0) {
         let existingContent = "";
         if (vfs.exists(envLocalPath)) {
@@ -823,7 +803,6 @@ export function processEnvVariables(vfs: VirtualFileSystem, config: ProjectConfi
     webDeploy,
     serverDeploy,
     payments,
-    examples,
     config.emailDeploy,
     addons,
   );

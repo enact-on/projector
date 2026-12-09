@@ -33,7 +33,6 @@ const authed = {
   orm: "drizzle",
   auth: "better-auth",
   payments: "none",
-  examples: ["todo"],
   dbSetup: "none",
   webDeploy: "none",
   serverDeploy: "none",

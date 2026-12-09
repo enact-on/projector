@@ -5,7 +5,7 @@ Run from the repository root. These tests create disposable projects and databas
 ```sh
 bun run build:cli
 cd apps/cli && bunx playwright install chromium && cd ../..
-bun run test:live plan --where '{"frontend":["tanstack-router"],"backend":"hono","runtime":"bun","database":"sqlite","orm":"drizzle","dbSetup":"none","api":"trpc","auth":"better-auth","payments":"none","webDeploy":"none","serverDeploy":"none","packageManager":"bun","addons":[],"examples":["todo"]}'
+bun run test:live plan --where '{"frontend":["tanstack-router"],"backend":"hono","runtime":"bun","database":"sqlite","orm":"drizzle","dbSetup":"none","api":"trpc","auth":"better-auth","payments":"none","webDeploy":"none","serverDeploy":"none","packageManager":"bun","addons":[]}'
 ```
 
 Replace `plan` with `run` to execute that selection. Remove selection fields to enumerate their valid alternatives. An empty selection enumerates all supported core stack choices, frontend/native pairs, addon subsets, and example subsets using the existing compatibility rules. It does **not** yet enumerate addon-specific options or automatic database-setup login flows.
@@ -36,8 +36,8 @@ Vercel function cases require the Node runtime; Bun remains a supported package 
 - The CLI must save the requested selections in `bts.jsonc`; silently selecting a default is a failure.
 - Generated dependencies install, then the project typechecks. Local cases build and exercise both the generated development and production servers.
 - SQLite and Neon cases generate and apply a migration, repeat it to check idempotence, then run `db:push`. Prisma generates its client and initial migration SQL with the documented `migrate diff` command before applying it.
-- Browser checks cover rendering, API health, Better Auth signup/login/logout, session persistence after reload, protected navigation, and todo create/update/delete with reloads. Browser crashes, hydration mismatches, failed requests, API errors, and incorrect API origins fail the case.
-- Direct SQLite/PostgreSQL queries verify signup and todo changes. The same account and a saved todo must survive the development-to-production restart or Vercel production-to-preview deployment. Server-only cases verify HTTP auth, protected RPC calls and todo CRUD. PWA cases check the manifest, icons, service worker, offline navigation, and exclusion of auth/RPC responses from caches.
+- Browser checks cover rendering, API health, Better Auth signup/login/logout, session persistence after reload, and protected navigation. Browser crashes, hydration mismatches, failed requests, API errors, and incorrect API origins fail the case.
+- Direct SQLite/PostgreSQL queries verify signup. The same account must survive the development-to-production restart or Vercel production-to-preview deployment. Server-only cases verify HTTP auth and protected RPC calls. PWA cases check the manifest, icons, service worker, offline navigation, and exclusion of auth/RPC responses from caches.
 - Native devices, Docker, mixed deployment providers, AI, payments, and unsupported addons are explicitly blocked until their runtime checks exist.
 - Live tests exposed a Next.js public environment replacement failure, login hydration errors, Nuxt session hydration and early form interaction failures, cold dependency optimization failures, and an empty Prisma migration directory. Fixes must pass freshly generated cases; a passing retry alone does not resolve a finding.
 - Framework-specific browser selectors still need validation across the full matrix. A passing TanStack Router case does not certify other frameworks.

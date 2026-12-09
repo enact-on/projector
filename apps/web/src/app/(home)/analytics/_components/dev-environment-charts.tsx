@@ -189,30 +189,13 @@ export function DevToolsSection({ data }: { data: AggregatedAnalyticsData }) {
         />
       ) : null}
 
-      <div
-        className={cn(
-          "grid gap-4",
-          data.examplesDistribution.length > 0 ? "xl:grid-cols-2" : "grid-cols-1",
-        )}
-      >
-        <PreferenceChartCard
-          title="Node versions"
-          description="How many tracked CLI runs reported each Node major version."
-          data={nodeVersionPreferences}
-          colorKey="chart5"
-          layout="vertical"
-        />
-
-        {data.examplesDistribution.length > 0 ? (
-          <PreferenceChartCard
-            title="Examples"
-            description="Selected examples and projects created without an example."
-            data={data.examplesDistribution}
-            colorKey="chart4"
-            layout="vertical"
-          />
-        ) : null}
-      </div>
+      <PreferenceChartCard
+        title="Node versions"
+        description="How many tracked CLI runs reported each Node major version."
+        data={nodeVersionPreferences}
+        colorKey="chart5"
+        layout="vertical"
+      />
 
       {data.addonsDistribution.length > 0 ? (
         <PreferenceChartCard

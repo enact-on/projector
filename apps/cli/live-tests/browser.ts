@@ -29,8 +29,6 @@ export function verificationBlockers(config: ProjectConfig): string[] {
     reasons.push("Clerk test-instance provisioning and verification required");
   if (config.payments !== "none")
     reasons.push("Polar sandbox checkout/webhook verification required");
-  if (config.examples.includes("ai"))
-    reasons.push("AI provider credentials and response verification required");
   const unsupportedAddons = config.addons.filter(
     (a) => !["none", "turborepo", "nx", "vite-plus", "biome", "oxlint", "pwa"].includes(a),
   );
@@ -77,11 +75,7 @@ export async function verifyBrowser(
   if (!webUrl) throw new Blocked("No deployed web URL available for browser verification");
   const context = await browser.newContext();
   const email = `live-${previousStage ?? stage}@example.test`;
-  const persistedTask = `Survives restart ${previousStage ?? stage}`;
   const startsWithSignIn = config.frontend.some((f) => ["svelte", "nuxt", "astro"].includes(f));
-  const taskPlaceholder = config.frontend.some((f) => ["svelte", "astro"].includes(f))
-    ? "New task..."
-    : "Add a new task...";
   const combinedOrigin =
     config.webDeploy === config.serverDeploy && ["vercel", "docker"].includes(config.webDeploy);
   const serverAuthLoader =
@@ -243,61 +237,6 @@ export async function verifyBrowser(
       await database?.user(email);
       if (config.api !== "none")
         await expect(page.getByText(/^(API: )?This is private$/)).toBeVisible();
-    }
-    if (config.examples.includes("todo")) {
-      const todosLoaded = config.frontend.includes("nuxt")
-        ? undefined
-        : page.waitForResponse((response) => /todo[/.]getAll/.test(response.url()));
-      expect((await page.goto(`${webUrl}/todos`))?.status(), "Todo page").toBe(200);
-      if (todosLoaded) expect((await todosLoaded).status(), "Todo list request").toBe(200);
-      if (previousStage) {
-        await expect(
-          page.getByRole("checkbox", { name: persistedTask, exact: true }),
-        ).toBeVisible();
-        await database?.todo(persistedTask, false);
-      }
-      const task = `Persisted task ${stage}`;
-      await page.getByPlaceholder(taskPlaceholder).fill(task);
-      await page.getByRole("button", { name: "Add", exact: true }).click();
-      const todo = page.getByRole("checkbox", { name: task, exact: true });
-      await expect(todo).toBeVisible();
-      await database?.todo(task, false);
-      const [toggle] = await Promise.all([
-        page.waitForResponse(
-          (response) =>
-            response.request().method() === "POST" && /todo[/.]toggle/.test(response.url()),
-        ),
-        todo.click(),
-      ]);
-      expect(toggle.status(), "Todo toggle request").toBe(200);
-      await expect(todo).toBeChecked();
-      await database?.todo(task, true);
-      await page.reload();
-      await expect(todo).toBeChecked();
-      const [deleted] = await Promise.all([
-        page.waitForResponse(
-          (response) =>
-            response.request().method() === "POST" && /todo[/.]delete/.test(response.url()),
-        ),
-        page
-          .getByRole("listitem")
-          .filter({ has: todo })
-          .getByRole("button", { name: "Delete todo" })
-          .click(),
-      ]);
-      expect(deleted.status(), "Todo delete request").toBe(200);
-      await expect(todo).toHaveCount(0);
-      await database?.todo(task, undefined);
-      await page.reload();
-      await expect(todo).toHaveCount(0);
-      if (!previousStage) {
-        await page.getByPlaceholder(taskPlaceholder).fill(persistedTask);
-        await page.getByRole("button", { name: "Add", exact: true }).click();
-        await expect(
-          page.getByRole("checkbox", { name: persistedTask, exact: true }),
-        ).toBeVisible();
-        await database?.todo(persistedTask, false);
-      }
     }
     if (config.auth === "better-auth") {
       const signOut = page

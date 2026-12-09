@@ -17,7 +17,6 @@ import {
   DirectoryConflictSchema,
   EmailDeploySchema,
   EmailRendererSchema,
-  ExamplesSchema,
   FrontendSchema,
   I18nOptionsSchema,
   I18nSchema,
@@ -63,9 +62,6 @@ const McpCreateProjectInputSchema = CreateInputSchema.safeExtend({
     "i18n options: sourceLocale, locales, routing, and translateSkill.",
   ),
   addons: z.array(AddonsSchema).describe("Explicit addon list. Use [] when no addons are needed."),
-  examples: z
-    .array(ExamplesSchema)
-    .describe("Explicit example list. Use [] when no examples are needed."),
   git: z.boolean().describe("Whether to initialize a git repository"),
   packageManager: PackageManagerSchema.describe("Explicit package manager"),
   install: z.boolean().describe("Whether to install dependencies"),
@@ -159,7 +155,6 @@ function getStackGuidance() {
         "emailRenderer",
         "emailDeploy",
         "addons",
-        "examples",
         "git",
         "packageManager",
         "install",
@@ -181,7 +176,6 @@ function getStackGuidance() {
       frontend:
         "frontend is for app surfaces only. Choose explicit app targets such as next, react-router, tanstack-router, native-bare, native-uniwind, or native-unistyles.",
       addons: "addons must be an explicit array. Use [] when no addons are requested.",
-      examples: "examples must be an explicit array. Use [] when no examples are requested.",
       dbSetup:
         "dbSetup is always required. Use 'none' when no managed database provisioning is requested.",
       webDeploy:
@@ -203,7 +197,7 @@ function getStackGuidance() {
     },
     ambiguityRules: [
       "If the user request leaves major stack choices unspecified, stop and resolve them before calling bts_plan_project.",
-      "Do not infer extra app surfaces, addons, examples, or provisioning choices from a template name or styling preference.",
+      "Do not infer extra app surfaces, addons, or provisioning choices from a template name or styling preference.",
       "If the user wants the smallest valid stack, still send the full config with explicit 'none', [] , true, or false values where appropriate.",
       "For MCP execution, scaffold with install=false and let the user or agent run dependency installation separately from a terminal session.",
     ],

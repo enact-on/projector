@@ -80,7 +80,6 @@ _Avoid_: MCP addon
 
 - A **Project Configuration** contains one **Core Stack**
 - A **Project Configuration** may include zero or more **Addons**
-- A **Project Configuration** may include zero or more **Examples**
 - The **Exhaustive Matrix** covers **Core Stack** combinations
 - **Addon Compatibility Coverage** covers addon-specific rules outside the exhaustive matrix
 - **Input Shape** checks validate raw CLI input before project-configuration behavior is evaluated

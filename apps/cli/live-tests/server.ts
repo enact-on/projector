@@ -23,16 +23,12 @@ export async function verifyServer(
     extraHTTPHeaders: Object.fromEntries(headers),
     timeout: 30_000,
   });
-  type Input = { text: string } | { id: number | string; completed?: boolean };
-  const rpc = async (procedure: string, input?: Input, status = 200) => {
-    const mutation = /todo\.(create|toggle|delete)$/.test(procedure);
+  // Queries only: tRPC reads with GET, oRPC posts a null JSON input.
+  const rpc = async (procedure: string, _input?: undefined, status = 200) => {
     const trpc = config.api === "trpc";
     const response = await context.fetch(
       `${deployment.server}/${trpc ? `trpc/${procedure}` : `rpc/${procedure.replaceAll(".", "/")}`}`,
-      {
-        method: trpc && !mutation ? "GET" : "POST",
-        data: trpc ? (mutation ? input : undefined) : { json: input },
-      },
+      trpc ? { method: "GET" } : { method: "POST", data: { json: null } },
     );
     expect(response.status(), procedure).toBe(status);
     if (status !== 200) return undefined;
@@ -65,39 +61,6 @@ export async function verifyServer(
           message: "This is private",
           user: { email },
         });
-    }
-    if (config.examples.includes("todo")) {
-      const persistedTask = `Survives restart ${previousStage ?? stage}`;
-      if (previousStage) {
-        expect(await rpc("todo.getAll")).toContainEqual(
-          expect.objectContaining({ text: persistedTask, completed: false }),
-        );
-        await database?.todo(persistedTask, false);
-      }
-      const text = `Server task ${stage}`;
-      await rpc("todo.create", { text });
-      const todos = z
-        .array(
-          z.object({
-            id: z.union([z.number(), z.string()]),
-            text: z.string(),
-            completed: z.boolean(),
-          }),
-        )
-        .parse(await rpc("todo.getAll"));
-      const todo = todos.find((row) => row.text === text);
-      expect(todo).toBeDefined();
-      await database?.todo(text, false);
-      await rpc("todo.toggle", { id: todo!.id, completed: true });
-      await database?.todo(text, true);
-      expect(await rpc("todo.getAll")).toContainEqual({ ...todo, completed: true });
-      await rpc("todo.delete", { id: todo!.id });
-      await database?.todo(text, undefined);
-      expect(await rpc("todo.getAll")).not.toContainEqual({ ...todo, completed: true });
-      if (!previousStage) {
-        await rpc("todo.create", { text: persistedTask });
-        await database?.todo(persistedTask, false);
-      }
     }
     if (config.auth === "better-auth") {
       expect((await context.post(`${origin}/api/auth/sign-out`, { data: {} })).status()).toBe(200);

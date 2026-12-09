@@ -17,7 +17,6 @@ const baseConfig = {
   auth: "better-auth",
   payments: "none",
   addons: ["turborepo"],
-  examples: ["todo"],
   webDeploy: "none",
   serverDeploy: "none",
   packageManager: "bun",
@@ -40,7 +39,6 @@ describe("Nitro backend", () => {
       database: "none",
       orm: "none",
       auth: "none",
-      examples: ["none"],
     });
 
     expect(files.get("apps/server/nitro.config.ts")).toContain('defaultPreset: "node"');
@@ -86,7 +84,6 @@ describe("Nitro backend", () => {
       api: "trpc",
       auth: "clerk",
       addons: ["varlock"],
-      examples: ["none"],
     });
 
     expect(files.get("apps/server/nitro.config.ts")).toContain('defaultPreset: "bun"');
@@ -104,18 +101,16 @@ describe("Nitro backend", () => {
     expect(apiPackage).toContain('"@clerk/backend"');
   });
 
-  it("generates the native redirect and AI routes when selected", async () => {
+  it("generates the native payment redirect when selected", async () => {
     const files = await generate({
-      projectName: "nitro-native-ai",
+      projectName: "nitro-native-polar",
       frontend: ["tanstack-router", "native-bare"],
       payments: "polar",
-      examples: ["todo", "ai"],
     });
 
     expect(files.get("apps/server/server/routes/polar/success.get.ts")).toContain(
       "Response.redirect(redirectUrl, 302)",
     );
-    expect(files.get("apps/server/server/routes/ai.post.ts")).toContain("await event.req.json()");
   });
 
   it("generates first-class Docker, Prisma, Vercel, and Cloudflare contracts", async () => {
@@ -253,7 +248,6 @@ describe("Nitro backend", () => {
       database,
       orm,
       auth: "none",
-      examples: ["none"],
     });
 
     expect(files.has("apps/server/nitro.config.ts")).toBe(true);
@@ -279,7 +273,6 @@ describe("Nitro backend", () => {
       frontend: [frontend],
       api,
       auth: "none",
-      examples: ["none"],
     });
 
     expect(files.has("apps/server/nitro.config.ts")).toBe(true);

@@ -111,7 +111,6 @@ const stackCategoryLabels = {
   dbSetup: "Database setup",
   emailDeploy: "Email deploy",
   emailRenderer: "Email renderer",
-  examples: "Example",
   git: "Git",
   i18n: "Internationalization",
   install: "Dependency installation",

@@ -28,7 +28,6 @@ function baseConfig(overrides: Partial<ProjectConfig> = {}): ProjectConfig {
     runtime: "bun",
     frontend: ["none"],
     addons: ["turborepo"],
-    examples: [],
     auth: "better-auth",
     payments: "none",
     i18n: "lingui",

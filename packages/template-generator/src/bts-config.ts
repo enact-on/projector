@@ -27,7 +27,6 @@ export function writeBtsConfigToVfs(
     runtime: projectConfig.runtime,
     frontend: projectConfig.frontend,
     addons: projectConfig.addons,
-    examples: projectConfig.examples,
     auth: projectConfig.auth,
     payments: projectConfig.payments,
     emailRenderer: projectConfig.emailRenderer,

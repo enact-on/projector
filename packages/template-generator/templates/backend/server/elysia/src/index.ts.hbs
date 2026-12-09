@@ -9,11 +9,6 @@ import { node } from "@elysiajs/node";
 {{/if}}
 import { Elysia } from "elysia";
 import { cors } from "@elysiajs/cors";
-{{#if (includes examples "ai")}}
-import { google } from "@ai-sdk/google";
-import { convertToModelMessages, createUIMessageStreamResponse, streamText, toUIMessageStream, type UIMessage, wrapLanguageModel } from "ai";
-import { devToolsMiddleware } from "@ai-sdk/devtools";
-{{/if}}
 {{#if (eq api "trpc")}}
 import { createContext } from "@{{projectName}}/api/context";
 import { appRouter } from "@{{projectName}}/api/routers/index";
@@ -57,27 +52,6 @@ const apiHandler = new OpenAPIHandler(appRouter, {
 });
 {{/if}}
 
-{{#if (includes examples "ai")}}
-const MAX_AI_MESSAGES = 50;
-const MAX_AI_REQUEST_CHARS = 64_000;
-
-/** The chat's UI messages, or `undefined` for a malformed or oversized request. */
-function readAiMessages(body: unknown): UIMessage[] | undefined {
-	const messages = (body as { messages?: unknown } | null | undefined)?.messages;
-	if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_AI_MESSAGES) {
-		return undefined;
-	}
-	if (JSON.stringify(messages).length > MAX_AI_REQUEST_CHARS) return undefined;
-	return messages as UIMessage[];
-}
-
-/** DevTools writes every prompt and response to disk, so it only wraps the model in development. */
-const aiModel =
-	process.env.NODE_ENV === "production"
-		? google("gemini-2.5-flash")
-		: wrapLanguageModel({ model: google("gemini-2.5-flash"), middleware: devToolsMiddleware() });
-
-{{/if}}
 const port = {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}};
 
 const app = {{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}Sentry.withElysia({{/if}}{{#if (eq runtime "node")}}new Elysia({ adapter: node() }){{else}}new Elysia(){{/if}}{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}){{/if}}
@@ -196,20 +170,6 @@ const app = {{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "i
 			createContext: () => createContext({ context }),
 		});
 		return res;
-	})
-{{/if}}
-{{#if (includes examples "ai")}}
-	.post("{{apiPrefix webDeploy serverDeploy}}/ai", async (context) => {
-		const messages = readAiMessages(await context.request.json().catch(() => undefined));
-		if (!messages) return Response.json({ error: "Invalid chat request" }, { status: 400 });
-		const result = streamText({
-			model: aiModel,
-			messages: await convertToModelMessages(messages),
-		});
-
-		return createUIMessageStreamResponse({
-			stream: toUIMessageStream({ stream: result.stream }),
-		});
 	})
 {{/if}}
 	.get("/", () => "OK");

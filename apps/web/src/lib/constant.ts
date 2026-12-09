@@ -1135,24 +1135,6 @@ export const TECH_OPTIONS: TechOptions = {
       default: true,
     },
   ],
-  examples: [
-    {
-      id: "todo",
-      name: "Todo Example",
-      description: "Simple todo application",
-      icon: "",
-      color: "from-indigo-500 to-indigo-700",
-      default: false,
-    },
-    {
-      id: "ai",
-      name: "AI Example",
-      description: "AI integration example using AI SDK",
-      icon: "",
-      color: "from-purple-500 to-purple-700",
-      default: false,
-    },
-  ],
   git: [
     {
       id: "true",
@@ -1246,7 +1228,6 @@ export const PRESET_TEMPLATES: {
       i18n: "none",
       packageManager: "bun",
       addons: ["turborepo"],
-      examples: ["todo"],
       git: "true",
       install: "true",
       api: "orpc",
@@ -1280,7 +1261,6 @@ export const PRESET_TEMPLATES: {
       i18n: "none",
       packageManager: "bun",
       addons: ["turborepo"],
-      examples: ["todo"],
       git: "true",
       install: "true",
       api: "trpc",
@@ -1314,7 +1294,6 @@ export const PRESET_TEMPLATES: {
       i18n: "none",
       packageManager: "bun",
       addons: ["biome", "turborepo"],
-      examples: ["none"],
       git: "true",
       install: "true",
       api: "trpc",
@@ -1348,7 +1327,6 @@ export const PRESET_TEMPLATES: {
       i18n: "none",
       packageManager: "bun",
       addons: ["none"],
-      examples: ["none"],
       git: "true",
       install: "true",
       api: "none",
@@ -1380,7 +1358,6 @@ export const DEFAULT_STACK: StackState = {
   i18n: "none",
   packageManager: "bun",
   addons: ["turborepo"],
-  examples: ["none"],
   git: "true",
   install: "true",
   api: "trpc",
@@ -1410,7 +1387,7 @@ export const isStackDefault = <K extends keyof StackState>(
     if (key === "dbSetup" && value === "none") return true;
   }
 
-  if (key === "webFrontend" || key === "nativeFrontend" || key === "addons" || key === "examples") {
+  if (key === "webFrontend" || key === "nativeFrontend" || key === "addons") {
     if (Array.isArray(defaultValue) && Array.isArray(value)) {
       const sortedDefault = [...defaultValue].sort();
       const sortedValue = [...value].sort();

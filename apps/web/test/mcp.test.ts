@@ -27,7 +27,6 @@ const baseStack = {
   auth: "better-auth",
   payments: "none",
   addons: ["turborepo"],
-  examples: [],
   git: true,
   packageManager: "bun",
   install: true,

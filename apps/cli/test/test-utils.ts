@@ -26,7 +26,6 @@ const defaultStack = {
   auth: "none",
   payments: "none",
   addons: ["none"],
-  examples: ["none"],
   dbSetup: "none",
   webDeploy: "none",
   serverDeploy: "none",

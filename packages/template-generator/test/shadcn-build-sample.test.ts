@@ -24,7 +24,6 @@ const BUILD_SAMPLE_CONFIG: ProjectConfig = {
   runtime: "none",
   frontend: ["next"],
   addons: [],
-  examples: [],
   auth: "none",
   payments: "none",
   git: false,

@@ -30,7 +30,6 @@ const baseConfig = {
   api: "trpc",
   auth: "better-auth",
   payments: "none",
-  examples: ["none"],
   dbSetup: "none",
   webDeploy: "none",
   serverDeploy: "none",
@@ -186,4 +185,69 @@ describe("Better Auth plugin addons", () => {
       await generateError({ frontend: ["svelte"], api: "orpc", addons: ["auth-two-factor"] }),
     ).toBeDefined();
   });
+});
+
+describe("API role and tenant guards", () => {
+  const apiIndex = (files: Map<string, string>) => files.get("packages/api/src/index.ts") ?? "";
+  const apiDependencies = (files: Map<string, string>) =>
+    Object.keys(JSON.parse(files.get("packages/api/package.json") ?? "{}").dependencies ?? {});
+
+  it.each(["trpc", "orpc"] as const)(
+    "adds orgProcedure and adminProcedure with routes that use them (%s)",
+    async (api) => {
+      const files = await generate({ api, addons: ["auth-organization", "auth-admin"] });
+
+      const index = apiIndex(files);
+      expect(index).toContain("export const orgProcedure");
+      expect(index).toContain("export const adminProcedure");
+      // Membership comes from the database on every call, not from the session alone.
+      expect(index).toContain("findMembership(");
+
+      const router = files.get("packages/api/src/routers/index.ts") ?? "";
+      expect(router).toContain("activeOrganization: orgProcedure");
+      expect(router).toContain("adminData: adminProcedure");
+
+      const access = files.get("packages/api/src/access.ts") ?? "";
+      expect(access).toContain("export function hasRole");
+      expect(access).toContain("export async function findMembership");
+    },
+  );
+
+  it("adds only the admin guard without organizations", async () => {
+    const files = await generate({ addons: ["auth-admin"] });
+
+    expect(apiIndex(files)).toContain("export const adminProcedure");
+    expect(apiIndex(files)).not.toContain("orgProcedure");
+    expect(files.get("packages/api/src/access.ts") ?? "").not.toContain("findMembership");
+    expect(apiDependencies(files)).not.toContain("drizzle-orm");
+  });
+
+  it("adds only the tenant guard without the admin plugin", async () => {
+    const files = await generate({ addons: ["auth-organization"] });
+
+    expect(apiIndex(files)).toContain("export const orgProcedure");
+    expect(apiIndex(files)).not.toContain("adminProcedure");
+    expect(files.get("packages/api/src/routers/index.ts") ?? "").not.toContain("adminData");
+  });
+
+  it("leaves the API without guards when neither addon is selected", async () => {
+    const files = await generate({ addons: ["auth-two-factor"] });
+
+    expect(apiIndex(files)).not.toMatch(/orgProcedure|adminProcedure/);
+    expect(files.has("packages/api/src/access.ts")).toBe(false);
+  });
+
+  it.each([
+    { database: "sqlite", orm: "drizzle", dependency: "drizzle-orm", query: "db/schema/auth" },
+    { database: "postgres", orm: "prisma", dependency: "@prisma/client", query: "db.member" },
+    { database: "mongodb", orm: "mongoose", dependency: "mongoose", query: "ObjectId" },
+  ] as const)(
+    "reads membership through $orm and depends on it",
+    async ({ database, orm, dependency, query }) => {
+      const files = await generate({ database, orm, addons: ["auth-organization"] });
+
+      expect(files.get("packages/api/src/access.ts") ?? "").toContain(query);
+      expect(apiDependencies(files)).toContain(dependency);
+    },
+  );
 });

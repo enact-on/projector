@@ -107,7 +107,6 @@ function createEmptyResult(
       runtime: "none",
       frontend: [],
       addons: [],
-      examples: [],
       auth: "none",
       payments: "none",
       emailRenderer: "none",

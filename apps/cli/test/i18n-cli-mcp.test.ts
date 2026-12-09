@@ -46,7 +46,6 @@ function getExplicitCreateInput(projectPath: string) {
     auth: "none" as const,
     payments: "none" as const,
     addons: [] as const,
-    examples: [] as const,
     git: false,
     packageManager: "bun" as const,
     install: false,

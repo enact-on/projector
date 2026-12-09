@@ -50,7 +50,6 @@ export function generateReproducibleCommand(config: ProjectConfig): string {
   const flags: string[] = [];
   const frontend = normalizeMultiValues(config.frontend);
   const addons = normalizeMultiValues(config.addons);
-  const examples = normalizeMultiValues(config.examples);
 
   if (config.extraApps !== undefined && config.extraApps.length > 0) {
     flags.push(`--apps ${appsFlagValues(config).join(" ")}`);
@@ -89,7 +88,6 @@ export function generateReproducibleCommand(config: ProjectConfig): string {
   }
 
   flags.push(formatMultiFlag("--addons", addons));
-  flags.push(formatMultiFlag("--examples", examples));
 
   const shadcn = config.shadcn;
   if (shadcn) {

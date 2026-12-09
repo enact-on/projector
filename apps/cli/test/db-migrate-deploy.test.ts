@@ -12,7 +12,6 @@ async function generate(orm: "drizzle" | "prisma") {
     install: false,
     git: false,
     payments: "none",
-    examples: ["none"],
     addons: ["turborepo"],
     frontend: ["tanstack-router"],
     backend: "hono",

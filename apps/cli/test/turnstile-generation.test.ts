@@ -11,7 +11,6 @@ const baseConfig = {
   install: false,
   git: false,
   payments: "none",
-  examples: ["none"],
   addons: ["turnstile"],
   auth: "better-auth",
 } satisfies Partial<CreateOptions>;

@@ -1,6 +1,3 @@
-{{#if (includes examples "ai")}}
-import "@/polyfills";
-{{/if}}
 {{#if (and (eq auth "clerk") (ne api "none") (ne backend "convex"))}}
 import { useEffect } from "react";
 import { setClerkAuthTokenGetter } from "@/utils/clerk-auth";

@@ -249,7 +249,6 @@ export function getConfigSections(config: Partial<ProjectConfig>): ConfigDisplay
       ["Email renderer", config.emailRenderer],
       ["Addons", config.addons],
       ...getI18nEntries(config),
-      ["Examples", config.examples],
       ["shadcn", config.shadcn ? formatShadcn(config.shadcn) : undefined, "raw"],
     ]),
     section("Delivery", [

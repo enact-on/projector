@@ -14,7 +14,6 @@ function createProjectConfig(overrides: Partial<ProjectConfig> = {}): ProjectCon
     runtime: "bun",
     frontend: ["tanstack-router"],
     addons: ["skills"],
-    examples: [],
     auth: "none",
     payments: "none",
     emailRenderer: "none",

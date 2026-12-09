@@ -8,7 +8,6 @@ import type {
   ServerComputeSchema,
   FrontendSchema,
   AddonsSchema,
-  ExamplesSchema,
   PackageManagerSchema,
   DatabaseSetupSchema,
   APISchema,
@@ -47,7 +46,6 @@ export type Runtime = z.infer<typeof RuntimeSchema>;
 export type ServerCompute = z.infer<typeof ServerComputeSchema>;
 export type Frontend = z.infer<typeof FrontendSchema>;
 export type Addons = z.infer<typeof AddonsSchema>;
-export type Examples = z.infer<typeof ExamplesSchema>;
 export type PackageManager = z.infer<typeof PackageManagerSchema>;
 export type DatabaseSetup = z.infer<typeof DatabaseSetupSchema>;
 export type API = z.infer<typeof APISchema>;

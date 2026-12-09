@@ -16,7 +16,6 @@ const baseConfig = {
   runtime: "bun",
   frontend: ["next"],
   addons: [],
-  examples: [],
   auth: "none",
   payments: "none",
   emailRenderer: "none",

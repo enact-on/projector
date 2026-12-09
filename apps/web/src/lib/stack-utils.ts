@@ -25,7 +25,6 @@ const CATEGORY_ORDER: Array<keyof typeof TECH_OPTIONS> = [
   "packageManager",
   "addons",
   "i18n",
-  "examples",
   "git",
   "install",
   "portless",
@@ -185,7 +184,6 @@ export function generateStackCommand(stack: StackState) {
             .join(" ") || "none"
         : "none"
     }`,
-    `--examples ${stack.examples.join(" ") || "none"}`,
   ];
 
   const shadcn = getShadcnConfig(stack);

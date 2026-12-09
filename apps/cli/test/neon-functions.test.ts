@@ -20,7 +20,6 @@ const baseConfig = {
   api: "orpc",
   frontend: ["none"],
   addons: ["none"],
-  examples: ["none"],
   dbSetup: "neon",
   install: false,
   git: false,

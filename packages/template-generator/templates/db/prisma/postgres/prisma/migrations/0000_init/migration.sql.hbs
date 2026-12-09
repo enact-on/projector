@@ -190,17 +190,6 @@ CREATE TABLE "rateLimit" (
 );
 
 {{/if}}
-{{#if (includes examples "todo")}}
--- CreateTable
-CREATE TABLE "todo" (
-    "id" SERIAL NOT NULL,
-    "text" TEXT NOT NULL,
-    "completed" BOOLEAN NOT NULL DEFAULT false,
-
-    CONSTRAINT "todo_pkey" PRIMARY KEY ("id")
-);
-
-{{/if}}
 {{#if (eq auth "better-auth")}}
 -- CreateIndex
 CREATE UNIQUE INDEX "user_email_key" ON "user"("email");

@@ -18,11 +18,6 @@ import * as Sentry from "{{#if (eq runtime "bun")}}@sentry/bun{{else}}@sentry/no
 {{/if}}
 import cors from "cors";
 import express from "express";
-{{#if (includes examples "ai")}}
-import { pipeUIMessageStreamToResponse, streamText, toUIMessageStream, type UIMessage, convertToModelMessages, wrapLanguageModel } from "ai";
-import { google } from "@ai-sdk/google";
-import { devToolsMiddleware } from "@ai-sdk/devtools";
-{{/if}}
 {{#if (eq auth "better-auth")}}
 import { auth } from "@{{projectName}}/auth";
 import { toNodeHandler{{#if (eq payments "commet")}}, fromNodeHeaders{{/if}} } from "better-auth/node";
@@ -157,43 +152,6 @@ app.post("/api/payments/commet/checkout", async (req, res) => {
 		return;
 	}
 	res.json({ url });
-});
-{{/if}}
-
-{{#if (includes examples "ai")}}
-const MAX_AI_MESSAGES = 50;
-const MAX_AI_REQUEST_CHARS = 64_000;
-
-/** The chat's UI messages, or `undefined` for a malformed or oversized request. */
-function readAiMessages(body: unknown): UIMessage[] | undefined {
-	const messages = (body as { messages?: unknown } | null | undefined)?.messages;
-	if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_AI_MESSAGES) {
-		return undefined;
-	}
-	if (JSON.stringify(messages).length > MAX_AI_REQUEST_CHARS) return undefined;
-	return messages as UIMessage[];
-}
-
-/** DevTools writes every prompt and response to disk, so it only wraps the model in development. */
-const aiModel =
-	process.env.NODE_ENV === "production"
-		? google("gemini-2.5-flash")
-		: wrapLanguageModel({ model: google("gemini-2.5-flash"), middleware: devToolsMiddleware() });
-
-app.post("{{apiPrefix webDeploy serverDeploy}}/ai", async (req, res) => {
-	const messages = readAiMessages(req.body);
-	if (!messages) {
-		res.status(400).json({ error: "Invalid chat request" });
-		return;
-	}
-	const result = streamText({
-		model: aiModel,
-		messages: await convertToModelMessages(messages),
-	});
-	pipeUIMessageStreamToResponse({
-		response: res,
-		stream: toUIMessageStream({ stream: result.stream }),
-	});
 });
 {{/if}}
 

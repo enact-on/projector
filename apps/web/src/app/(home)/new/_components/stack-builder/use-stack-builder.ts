@@ -9,7 +9,7 @@ import {
   type StackState,
   TECH_OPTIONS,
 } from "@/lib/constant";
-import { sanitizeAddons, sanitizeExamples } from "@/lib/sanitize-stack-addons";
+import { sanitizeAddons } from "@/lib/sanitize-stack-addons";
 import { applyStackUpdate, resolveStackCompatibility } from "@/lib/stack-compatibility";
 import { StackStateSchema, StackUpdateSchema } from "@/lib/stack-schema";
 import { useStackState } from "@/lib/stack-url-state.client";
@@ -57,7 +57,7 @@ export function getSelectedTechRemovalUpdate(
   const value = effectiveStack[categoryKey];
   const options = TECH_OPTIONS[category] || [];
   const hasNoneOption = options.some((option) => option.id === "none");
-  const forceNoneFallback = category === "addons" || category === "examples";
+  const forceNoneFallback = category === "addons";
 
   if (Array.isArray(value)) {
     const next = value.filter((id) => id !== techId);
@@ -96,10 +96,6 @@ export function getTechSelectionUpdate(
     };
   if (choice.addons)
     return { addons: sanitizeAddons(toggleMulti(effectiveStack.addons, choice.addons[0])).sort() };
-  if (choice.examples)
-    return {
-      examples: sanitizeExamples(toggleMulti(effectiveStack.examples, choice.examples[0])).sort(),
-    };
   if (choice.i18n) {
     return choice.i18n === "none"
       ? { i18n: "none", i18nOptions: undefined }
@@ -257,7 +253,7 @@ export function useStackBuilder() {
   function getRandomStack() {
     const entries = CATEGORY_LIST.map((category) => {
       const options = TECH_OPTIONS[category];
-      if (category === "addons" || category === "examples") {
+      if (category === "addons") {
         const count = Math.floor(Math.random() * Math.min(options.length, 4));
         const ids = [...options]
           .filter(({ id }) => id !== "none")

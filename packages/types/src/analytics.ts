@@ -7,10 +7,8 @@ import {
   BackendSchema,
   DatabaseSchema,
   DatabaseSetupSchema,
-  EXAMPLES_VALUES,
   EmailDeploySchema,
   EmailRendererSchema,
-  ExamplesSchema,
   FRONTEND_VALUES,
   FrontendSchema,
   I18N_VALUES,
@@ -100,13 +98,6 @@ const AnalyticsAddonListSchema = z
   .refine(hasNoMixedNone)
   .transform(normalizeAnalyticsSelection);
 
-const AnalyticsExampleListSchema = z
-  .array(ExamplesSchema)
-  .max(EXAMPLES_VALUES.length)
-  .refine(hasUniqueValues)
-  .refine(hasNoMixedNone)
-  .transform(normalizeAnalyticsSelection);
-
 export function normalizeAnalyticsCLIVersion(version: string): string {
   const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version);
   if (!match) return "other";
@@ -149,7 +140,6 @@ export const AnalyticsEventSchema = z.object({
   runtime: RuntimeSchema.optional(),
   frontend: AnalyticsFrontendListSchema.optional(),
   addons: AnalyticsAddonListSchema.optional(),
-  examples: AnalyticsExampleListSchema.optional(),
   auth: AuthSchema.optional(),
   payments: PaymentsSchema.optional(),
   emailRenderer: EmailRendererSchema.optional(),

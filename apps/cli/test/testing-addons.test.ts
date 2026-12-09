@@ -16,7 +16,6 @@ const baseConfig = {
   install: false,
   git: false,
   payments: "none",
-  examples: ["none"],
   auth: "better-auth",
   backend: "hono",
   runtime: "bun",

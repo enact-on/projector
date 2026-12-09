@@ -17,7 +17,6 @@ const BASE_CONFIG = {
   runtime: "node",
   frontend: ["next"],
   addons: ["biome"],
-  examples: ["none"],
   auth: "better-auth",
   payments: "none",
   git: true,
@@ -85,14 +84,14 @@ describe("reproducible command shadcn flags", () => {
     expect(command.split(" ")).toContain("--shadcn-pointer");
   });
 
-  test("places shadcn flags after addon/example flags and before trailing setup flags", () => {
+  test("places shadcn flags after addon flags and before trailing setup flags", () => {
     const command = generateReproducibleCommand(buildProjectConfig(FULL_SHADCN));
-    const examplesIndex = command.indexOf("--examples");
+    const addonsIndex = command.indexOf("--addons");
     const shadcnIndex = command.indexOf("--shadcn-preset");
     const dbSetupIndex = command.indexOf("--db-setup");
 
-    expect(examplesIndex).toBeGreaterThanOrEqual(0);
-    expect(shadcnIndex).toBeGreaterThan(examplesIndex);
+    expect(addonsIndex).toBeGreaterThanOrEqual(0);
+    expect(shadcnIndex).toBeGreaterThan(addonsIndex);
     expect(shadcnIndex).toBeLessThan(dbSetupIndex);
   });
 

@@ -131,7 +131,6 @@ function buildFromPrecomputed(
   const packageManagerDistribution = recordToDistribution(stats.packageManager);
   const platformDistribution = recordToDistribution(stats.platform);
   const addonsDistribution = recordToDistribution(stats.addons);
-  const examplesDistribution = recordToDistribution(stats.examples);
   const dbSetupDistribution = recordToDistribution(stats.dbSetup);
   const webDeployDistribution = recordToDistribution(stats.webDeploy);
   const serverDeployDistribution = recordToDistribution(stats.serverDeploy);
@@ -219,7 +218,6 @@ function buildFromPrecomputed(
     authDistribution: withShare(authDistribution, totalProjects),
     runtimeDistribution: withShare(runtimeDistribution, totalProjects),
     addonsDistribution: withShare(addonsDistribution, totalProjects),
-    examplesDistribution: withShare(examplesDistribution, totalProjects),
     gitDistribution: withShare(gitDistribution, totalProjects),
     installDistribution: withShare(installDistribution, totalProjects),
     webDeployDistribution: withShare(webDeployDistribution, totalProjects),
@@ -275,7 +273,6 @@ const emptyData: AggregatedAnalyticsData = {
   authDistribution: [],
   runtimeDistribution: [],
   addonsDistribution: [],
-  examplesDistribution: [],
   gitDistribution: [],
   installDistribution: [],
   webDeployDistribution: [],

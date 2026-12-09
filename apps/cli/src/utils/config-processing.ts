@@ -182,10 +182,6 @@ export function processFlags(options: ShadcnFlaggedInput, projectName?: string) 
     config.addons = processArrayOption(options.addons);
   }
 
-  if (options.examples && options.examples.length > 0) {
-    config.examples = processArrayOption(options.examples);
-  }
-
   return config;
 }
 
@@ -217,9 +213,6 @@ export function validateArrayOptions(options: CLIInput): Result<void, Validation
 
   const addonsResult = validateNoneExclusivity(options.addons, "addons");
   if (addonsResult.isErr()) return addonsResult;
-
-  const examplesResult = validateNoneExclusivity(options.examples, "examples");
-  if (examplesResult.isErr()) return examplesResult;
 
   return Result.ok(undefined);
 }

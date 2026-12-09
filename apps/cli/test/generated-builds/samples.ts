@@ -13,6 +13,11 @@ export type SampleCheck =
   | "auth-generate"
   /** Boot TanStack Start and exercise sign-up, sessions and protected routes. */
   | "start-auth-runtime"
+  /**
+   * Boot the app and check the generated `orgProcedure` and `adminProcedure`: tenant isolation,
+   * member roles, admin-only access, and that removed members lose access from every session.
+   */
+  | "tenancy-runtime"
   /** Boot Nuxt and check server-rendered sessions and private oRPC calls. */
   | "nuxt-auth-runtime"
   /** Boot the built Astro site and check its pages and assets. */
@@ -75,7 +80,6 @@ const buildSamples: BuildSample[] = [
           auth: "better-auth",
           payments: "none",
           addons: [],
-          examples: [],
           webDeploy,
           serverDeploy: "vercel",
         },
@@ -96,7 +100,6 @@ const buildSamples: BuildSample[] = [
           auth: "none",
           payments: "none",
           addons: ["biome", "turborepo"],
-          examples: [],
         },
       }) satisfies BuildSample,
   ),
@@ -115,7 +118,6 @@ const buildSamples: BuildSample[] = [
           auth: "better-auth",
           payments: "none",
           addons: [],
-          examples: ["todo"],
           webDeploy,
           dbSetup: webDeploy === "cloudflare" ? "d1" : "none",
         },
@@ -134,7 +136,6 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "none",
       addons: ["evlog"],
-      examples: ["todo"],
     },
   },
   {
@@ -151,7 +152,6 @@ const buildSamples: BuildSample[] = [
       auth: "none",
       payments: "none",
       addons: [],
-      examples: ["todo"],
       webDeploy: "cloudflare",
     },
   },
@@ -187,7 +187,6 @@ const buildSamples: BuildSample[] = [
           auth: "none",
           payments: "none",
           addons: "addons" in sample ? sample.addons : [],
-          examples: [],
           webDeploy: "webDeploy" in sample ? sample.webDeploy : "none",
         },
       }) satisfies BuildSample,
@@ -206,7 +205,6 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "polar",
       addons: [],
-      examples: [],
       webDeploy: "docker",
       serverDeploy: "docker",
     },
@@ -225,7 +223,6 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "polar",
       addons: [],
-      examples: [],
     },
   },
   ...(["native-bare", "native-uniwind", "native-unistyles"] as const).map(
@@ -243,7 +240,6 @@ const buildSamples: BuildSample[] = [
           auth: "better-auth",
           payments: "polar",
           addons: [],
-          examples: ["todo"],
         },
       }) satisfies BuildSample,
   ),
@@ -262,7 +258,6 @@ const buildSamples: BuildSample[] = [
           auth: "better-auth",
           payments: "polar",
           addons: [],
-          examples: ["todo"],
         },
       }) satisfies BuildSample,
   ),
@@ -279,7 +274,6 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "polar",
       addons: ["none"],
-      examples: ["todo"],
     },
   },
   ...(
@@ -303,13 +297,12 @@ const buildSamples: BuildSample[] = [
           auth: "better-auth",
           payments: "polar",
           addons: ["none"],
-          examples: [],
           webDeploy,
         },
       }) satisfies BuildSample,
   ),
   {
-    name: "expo-orpc-auth-todo",
+    name: "expo-orpc-auth",
     config: {
       ...baseConfig,
       frontend: ["native-bare"],
@@ -321,11 +314,46 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "none",
       addons: ["none"],
-      examples: ["todo"],
     },
   },
+  ...(
+    [
+      // Docker builds Start into a Node server (.output) that the check boots.
+      {
+        name: "tanstack-start-self-orpc-tenancy",
+        frontend: "tanstack-start",
+        backend: "self",
+        webDeploy: "docker",
+      },
+      {
+        name: "hono-trpc-tenancy",
+        frontend: "tanstack-router",
+        backend: "hono",
+        webDeploy: "none",
+      },
+    ] as const
+  ).map(
+    ({ name, frontend, backend, webDeploy }) =>
+      ({
+        name,
+        checks: ["tenancy-runtime"],
+        config: {
+          ...baseConfig,
+          frontend: [frontend],
+          backend,
+          runtime: backend === "self" ? "none" : "bun",
+          database: "sqlite",
+          orm: "drizzle",
+          api: backend === "self" ? "orpc" : "trpc",
+          auth: "better-auth",
+          payments: "none",
+          addons: ["turborepo", "auth-organization", "auth-admin"],
+          webDeploy,
+        },
+      }) satisfies BuildSample,
+  ),
   {
-    name: "tanstack-start-self-auth-todo",
+    name: "tanstack-start-self-auth",
     checks: ["auth-generate", "start-auth-runtime"],
     config: {
       ...baseConfig,
@@ -338,7 +366,6 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "none",
       addons: ["none"],
-      examples: ["todo"],
       webDeploy: "docker",
     },
   },
@@ -355,7 +382,6 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "none",
       addons: ["evlog"],
-      examples: ["todo"],
       webDeploy: "docker",
     },
   },
@@ -373,7 +399,6 @@ const buildSamples: BuildSample[] = [
       auth: "none",
       payments: "none",
       addons: ["axiom"],
-      examples: [],
     },
   },
   ...(["nuxt", "tanstack-start"] as const).map(
@@ -392,7 +417,6 @@ const buildSamples: BuildSample[] = [
           auth: "none",
           payments: "none",
           addons: ["axiom", "vite-plus"],
-          examples: [],
           webDeploy: "docker",
         },
       }) satisfies BuildSample,
@@ -412,7 +436,6 @@ const buildSamples: BuildSample[] = [
           auth: "none",
           payments: "none",
           addons: ["pwa"],
-          examples: [],
         },
       }) satisfies BuildSample,
   ),
@@ -431,14 +454,13 @@ const buildSamples: BuildSample[] = [
           auth: "none",
           payments: "none",
           addons: ["none"],
-          examples: [],
         },
       }) satisfies BuildSample,
   ),
   ...(["svelte", "nuxt", "next", "native-bare", "native-uniwind", "native-unistyles"] as const).map(
     (frontend) =>
       ({
-        name: `${frontend}-auth-todo-ai`,
+        name: `${frontend}-auth`,
         checks: frontend === "nuxt" ? ["nuxt-auth-runtime"] : [],
         config: {
           ...baseConfig,
@@ -451,12 +473,11 @@ const buildSamples: BuildSample[] = [
           auth: "better-auth",
           payments: "none",
           addons: ["turborepo"],
-          examples: ["todo", "ai"],
         },
       }) satisfies BuildSample,
   ),
   {
-    name: "react-convex-ai",
+    name: "react-convex-auth",
     config: {
       ...baseConfig,
       frontend: ["tanstack-router"],
@@ -468,12 +489,11 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "none",
       addons: ["turborepo"],
-      examples: ["ai"],
     },
   },
 
   {
-    name: "hono-trpc-drizzle-todo",
+    name: "hono-trpc-drizzle",
     packageManagers: ["bun", "npm", "pnpm"],
     config: {
       ...baseConfig,
@@ -486,7 +506,6 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "none",
       addons: ["turborepo"],
-      examples: ["todo"],
     },
   },
   {
@@ -512,7 +531,6 @@ const buildSamples: BuildSample[] = [
         "husky",
         "commitlint",
       ],
-      examples: ["todo"],
     },
   },
   {
@@ -529,7 +547,6 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "none",
       addons: ["turborepo", "boundaries"],
-      examples: [],
     },
   },
   {
@@ -548,7 +565,6 @@ const buildSamples: BuildSample[] = [
       api: "orpc",
       payments: "none",
       addons: [],
-      examples: [],
     },
   },
   {
@@ -567,7 +583,6 @@ const buildSamples: BuildSample[] = [
       api: "orpc",
       payments: "none",
       addons: [],
-      examples: [],
     },
   },
   {
@@ -586,7 +601,6 @@ const buildSamples: BuildSample[] = [
       api: "orpc",
       payments: "none",
       addons: [],
-      examples: [],
     },
   },
   ...(["trpc", "orpc"] as const).map(
@@ -604,7 +618,6 @@ const buildSamples: BuildSample[] = [
           auth: "better-auth",
           payments: "none",
           addons: [],
-          examples: ["todo"],
           webDeploy: api === "trpc" ? "docker" : "none",
           serverDeploy: api === "trpc" ? "docker" : "none",
         },
@@ -623,7 +636,6 @@ const buildSamples: BuildSample[] = [
       auth: "none",
       payments: "none",
       addons: ["turborepo"],
-      examples: [],
     },
   },
   {
@@ -640,11 +652,10 @@ const buildSamples: BuildSample[] = [
       auth: "none",
       payments: "none",
       addons: ["none"],
-      examples: [],
     },
   },
   {
-    name: "solid-v2-hono-bun-auth-todo",
+    name: "solid-v2-hono-bun-auth",
     config: {
       ...baseConfig,
       frontend: ["solid"],
@@ -656,7 +667,6 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "none",
       addons: ["turborepo"],
-      examples: ["todo"],
     },
   },
   {
@@ -672,7 +682,6 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "none",
       addons: ["turborepo"],
-      examples: [],
     },
   },
   {
@@ -688,7 +697,6 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "polar",
       addons: ["turborepo"],
-      examples: [],
     },
   },
   {
@@ -704,7 +712,6 @@ const buildSamples: BuildSample[] = [
       auth: "none",
       payments: "none",
       addons: ["turborepo"],
-      examples: [],
     },
   },
   {
@@ -720,7 +727,6 @@ const buildSamples: BuildSample[] = [
       auth: "none",
       payments: "none",
       addons: ["turborepo"],
-      examples: [],
       serverDeploy: "cloudflare",
     },
   },
@@ -738,11 +744,10 @@ const buildSamples: BuildSample[] = [
       auth: "none",
       payments: "none",
       addons: ["turborepo"],
-      examples: [],
     },
   },
   {
-    name: "solid-v2-self-orpc-auth-todo",
+    name: "solid-v2-self-orpc-auth",
     checks: ["solid-runtime"],
     config: {
       ...baseConfig,
@@ -755,7 +760,6 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "none",
       addons: ["turborepo"],
-      examples: ["todo"],
     },
   },
   {
@@ -771,7 +775,6 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "none",
       addons: ["turborepo"],
-      examples: ["todo"],
       dbSetup: "d1",
       webDeploy: "cloudflare",
     },
@@ -790,7 +793,6 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "none",
       addons: ["turborepo"],
-      examples: [],
       webDeploy: "docker",
     },
   },
@@ -808,7 +810,6 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "polar",
       addons: ["turborepo"],
-      examples: [],
       webDeploy: "vercel",
     },
   },
@@ -825,7 +826,6 @@ const buildSamples: BuildSample[] = [
       auth: "none",
       payments: "none",
       addons: ["none"],
-      examples: [],
       webDeploy: "prisma",
     },
   },
@@ -842,7 +842,6 @@ const buildSamples: BuildSample[] = [
       auth: "none",
       payments: "none",
       addons: ["pwa"],
-      examples: [],
     },
   },
   {
@@ -858,7 +857,6 @@ const buildSamples: BuildSample[] = [
       auth: "none",
       payments: "none",
       addons: ["vite-plus"],
-      examples: [],
     },
   },
   {
@@ -874,7 +872,6 @@ const buildSamples: BuildSample[] = [
       auth: "clerk",
       payments: "none",
       addons: ["turborepo"],
-      examples: [],
     },
   },
   {
@@ -891,7 +888,6 @@ const buildSamples: BuildSample[] = [
       auth: "none",
       payments: "none",
       addons: ["none"],
-      examples: [],
       webDeploy: "prisma",
     },
   },
@@ -909,7 +905,6 @@ const buildSamples: BuildSample[] = [
       auth: "none",
       payments: "none",
       addons: ["none"],
-      examples: [],
       webDeploy: "prisma",
     },
   },
@@ -926,7 +921,6 @@ const buildSamples: BuildSample[] = [
       auth: "clerk",
       payments: "none",
       addons: ["turborepo"],
-      examples: [],
     },
   },
   {
@@ -942,7 +936,6 @@ const buildSamples: BuildSample[] = [
       auth: "clerk",
       payments: "none",
       addons: [],
-      examples: [],
     },
   },
   {
@@ -958,7 +951,6 @@ const buildSamples: BuildSample[] = [
       auth: "clerk",
       payments: "none",
       addons: [],
-      examples: [],
     },
   },
   {
@@ -974,7 +966,6 @@ const buildSamples: BuildSample[] = [
       auth: "clerk",
       payments: "none",
       addons: ["turborepo"],
-      examples: [],
     },
   },
   {
@@ -990,7 +981,6 @@ const buildSamples: BuildSample[] = [
       auth: "clerk",
       payments: "none",
       addons: [],
-      examples: [],
     },
   },
   {
@@ -1006,7 +996,6 @@ const buildSamples: BuildSample[] = [
       auth: "clerk",
       payments: "none",
       addons: ["turborepo"],
-      examples: [],
     },
   },
   {
@@ -1022,7 +1011,6 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "polar",
       addons: ["turborepo"],
-      examples: ["todo"],
     },
   },
   {
@@ -1038,7 +1026,6 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "none",
       addons: ["turborepo"],
-      examples: [],
     },
   },
   {
@@ -1054,7 +1041,6 @@ const buildSamples: BuildSample[] = [
       auth: "clerk",
       payments: "none",
       addons: ["turborepo"],
-      examples: [],
       serverDeploy: "cloudflare",
     },
   },
@@ -1071,7 +1057,6 @@ const buildSamples: BuildSample[] = [
       auth: "none",
       payments: "none",
       addons: ["turborepo"],
-      examples: [],
       dbSetup: "d1",
       serverDeploy: "cloudflare",
     },
@@ -1089,7 +1074,6 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "none",
       addons: ["turborepo"],
-      examples: ["todo"],
       serverDeploy: "cloudflare",
     },
   },
@@ -1107,7 +1091,6 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "none",
       addons: ["turborepo"],
-      examples: ["todo"],
     },
   },
   {
@@ -1125,7 +1108,6 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "none",
       addons: ["turborepo"],
-      examples: [],
       dbSetup: "d1",
       webDeploy: "cloudflare",
       serverDeploy: "cloudflare",
@@ -1145,7 +1127,6 @@ const buildSamples: BuildSample[] = [
       auth: "none",
       payments: "none",
       addons: ["turborepo", "mcp"],
-      examples: [],
     },
   },
 ];
@@ -1165,15 +1146,15 @@ function expandBuildSample(sample: BuildSample): SelectedBuildSample[] {
 }
 
 const varlockSamples = new Set([
-  "tanstack-start-self-auth-todo",
-  "nuxt-auth-todo-ai",
+  "tanstack-start-self-auth",
+  "nuxt-auth",
   "next-prisma-compute-artifact",
   "sveltekit-default-pnpm",
   "prisma-sveltekit-web",
   "solid-v2-self-docker-pnpm",
   "solid-v2-self-vercel-npm",
   "workers-d1",
-  "expo-orpc-auth-todo",
+  "expo-orpc-auth",
   "astro-prisma-compute-artifact",
 ]);
 

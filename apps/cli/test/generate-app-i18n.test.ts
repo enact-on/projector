@@ -52,7 +52,6 @@ function projectConfig(overrides: Partial<ProjectConfig> = {}): ProjectConfig {
     runtime: "none",
     frontend: [],
     addons: ["turborepo"],
-    examples: [],
     auth: "none",
     payments: "none",
     i18n: "none",

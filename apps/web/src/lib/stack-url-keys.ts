@@ -33,7 +33,6 @@ export const stackUrlKeys: UrlKeys<StackUrlState> = {
   domains: "dom",
   packageManager: "pm",
   addons: "add",
-  examples: "ex",
   git: "git",
   install: "i",
   portless: "portless",

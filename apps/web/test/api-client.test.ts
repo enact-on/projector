@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 
-import { ApiValidationError, fetchAnalyticsStats, fetchDailyStats } from "../src/lib/api-client";
+import {
+  analyticsEventSchema,
+  ApiValidationError,
+  fetchAnalyticsStats,
+  fetchDailyStats,
+} from "../src/lib/api-client";
 
 type StubMode = "valid" | "null" | "malformed";
 
@@ -20,6 +25,7 @@ const validStats = {
   packageManager: { bun: 11 },
   platform: { linux: 4 },
   addons: { turborepo: 3 },
+  // Retired field the backend may still return; it must be ignored, not rejected.
   examples: { none: 2 },
   dbSetup: { none: 2 },
   webDeploy: { none: 2 },
@@ -79,6 +85,7 @@ describe("fetchAnalyticsStats", () => {
     expect(stats?.totalProjects).toBe(4242);
     expect(stats?.backend).toEqual({ hono: 10 });
     expect(stats?.hourlyDistribution).toEqual({ "09": 3 });
+    expect(stats).not.toHaveProperty("examples");
   });
 
   test("returns null when the API reports no stats", async () => {
@@ -93,6 +100,20 @@ describe("fetchAnalyticsStats", () => {
     statsMode = "malformed";
 
     await expect(fetchAnalyticsStats()).rejects.toBeInstanceOf(ApiValidationError);
+  });
+});
+
+describe("analyticsEventSchema", () => {
+  test("ignores the retired examples field on stored events", () => {
+    const event = analyticsEventSchema.parse({
+      id: "evt_1",
+      createdAt: 1_700_000_000_000,
+      addons: ["turborepo"],
+      examples: ["todo"],
+    });
+
+    expect(event.addons).toEqual(["turborepo"]);
+    expect(event).not.toHaveProperty("examples");
   });
 });
 

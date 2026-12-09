@@ -111,7 +111,6 @@ function buildProjectConfig(
     runtime: detected.runtime,
     frontend: detected.frontend,
     addons: detected.addons,
-    examples: detected.examples,
     auth: detected.auth,
     payments: detected.payments,
     emailRenderer: detected.emailRenderer ?? "none",

@@ -235,7 +235,6 @@ describe("shadcn persistence", () => {
         runtime: "bun",
         frontend: ["tanstack-router"],
         addons: ["none"],
-        examples: ["none"],
         auth: "none",
         payments: "none",
         i18n: "none",

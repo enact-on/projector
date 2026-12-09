@@ -26,7 +26,6 @@ const baseConfig = {
   webDeploy: "none",
   serverDeploy: "none",
   addons: [],
-  examples: [],
   packageManager: "bun",
   git: false,
   install: false,
@@ -138,7 +137,6 @@ describe("SvelteKit configuration", () => {
       database: "sqlite",
       orm: "drizzle",
       auth: "better-auth",
-      examples: ["todo", "ai"],
     });
     const pkg = packageSchema.parse(JSON.parse(files.get("apps/web/package.json")!));
     for (const [file, content] of files) {

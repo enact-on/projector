@@ -32,7 +32,6 @@ export type ProjectHistoryEntry = {
     emailDeploy: string;
     api: string;
     addons: string[];
-    examples: string[];
     dbSetup: string;
     packageManager: string;
   };
@@ -156,7 +155,6 @@ export async function addToHistory(
       emailDeploy: config.emailDeploy,
       api: config.api,
       addons: config.addons,
-      examples: config.examples,
       dbSetup: config.dbSetup,
       packageManager: config.packageManager,
     },

@@ -15,7 +15,6 @@ async function generateFiles(config: VirtualConfig): Promise<Map<string, string>
     database: "none",
     orm: "none",
     addons: ["none"],
-    examples: ["none"],
     dbSetup: "none",
     webDeploy: "none",
     serverDeploy: "none",

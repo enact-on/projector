@@ -10,7 +10,6 @@ import type {
   DbSetupOptions,
   EmailDeploy,
   EmailRenderer,
-  Examples,
   Frontend,
   I18n,
   I18nOptions,
@@ -33,7 +32,6 @@ import { getDatabaseChoice } from "./database";
 import { getDBSetupChoice, getDbProvisioningChoice } from "./database-setup";
 import { getEmailDeployChoice } from "./email-deploy";
 import { getEmailsChoice } from "./emails";
-import { getExamplesChoice } from "./examples";
 import { getFrontendChoice } from "./frontend";
 import { getGitChoice } from "./git";
 import { getI18nLibraryChoice, getI18nOptionsChoice } from "./i18n";
@@ -62,7 +60,6 @@ type PromptGroupResults = {
   addons: Addons[];
   i18n: I18n;
   i18nOptions: I18nOptions | undefined;
-  examples: Examples[];
   dbSetup: DatabaseSetup;
   git: boolean;
   packageManager: PackageManager;
@@ -101,7 +98,6 @@ export async function gatherConfig(
       i18n: flags.i18n ?? DEFAULT_CONFIG.i18n,
       i18nOptions: flags.i18nOptions,
       addons: flags.addons ?? [...DEFAULT_CONFIG.addons],
-      examples: flags.examples ?? [...DEFAULT_CONFIG.examples],
       git: flags.git ?? DEFAULT_CONFIG.git,
       packageManager: flags.packageManager ?? DEFAULT_CONFIG.packageManager,
       install: flags.install ?? DEFAULT_CONFIG.install,
@@ -173,15 +169,6 @@ export async function gatherConfig(
           buildI18nPromptContext(flags, results),
           previousAnswer,
         ),
-      examples: ({ results, previousAnswer }) =>
-        getExamplesChoice(
-          flags.examples,
-          results.database,
-          results.frontend,
-          results.backend,
-          results.api,
-          previousAnswer,
-        ) as Promise<Examples[]>,
       webDeploy: ({ results, previousAnswer }) =>
         getDeploymentChoice(
           flags.webDeploy,
@@ -236,16 +223,7 @@ export async function gatherConfig(
         { label: "Data", prompts: ["database", "orm", "dbSetup"] },
         {
           label: "Product",
-          prompts: [
-            "auth",
-            "payments",
-            "emails",
-            "addons",
-            "i18n",
-            "i18nOptions",
-            "examples",
-            "shadcn",
-          ],
+          prompts: ["auth", "payments", "emails", "addons", "i18n", "i18nOptions", "shadcn"],
         },
         {
           label: "Ship",
@@ -285,7 +263,6 @@ export async function gatherConfig(
     i18n: result.i18n,
     i18nOptions: result.i18nOptions,
     addons: result.addons,
-    examples: result.examples,
     git: result.git,
     packageManager: result.packageManager,
     install: result.install,

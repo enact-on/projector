@@ -24,7 +24,6 @@ const categoryChipColors = {
   i18n: "#f5c2e7",
   packageManager: "#f9e2af",
   addons: "#cba6f7",
-  examples: "#94e2d5",
 } satisfies Partial<Record<string, string>>;
 
 function hasCategoryColor(category: string): category is keyof typeof categoryChipColors {

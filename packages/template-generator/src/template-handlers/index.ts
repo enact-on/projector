@@ -10,6 +10,5 @@ export { processAuthTemplates } from "./auth";
 export { processPaymentsTemplates } from "./payments";
 export { processI18nTemplates } from "./i18n";
 export { processAddonTemplates } from "./addons";
-export { processExampleTemplates } from "./examples";
 export { processExtrasTemplates } from "./extras";
 export { processDeployTemplates } from "./deploy";

@@ -12,7 +12,6 @@ async function generateApi(auth: CreateOptions["auth"]) {
     install: false,
     git: false,
     payments: "none",
-    examples: ["none"],
     addons: ["none"],
     frontend: ["tanstack-router"],
     backend: "hono",

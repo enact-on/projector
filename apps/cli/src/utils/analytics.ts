@@ -40,7 +40,6 @@ export function buildAnalyticsEvent(config: ProjectConfig, mode?: AnalyticsMode)
     runtime: config.runtime,
     frontend: config.frontend,
     addons: config.addons,
-    examples: config.examples,
     auth: config.auth,
     payments: config.payments,
     emailRenderer: config.emailRenderer,

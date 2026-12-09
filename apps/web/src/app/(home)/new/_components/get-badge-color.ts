@@ -19,8 +19,6 @@ export const getBadgeColors = (category: string): string => {
       return "border-primary/30 bg-primary/10 text-primary";
     case "addons":
       return "border-accent/50 bg-accent/20 text-accent";
-    case "examples":
-      return "border-primary/40 bg-primary/15 text-primary";
     case "packageManager":
       return "border-muted-foreground/30 bg-muted text-muted-foreground";
     case "git":

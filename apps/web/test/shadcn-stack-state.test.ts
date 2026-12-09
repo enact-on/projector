@@ -19,7 +19,6 @@ function createStack(overrides: Partial<StackState> = {}): StackState {
     webFrontend: [...(overrides.webFrontend ?? DEFAULT_STACK.webFrontend)],
     nativeFrontend: [...(overrides.nativeFrontend ?? DEFAULT_STACK.nativeFrontend)],
     addons: [...(overrides.addons ?? DEFAULT_STACK.addons)],
-    examples: [...(overrides.examples ?? DEFAULT_STACK.examples)],
   };
 }
 
@@ -184,5 +183,18 @@ describe("shadcn theme stack state", () => {
     expect(sanitized.shadcnBase).toBe("react-aria");
     expect(sanitized.shadcnRtl).toBe(true);
     expect(sanitized.shadcnPointer).toBe(true);
+  });
+});
+
+describe("legacy stack URLs", () => {
+  test("ignores the retired examples key so old shared links still load", async () => {
+    const loaded = await loadStackParams(
+      Promise.resolve(new URL("https://better-t-stack.dev/new?ex=todo,ai&add=turborepo")),
+    );
+
+    expect(loaded).not.toHaveProperty("examples");
+    expect(loaded.addons).toEqual(["turborepo"]);
+    expect(generateStackCommand(loaded)).not.toContain("--examples");
+    expect(generateStackUrlFromState(loaded)).not.toContain("ex=");
   });
 });

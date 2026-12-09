@@ -29,7 +29,7 @@ The hosted MCP server can't write files and doesn't accept `addonOptions` or `db
 
 ## Steps
 
-1. **Settle the stack.** If the user left out a major choice (frontend, backend or database), ask one short question or propose defaults and confirm them. Don't add app surfaces, addons, examples or database provisioning the user didn't ask for.
+1. **Settle the stack.** If the user left out a major choice (frontend, backend or database), ask one short question or propose defaults and confirm them. Don't add app surfaces, addons or database provisioning the user didn't ask for.
 2. **Get valid values from the tool, not from memory.** Call `bts_get_schema`, or run `npx create-better-t-stack@latest schema --name createInput`. When the user has to choose, offer every valid option. For example, a Hono and Next.js app can use `better-auth`, `clerk` or `none`, so offer all three. [references/options.md](references/options.md) lists the values and the common compatibility rules.
 3. **Build a full explicit config.** Set every field. Use `"none"`, `[]`, `true` or `false` instead of leaving a field out.
 4. **Plan before you write.** Call `bts_plan_project`, or run `create-json` with `"dryRun": true`. If the plan fails, its error names the conflict. Fix the config and plan again. Show the user the planned stack and get a yes.
@@ -52,7 +52,6 @@ The hosted MCP server can't write files and doesn't accept `addonOptions` or `db
 - **auth**: `better-auth`, `clerk`, `none`
 - **payments**: `polar`, `stripe`, `autumn`, `dodo`, `creem`, `chargebee`, `commet`, `none` (all providers require `better-auth`; only `polar` works with Convex or native-only stacks, and Autumn requires a React web frontend)
 - **addons**: `pwa`, `tauri`, `electrobun`, `starlight`, `biome`, `lefthook`, `husky`, `mcp`, `turborepo`, `nx`, `vite-plus`, `vitest`, `playwright`, `fumadocs`, `ultracite`, `oxlint`, `opentui`, `wxt`, `skills`, `evlog`, `none` (`nx`, `turborepo`, and `vite-plus` are mutually exclusive)
-- **examples**: `todo`, `ai`, `none`
 - **packageManager**: `npm`, `pnpm`, `bun`
 - **dbSetup**: `turso`, `neon`, `prisma-postgres`, `planetscale`, `mongodb-atlas`, `supabase`, `d1`, `docker`, `none`
 - **webDeploy** / **serverDeploy**: `cloudflare`, `docker`, `vercel`, `none`

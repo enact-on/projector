@@ -19,7 +19,6 @@ export type StackSnapshot = {
   i18n: string;
   i18nLocaleCount: number;
   addons: string;
-  examples: string;
   packageManager: string;
   webDeploy: string;
   serverDeploy: string;
@@ -237,7 +236,6 @@ export function stackSnapshot(stack: StackState): StackSnapshot {
     i18n: stack.i18n,
     i18nLocaleCount: stack.i18nOptions?.locales.length ?? 0,
     addons: joinList(stack.addons),
-    examples: joinList(stack.examples),
     packageManager: stack.packageManager,
     webDeploy: stack.webDeploy,
     serverDeploy: stack.serverDeploy,

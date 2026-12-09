@@ -183,38 +183,6 @@ function getAuthExpression(config: ProjectConfig) {
   return usesCreateAuthFactory(config) ? "(await createAuth())" : "auth";
 }
 
-function addAiSdkEvlogTelemetry(content: string, loggerExpression: string) {
-  let nextContent = addNamedImport(content, "evlog/ai", [
-    "createAILogger",
-    "createEvlogIntegration",
-  ]);
-
-  if (!nextContent.includes("const ai = createAILogger(")) {
-    nextContent = nextContent.replace(
-      /^(\s*)const model = wrapLanguageModel\({/m,
-      (_match, indent: string) =>
-        `${indent}const ai = createAILogger(${loggerExpression});\n${indent}const model = wrapLanguageModel({`,
-    );
-  }
-
-  if (!nextContent.includes("model: ai.wrap(model)")) {
-    nextContent = nextContent.replace(
-      /(const result = streamText\({\n\s*)model,/,
-      "$1model: ai.wrap(model),",
-    );
-  }
-
-  if (!nextContent.includes("createEvlogIntegration(ai)")) {
-    nextContent = nextContent.replace(
-      /^(\s*)(messages:\s*await convertToModelMessages\([^)]+\),?)/m,
-      (_match, indent: string, messages: string) =>
-        `${indent}${messages.endsWith(",") ? messages : `${messages},`}\n${indent}telemetry: {\n${indent}\tisEnabled: true,\n${indent}\tintegrations: [createEvlogIntegration(ai)],\n${indent}},`,
-    );
-  }
-
-  return nextContent;
-}
-
 function addEvlogBetterAuthServerSetup(
   content: string,
   backend: EvlogBackend,
@@ -679,63 +647,6 @@ function addNextRouteWrappers(content: string) {
   return nextContent;
 }
 
-function addNextAiEvlogSetup(content: string) {
-  let nextContent = addNamedImport(content, "@/lib/evlog", ["withEvlog", "useLogger"]);
-
-  if (!nextContent.includes("withEvlog(async (req: Request)")) {
-    nextContent = nextContent.replace(
-      "export async function POST(req: Request) {",
-      "export const POST = withEvlog(async (req: Request) => {",
-    );
-    if (nextContent.includes("export const POST = withEvlog(async (req: Request) => {")) {
-      nextContent = nextContent.replace(/\n}\s*$/, "\n});\n");
-    }
-  }
-
-  return addAiSdkEvlogTelemetry(nextContent, "useLogger()");
-}
-
-function addNuxtAiEvlogSetup(content: string) {
-  const nextContent = addNamedImport(content, "evlog/nitro", ["useLogger"]);
-  return addAiSdkEvlogTelemetry(nextContent, "useLogger(event)");
-}
-
-function addSvelteAiEvlogSetup(content: string) {
-  const nextContent = content.replace(
-    "export const POST: RequestHandler = async ({ request }) => {",
-    "export const POST: RequestHandler = async ({ request, locals }) => {",
-  );
-
-  return addAiSdkEvlogTelemetry(nextContent, "locals.log");
-}
-
-function addTanstackStartAiEvlogSetup(content: string) {
-  const nextContent = prependMissingImports(content, [
-    'import type { RequestLogger } from "evlog";',
-    'import { useRequest } from "nitro/context";',
-  ]);
-
-  return addAiSdkEvlogTelemetry(nextContent, "useRequest().context.log as RequestLogger");
-}
-
-function addBackendAiEvlogSetup(content: string, backend: EvlogBackend) {
-  if (backend === "hono") {
-    return addAiSdkEvlogTelemetry(content, 'c.get("log")');
-  }
-
-  if (backend === "express") {
-    const nextContent = addNamedImport(content, "evlog/express", ["useLogger"]);
-    return addAiSdkEvlogTelemetry(nextContent, "useLogger()");
-  }
-
-  if (backend === "fastify") {
-    const nextContent = addNamedImport(content, "evlog/fastify", ["useLogger"]);
-    return addAiSdkEvlogTelemetry(nextContent, "useLogger()");
-  }
-
-  return addAiSdkEvlogTelemetry(content, "context.log");
-}
-
 function addNextBetterAuthToRoute(content: string) {
   let nextContent = addNamedImport(content, "@/lib/evlog-auth", ["identifyEvlogUser"]);
 
@@ -744,7 +655,6 @@ function addNextBetterAuthToRoute(content: string) {
   for (const marker of [
     "async function handler(req: NextRequest) {",
     "async function handleRequest(req: NextRequest) {",
-    "export const POST = withEvlog(async (req: Request) => {",
   ]) {
     nextContent = insertAfterOnce(
       nextContent,
@@ -1130,16 +1040,6 @@ async function setupNextEvlog(config: ProjectConfig, serviceName: string, webDir
     path.join(webDir, "src/app/api/rpc/[[...rest]]/route.ts"),
     updateNextApiRoute,
   );
-
-  if (config.examples.includes("ai")) {
-    await updateFileIfExists(path.join(webDir, "src/app/api/ai/route.ts"), (content) => {
-      let nextContent = addNextAiEvlogSetup(content);
-      if (identifyWebAuth) {
-        nextContent = addNextBetterAuthToRoute(nextContent);
-      }
-      return nextContent;
-    });
-  }
 }
 
 async function setupNuxtEvlog(config: ProjectConfig, serviceName: string, webDir: string) {
@@ -1163,10 +1063,6 @@ async function setupNuxtEvlog(config: ProjectConfig, serviceName: string, webDir
     if (!(await fs.pathExists(authMiddlewarePath))) {
       await writeFileIfChanged(authMiddlewarePath, getNuxtEvlogAuthMiddlewareFile(config));
     }
-  }
-
-  if (config.examples.includes("ai")) {
-    await updateFileIfExists(path.join(webDir, "server/api/ai.post.ts"), addNuxtAiEvlogSetup);
   }
 }
 
@@ -1209,13 +1105,6 @@ export const { handle, handleError } = ${getSvelteEvlogHooksCall(fsDrain, axiom)
   if (sentry) {
     const setup = getSvelteKitSentryServerSetup(config);
     await updateFileIfExists(hooksPath, (content) => addSentryToSvelteKitHooks(content, { setup }));
-  }
-
-  if (config.examples.includes("ai")) {
-    await updateFileIfExists(
-      path.join(webDir, "src/routes/api/ai/+server.ts"),
-      addSvelteAiEvlogSetup,
-    );
   }
 }
 
@@ -1272,11 +1161,6 @@ async function setupTanstackStartEvlog(config: ProjectConfig, serviceName: strin
       path.join(webDir, "src/server.ts"),
       getTanstackWorkersEvlogFile(config, serviceName),
     );
-    if (config.examples.includes("ai")) {
-      await updateFileIfExists(path.join(webDir, "src/routes/api/ai/$.ts"), (content) =>
-        addAiSdkEvlogTelemetry(addNamedImport(content, "evlog", ["useLogger"]), "useLogger()"),
-      );
-    }
     return;
   }
   const nitroConfigPath = path.join(webDir, "nitro.config.ts");
@@ -1303,13 +1187,6 @@ async function setupTanstackStartEvlog(config: ProjectConfig, serviceName: strin
     if (!(await fs.pathExists(authMiddlewarePath))) {
       await writeFileIfChanged(authMiddlewarePath, getTanstackStartEvlogAuthMiddlewareFile(config));
     }
-  }
-
-  if (config.examples.includes("ai")) {
-    await updateFileIfExists(
-      path.join(webDir, "src/routes/api/ai/$.ts"),
-      addTanstackStartAiEvlogSetup,
-    );
   }
 }
 
@@ -1420,10 +1297,6 @@ export async function setupEvlog(
               config.backend,
               getAuthExpression(config),
             );
-          }
-
-          if (config.examples.includes("ai")) {
-            nextContent = addBackendAiEvlogSetup(nextContent, config.backend);
           }
 
           if (nextContent !== content) {

@@ -672,7 +672,6 @@ async function addHandlerInternal(
     runtime: existingConfig.runtime,
     frontend: existingConfig.frontend,
     addons: addonsToAdd, // Only the new addons for template processing
-    examples: existingConfig.examples,
     auth: existingConfig.auth,
     payments: existingConfig.payments,
     emailRenderer: existingConfig.emailRenderer ?? "none",

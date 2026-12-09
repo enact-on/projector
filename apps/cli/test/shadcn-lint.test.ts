@@ -47,7 +47,6 @@ function baseConfig(
     orm: "drizzle",
     auth: "none",
     addons,
-    examples: ["none"],
     dbSetup: "none",
     webDeploy: "none",
     serverDeploy: "none",

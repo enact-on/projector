@@ -18,7 +18,6 @@ const baseConfig = {
   install: false,
   git: false,
   payments: "none",
-  examples: ["none"],
   auth: "none",
   api: "none",
   database: "none",
@@ -374,23 +373,6 @@ describe("AI addon generation", () => {
     const self = await generate({ frontend: ["next"], backend: "self", addons: ["assistant-ui"] });
     expect(read(self, "apps/web/src/ai/chat.ts")).toContain(
       "set GOOGLE_GENERATIVE_AI_API_KEY in apps/web/.env",
-    );
-  });
-
-  it("keeps the ai example route next to the Mastra chat route", async () => {
-    const files = await generate({
-      frontend: ["next"],
-      backend: "hono",
-      runtime: "node",
-      examples: ["ai"],
-      addons: ["mastra", "assistant-ui"],
-    });
-
-    const server = read(files, "apps/server/src/index.ts");
-    expect(server).toContain('app.post("/ai"');
-    expect(server).toContain('app.post("/chat"');
-    expect(read(files, "apps/web/src/app/assistant/page.tsx")).toContain(
-      "${ENV.NEXT_PUBLIC_SERVER_URL}/chat",
     );
   });
 });

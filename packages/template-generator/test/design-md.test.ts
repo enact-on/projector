@@ -34,7 +34,6 @@ const BASE_CONFIG: ProjectConfig = {
   runtime: "none",
   frontend: ["tanstack-router"],
   addons: [],
-  examples: [],
   auth: "none",
   payments: "none",
   git: false,

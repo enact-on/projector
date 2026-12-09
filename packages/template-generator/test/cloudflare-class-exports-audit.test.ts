@@ -22,7 +22,6 @@ function workersConfig(overrides: Partial<ProjectConfig> = {}): ProjectConfig {
     runtime: "workers",
     frontend: ["tanstack-router"],
     addons: ["turborepo"],
-    examples: [],
     auth: "none",
     payments: "none",
     emailRenderer: "none",

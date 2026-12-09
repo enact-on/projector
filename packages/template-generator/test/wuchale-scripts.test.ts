@@ -111,7 +111,6 @@ function baseConfig(): ProjectConfig {
     runtime: "bun",
     frontend: ["svelte"],
     addons: ["turborepo"],
-    examples: [],
     auth: "none",
     payments: "none",
     i18n: "wuchale",

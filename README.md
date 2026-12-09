@@ -72,7 +72,6 @@ Then ask: _"create a fullstack app with Next, Hono, Postgres and Better Auth"_, 
 - UI: shadcn/ui with theme presets, component base (Base UI, Radix UI, React Aria), RTL, and pointer options
 - Addons: Turborepo, Nx, Vite+, PWA, Tauri, Electrobun, Biome, Oxlint, ESLint + Prettier, Ultracite, Lefthook, Husky, commitlint, JS Boundaries, dependency-cruiser, Knip, Bundle Analyzer, Vitest, Playwright, Starlight, Fumadocs, MCP, OpenTUI, WXT, Skills, evlog, Axiom, Sentry, PostHog, OneSignal, Mastra, assistant-ui, CopilotKit, Turnstile, reCAPTCHA, Better Auth plugins (organizations, admin, two-factor, passkeys, magic links, email OTP, social login, auth emails), Varlock and Env check (opt-in)
 - Provider addons: Cloudflare (Durable Objects, Containers, Sandboxes, R2, KV, Queues, Workers AI, AI Search, Flagship, Pipelines, Stream, RealtimeKit), AWS (Lambda MicroVM, S3, Bedrock, SNS, SQS, Kinesis, EventBridge, Scheduler, CloudFront, ElastiCache), Fly, Railway, Neon (AI Gateway, Buckets), Prisma Buckets
-- Examples: Todo, AI
 - DB Setup: Turso, Neon, Supabase, Prisma Postgres, PlanetScale, MongoDB Atlas, Cloudflare D1, AWS Aurora, Fly, Railway, Docker
 - Web Deploy: Cloudflare, AWS, Vercel, Prisma, Hetzner, Docker
 - Server Deploy: Cloudflare, AWS, Vercel, Prisma, Hetzner, Fly, Railway, Neon Functions, Docker

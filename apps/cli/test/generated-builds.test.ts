@@ -40,6 +40,7 @@ import {
   validateKnip,
 } from "./generated-builds/quality-tooling";
 import { getSelectedBuildSamples } from "./generated-builds/samples";
+import { bootAndValidateTenancyRuntime } from "./generated-builds/tenancy";
 import { SMOKE_DIR } from "./setup";
 
 // Generated projects install real dependencies, typecheck, build and, where a
@@ -125,6 +126,7 @@ describe.skipIf(!shouldRunBuildSamples)("Generated project install/build samples
           await bootAndValidateAstroWebsite(sample, projectDir);
           await bootAndValidateAxiomRuntime(sample, projectDir);
           await bootAndValidateStartAuthRuntime(sample, projectDir);
+          await bootAndValidateTenancyRuntime(sample, projectDir);
           await bootAndValidateStartCsrf(sample, projectDir);
           await bootAndValidateNuxtAuthRuntime(sample, projectDir);
           await bootAndValidateSolidDevRuntime(sample, projectDir);

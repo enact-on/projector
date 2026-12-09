@@ -104,6 +104,20 @@ function processConvexAuthDeps(vfs: VirtualFileSystem, config: ProjectConfig): v
   }
 }
 
+/** The ORM client package that queries the database directly. */
+function ormClientDependency(orm: ProjectConfig["orm"]): AvailableDependencies | undefined {
+  switch (orm) {
+    case "drizzle":
+      return "drizzle-orm";
+    case "prisma":
+      return "@prisma/client";
+    case "mongoose":
+      return "mongoose";
+    default:
+      return undefined;
+  }
+}
+
 function processStandardAuthDeps(vfs: VirtualFileSystem, config: ProjectConfig): void {
   const { auth, backend, frontend, orm } = config;
   const authPath = "packages/auth/package.json";
@@ -186,6 +200,17 @@ function processStandardAuthDeps(vfs: VirtualFileSystem, config: ProjectConfig):
       }
     }
   } else if (auth === "better-auth") {
+    // orgProcedure reads organization membership through the project's ORM.
+    if (apiExists && config.addons.includes("auth-organization")) {
+      const dependency = ormClientDependency(orm);
+      if (dependency) {
+        addPackageDependency({
+          vfs,
+          packagePath: "packages/api/package.json",
+          dependencies: [dependency],
+        });
+      }
+    }
     if (authExists) {
       const authDependencies: AvailableDependencies[] = ["better-auth"];
       if (orm === "drizzle") {

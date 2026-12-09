@@ -27,9 +27,6 @@ const nextConfig: NextConfig = {
 	{{else if (or (eq webDeploy "docker") (eq webDeploy "prisma"))}}
 	output: "standalone",
 	{{/if}}
-	{{#if (includes examples "ai")}}
-	transpilePackages: ["shiki"],
-	{{/if}}
 	{{#if (and (eq backend "self") (or (eq dbSetup "turso") (eq payments "polar") (includes addons "mastra")))}}
 	{{#if (eq payments "polar")}}
 	// @polar-sh/sdk lazily imports optional peers (ioredis, OpenTelemetry) that bundlers cannot resolve

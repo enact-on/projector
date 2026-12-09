@@ -174,15 +174,9 @@ export const AI_CHAT_UI_FULLSTACK_FRONTENDS: readonly Frontend[] = ["next", "tan
 /** Runtimes the AI addons support on a standalone Hono server. */
 export const AI_AGENT_SERVER_RUNTIMES: readonly Runtime[] = ["bun", "node"];
 
-/** Whether the project runs a Google Gemini model: the `ai` example or an AI agent addon. */
-export function usesGoogleGenerativeAI(config: {
-  examples?: readonly string[];
-  addons?: readonly Addons[];
-}): boolean {
-  return (
-    (config.examples?.includes("ai") ?? false) ||
-    (config.addons?.some((addon) => AI_AGENT_ADDONS.includes(addon)) ?? false)
-  );
+/** Whether the project runs a Google Gemini model through an AI agent addon. */
+export function usesGoogleGenerativeAI(config: { addons?: readonly Addons[] }): boolean {
+  return config.addons?.some((addon) => AI_AGENT_ADDONS.includes(addon)) ?? false;
 }
 
 /**
@@ -410,26 +404,6 @@ export function allowedApisForFrontends(frontends: readonly Frontend[] = []): AP
   )
     ? ["orpc", "none"]
     : ["trpc", "orpc", "none"];
-}
-
-export function isExampleTodoAllowed(backend?: Backend, database?: Database, api?: API) {
-  // Convex handles its own data layer, no need for database or API
-  if (backend === "convex") return true;
-  // Todo requires both database and API to communicate
-  if (database === "none" || api === "none") return false;
-  return true;
-}
-
-export function isExampleAIAllowed(backend?: Backend, frontends: readonly Frontend[] = []) {
-  return (
-    backend !== "none" &&
-    !frontends.some(
-      (frontend) =>
-        AI_INCOMPATIBLE_FRONTENDS.some((value) => value === frontend) ||
-        (backend === "convex" &&
-          CONVEX_AI_INCOMPATIBLE_FRONTENDS.some((value) => value === frontend)),
-    )
-  );
 }
 
 export const PRISMA_COMPUTE_WEB_FRONTENDS: readonly Frontend[] = [

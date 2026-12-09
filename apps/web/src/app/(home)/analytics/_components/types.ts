@@ -73,7 +73,6 @@ export type AggregatedAnalyticsData = {
   authDistribution: ShareDistributionItem[];
   runtimeDistribution: ShareDistributionItem[];
   addonsDistribution: ShareDistributionItem[];
-  examplesDistribution: ShareDistributionItem[];
   gitDistribution: ShareDistributionItem[];
   installDistribution: ShareDistributionItem[];
   webDeployDistribution: ShareDistributionItem[];

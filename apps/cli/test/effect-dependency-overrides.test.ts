@@ -15,7 +15,6 @@ async function generateFiles(config: VirtualConfig): Promise<Map<string, string>
     database: "sqlite",
     orm: "drizzle",
     addons: ["turborepo"],
-    examples: ["none"],
     dbSetup: "d1",
     webDeploy: "cloudflare",
     serverDeploy: "none",

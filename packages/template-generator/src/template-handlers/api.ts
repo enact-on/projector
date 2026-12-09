@@ -13,6 +13,20 @@ export async function processApiTemplates(
 
   processTemplatesFromPrefix(vfs, templates, `api/${config.api}/server`, "packages/api", config);
 
+  // Role and tenant guards for the procedures in packages/api/src/index.ts.
+  if (
+    config.auth === "better-auth" &&
+    (config.addons.includes("auth-admin") || config.addons.includes("auth-organization"))
+  ) {
+    processSingleTemplate(
+      vfs,
+      templates,
+      "api/shared/server/src/access.ts",
+      "packages/api/src/access.ts",
+      config,
+    );
+  }
+
   processSingleTemplate(
     vfs,
     templates,

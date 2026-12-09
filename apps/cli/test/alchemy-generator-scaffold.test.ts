@@ -12,7 +12,6 @@ const common = {
   backend: "hono",
   runtime: "bun",
   addons: [],
-  examples: ["todo"],
   auth: "better-auth",
   payments: "none",
   emailRenderer: "none",
@@ -65,7 +64,6 @@ const SCAFFOLD_CONFIGS = {
     orm: "prisma",
     dbSetup: "neon",
     frontend: ["none"],
-    examples: ["none"],
   },
   "aws-lambda": {
     ...common,
@@ -76,7 +74,6 @@ const SCAFFOLD_CONFIGS = {
     orm: "drizzle",
     dbSetup: "none",
     frontend: ["none"],
-    examples: ["none"],
   },
   "aws-fargate": {
     ...common,
@@ -86,7 +83,6 @@ const SCAFFOLD_CONFIGS = {
     orm: "drizzle",
     dbSetup: "none",
     frontend: ["none"],
-    examples: ["none"],
   },
 } satisfies Record<string, ProjectConfig>;
 

@@ -32,9 +32,6 @@ import {
   hasCloudflareNextPostgresConflict,
   getDesktopDeployConflict,
   TRPC_INCOMPATIBLE_FRONTENDS,
-  CONVEX_AI_INCOMPATIBLE_FRONTENDS,
-  isExampleAIAllowed,
-  isExampleTodoAllowed,
   supportsOrmDatabase,
   supportsDatabaseSetup,
   getDatabaseSetupDatabases,
@@ -322,17 +319,6 @@ export const analyzeStackCompatibility = (stack: StackState): CompatibilityResul
           message: "Auth set to 'None' (Better-Auth with Convex requires compatible frontend)",
         });
       }
-    }
-  }
-
-  if (nextStack.backend === "none") {
-    if (
-      nextStack.examples.length > 0 &&
-      !(nextStack.examples.length === 1 && nextStack.examples[0] === "none")
-    ) {
-      nextStack.examples = ["none"];
-      changed = true;
-      changes.push({ category: "backend", message: "Examples cleared (no backend)" });
     }
   }
 
@@ -678,47 +664,6 @@ export const analyzeStackCompatibility = (stack: StackState): CompatibilityResul
     );
   }
 
-  if (nextStack.examples.includes("todo") && nextStack.backend !== "convex") {
-    const needsRemoval = !isExampleTodoAllowed(
-      getStackBackend(nextStack.backend),
-      nextStack.database,
-      nextStack.api,
-    );
-    if (needsRemoval) {
-      const reason = nextStack.database === "none" ? "requires database" : "requires API layer";
-      nextStack.examples = nextStack.examples.filter((e) => e !== "todo");
-      if (nextStack.examples.length === 0) nextStack.examples = ["none"];
-      changed = true;
-      changes.push({ category: "examples", message: `Todo removed (${reason})` });
-    }
-  }
-
-  if (nextStack.examples.includes("ai")) {
-    if (!isExampleAIAllowed(undefined, nextStack.webFrontend)) {
-      nextStack.examples = nextStack.examples.filter((e) => e !== "ai");
-      if (nextStack.examples.length === 0) nextStack.examples = ["none"];
-      changed = true;
-      changes.push({
-        category: "examples",
-        message: "AI removed (not compatible with Solid or Astro frontend)",
-      });
-    }
-    if (nextStack.backend === "convex") {
-      const hasIncompatibleFrontend = nextStack.webFrontend.some((f) =>
-        CONVEX_AI_INCOMPATIBLE_FRONTENDS.some((value) => value === f),
-      );
-      if (hasIncompatibleFrontend) {
-        nextStack.examples = nextStack.examples.filter((e) => e !== "ai");
-        if (nextStack.examples.length === 0) nextStack.examples = ["none"];
-        changed = true;
-        changes.push({
-          category: "examples",
-          message: "AI removed (Convex AI only supports React-based frontends)",
-        });
-      }
-    }
-  }
-
   if (nextStack.webDeploy !== "none" && !nextStack.webFrontend.some((f) => f !== "none")) {
     nextStack.webDeploy = "none";
     changed = true;
@@ -881,23 +826,12 @@ export const getDisabledReason = (
     ) {
       return `${optionId.charAt(0).toUpperCase() + optionId.slice(1)} is not compatible with Convex`;
     }
-    if (category === "examples" && optionId === "ai") {
-      const hasIncompatibleFrontend = currentStack.webFrontend.some((f) =>
-        CONVEX_AI_INCOMPATIBLE_FRONTENDS.some((value) => value === f),
-      );
-      if (hasIncompatibleFrontend) {
-        const frontendName = currentStack.webFrontend.find((f) =>
-          CONVEX_AI_INCOMPATIBLE_FRONTENDS.some((value) => value === f),
-        );
-        return `Convex AI example only supports React-based frontends (not ${frontendName})`;
-      }
-    }
   }
 
   if (
     currentStack.backend === "none" &&
     optionId !== "none" &&
-    (category === "examples" || getBackendDisabledOptions("none").some((key) => key === category))
+    getBackendDisabledOptions("none").some((key) => key === category)
   ) {
     return "No backend selected";
   }
@@ -1084,40 +1018,6 @@ export const getDisabledReason = (
       getPrismaDesktopConflict([optionId], currentStack.webFrontend)
     ) {
       return `${optionId} requires a static web build, but Prisma requires an executable server artifact`;
-    }
-  }
-
-  if (category === "examples") {
-    if (
-      optionId === "todo" &&
-      !isExampleTodoAllowed(
-        getStackBackend(currentStack.backend),
-        currentStack.database,
-        currentStack.api,
-      )
-    ) {
-      if (currentStack.database === "none") {
-        return "Todo example requires a database";
-      }
-      if (currentStack.api === "none") {
-        return "Todo example requires an API layer (tRPC or oRPC)";
-      }
-    }
-    if (optionId === "ai") {
-      if (!isExampleAIAllowed(undefined, currentStack.webFrontend)) {
-        return "AI example not compatible with Solid or Astro frontend";
-      }
-      if (currentStack.backend === "convex") {
-        const hasIncompatibleFrontend = currentStack.webFrontend.some((f) =>
-          CONVEX_AI_INCOMPATIBLE_FRONTENDS.some((value) => value === f),
-        );
-        if (hasIncompatibleFrontend) {
-          const frontendName = currentStack.webFrontend.find((f) =>
-            CONVEX_AI_INCOMPATIBLE_FRONTENDS.some((value) => value === f),
-          );
-          return `Convex AI example only supports React-based frontends (not ${frontendName})`;
-        }
-      }
     }
   }
 

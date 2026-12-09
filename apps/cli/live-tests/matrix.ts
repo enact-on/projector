@@ -7,7 +7,6 @@ import {
   BACKEND_VALUES,
   DATABASE_SETUP_VALUES,
   DATABASE_VALUES,
-  EXAMPLES_VALUES,
   FRONTEND_VALUES,
   ORM_VALUES,
   PACKAGE_MANAGER_VALUES,
@@ -47,7 +46,6 @@ export const selectionSchema = ProjectConfigSchema.pick({
   serverDeploy: true,
   packageManager: true,
   addons: true,
-  examples: true,
 })
   .partial()
   .strict();
@@ -77,7 +75,6 @@ export function caseId(config: ProjectConfig) {
         ...selection,
         frontend: [...selection.frontend].sort(),
         addons: [...selection.addons].sort(),
-        examples: [...selection.examples].sort(),
       }),
     )
     .digest("hex")
@@ -152,7 +149,6 @@ export function* configurations(filter: Selection = {}): Generator<ProjectConfig
                           emailDeploy: "none",
                           packageManager: "bun",
                           addons: [],
-                          examples: [],
                           git: false,
                           install: true,
                         };
@@ -172,16 +168,12 @@ export function* configurations(filter: Selection = {}): Generator<ProjectConfig
                             validateResolvedConfigCompatibility(parsed.data).isErr()
                           )
                             continue;
-                          for (const examples of filter.examples
-                            ? [filter.examples.filter((example) => example !== "none")]
-                            : subsets(EXAMPLES_VALUES.filter((e) => e !== "none"))) {
-                            for (const packageManager of choices(
-                              filter.packageManager,
-                              PACKAGE_MANAGER_VALUES,
-                            )) {
-                              const config = { ...parsed.data, examples, packageManager };
-                              if (validateResolvedConfigCompatibility(config).isOk()) yield config;
-                            }
+                          for (const packageManager of choices(
+                            filter.packageManager,
+                            PACKAGE_MANAGER_VALUES,
+                          )) {
+                            const config = { ...parsed.data, packageManager };
+                            if (validateResolvedConfigCompatibility(config).isOk()) yield config;
                           }
                         }
                       }

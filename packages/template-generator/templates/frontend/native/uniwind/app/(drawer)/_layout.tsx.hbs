@@ -56,34 +56,6 @@ function DrawerLayout() {
           ),
         }}
       />
-      {{#if (includes examples "todo")}}
-      <Drawer.Screen
-        name="todos"
-        options=\{{
-          headerTitle: "Todos",
-          drawerLabel: ({ color, focused }) => (
-            <Text style=\{{ color: focused ? color : themeColorForeground }}>Todos</Text>
-          ),
-          drawerIcon: ({ size, color, focused }) => (
-            <Ionicons name="checkbox-outline" size={size} style=\{{ color: focused ? color : themeColorForeground }} />
-          ),
-        }}
-      />
-      {{/if}}
-      {{#if (includes examples "ai")}}
-      <Drawer.Screen
-        name="ai"
-        options=\{{
-          headerTitle: "AI",
-          drawerLabel: ({ color, focused }) => (
-            <Text style=\{{ color: focused ? color : themeColorForeground }}>AI</Text>
-          ),
-          drawerIcon: ({ size, color, focused }) => (
-            <Ionicons name="chatbubble-ellipses-outline" size={size} style=\{{ color: focused ? color : themeColorForeground }} />
-          ),
-        }}
-      />
-      {{/if}}
     </Drawer>
   );
 }

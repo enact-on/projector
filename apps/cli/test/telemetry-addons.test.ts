@@ -17,7 +17,6 @@ const baseConfig = {
   install: false,
   git: false,
   payments: "none",
-  examples: ["none"],
   auth: "none",
   api: "none",
   database: "none",

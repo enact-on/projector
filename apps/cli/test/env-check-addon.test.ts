@@ -11,7 +11,6 @@ const baseConfig = {
   install: false,
   git: false,
   payments: "none",
-  examples: ["none"],
   auth: "better-auth",
   api: "orpc",
   database: "sqlite",

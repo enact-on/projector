@@ -12,7 +12,6 @@ const BLOCK_RANGE = /[\u2500-\u25FF]/u;
 async function generateFiles(config: CreateOptions): Promise<Map<string, string>> {
   const result = await createVirtual({
     addons: ["none"],
-    examples: ["none"],
     auth: "none",
     database: "none",
     orm: "none",

@@ -58,7 +58,6 @@ generated commands.
 | **Deployment**           | • Web: Cloudflare, AWS, Vercel, Prisma, Hetzner, Docker<br>• Server: Cloudflare, AWS, Vercel, Prisma, Hetzner, Fly, Railway, Neon Functions, Docker                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **Addons**               | • PWA support<br>• Tauri (desktop applications)<br>• Electrobun (lightweight desktop shell)<br>• Starlight and Fumadocs (documentation sites)<br>• Biome, Oxlint, ESLint + Prettier, Ultracite, or Vite+ (linting and formatting)<br>• Lefthook, Husky (Git hooks) and commitlint (Conventional Commits)<br>• JS Boundaries, dependency-cruiser, and Knip (architecture, import, and unused-code checks)<br>• Bundle Analyzer (bundle reports and size budgets)<br>• Vitest (unit tests and coverage) and Playwright (end-to-end tests)<br>• evlog or Axiom (logging and observability)<br>• Sentry (error monitoring) and PostHog (product analytics)<br>• OneSignal (web and mobile push notifications)<br>• Mastra (AI agents) with an assistant-ui or CopilotKit chat UI<br>• Varlock or Env check (env validation, opt-in)<br>• MCP, Skills (agent tooling)<br>• OpenTUI, WXT (platform extensions)<br>• Turborepo, Nx, or Vite+ (monorepo orchestration) |
 | **Provider Addons**      | • Cloudflare: Durable Objects, Containers, Sandboxes, R2, KV, Queues, Workers AI, AI Search, Flagship, Pipelines, Stream, RealtimeKit<br>• AWS: Lambda MicroVM, S3, Bedrock, SNS, SQS, Kinesis, EventBridge, Scheduler, CloudFront, ElastiCache<br>• Fly: Sprites, Redis, Tigris<br>• Railway: Redis, Buckets, Sandboxes<br>• Neon: AI Gateway, Buckets<br>• Prisma: Buckets                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| **Examples**             | • Todo app<br>• AI Chat interface (using Vercel AI SDK)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | **Developer Experience** | • Automatic Git initialization<br>• Package manager choice (npm, pnpm, bun)<br>• Automatic dependency installation<br>• `generate app` / `generate package` for existing projects<br>• Experimental portless dev mode                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 ## Usage
@@ -99,7 +98,6 @@ Options:
   --shadcn-rtl                    Enable right-to-left shadcn styles
   --shadcn-pointer                Enable shadcn pointer cursor styles
   --addons <types...>             Additional addons (see `create --help` for the full list, including provider addons)
-  --examples <types...>           Examples to include (todo, ai, none)
   --web-deploy <setup>            Web deployment (cloudflare, prisma, aws, docker, vercel, hetzner, none)
   --server-deploy <setup>         Server deployment (cloudflare, prisma, aws, docker, vercel, hetzner, fly, railway, neon, none)
   --portless                      Experimental portless dev mode
@@ -239,12 +237,6 @@ Create a project with multiple frontend options (one web + one native):
 npx create-better-t-stack --frontend tanstack-router native-bare
 ```
 
-Create a project with examples:
-
-```bash
-npx create-better-t-stack --examples todo ai
-```
-
 Create a project with Turso database setup:
 
 ```bash
@@ -284,7 +276,7 @@ npx create-better-t-stack --frontend none --backend hono --database postgres --o
 Create a simple frontend-only project:
 
 ```bash
-npx create-better-t-stack --backend none --frontend next --addons none --examples none
+npx create-better-t-stack --backend none --frontend next --addons none
 ```
 
 Create a Cloudflare Workers project:
@@ -314,8 +306,8 @@ npx create-better-t-stack --frontend none --backend hono --api trpc --database n
 ## Compatibility Notes
 
 - **Convex backend**: Requires `database`, `orm`, `api`, `runtime`, and `server-deploy` to be `none`; auth can be `better-auth`, `clerk`, or `none` depending frontend compatibility
-- **Backend 'none'**: If selected, this option will force related options like API, ORM, database, authentication, and runtime to 'none'. Examples will also be disabled (set to none/empty).
-- **Frontend 'none'**: Creates a backend-only project. When selected, PWA, Tauri, Electrobun, and certain examples may be disabled.
+- **Backend 'none'**: If selected, this option will force related options like API, ORM, database, authentication, and runtime to 'none'.
+- **Frontend 'none'**: Creates a backend-only project. When selected, PWA, Tauri, Electrobun may be disabled.
 - **API 'none'**: Disables tRPC/oRPC setup. Can be used with backend frameworks for REST APIs or custom API implementations.
 - **Database 'none'**: Disables database setup and requires ORM to be `none`.
 - **ORM 'none'**: Can be used when you want to handle database operations manually or use a different ORM.
@@ -323,12 +315,10 @@ npx create-better-t-stack --frontend none --backend hono --api trpc --database n
 - **Cloudflare Workers runtime**: Only compatible with Hono backend. If a database is used, MongoDB is not supported.
 - **Cloudflare D1 setup**: Requires `sqlite` and either `--runtime workers --server-deploy cloudflare` or `--backend self --web-deploy cloudflare`. For `backend self`, D1 is supported on `next`, `tanstack-start`, `nuxt`, `svelte`, `solid`, and `astro`.
 - **Addons 'none'**: Skips all addons.
-- **Examples 'none'**: Skips all example implementations (todo, AI chat).
 - **Nuxt, Svelte, Solid, and Astro** frontends are only compatible with the oRPC API layer
 - **PWA support** requires TanStack Router, React Router, Next.js, or Solid
 - **Tauri desktop app** requires TanStack Router, React Router, TanStack Start, Next.js, Nuxt, SvelteKit, or Astro
 - **Electrobun desktop app** requires TanStack Router, React Router, TanStack Start, Next.js, Nuxt, SvelteKit, or Astro. Desktop packaging uses static web assets, so SSR-first frontends need a static/export build before desktop builds will work.
-- **AI example** is not compatible with Solid or Astro. With Convex backend, it also excludes Nuxt and Svelte.
 - **Cloudflare email deploy**: `--email-deploy cloudflare` requires a Cloudflare Workers deployment (`--server-deploy cloudflare`, or `--backend self` with `--web-deploy cloudflare`). `--email-deploy ses` uses the AWS SDK at runtime; email rendering and sending are independent, so either option works without the other.
 - **Sentry and PostHog addons**: Require a web frontend and are creation-only. On `--web-deploy cloudflare`, Sentry runs inside the Worker through `@sentry/cloudflare` (except Astro, which is not supported there yet). Both stay disabled until their DSN or project token is set in the generated `.env` files.
 - **OneSignal addon**: Requires a web or native frontend and is creation-only. It cannot be combined with `pwa`, because both register a service worker at the site root. Native push runs in a development build, not Expo Go. OneSignal stays disabled until its app ID is set in the generated `.env` files.

@@ -25,7 +25,6 @@ const LOG_FIELD_ORDER = [
   "webDeploy",
   "serverDeploy",
   "addons",
-  "examples",
   "cli_version",
   "node_version",
   "platform",

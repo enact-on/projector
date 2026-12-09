@@ -659,20 +659,6 @@ create-better-t-stack --frontend tanstack-router --backend hono --database sqlit
   --auth better-auth --payments stripe --addons auth-organization auth-emails auth-two-factor recaptcha
 ```
 
-## Examples
-
-### `--examples <types...>`
-
-Example implementations to include:
-
-- `none`: No examples
-- `todo`: Todo app example
-- `ai`: AI chat interface example
-
-```bash
-create-better-t-stack --examples todo ai
-```
-
 ## Deployment
 
 ### `--web-deploy <setup>`
@@ -797,7 +783,6 @@ create-better-t-stack \
   --api trpc \
   --auth better-auth \
   --addons pwa biome \
-  --examples todo \
   --package-manager bun \
   --web-deploy cloudflare \
   --server-deploy cloudflare \
@@ -810,6 +795,5 @@ create-better-t-stack \
 create-better-t-stack \
   --backend none \
   --frontend tanstack-router \
-  --addons none \
-  --examples none
+  --addons none
 ```

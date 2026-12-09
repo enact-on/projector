@@ -67,7 +67,6 @@ export const stackParsers = {
     getStackOptionIds("packageManager"),
   ).withDefault(DEFAULT_STACK.packageManager),
   addons: parseAsArrayOf(parseAsString).withDefault(DEFAULT_STACK.addons),
-  examples: parseAsArrayOf(parseAsString).withDefault(DEFAULT_STACK.examples),
   git: parseAsStringEnum<StackState["git"]>(["true", "false"]).withDefault(DEFAULT_STACK.git),
   install: parseAsStringEnum<StackState["install"]>(["true", "false"]).withDefault(
     DEFAULT_STACK.install,
@@ -133,7 +132,6 @@ function getStackFromQueryState(queryState: RawStackLists & I18nQueryFields): St
     }),
     packageManager: queryState.packageManager,
     addons: queryState.addons,
-    examples: queryState.examples,
     git: queryState.git,
     install: queryState.install,
     portless: queryState.portless,

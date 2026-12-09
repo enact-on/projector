@@ -16,7 +16,6 @@ const baseConfig = {
   install: false,
   git: false,
   payments: "none",
-  examples: ["none"],
   auth: "none",
   api: "none",
   database: "none",
@@ -252,18 +251,6 @@ describe("OneSignal addon on native frontends", () => {
       expect(files.has("apps/web/public/OneSignalSDKWorker.js")).toBe(false);
     });
   }
-
-  it("keeps the AI example's polyfills as the first import", async () => {
-    const files = await generate({
-      frontend: ["native-bare"],
-      ...honoBackend,
-      examples: ["ai"],
-      addons: ["onesignal"],
-    });
-    const layout = file(files, "apps/native/app/_layout.tsx");
-    expect(layout.trimStart()).toStartWith('import "@/polyfills"');
-    expect(layout).toContain("<OneSignalSync />");
-  });
 
   it("links the Clerk user in the Expo app", async () => {
     const files = await generate({

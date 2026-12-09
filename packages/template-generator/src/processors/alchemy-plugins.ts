@@ -31,7 +31,7 @@ function processManagedPrismaMigrations(vfs: VirtualFileSystem, config: ProjectC
   const migrationRoot = "packages/db/prisma/migrations";
   const generatedMigration = `${migrationRoot}/0000_init/migration.sql`;
   const migrationLock = `${migrationRoot}/migration_lock.toml`;
-  const hasInitialModels = config.auth === "better-auth" || config.examples.includes("todo");
+  const hasInitialModels = config.auth === "better-auth";
 
   if (!usesAlchemyManagedDatabase(config) || !hasInitialModels) {
     vfs.deleteFile(generatedMigration);

@@ -148,7 +148,6 @@ For project creation, the MCP tools now expect a full explicit config, not a par
 - `auth`
 - `payments`
 - `addons`
-- `examples`
 - `dbSetup`
 - `webDeploy`
 - `serverDeploy`
@@ -160,7 +159,6 @@ Important field rules:
 
 - `frontend` means app surfaces, not styling choices.
 - `addons` must be an explicit array. Use `[]` when none are requested.
-- `examples` must be an explicit array. Use `[]` when none are requested.
 - `dbSetup`, `webDeploy`, and `serverDeploy` should be explicit even when the answer is `none`.
 - Accepted values: `runtime` is one of `bun`, `node`, `workers`, `lambda`, or `none`; `dbSetup` is one of `turso`, `d1`, `neon`, `supabase`, `prisma-postgres`, `planetscale`, `aurora`, `mongodb-atlas`, `docker`, or `none`; `webDeploy` and `serverDeploy` are one of `cloudflare`, `prisma`, `aws`, `docker`, `vercel`, or `none`.
 - `git`, `install`, and `packageManager` should always be set explicitly.

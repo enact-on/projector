@@ -32,7 +32,6 @@ export type {
   Runtime,
   Frontend,
   Addons,
-  Examples,
   PackageManager,
   DatabaseSetup,
   API,

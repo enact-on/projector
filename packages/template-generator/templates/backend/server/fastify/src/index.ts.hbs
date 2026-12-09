@@ -21,12 +21,6 @@ import { createContext } from "@{{projectName}}/api/context";
 import { appRouter } from "@{{projectName}}/api/routers/index";
 {{/if}}
 
-{{#if (includes examples "ai")}}
-import { createUIMessageStreamResponse, streamText, toUIMessageStream, type UIMessage, convertToModelMessages, wrapLanguageModel } from "ai";
-import { google } from "@ai-sdk/google";
-import { devToolsMiddleware } from "@ai-sdk/devtools";
-{{/if}}
-
 {{#if (eq auth "better-auth")}}
 import { auth } from "@{{projectName}}/auth";
 {{/if}}
@@ -219,40 +213,6 @@ fastify.register(fastifyTRPCPlugin, {
 			console.error(`Error in tRPC handler on path '${path}':`, error);
 		},
 	} satisfies FastifyTRPCPluginOptions<AppRouter>["trpcOptions"],
-});
-{{/if}}
-
-{{#if (includes examples "ai")}}
-const MAX_AI_MESSAGES = 50;
-const MAX_AI_REQUEST_CHARS = 64_000;
-
-/** The chat's UI messages, or `undefined` for a malformed or oversized request. */
-function readAiMessages(body: unknown): UIMessage[] | undefined {
-	const messages = (body as { messages?: unknown } | null | undefined)?.messages;
-	if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_AI_MESSAGES) {
-		return undefined;
-	}
-	if (JSON.stringify(messages).length > MAX_AI_REQUEST_CHARS) return undefined;
-	return messages as UIMessage[];
-}
-
-/** DevTools writes every prompt and response to disk, so it only wraps the model in development. */
-const aiModel =
-	process.env.NODE_ENV === "production"
-		? google("gemini-2.5-flash")
-		: wrapLanguageModel({ model: google("gemini-2.5-flash"), middleware: devToolsMiddleware() });
-
-fastify.post('{{apiPrefix webDeploy serverDeploy}}/ai', async function (request, reply) {
-	const messages = readAiMessages(request.body);
-	if (!messages) return reply.status(400).send({ error: "Invalid chat request" });
-	const result = streamText({
-		model: aiModel,
-		messages: await convertToModelMessages(messages),
-	});
-
-	return createUIMessageStreamResponse({
-		stream: toUIMessageStream({ stream: result.stream }),
-	});
 });
 {{/if}}
 

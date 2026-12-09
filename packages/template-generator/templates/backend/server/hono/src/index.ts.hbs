@@ -37,20 +37,11 @@ import { logger } from "hono/logger";
 {{#if (and (eq runtime "workers") (includes addons "cloudflare-queues"))}}
 import { handleQueue } from "./cloudflare/queue";
 {{/if}}
-{{#if (and (includes examples "ai") (or (eq runtime "bun") (eq runtime "node") (eq runtime "lambda")))}}
-import { createUIMessageStreamResponse, streamText, toUIMessageStream, convertToModelMessages, type UIMessage, wrapLanguageModel } from "ai";
-import { google } from "@ai-sdk/google";
-import { devToolsMiddleware } from "@ai-sdk/devtools";
-{{/if}}
 {{#if (or (includes addons "mastra") (includes addons "assistant-ui"))}}
 import { handleChat } from "./ai/chat";
 {{/if}}
 {{#if (includes addons "copilotkit")}}
 import { handleCopilotKit } from "./ai/copilotkit";
-{{/if}}
-{{#if (and (includes examples "ai") (eq runtime "workers"))}}
-import { createUIMessageStreamResponse, streamText, toUIMessageStream, convertToModelMessages, type UIMessage } from "ai";
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
 {{/if}}
 
 {{#if (eq runtime "lambda")}}export {{/if}}const app = new Hono();
@@ -225,60 +216,6 @@ app.use(
 		},
 	})
 );
-{{/if}}
-
-{{#if (includes examples "ai")}}
-const MAX_AI_MESSAGES = 50;
-const MAX_AI_REQUEST_CHARS = 64_000;
-
-/** The chat's UI messages, or `undefined` for a malformed or oversized request. */
-function readAiMessages(body: unknown): UIMessage[] | undefined {
-	const messages = (body as { messages?: unknown } | null | undefined)?.messages;
-	if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_AI_MESSAGES) {
-		return undefined;
-	}
-	if (JSON.stringify(messages).length > MAX_AI_REQUEST_CHARS) return undefined;
-	return messages as UIMessage[];
-}
-{{/if}}
-{{#if (and (includes examples "ai") (or (eq runtime "bun") (eq runtime "node") (eq runtime "lambda")))}}
-/** DevTools writes every prompt and response to disk, so it only wraps the model in development. */
-const aiModel =
-	process.env.NODE_ENV === "production"
-		? google("gemini-2.5-flash")
-		: wrapLanguageModel({ model: google("gemini-2.5-flash"), middleware: devToolsMiddleware() });
-
-app.post("{{apiPrefix webDeploy serverDeploy}}/ai", async (c) => {
-	const messages = readAiMessages(await c.req.json().catch(() => undefined));
-	if (!messages) return c.json({ error: "Invalid chat request" }, 400);
-	const result = streamText({
-		model: aiModel,
-		messages: await convertToModelMessages(messages),
-	});
-
-	return createUIMessageStreamResponse({
-		stream: toUIMessageStream({ stream: result.stream }),
-	});
-});
-{{/if}}
-
-{{#if (and (includes examples "ai") (eq runtime "workers"))}}
-app.post("{{apiPrefix webDeploy serverDeploy}}/ai", async (c) => {
-	const messages = readAiMessages(await c.req.json().catch(() => undefined));
-	if (!messages) return c.json({ error: "Invalid chat request" }, 400);
-	const google = createGoogleGenerativeAI({
-		apiKey: ENV.GOOGLE_GENERATIVE_AI_API_KEY,
-	});
-	// No DevTools on Workers: it records to the local filesystem, which Workers lack.
-	const result = streamText({
-		model: google("gemini-2.5-flash"),
-		messages: await convertToModelMessages(messages),
-	});
-
-	return createUIMessageStreamResponse({
-		stream: toUIMessageStream({ stream: result.stream }),
-	});
-});
 {{/if}}
 
 {{#if (or (includes addons "mastra") (includes addons "assistant-ui"))}}

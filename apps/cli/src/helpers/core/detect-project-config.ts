@@ -48,7 +48,6 @@ export async function detectProjectConfig(projectDir: string) {
           runtime: btsConfig.runtime,
           frontend: btsConfig.frontend,
           addons: current.addons,
-          examples: btsConfig.examples,
           auth: btsConfig.auth,
           payments: btsConfig.payments,
           emailRenderer: btsConfig.emailRenderer ?? "none",

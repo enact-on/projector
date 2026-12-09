@@ -25,7 +25,6 @@ import {
   supportsConvexBetterAuth,
   validateAddonsAgainstFrontends,
   validateApiFrontendCompatibility,
-  validateExamplesCompatibility,
   validateEmailDeployCompatibility,
   validatePaymentsCompatibility,
   validateSelfBackendCompatibility,
@@ -510,25 +509,6 @@ export function validateFrontendConstraints(
   return Result.ok(undefined);
 }
 
-export function validateApiConstraints(
-  config: Partial<ProjectConfig>,
-  options: CLIInput,
-): ValidationResult {
-  if (config.api === "none") {
-    if (
-      options.examples?.includes("todo") &&
-      options.backend !== "convex" &&
-      options.backend !== "none"
-    ) {
-      return validationErr(
-        "Cannot use '--examples todo' when '--api' is set to 'none'. The todo example requires an API layer. Please remove 'todo' from --examples or choose an API type.",
-      );
-    }
-  }
-
-  return Result.ok(undefined);
-}
-
 export function validateFullConfig(
   config: Partial<ProjectConfig>,
   providedFlags: Set<string>,
@@ -547,8 +527,6 @@ export function validateFullConfig(
     yield* validateFrontendConstraints(config, providedFlags);
 
     yield* validateShadcn(config);
-
-    yield* validateApiConstraints(config, options);
 
     yield* validateServerDeployRequiresBackend(config.serverDeploy, config.backend);
     yield* validateDeployTargetsSupported(config.webDeploy, config.serverDeploy);
@@ -608,14 +586,6 @@ export function validateFullConfig(
 
     yield* validatePortlessCompatibility(config);
 
-    yield* validateExamplesCompatibility(
-      config.examples ?? [],
-      config.backend,
-      config.database,
-      config.frontend ?? [],
-      config.api,
-    );
-
     yield* validatePaymentsCompatibility(
       config.payments,
       config.auth,
@@ -669,14 +639,6 @@ export function validateConfigForProgrammaticUse(
     }
 
     yield* validatePortlessCompatibility(config);
-
-    yield* validateExamplesCompatibility(
-      config.examples ?? [],
-      config.backend,
-      config.database,
-      config.frontend ?? [],
-      config.api,
-    );
 
     yield* validateI18nConfig(config);
 

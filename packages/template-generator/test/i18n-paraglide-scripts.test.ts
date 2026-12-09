@@ -59,7 +59,6 @@ function baseConfig(overrides: Partial<ProjectConfig> = {}): ProjectConfig {
     runtime: "none",
     frontend: [],
     addons: [],
-    examples: [],
     auth: "none",
     payments: "none",
     i18n: "paraglide",

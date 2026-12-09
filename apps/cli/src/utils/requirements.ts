@@ -13,7 +13,6 @@ type RequirementConfig = Pick<
   | "addonOptions"
   | "addons"
   | "backend"
-  | "examples"
   | "frontend"
   | "orm"
   | "packageManager"
@@ -135,10 +134,6 @@ function getNodeToolingRequirements(config: RequirementConfig): VersionRequireme
 
   if (config.orm === "mongoose") {
     addNodeRequirement(requirements, ">=20.19.0", "Mongoose 9 and MongoDB 7");
-  }
-
-  if (config.examples.includes("ai")) {
-    addNodeRequirement(requirements, ">=22.0.0", "AI SDK 7");
   }
 
   requirements.push(...getAddonNodeRequirements(config));

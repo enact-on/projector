@@ -36,7 +36,6 @@ const baseConfig = {
   api: "orpc",
   frontend: ["next"],
   addons: [],
-  examples: ["todo"],
   dbSetup: "neon",
   install: false,
   git: false,

@@ -12,7 +12,7 @@ type WebFrontend = Exclude<
 type AnalyzerSetup = {
   /** Client JavaScript emitted by the production build. Globs that match nothing are skipped. */
   clientJs: string[];
-  /** Brotli budget for that JavaScript with auth and the todo example, in kB. */
+  /** Brotli budget for that JavaScript with auth, in kB. */
   budgetKb: number;
   /** The build command at the end of the app's `build` script, and its analyze counterpart. */
   build: RegExp;
