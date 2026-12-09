@@ -659,6 +659,43 @@ create-better-t-stack --frontend tanstack-router --backend hono --database sqlit
   --auth better-auth --payments stripe --addons auth-organization auth-emails auth-two-factor recaptcha
 ```
 
+### User types, permissions and row-level security
+
+Interactive runs with Better Auth ask four questions:
+
+1. Which user types the project has, as a comma-separated list (default `admin,user`; `none` skips). `admin` is required and is the only type with admin rights. Every other type is a regular user. Entering types adds `auth-admin`.
+2. Which types get their own profile table (Drizzle only). Each one gets a `<type>_profile` table linked to `user`.
+3. Which client apps each non-admin type may use, when the project has more than one (`web`, `native`, and each extra frontend or mobile app by name). Admins can use every app.
+4. Whether to turn on Postgres row-level security, when the stack supports it.
+
+Pass the same answers as flags with `--user-roles` (one JSON object per type) and `--rls`:
+
+```bash
+create-better-t-stack --frontend tanstack-router --backend hono --database postgres --orm drizzle \
+  --auth better-auth --addons turborepo auth-organization auth-admin \
+  --user-roles '{"name":"admin"}' '{"name":"user","apps":["web"]}' '{"name":"vendor","profileTable":true}' \
+  --rls
+```
+
+The project gets `packages/auth/src/permissions.ts` with Better Auth access-control roles. The API gets guards to match:
+
+- `adminProcedure` for admin types.
+- `permissionProcedure({ user: ["list"] })` for admin-plugin permissions.
+- `orgPermissionProcedure({ billing: ["manage"] })` for organization permissions. Owners can view and manage billing, organization admins can view it, and members can do neither.
+
+Edit the roles in `permissions.ts` to add your own resources and actions.
+
+When a type is kept out of an app, the server checks the request's origin. It refuses sign-in to that app and hides the session there. The first web app is `CORS_ORIGIN` (or `BETTER_AUTH_URL` for `--backend self`), and Expo dev origins count as `native`. Map extra apps in `APP_ORIGINS` (`admin=https://admin.example.com,...`).
+
+`--rls` needs Drizzle with Postgres, `auth-organization`, and `--api trpc` or `orpc`. It adds `packages/db/src/tenant.ts`:
+
+- Define organization-owned tables with `tenantTable("project", { ... })`. Each one gets an `organization_id` column and a policy that limits rows to the current organization.
+- Inside an `orgProcedure`, query through `ctx.withTenant((tx) => ...)`. It sets the organization and switches to the `app_tenant` database role for that transaction, because table owners and superusers bypass row-level security.
+- `db:push` and `db:migrate` then run `db:rls`, which creates `app_tenant` and grants it access. The database user needs `CREATEROLE` the first time; otherwise an administrator runs `GRANT app_tenant TO <user>` once.
+- With Neon, the project uses the pooled `neon-serverless` driver, because `neon-http` has no transactions.
+
+Prisma and Mongoose projects get user types and permissions, but no profile tables or row-level security.
+
 ## Deployment
 
 ### `--web-deploy <setup>`

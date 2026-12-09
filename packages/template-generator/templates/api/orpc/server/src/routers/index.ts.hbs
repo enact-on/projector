@@ -1,7 +1,10 @@
 {{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}
 import { hasRole, ORGANIZATION_MANAGER_ROLES } from "../access";
 {{/if}}
-import { {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgProcedure, {{/if}}{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}publicProcedure } from "../index";
+{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}
+import { hasOrganizationPermission } from "@{{projectName}}/auth/permissions";
+{{/if}}
+import { {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgPermissionProcedure, orgProcedure, {{/if}}{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}publicProcedure } from "../index";
 import type { RouterClient } from "@orpc/server";
 
 export const appRouter = {
@@ -27,6 +30,13 @@ export const appRouter = {
       id: context.organization.id,
       role: context.organization.role,
       canManage: hasRole(context.organization.role, ORGANIZATION_MANAGER_ROLES),
+    };
+  }),
+  // Permissions come from packages/auth/src/permissions.ts: owners and admins can view billing.
+  billing: orgPermissionProcedure({ billing: ["view"] }).handler(({ context }) => {
+    return {
+      organizationId: context.organization.id,
+      canManage: hasOrganizationPermission(context.organization.role, { billing: ["manage"] }),
     };
   }),
   {{/if}}

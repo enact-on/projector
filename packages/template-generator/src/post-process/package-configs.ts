@@ -651,6 +651,15 @@ function updateDbPackageJson(vfs: VirtualFileSystem, config: ProjectConfig): voi
         scripts["db:studio"] = "drizzle-kit studio";
         scripts["db:migrate"] = "drizzle-kit migrate";
       }
+      if (config.rls && database === "postgres") {
+        // Row-level security needs its role and grants after every schema change.
+        const setup = "tsx src/rls-setup.ts";
+        scripts["db:rls"] = setup;
+        for (const name of ["db:push", "db:migrate", "db:migrate:deploy"]) {
+          const command = scripts[name];
+          if (command !== undefined) scripts[name] = `${command} && ${setup}`;
+        }
+      }
     }
   }
 

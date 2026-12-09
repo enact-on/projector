@@ -18,6 +18,11 @@ export type SampleCheck =
    * member roles, admin-only access, and that removed members lose access from every session.
    */
   | "tenancy-runtime"
+  /**
+   * Boot a multi-app Postgres project with user types and row-level security, and check app
+   * access, custom roles, organization permissions and `ctx.withTenant`. Needs BTS_POSTGRES_URL.
+   */
+  | "access-runtime"
   /** Boot Nuxt and check server-rendered sessions and private oRPC calls. */
   | "nuxt-auth-runtime"
   /** Boot the built Astro site and check its pages and assets. */
@@ -352,6 +357,30 @@ const buildSamples: BuildSample[] = [
         },
       }) satisfies BuildSample,
   ),
+  {
+    name: "hono-trpc-access-pg",
+    checks: ["access-runtime"],
+    config: {
+      ...baseConfig,
+      apps: [
+        { kind: "frontend", frontend: "tanstack-router" },
+        { kind: "backend", backend: "hono", runtime: "bun" },
+        { kind: "frontend", name: "admin", frontend: "tanstack-router" },
+      ],
+      database: "postgres",
+      orm: "drizzle",
+      api: "trpc",
+      auth: "better-auth",
+      payments: "none",
+      addons: ["turborepo", "auth-organization", "auth-admin"],
+      userRoles: [
+        { name: "admin" },
+        { name: "user", apps: ["web"] },
+        { name: "vendor", profileTable: true, apps: ["web", "admin"] },
+      ],
+      rls: true,
+    },
+  },
   {
     name: "tanstack-start-self-auth",
     checks: ["auth-generate", "start-auth-runtime"],

@@ -477,6 +477,7 @@ function buildServerVars(
   payments: ProjectConfig["payments"],
   emailDeploy: ProjectConfig["emailDeploy"],
   addons: ProjectConfig["addons"],
+  config: ProjectConfig,
 ): EnvVariable[] {
   const hasReactRouter = frontend.includes("react-router");
   const hasSvelte = frontend.includes("svelte");
@@ -659,7 +660,7 @@ function buildServerVars(
       value: "1x0000000000000000000000000000000AA",
       condition: addons.includes("turnstile"),
     },
-    ...getAuthAddonServerEnv({ auth, addons, payments, emailDeploy }).map((entry) => ({
+    ...getAuthAddonServerEnv(config).map((entry) => ({
       key: entry.key,
       value: entry.value,
       condition: true,
@@ -805,6 +806,7 @@ export function processEnvVariables(vfs: VirtualFileSystem, config: ProjectConfi
     payments,
     config.emailDeploy,
     addons,
+    config,
   );
 
   if (backend === "self") {

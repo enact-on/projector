@@ -1,10 +1,16 @@
-import { AUTH_EMAIL_ADDONS, type ProjectConfig } from "@better-t-stack/types";
+import { AUTH_EMAIL_ADDONS, type ProjectConfig, restrictsAppAccess } from "@better-t-stack/types";
 
 /** Google's published reCAPTCHA v2 test keys: every check passes, for local development only. */
 export const RECAPTCHA_TEST_SITE_KEY = "6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI";
 export const RECAPTCHA_TEST_SECRET_KEY = "6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe";
 
-type AuthEnvConfig = Pick<ProjectConfig, "auth" | "addons" | "payments" | "emailDeploy">;
+type AuthEnvConfig = Pick<ProjectConfig, "auth" | "addons" | "payments" | "emailDeploy"> &
+  Partial<
+    Pick<
+      ProjectConfig,
+      "frontend" | "extraApps" | "userRoles" | "orm" | "database" | "dbSetup" | "api" | "rls"
+    >
+  >;
 
 export type AuthAddonEnvVar = {
   key: string;
@@ -34,6 +40,20 @@ export function getAuthAddonServerEnv(config: AuthEnvConfig): AuthAddonEnvVar[] 
   }
   if (addons.includes("auth-admin")) {
     vars.push({ key: "ADMIN_EMAILS", value: "", optional: true });
+  }
+  if (
+    config.frontend !== undefined &&
+    restrictsAppAccess({
+      ...config,
+      frontend: config.frontend,
+      orm: config.orm ?? "none",
+      database: config.database ?? "none",
+      dbSetup: config.dbSetup ?? "none",
+      api: config.api ?? "none",
+    })
+  ) {
+    // Extra apps add `name=origin` here as they are generated.
+    vars.push({ key: "APP_ORIGINS", value: "", optional: true });
   }
   if (addons.some((addon) => AUTH_EMAIL_ADDONS.includes(addon))) {
     vars.push({ key: "RESEND_API_KEY", value: "", optional: true });

@@ -23,6 +23,7 @@ import {
   APP_SCOPED_ADDONS,
   alignWithProjectVersions,
   allowOriginOnServer,
+  registerAppOrigin,
   applyBackendPort,
   applyWebPort,
   collectUsedPorts,
@@ -466,9 +467,15 @@ export async function planWorkspaceApp(
     port = pickFreePort(collectUsedPorts(existingFiles));
     if (isWebApp && input.frontend !== undefined) {
       applyWebPort(files, appDir, input.frontend, port);
-      const cors = allowOriginOnServer(existingFiles, input.config, `http://localhost:${port}`);
-      projectFileUpdates = cors.updates;
-      warnings.push(...cors.manualSteps);
+      const origin = `http://localhost:${port}`;
+      const cors = allowOriginOnServer(existingFiles, input.config, origin);
+      const access = registerAppOrigin(
+        new Map([...existingFiles, ...cors.updates]),
+        input.name,
+        origin,
+      );
+      projectFileUpdates = new Map([...cors.updates, ...access.updates]);
+      warnings.push(...cors.manualSteps, ...access.manualSteps);
     } else if (!applyBackendPort(files, appDir, port, config.runtime)) {
       warnings.push(
         `Could not find the listen port in ${appDir}/src/index.ts; change it from 3000 to ${port} so it does not clash with apps/server.`,

@@ -4,6 +4,7 @@ import path from "node:path";
 import fs from "fs-extra";
 
 import { create } from "../src";
+import { bootAndValidateAccessRuntime, writeAccessFixture } from "./generated-builds/access";
 import {
   getPackageManagerCommand,
   runCommand,
@@ -68,6 +69,7 @@ describe.skipIf(!shouldRunBuildSamples)("Generated project install/build samples
           await generateAdditionalWebApp(sample, projectDir);
           await generateWorkspaceApps(sample, projectDir);
           await writeStartCsrfProbe(sample, projectDir);
+          await writeAccessFixture(sample, projectDir);
 
           const install = getPackageManagerCommand(sample.packageManager, "install");
           await runInstall(sample.name, projectDir, install.command, install.args);
@@ -127,6 +129,7 @@ describe.skipIf(!shouldRunBuildSamples)("Generated project install/build samples
           await bootAndValidateAxiomRuntime(sample, projectDir);
           await bootAndValidateStartAuthRuntime(sample, projectDir);
           await bootAndValidateTenancyRuntime(sample, projectDir);
+          await bootAndValidateAccessRuntime(sample, projectDir);
           await bootAndValidateStartCsrf(sample, projectDir);
           await bootAndValidateNuxtAuthRuntime(sample, projectDir);
           await bootAndValidateSolidDevRuntime(sample, projectDir);

@@ -60,6 +60,8 @@ export async function detectProjectConfig(projectDir: string) {
           webDeploy: current.webDeploy,
           serverDeploy: current.serverDeploy,
           portless: btsConfig.portless,
+          userRoles: btsConfig.userRoles,
+          rls: btsConfig.rls,
         };
       }
 

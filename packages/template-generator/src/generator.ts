@@ -43,6 +43,7 @@ import {
   processUiPackage,
   processEmailPackage,
   processAuthTemplates,
+  processAccessControl,
   processPaymentsTemplates,
   processI18nTemplates,
   processAddonTemplates,
@@ -82,6 +83,7 @@ export async function runProjectPipeline(
   await processUiPackage(vfs, templates, config, context);
   await processEmailPackage(vfs, templates, config);
   await processAuthTemplates(vfs, templates, config);
+  processAccessControl(vfs, config);
   await processPaymentsTemplates(vfs, templates, config);
   await processI18nTemplates(vfs, templates, config);
   await processAddonTemplates(vfs, templates, config);

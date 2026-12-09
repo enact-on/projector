@@ -6,6 +6,7 @@ import { Result, UnhandledException } from "better-result";
 import pc from "picocolors";
 
 import { getDefaultConfig } from "../../constants";
+import { promptAccess } from "../../prompts/access";
 import { gatherConfig } from "../../prompts/config-prompts";
 import { promptExtraApps } from "../../prompts/extra-apps";
 import { getProjectName } from "../../prompts/project-name";
@@ -57,6 +58,7 @@ import {
   validateConfigCompatibility,
   validateResolvedConfigCompatibility,
 } from "../../validation";
+import { validateAccessSettings, withUserRolesAddon } from "./access-config";
 import { splitCreateApps, validateExtraApps } from "./create-apps";
 import { createProject } from "./create-project";
 import { resolveProjectDbSetupOptions } from "./db-setup-options";
@@ -458,6 +460,24 @@ async function createProjectHandlerInternal(
       extraApps = added.extraApps;
     }
 
+    // User types, app access and row-level security depend on the final list of apps.
+    if (!isSilent() && !input.yes && process.stdin.isTTY) {
+      const withApps = extraApps.length > 0 ? { ...config, extraApps } : config;
+      config = yield* Result.await(
+        Result.tryPromise({
+          try: () => promptAccess(withApps),
+          catch: (cause: unknown) => {
+            if (cause instanceof UserCancelledError) return cause;
+            return new CLIError({
+              message: cause instanceof Error ? cause.message : String(cause),
+              cause,
+            });
+          },
+        }),
+      );
+    }
+    config = withUserRolesAddon(config);
+
     const localRequirements = yield* Result.await(checkLocalRequirements(config));
     if (!isSilent()) {
       for (const warning of localRequirements.warnings) {
@@ -482,6 +502,7 @@ async function createProjectHandlerInternal(
 
     yield* validateExtraApps(config, extraApps);
     if (extraApps.length > 0) config = { ...config, extraApps };
+    if (!input.yolo) yield* validateAccessSettings(config);
 
     if (!isSilent()) {
       log.info(pc.magenta(pc.bold("Stack ready")));

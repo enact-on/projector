@@ -117,6 +117,14 @@ export function generateReproducibleCommand(config: ProjectConfig): string {
   if (config.portless) {
     flags.push("--portless");
   }
+  if (config.userRoles !== undefined) {
+    flags.push(
+      `--user-roles ${config.userRoles.map((role) => `'${JSON.stringify(role)}'`).join(" ")}`,
+    );
+  }
+  if (config.rls) {
+    flags.push("--rls");
+  }
   flags.push(config.git ? "--git" : "--no-git");
   flags.push(`--package-manager ${config.packageManager}`);
   flags.push(config.install ? "--install" : "--no-install");

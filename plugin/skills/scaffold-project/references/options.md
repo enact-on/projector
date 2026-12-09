@@ -34,6 +34,8 @@ The schema is the source of truth: `bts_get_schema`, or `npx create-better-t-sta
 - `turborepo`, `nx` and `vite-plus` are task runners. Pick at most one.
 - `vitest` (unit tests + coverage) cannot be combined with `vite-plus`; `playwright` (E2E) needs a web frontend.
 - Choose `axiom`, `sentry`, `posthog`, `onesignal`, `mastra`, `assistant-ui`, `copilotkit`, `turnstile`, `recaptcha`, the `auth-*` addons, `varlock`, and `env-check` during project creation.
+- `userRoles` (JSON array of `{ name, profileTable?, apps? }`) needs `auth-admin` and must include `admin` plus at least one other type. `profileTable` needs `drizzle`. `apps` names client apps (`web`, `native`, extra frontend or mobile app names) and is not allowed on `admin`.
+- `rls: true` needs `drizzle` with `postgres`, `auth-organization`, and `api` other than `none`.
 - `commitlint` needs `husky` or `lefthook`.
 - `pwa` and `onesignal` cannot be used together. Both register a service worker at the site root.
 - `assistant-ui` and `copilotkit` cannot be used together; pick one chat UI.

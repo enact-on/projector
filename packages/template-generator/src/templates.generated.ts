@@ -4514,6 +4514,22 @@ export type Context = Record<string, never>;
 {{#if (and (eq auth "better-auth") (or (includes addons "auth-admin") (includes addons "auth-organization")))}}
 import { {{#if (includes addons "auth-organization")}}findMembership{{#if (includes addons "auth-admin")}}, {{/if}}{{/if}}{{#if (includes addons "auth-admin")}}hasRole{{/if}} } from "./access";
 {{/if}}
+{{#if (and (eq auth "better-auth") (or (includes addons "auth-admin") (includes addons "auth-organization")))}}
+import {
+{{#if (includes addons "auth-admin")}}
+  ADMIN_ROLES,
+  hasPlatformPermission,
+  type PlatformPermissions,
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+  hasOrganizationPermission,
+  type OrganizationPermissions,
+{{/if}}
+} from "@{{projectName}}/auth/permissions";
+{{/if}}
+{{#if (and (eq auth "better-auth") rls)}}
+import { type TenantTransaction, withTenant } from "@{{projectName}}/db/tenant";
+{{/if}}
 import type { Context } from "./context";
 
 export const o = os.$context<Context>();
@@ -4549,7 +4565,7 @@ export const protectedProcedure = publicProcedure.use(requireAuth);
 
 /** Platform administrators: users the Better Auth admin plugin gave the \`admin\` role. */
 export const adminProcedure = protectedProcedure.use(({ context, next }) => {
-  if (!hasRole(context.session.user.role, ["admin"])) {
+  if (!hasRole(context.session.user.role, ADMIN_ROLES)) {
     throw new ORPCError("FORBIDDEN", { message: "Admin access required" });
   }
   return next();
@@ -4572,15 +4588,52 @@ export const orgProcedure = protectedProcedure.use(async ({ context, next }) => 
     throw new ORPCError("FORBIDDEN", { message: "Not a member of this organization" });
   }
   return next({
-    context: { organization: { id: organizationId, role: membership.role } },
+    context: { organization: { id: organizationId, role: membership.role }{{#if rls}},
+      /**
+       * Runs \`run\` in a transaction where Postgres row-level security limits tables
+       * made with \`tenantTable\` (packages/db/src/tenant.ts) to this organization.
+       */
+      withTenant: <T>(run: (tx: TenantTransaction) => Promise<T>) =>
+        withTenant(context.db, organizationId, run){{/if}} },
   });
 });
+{{/if}}
+{{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}
+
+/**
+ * Users whose platform role grants \`permissions\`, as defined in
+ * packages/auth/src/permissions.ts: \`permissionProcedure({ user: ["list"] })\`.
+ */
+export const permissionProcedure = (permissions: PlatformPermissions) =>
+  protectedProcedure.use(({ context, next }) => {
+    if (!hasPlatformPermission(context.session.user.role, permissions)) {
+      throw new ORPCError("FORBIDDEN", { message: "Missing permission" });
+    }
+    return next();
+  });
+{{/if}}
+{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}
+
+/**
+ * Members whose organization role grants \`permissions\`, as defined in
+ * packages/auth/src/permissions.ts: \`orgPermissionProcedure({ billing: ["manage"] })\`.
+ */
+export const orgPermissionProcedure = (permissions: OrganizationPermissions) =>
+  orgProcedure.use(({ context, next }) => {
+    if (!hasOrganizationPermission(context.organization.role, permissions)) {
+      throw new ORPCError("FORBIDDEN", { message: "Missing permission" });
+    }
+    return next();
+  });
 {{/if}}
 `],
   ["api/orpc/server/src/routers/index.ts.hbs", `{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}
 import { hasRole, ORGANIZATION_MANAGER_ROLES } from "../access";
 {{/if}}
-import { {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgProcedure, {{/if}}{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}publicProcedure } from "../index";
+{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}
+import { hasOrganizationPermission } from "@{{projectName}}/auth/permissions";
+{{/if}}
+import { {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgPermissionProcedure, orgProcedure, {{/if}}{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}publicProcedure } from "../index";
 import type { RouterClient } from "@orpc/server";
 
 export const appRouter = {
@@ -4606,6 +4659,13 @@ export const appRouter = {
       id: context.organization.id,
       role: context.organization.role,
       canManage: hasRole(context.organization.role, ORGANIZATION_MANAGER_ROLES),
+    };
+  }),
+  // Permissions come from packages/auth/src/permissions.ts: owners and admins can view billing.
+  billing: orgPermissionProcedure({ billing: ["view"] }).handler(({ context }) => {
+    return {
+      organizationId: context.organization.id,
+      canManage: hasOrganizationPermission(context.organization.role, { billing: ["manage"] }),
     };
   }),
   {{/if}}
@@ -5783,6 +5843,22 @@ export type Context = Record<string, never>;
 {{#if (and (eq auth "better-auth") (or (includes addons "auth-admin") (includes addons "auth-organization")))}}
 import { {{#if (includes addons "auth-organization")}}findMembership{{#if (includes addons "auth-admin")}}, {{/if}}{{/if}}{{#if (includes addons "auth-admin")}}hasRole{{/if}} } from "./access";
 {{/if}}
+{{#if (and (eq auth "better-auth") (or (includes addons "auth-admin") (includes addons "auth-organization")))}}
+import {
+{{#if (includes addons "auth-admin")}}
+  ADMIN_ROLES,
+  hasPlatformPermission,
+  type PlatformPermissions,
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+  hasOrganizationPermission,
+  type OrganizationPermissions,
+{{/if}}
+} from "@{{projectName}}/auth/permissions";
+{{/if}}
+{{#if (and (eq auth "better-auth") rls)}}
+import { type TenantTransaction, withTenant } from "@{{projectName}}/db/tenant";
+{{/if}}
 import type { Context } from "./context";
 
 export const t = initTRPC.context<Context>().create({
@@ -5844,7 +5920,7 @@ export const protectedProcedure = publicProcedure.use(({ ctx, next }) => {
 
 /** Platform administrators: users the Better Auth admin plugin gave the \`admin\` role. */
 export const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
-  if (!hasRole(ctx.session.user.role, ["admin"])) {
+  if (!hasRole(ctx.session.user.role, ADMIN_ROLES)) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Admin access required" });
   }
   return next();
@@ -5867,16 +5943,53 @@ export const orgProcedure = protectedProcedure.use(async ({ ctx, next }) => {
     throw new TRPCError({ code: "FORBIDDEN", message: "Not a member of this organization" });
   }
   return next({
-    ctx: { ...ctx, organization: { id: organizationId, role: membership.role } },
+    ctx: { ...ctx, organization: { id: organizationId, role: membership.role }{{#if rls}},
+      /**
+       * Runs \`run\` in a transaction where Postgres row-level security limits tables
+       * made with \`tenantTable\` (packages/db/src/tenant.ts) to this organization.
+       */
+      withTenant: <T>(run: (tx: TenantTransaction) => Promise<T>) =>
+        withTenant(ctx.db, organizationId, run){{/if}} },
   });
 });
+{{/if}}
+{{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}
+
+/**
+ * Users whose platform role grants \`permissions\`, as defined in
+ * packages/auth/src/permissions.ts: \`permissionProcedure({ user: ["list"] })\`.
+ */
+export const permissionProcedure = (permissions: PlatformPermissions) =>
+  protectedProcedure.use(({ ctx, next }) => {
+    if (!hasPlatformPermission(ctx.session.user.role, permissions)) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Missing permission" });
+    }
+    return next();
+  });
+{{/if}}
+{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}
+
+/**
+ * Members whose organization role grants \`permissions\`, as defined in
+ * packages/auth/src/permissions.ts: \`orgPermissionProcedure({ billing: ["manage"] })\`.
+ */
+export const orgPermissionProcedure = (permissions: OrganizationPermissions) =>
+  orgProcedure.use(({ ctx, next }) => {
+    if (!hasOrganizationPermission(ctx.organization.role, permissions)) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Missing permission" });
+    }
+    return next();
+  });
 {{/if}}
 `],
   ["api/trpc/server/src/routers/index.ts.hbs", `{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}
 import { hasRole, ORGANIZATION_MANAGER_ROLES } from "../access";
 {{/if}}
+{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}
+import { hasOrganizationPermission } from "@{{projectName}}/auth/permissions";
+{{/if}}
 import {
-  {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgProcedure, {{/if}}{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}publicProcedure,
+  {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgPermissionProcedure, orgProcedure, {{/if}}{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}publicProcedure,
   router,
 } from "../index";
 
@@ -5903,6 +6016,13 @@ export const appRouter = router({
       id: ctx.organization.id,
       role: ctx.organization.role,
       canManage: hasRole(ctx.organization.role, ORGANIZATION_MANAGER_ROLES),
+    };
+  }),
+  // Permissions come from packages/auth/src/permissions.ts: owners and admins can view billing.
+  billing: orgPermissionProcedure({ billing: ["view"] }).query(({ ctx }) => {
+    return {
+      organizationId: ctx.organization.id,
+      canManage: hasOrganizationPermission(ctx.organization.role, { billing: ["manage"] }),
     };
   }),
   {{/if}}
@@ -13855,6 +13975,118 @@ export function SignUp() {
   );
 }
 `],
+  ["auth/better-auth/server/access/src/app-access.ts.hbs", `import type { BetterAuthPlugin } from "better-auth";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+
+import { APPS, type AppName, canUseApp } from "./permissions";
+
+/** Origin of each app, so a request can be traced to the app that sent it. */
+export type AppOrigins = ReadonlyMap<string, AppName>;
+
+function isAppName(name: string): name is AppName {
+  return (APPS as readonly string[]).includes(name);
+}
+
+/** \`https://admin.example.com/x\` -> \`https://admin.example.com\`; custom schemes keep \`scheme://\`. */
+function normalizeOrigin(value: string): string | undefined {
+  try {
+    const url = new URL(value);
+    return url.origin === "null" ? \`\${url.protocol}//\` : url.origin;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Maps origins to apps: the generated apps' own origins, then APP_ORIGINS, a
+ * comma-separated \`name=origin\` list for the other apps, such as
+ * \`admin=https://admin.example.com\`.
+ */
+export function parseAppOrigins(
+  builtIn: ReadonlyArray<readonly [AppName, string | undefined]>,
+  appOrigins: string | undefined,
+): AppOrigins {
+  const origins = new Map<string, AppName>();
+  for (const [app, value] of builtIn) {
+    const origin = value === undefined ? undefined : normalizeOrigin(value);
+    if (origin !== undefined) origins.set(origin, app);
+  }
+  for (const entry of (appOrigins ?? "").split(",")) {
+    const separator = entry.indexOf("=");
+    if (separator === -1) continue;
+    const name = entry.slice(0, separator).trim();
+    const origin = normalizeOrigin(entry.slice(separator + 1).trim());
+    if (isAppName(name) && origin !== undefined) origins.set(origin, name);
+  }
+  return origins;
+}
+
+interface AppAccessOptions {
+  origins: AppOrigins;
+  /** App for requests without an Origin header, such as same-origin page loads. */
+  defaultApp?: AppName;
+}
+
+/**
+ * Keeps each user type to the apps it may use (\`canUseApp\` in ./permissions):
+ * signing in from another app fails, and an existing session reads as signed
+ * out there, which also covers API procedures that call getSession. Requests
+ * from an unknown origin, or with none and no default app, are not app-scoped;
+ * procedure permissions still apply to them.
+ */
+export function appAccess(options: AppAccessOptions) {
+  const appFor = (headers: Headers | undefined): AppName | undefined => {
+    const origin = headers?.get("origin") ?? headers?.get("expo-origin");
+    if (!origin) return options.defaultApp;
+    const normalized = normalizeOrigin(origin);
+    return normalized === undefined ? undefined : options.origins.get(normalized);
+  };
+
+  return {
+    id: "app-access",
+    init() {
+      return {
+        options: {
+          databaseHooks: {
+            session: {
+              create: {
+                before: async (session, ctx) => {
+                  // Admins impersonating a user stay in the app they started from.
+                  if (!ctx || session.impersonatedBy) return;
+                  const app = appFor(ctx.request?.headers ?? ctx.headers);
+                  if (app === undefined) return;
+                  const user = await ctx.context.internalAdapter.findUserById(session.userId);
+                  const role = (user as { role?: string | null } | null)?.role;
+                  if (!canUseApp(role, app)) {
+                    throw new APIError("FORBIDDEN", {
+                      message: \`This account can't sign in to the \${app} app\`,
+                    });
+                  }
+                },
+              },
+            },
+          },
+        },
+      };
+    },
+    hooks: {
+      after: [
+        {
+          matcher: (ctx) => ctx.path === "/get-session",
+          handler: createAuthMiddleware(async (ctx) => {
+            const returned: unknown = ctx.context.returned;
+            if (typeof returned !== "object" || returned === null || !("user" in returned)) return;
+            const app = appFor(ctx.request?.headers ?? ctx.headers);
+            if (app === undefined) return;
+            const role = (returned.user as { role?: string | null } | null)?.role;
+            if (!canUseApp(role, app)) return ctx.json(null);
+          }),
+        },
+      ],
+    },
+  } satisfies BetterAuthPlugin;
+}
+`],
   ["auth/better-auth/server/addons/billing/src/plans.ts.hbs", `import type { AuthContext } from "better-auth";
 
 /**
@@ -14181,6 +14413,23 @@ import { organization } from "better-auth/plugins/organization";
 {{#if (includes addons "auth-admin")}}
 import { admin } from "better-auth/plugins/admin";
 {{/if}}
+{{#if (usesPermissions @root)}}
+import {
+{{#if (includes addons "auth-admin")}}
+  ADMIN_ROLES,
+  DEFAULT_USER_ROLE,
+  platformAc,
+  platformRoles,
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+  organizationAc,
+  organizationRoles,
+{{/if}}
+} from "./permissions";
+{{/if}}
+{{#if (restrictsAppAccess @root)}}
+import { appAccess, parseAppOrigins } from "./app-access";
+{{/if}}
 {{#if (includes addons "auth-two-factor")}}
 import { twoFactor } from "better-auth/plugins/two-factor";
 {{/if}}
@@ -14290,6 +14539,10 @@ export interface AuthConfig{{#if (hasAuthEmail addons)}} extends AuthEmailConfig
 {{#if (includes addons "auth-admin")}}
   /** Comma-separated emails that become admins once the address is verified. */
   ADMIN_EMAILS?: string;
+{{/if}}
+{{#if (restrictsAppAccess @root)}}
+  /** Origins of the extra apps, as \`name=origin\` pairs: \`admin=https://admin.example.com\`. */
+  APP_ORIGINS?: string;
 {{/if}}
 {{#if (hasOrgBilling addons payments)}}
   STRIPE_PRO_PRICE_ID?: string;
@@ -14515,6 +14768,30 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
     },
 {{/if}}
     plugins: [
+{{#if (restrictsAppAccess @root)}}
+      appAccess({
+        origins: parseAppOrigins(
+          [
+{{#if (hasClientApp @root "web")}}
+            ["web", {{#if (eq backend "self")}}env.BETTER_AUTH_URL{{else}}env.CORS_ORIGIN{{/if}}],
+{{#if (ne backend "self")}}
+            ...desktopOrigins.map((origin) => ["web", origin] as const),
+{{/if}}
+{{/if}}
+{{#if (hasClientApp @root "native")}}
+            ["native", "{{projectName}}://"],
+            ["native", "exp://"],
+            ["native", "http://localhost:8081"],
+{{/if}}
+          ],
+          env.APP_ORIGINS,
+        ),
+{{#if (and (eq backend "self") (hasClientApp @root "web"))}}
+        // Same-origin requests from the web app carry no Origin header.
+        defaultApp: "web",
+{{/if}}
+      }),
+{{/if}}
 {{#if (includes addons "turnstile")}}
       captcha({
         provider: "cloudflare-turnstile",
@@ -14531,8 +14808,10 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
 {{#if (includes addons "auth-admin")}}
       admin({
-        defaultRole: "user",
-        adminRoles: ["admin"],
+        ac: platformAc,
+        roles: platformRoles,
+        defaultRole: DEFAULT_USER_ROLE,
+        adminRoles: [...ADMIN_ROLES],
         impersonationSessionDuration: 60 * 60,
       }),
 {{/if}}
@@ -14569,6 +14848,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
 {{#if (includes addons "auth-organization")}}
       organization({
+        ac: organizationAc,
+        roles: organizationRoles,
         creatorRole: "owner",
         organizationLimit: 10,
         invitationExpiresIn: 60 * 60 * 24 * 7,
@@ -25254,6 +25535,9 @@ export const relations = {
   ["db/drizzle/base/src/schema/index.ts.hbs", `{{#if (eq auth "better-auth")}}
 export * from "./auth";
 {{/if}}
+{{#if (hasProfileTables @root)}}
+export * from "./profiles";
+{{/if}}
 {{#unless (eq auth "better-auth")}}
 export {};
 {{/unless}}`],
@@ -25355,6 +25639,16 @@ export default defineConfig({
 import { relations } from "./relations";
 
 {{#if (eq dbSetup "neon")}}
+{{#if rls}}
+import { Pool } from "@neondatabase/serverless";
+import { drizzle } from "drizzle-orm/neon-serverless";
+
+export function createDb(env: DatabaseConfig) {
+	// The WebSocket driver runs interactive transactions, which row-level security needs.
+	const client = new Pool({ connectionString: env.DATABASE_URL });
+	return drizzle({ client, relations });
+}
+{{else}}
 import { neon } from '@neondatabase/serverless';
 import { drizzle } from 'drizzle-orm/neon-http';
 
@@ -25362,6 +25656,7 @@ export function createDb(env: DatabaseConfig) {
 	const sql = neon(env.DATABASE_URL);
 	return drizzle({ client: sql, relations });
 }
+{{/if}}
 {{else if (and (eq dbSetup "aurora") (eq backend "self") (eq webDeploy "cloudflare"))}}
 import { RDSDataClient } from "@aws-sdk/client-rds-data";
 import { drizzle } from "drizzle-orm/aws-data-api/pg";
@@ -25402,6 +25697,16 @@ export function createDb(env: DatabaseConfig) {
 import { relations } from "./relations";
 
 {{#if (eq dbSetup "neon")}}
+{{#if rls}}
+import { Pool } from "@neondatabase/serverless";
+import { drizzle } from "drizzle-orm/neon-serverless";
+
+export function createDb(env: DatabaseConfig) {
+	// The WebSocket driver runs interactive transactions, which row-level security needs.
+	const client = new Pool({ connectionString: env.DATABASE_URL || "" });
+	return drizzle({ client, relations });
+}
+{{else}}
 import { neon } from '@neondatabase/serverless';
 import { drizzle } from 'drizzle-orm/neon-http';
 
@@ -25409,6 +25714,7 @@ export function createDb(env: DatabaseConfig) {
 	const sql = neon(env.DATABASE_URL || "");
 	return drizzle({ client: sql, relations });
 }
+{{/if}}
 {{else if (eq dbSetup "aurora")}}
 import { RDSDataClient } from "@aws-sdk/client-rds-data";
 import { drizzle } from "drizzle-orm/aws-data-api/pg";
@@ -25439,6 +25745,138 @@ export function createDb(env: DatabaseConfig) {
 export type Database = ReturnType<typeof createDb>;
 `],
   ["db/drizzle/postgres/src/migrations/.gitkeep", `
+`],
+  ["db/drizzle/rls/src/rls-setup.ts.hbs", `{{> databaseEnvLoader}}
+import { sql } from "drizzle-orm";
+
+import { createDb } from "./index";
+import { TENANT_ROLE } from "./tenant";
+
+/*
+ * Creates the role that tenant transactions switch to and grants it what it
+ * needs. Superusers and table owners skip row-level security, so the policies
+ * only hold for this role. Runs after db:push and db:migrate; safe to rerun.
+ * The database user needs CREATEROLE the first time (or create the role once
+ * as an administrator).
+ */
+const db = createDb({ DATABASE_URL: process.env.DATABASE_URL ?? "" });
+
+try {
+  await db.execute(
+    sql.raw(\`DO $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '\${TENANT_ROLE}') THEN
+    CREATE ROLE \${TENANT_ROLE} NOLOGIN;
+  END IF;
+  BEGIN
+    -- Lets the app's own database user switch to the role (SET LOCAL ROLE).
+    GRANT \${TENANT_ROLE} TO CURRENT_USER;
+  EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'Grant \${TENANT_ROLE} to the app database user as an administrator';
+  END;
+END
+$$\`),
+  );
+  // Without membership, SET LOCAL ROLE fails and row-level security cannot apply.
+  await db.execute(
+    sql.raw(\`DO $$
+BEGIN
+  IF NOT pg_has_role(current_user, '\${TENANT_ROLE}', 'MEMBER') THEN
+    RAISE EXCEPTION '"%" cannot switch to the "\${TENANT_ROLE}" role. As a database administrator run: GRANT \${TENANT_ROLE} TO "%"; then rerun db:rls', current_user, current_user;
+  END IF;
+END
+$$\`),
+  );
+  await db.execute(sql.raw(\`GRANT USAGE ON SCHEMA public TO \${TENANT_ROLE}\`));
+  // Tables with row-level security (every tenantTable) are readable and writable.
+  await db.execute(
+    sql.raw(\`DO $$
+DECLARE tenant_table record;
+BEGIN
+  FOR tenant_table IN
+    SELECT c.relname FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity
+  LOOP
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO \${TENANT_ROLE}', tenant_table.relname);
+  END LOOP;
+END
+$$\`),
+  );
+  // Tenant code may read who belongs to which organization; sessions, accounts and tokens stay out.
+  await db.execute(sql.raw(\`GRANT SELECT ON "user", "organization", "member" TO \${TENANT_ROLE}\`));
+  await db.execute(sql.raw(\`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO \${TENANT_ROLE}\`));
+  console.info(\`Row-level security role "\${TENANT_ROLE}" is ready.\`);
+} finally {
+  await db.$client.end();
+}
+`],
+  ["db/drizzle/rls/src/tenant.ts.hbs", `import { sql } from "drizzle-orm";
+import { type AnyPgColumnBuilder, pgPolicy, pgTable, text } from "drizzle-orm/pg-core";
+
+import type { Database } from "./index";
+import { organization } from "./schema/auth";
+
+/** Role tenant transactions switch to. src/rls-setup.ts creates it after db:push and db:migrate. */
+export const TENANT_ROLE = "app_tenant";
+
+/** The active organization's id, which \`withTenant\` sets for each transaction. */
+const currentOrganizationId = sql\`current_setting('app.organization_id', true)\`;
+
+/**
+ * A table whose rows belong to one organization. It gets an \`organization_id\`
+ * column, filled in from the tenant transaction, and a row-level security policy:
+ * inside \`withTenant\`, queries only read and write the active organization's
+ * rows, even when a \`where\` is forgotten. Queries through \`db\` outside
+ * \`withTenant\` connect as the table owner and see every row.
+ *
+ * @example
+ * export const project = tenantTable("project", {
+ *   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+ *   name: text("name").notNull(),
+ * });
+ */
+export function tenantTable<
+  TName extends string,
+  TColumns extends Record<string, AnyPgColumnBuilder>,
+>(name: TName, columns: TColumns) {
+  return pgTable(
+    name,
+    {
+      ...columns,
+      organizationId: text("organization_id")
+        .notNull()
+        .default(currentOrganizationId)
+        .references(() => organization.id, { onDelete: "cascade" }),
+    },
+    () => [
+      pgPolicy(\`\${name}_tenant_isolation\`, {
+        for: "all",
+        using: sql\`organization_id = \${currentOrganizationId}\`,
+        withCheck: sql\`organization_id = \${currentOrganizationId}\`,
+      }),
+    ],
+  );
+}
+
+export type TenantTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+/**
+ * Runs \`run\` in a transaction scoped to one organization: Postgres row-level
+ * security limits every \`tenantTable\` to that organization's rows. API
+ * procedures get it as \`withTenant\` on the organization procedure's context.
+ */
+export async function withTenant<T>(
+  db: Database,
+  organizationId: string,
+  run: (tx: TenantTransaction) => Promise<T>,
+): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql\`select set_config('app.organization_id', \${organizationId}, true)\`);
+    await tx.execute(sql.raw(\`set local role \${TENANT_ROLE}\`));
+    return run(tx);
+  });
+}
 `],
   ["db/drizzle/sqlite/drizzle.config.ts.hbs", `import { defineConfig } from "drizzle-kit";
 {{> databaseEnvLoader}}
@@ -52899,4 +53337,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 947;
+export const TEMPLATE_COUNT = 950;

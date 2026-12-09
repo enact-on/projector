@@ -36,6 +36,7 @@ import type {
   InitResultSchema,
   ShadcnBaseSchema,
   ShadcnConfigSchema,
+  UserRoleSchema,
 } from "./schemas";
 
 // Inferred types from Zod schemas
@@ -64,6 +65,7 @@ export type DbSetupOptions = z.infer<typeof DbSetupOptionsSchema>;
 export type ProjectName = z.infer<typeof ProjectNameSchema>;
 export type ShadcnBase = z.infer<typeof ShadcnBaseSchema>;
 export type ShadcnConfig = z.infer<typeof ShadcnConfigSchema>;
+export type UserRole = z.infer<typeof UserRoleSchema>;
 
 export type CreateInput = z.infer<typeof CreateInputSchema>;
 export type AddInput = z.infer<typeof AddInputSchema>;

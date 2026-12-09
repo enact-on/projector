@@ -107,6 +107,8 @@ export async function gatherConfig(
       webDeploy: flags.webDeploy ?? DEFAULT_CONFIG.webDeploy,
       serverDeploy: flags.serverDeploy ?? DEFAULT_CONFIG.serverDeploy,
       shadcn: flags.shadcn,
+      userRoles: flags.userRoles,
+      rls: flags.rls,
     };
   }
 
@@ -272,5 +274,7 @@ export async function gatherConfig(
     webDeploy: result.webDeploy,
     serverDeploy: result.serverDeploy,
     shadcn: result.shadcn,
+    userRoles: flags.userRoles,
+    rls: flags.rls,
   };
 }

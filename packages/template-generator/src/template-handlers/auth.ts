@@ -2,6 +2,7 @@ import {
   AUTH_EMAIL_ADDONS,
   BETTER_AUTH_PLUGIN_ADDONS,
   type ProjectConfig,
+  restrictsAppAccess,
 } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
@@ -146,6 +147,15 @@ export async function processAuthTemplates(
       "packages/auth",
       config,
     );
+    if (authProvider === "better-auth" && restrictsAppAccess(config)) {
+      processSingleTemplate(
+        vfs,
+        templates,
+        "auth/better-auth/server/access/src/app-access.ts",
+        "packages/auth/src/app-access.ts",
+        config,
+      );
+    }
 
     if (config.orm !== "none" && config.database !== "none") {
       processTemplatesFromPrefix(

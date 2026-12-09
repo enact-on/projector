@@ -435,6 +435,52 @@ export function allowOriginOnServer(
   return { updates, manualSteps };
 }
 
+const APP_ORIGINS_KEY = "APP_ORIGINS";
+const APP_ORIGINS_ENV_FILES = [...SERVER_ENV_FILES, "apps/web/.env", "apps/web/.env.example"];
+const PERMISSIONS_FILE = "packages/auth/src/permissions.ts";
+
+function addAppOrigin(content: string, entry: string): string {
+  const line = new RegExp(`^${APP_ORIGINS_KEY}=(.*)$`, "m");
+  const match = line.exec(content);
+  if (!match) return content;
+  const entries = (match[1] ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  if (entries.includes(entry)) return content;
+  return content.replace(line, `${APP_ORIGINS_KEY}=${[...entries, entry].join(",")}`);
+}
+
+/**
+ * Tells the Better Auth app-access check which app `origin` belongs to: adds
+ * `name=origin` to APP_ORIGINS in the server env. Projects without user-type
+ * app access have no APP_ORIGINS line and are left alone. An app that
+ * packages/auth/src/permissions.ts does not list yet becomes a manual step.
+ */
+export function registerAppOrigin(
+  existingFiles: Map<string, string>,
+  appName: string,
+  origin: string,
+): CorsWiringResult {
+  const updates = new Map<string, string>();
+  const manualSteps: string[] = [];
+  let registered = false;
+  for (const filePath of APP_ORIGINS_ENV_FILES) {
+    const content = existingFiles.get(filePath);
+    if (content === undefined) continue;
+    const next = addAppOrigin(content, `${appName}=${origin}`);
+    if (next !== content) updates.set(filePath, next);
+    if (new RegExp(`^${APP_ORIGINS_KEY}=`, "m").test(content)) registered = true;
+  }
+  const permissions = existingFiles.get(PERMISSIONS_FILE);
+  if (registered && permissions !== undefined && !permissions.includes(`"${appName}"`)) {
+    manualSteps.push(
+      `Add "${appName}" to APPS in ${PERMISSIONS_FILE} and to the user types that may sign in to it.`,
+    );
+  }
+  return { updates, manualSteps };
+}
+
 /** npm/bun overrides: a version, or nested overrides for a dependency's own deps. */
 type OverrideValue = string | { [dependency: string]: OverrideValue };
 

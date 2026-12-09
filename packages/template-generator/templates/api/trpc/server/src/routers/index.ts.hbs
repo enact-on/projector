@@ -1,8 +1,11 @@
 {{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}
 import { hasRole, ORGANIZATION_MANAGER_ROLES } from "../access";
 {{/if}}
+{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}
+import { hasOrganizationPermission } from "@{{projectName}}/auth/permissions";
+{{/if}}
 import {
-  {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgProcedure, {{/if}}{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}publicProcedure,
+  {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgPermissionProcedure, orgProcedure, {{/if}}{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}publicProcedure,
   router,
 } from "../index";
 
@@ -29,6 +32,13 @@ export const appRouter = router({
       id: ctx.organization.id,
       role: ctx.organization.role,
       canManage: hasRole(ctx.organization.role, ORGANIZATION_MANAGER_ROLES),
+    };
+  }),
+  // Permissions come from packages/auth/src/permissions.ts: owners and admins can view billing.
+  billing: orgPermissionProcedure({ billing: ["view"] }).query(({ ctx }) => {
+    return {
+      organizationId: ctx.organization.id,
+      canManage: hasOrganizationPermission(ctx.organization.role, { billing: ["manage"] }),
     };
   }),
   {{/if}}

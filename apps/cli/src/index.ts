@@ -6,6 +6,7 @@ import z from "zod";
 
 import { historyHandler } from "./commands/history";
 import { openBuilderCommand, openDocsCommand, showSponsorsCommand } from "./commands/meta";
+import { validateAccessSettings, withUserRolesAddon } from "./helpers/core/access-config";
 import { addHandler, type AddResult } from "./helpers/core/add-handler";
 import { createProjectHandler, createProjectHandlerResult } from "./helpers/core/command-handlers";
 import {
@@ -72,6 +73,8 @@ import {
   ScaffoldPackageInputSchema,
   type Template,
   TemplateSchema,
+  RlsSchema,
+  UserRolesSchema,
   type WebDeploy,
   WebDeploySchema,
   WorkspacePackageNameSchema,
@@ -314,6 +317,10 @@ export const router = os.router({
           packageManager: PackageManagerSchema.optional(),
           install: z.boolean().optional(),
           portless: z.boolean().optional(),
+          userRoles: UserRolesSchema.optional().describe(
+            `User types (Better Auth admin plugin roles), in place of the prompt, one JSON object each: '{"name":"admin"}' '{"name":"user"}' '{"name":"vendor","profileTable":true,"apps":["web"]}'`,
+          ),
+          rls: RlsSchema.optional(),
           open: ProjectLauncherSchema.optional(),
           dbSetup: DatabaseSetupSchema.optional(),
           backend: BackendSchema.optional(),
@@ -723,9 +730,12 @@ export async function createVirtual(
     api: virtualOptions.api || "trpc",
     webDeploy: virtualOptions.webDeploy || "none",
     serverDeploy: virtualOptions.serverDeploy || "none",
+    extraApps: virtualOptions.extraApps,
+    userRoles: virtualOptions.userRoles,
+    rls: virtualOptions.rls,
   };
 
-  const resolvedI18nConfig = normalizeResolvedI18n(config);
+  const resolvedI18nConfig = withUserRolesAddon(normalizeResolvedI18n(config));
   const validationResult = validateResolvedConfigCompatibility(resolvedI18nConfig);
   if (validationResult.isErr()) {
     return Result.err(
@@ -733,6 +743,16 @@ export async function createVirtual(
         message: validationResult.error.message,
         phase: "validation",
         cause: validationResult.error,
+      }),
+    );
+  }
+  const accessResult = validateAccessSettings(resolvedI18nConfig);
+  if (accessResult.isErr()) {
+    return Result.err(
+      new GeneratorError({
+        message: accessResult.error.message,
+        phase: "validation",
+        cause: accessResult.error,
       }),
     );
   }

@@ -251,3 +251,180 @@ describe("API role and tenant guards", () => {
     },
   );
 });
+
+describe("User types, app access and row-level security", () => {
+  const permissions = (files: Map<string, string>) =>
+    files.get("packages/auth/src/permissions.ts") ?? "";
+  const adminApp = [
+    { kind: "frontend", name: "admin", frontend: "tanstack-router" },
+  ] as NonNullable<CreateOptions["extraApps"]>;
+
+  it("defines admin and user roles with the admin plugin alone", async () => {
+    const files = await generate({ addons: ["auth-admin"] });
+
+    const source = permissions(files);
+    expect(source).toContain('export const USER_ROLES = ["admin", "user"] as const');
+    expect(source).toContain('export const DEFAULT_USER_ROLE: UserRole = "user"');
+    expect(source).toContain("export function hasPlatformPermission");
+    expect(source).not.toContain("organizationAc");
+    expect(files.get("packages/auth/src/index.ts") ?? "").toContain("roles: platformRoles");
+    expect(files.has("packages/auth/src/app-access.ts")).toBe(false);
+    expect(files.has("packages/db/src/schema/profiles.ts")).toBe(false);
+  });
+
+  it("defines organization roles with a billing permission alone", async () => {
+    const files = await generate({ addons: ["auth-organization"] });
+
+    const source = permissions(files);
+    expect(source).toContain("export const organizationAc");
+    expect(source).toContain("billing");
+    expect(source).not.toContain("platformAc");
+    expect(files.get("packages/api/src/routers/index.ts") ?? "").toContain(
+      'billing: orgPermissionProcedure({ billing: ["view"] })',
+    );
+  });
+
+  it("adds permission guards to the API", async () => {
+    const files = await generate({ addons: ["auth-admin", "auth-organization"] });
+
+    const index = files.get("packages/api/src/index.ts") ?? "";
+    expect(index).toContain("export const permissionProcedure");
+    expect(index).toContain("export const orgPermissionProcedure");
+    expect(index).toContain("hasRole(");
+    expect(index).not.toContain("withTenant");
+  });
+
+  it("writes no permissions file without the role addons", async () => {
+    const files = await generate({ addons: ["auth-two-factor"] });
+
+    expect(files.has("packages/auth/src/permissions.ts")).toBe(false);
+  });
+
+  it("adds named user types with the first non-admin as the default", async () => {
+    const files = await generate({
+      addons: ["auth-admin"],
+      userRoles: [{ name: "admin" }, { name: "customer" }, { name: "vendor" }],
+    });
+
+    const source = permissions(files);
+    expect(source).toContain('export const USER_ROLES = ["admin", "customer", "vendor"] as const');
+    expect(source).toContain('export const DEFAULT_USER_ROLE: UserRole = "customer"');
+  });
+
+  it("adds the admin plugin when user types are given without it", async () => {
+    const files = await generate({ userRoles: [{ name: "admin" }, { name: "user" }] });
+
+    expect(files.get("packages/auth/src/index.ts") ?? "").toContain("admin({");
+  });
+
+  it.each(["sqlite", "postgres", "mysql"] as const)(
+    "creates a profile table for each chosen user type (%s)",
+    async (database) => {
+      const files = await generate({
+        database,
+        addons: ["auth-admin"],
+        userRoles: [{ name: "admin" }, { name: "user" }, { name: "vendor", profileTable: true }],
+      });
+
+      const profiles = files.get("packages/db/src/schema/profiles.ts") ?? "";
+      expect(profiles).toContain('"vendor_profile"');
+      expect(profiles).not.toContain('"user_profile"');
+      expect(profiles).toContain('onDelete: "cascade"');
+      expect(files.get("packages/db/src/schema/index.ts") ?? "").toContain(
+        'export * from "./profiles"',
+      );
+    },
+  );
+
+  it("checks the request's app when a user type is kept out of an app", async () => {
+    const files = await generate({
+      addons: ["auth-admin"],
+      extraApps: adminApp,
+      userRoles: [{ name: "admin" }, { name: "user", apps: ["web"] }],
+    });
+
+    expect(permissions(files)).toContain('export const APPS = ["web", "admin"] as const');
+    expect(files.get("packages/auth/src/app-access.ts") ?? "").toContain(
+      "export function appAccess",
+    );
+    expect(files.get("packages/auth/src/index.ts") ?? "").toContain("appAccess({");
+    expect(files.get("apps/server/.env") ?? "").toMatch(
+      /^APP_ORIGINS=admin=http:\/\/localhost:\d+$/m,
+    );
+  });
+
+  it("skips the app check when every user type can use every app", async () => {
+    const files = await generate({
+      addons: ["auth-admin"],
+      extraApps: adminApp,
+      userRoles: [{ name: "admin" }, { name: "user" }],
+    });
+
+    expect(files.has("packages/auth/src/app-access.ts")).toBe(false);
+    expect(files.get("apps/server/.env") ?? "").not.toContain("APP_ORIGINS");
+  });
+
+  it("scopes tenant tables with Postgres row-level security", async () => {
+    const files = await generate({
+      database: "postgres",
+      addons: ["auth-organization"],
+      rls: true,
+    });
+
+    expect(files.get("packages/db/src/tenant.ts") ?? "").toContain("export function tenantTable");
+    expect(files.get("packages/db/src/rls-setup.ts") ?? "").toContain("SET LOCAL ROLE");
+    expect(files.get("packages/api/src/index.ts") ?? "").toContain(
+      "withTenant(ctx.db, organizationId",
+    );
+
+    const db = JSON.parse(files.get("packages/db/package.json") ?? "{}");
+    expect(db.scripts["db:rls"]).toBe("tsx src/rls-setup.ts");
+    expect(db.scripts["db:push"]).toEndWith("&& tsx src/rls-setup.ts");
+    expect(db.scripts["db:migrate"]).toEndWith("&& tsx src/rls-setup.ts");
+    expect(Object.keys(db.devDependencies)).toContain("tsx");
+  });
+
+  it("uses Neon's pooled driver, which has transactions, for row-level security", async () => {
+    const withRls = await generate({
+      database: "postgres",
+      dbSetup: "neon",
+      addons: ["auth-organization"],
+      rls: true,
+    });
+    const withoutRls = await generate({
+      database: "postgres",
+      dbSetup: "neon",
+      addons: ["auth-organization"],
+    });
+
+    expect(withRls.get("packages/db/src/index.ts") ?? "").toContain("drizzle-orm/neon-serverless");
+    expect(withoutRls.get("packages/db/src/index.ts") ?? "").toContain("drizzle-orm/neon-http");
+  });
+
+  it("leaves Postgres without row-level security by default", async () => {
+    const files = await generate({ database: "postgres", addons: ["auth-organization"] });
+
+    expect(files.has("packages/db/src/tenant.ts")).toBe(false);
+    expect(
+      JSON.parse(files.get("packages/db/package.json") ?? "{}").scripts["db:rls"],
+    ).toBeUndefined();
+  });
+
+  it.each([
+    [{ rls: true }, "Drizzle with Postgres"],
+    [{ database: "postgres", rls: true, addons: ["auth-admin"] }, "auth-organization"],
+    [
+      { addons: ["auth-admin"], userRoles: [{ name: "user" }, { name: "vendor" }] },
+      'Include "admin"',
+    ],
+    [
+      {
+        addons: ["auth-admin"],
+        userRoles: [{ name: "admin" }, { name: "user", apps: ["mobile"] }],
+      },
+      'no client app named "mobile"',
+    ],
+  ] as const)("rejects %p", async (overrides, message) => {
+    expect(await generateError(overrides as Partial<CreateOptions>)).toContain(message);
+  });
+});

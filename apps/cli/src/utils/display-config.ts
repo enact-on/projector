@@ -213,6 +213,19 @@ function getI18nEntries(
   return entries;
 }
 
+function formatUserRoles(roles: ProjectConfig["userRoles"]): string | undefined {
+  if (roles === undefined || roles.length === 0) return undefined;
+  return roles
+    .map((role) => {
+      const details = [
+        ...(role.profileTable ? ["profile table"] : []),
+        ...(role.apps === undefined ? [] : [`apps: ${role.apps.join(", ") || "none"}`]),
+      ];
+      return details.length > 0 ? `${role.name} (${details.join("; ")})` : role.name;
+    })
+    .join(", ");
+}
+
 function formatExtraApps(apps: ProjectConfig["extraApps"]): string | undefined {
   if (apps === undefined || apps.length === 0) return undefined;
   return apps
@@ -248,6 +261,8 @@ export function getConfigSections(config: Partial<ProjectConfig>): ConfigDisplay
       ["Payments", config.payments],
       ["Email renderer", config.emailRenderer],
       ["Addons", config.addons],
+      ["User types", formatUserRoles(config.userRoles), "raw"],
+      ["Row-level security", config.rls || undefined],
       ...getI18nEntries(config),
       ["shadcn", config.shadcn ? formatShadcn(config.shadcn) : undefined, "raw"],
     ]),

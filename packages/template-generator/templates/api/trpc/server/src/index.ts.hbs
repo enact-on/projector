@@ -2,6 +2,22 @@ import { initTRPC{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}, TRPCErr
 {{#if (and (eq auth "better-auth") (or (includes addons "auth-admin") (includes addons "auth-organization")))}}
 import { {{#if (includes addons "auth-organization")}}findMembership{{#if (includes addons "auth-admin")}}, {{/if}}{{/if}}{{#if (includes addons "auth-admin")}}hasRole{{/if}} } from "./access";
 {{/if}}
+{{#if (and (eq auth "better-auth") (or (includes addons "auth-admin") (includes addons "auth-organization")))}}
+import {
+{{#if (includes addons "auth-admin")}}
+  ADMIN_ROLES,
+  hasPlatformPermission,
+  type PlatformPermissions,
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+  hasOrganizationPermission,
+  type OrganizationPermissions,
+{{/if}}
+} from "@{{projectName}}/auth/permissions";
+{{/if}}
+{{#if (and (eq auth "better-auth") rls)}}
+import { type TenantTransaction, withTenant } from "@{{projectName}}/db/tenant";
+{{/if}}
 import type { Context } from "./context";
 
 export const t = initTRPC.context<Context>().create({
@@ -63,7 +79,7 @@ export const protectedProcedure = publicProcedure.use(({ ctx, next }) => {
 
 /** Platform administrators: users the Better Auth admin plugin gave the `admin` role. */
 export const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
-  if (!hasRole(ctx.session.user.role, ["admin"])) {
+  if (!hasRole(ctx.session.user.role, ADMIN_ROLES)) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Admin access required" });
   }
   return next();
@@ -86,7 +102,41 @@ export const orgProcedure = protectedProcedure.use(async ({ ctx, next }) => {
     throw new TRPCError({ code: "FORBIDDEN", message: "Not a member of this organization" });
   }
   return next({
-    ctx: { ...ctx, organization: { id: organizationId, role: membership.role } },
+    ctx: { ...ctx, organization: { id: organizationId, role: membership.role }{{#if rls}},
+      /**
+       * Runs `run` in a transaction where Postgres row-level security limits tables
+       * made with `tenantTable` (packages/db/src/tenant.ts) to this organization.
+       */
+      withTenant: <T>(run: (tx: TenantTransaction) => Promise<T>) =>
+        withTenant(ctx.db, organizationId, run){{/if}} },
   });
 });
+{{/if}}
+{{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}
+
+/**
+ * Users whose platform role grants `permissions`, as defined in
+ * packages/auth/src/permissions.ts: `permissionProcedure({ user: ["list"] })`.
+ */
+export const permissionProcedure = (permissions: PlatformPermissions) =>
+  protectedProcedure.use(({ ctx, next }) => {
+    if (!hasPlatformPermission(ctx.session.user.role, permissions)) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Missing permission" });
+    }
+    return next();
+  });
+{{/if}}
+{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}
+
+/**
+ * Members whose organization role grants `permissions`, as defined in
+ * packages/auth/src/permissions.ts: `orgPermissionProcedure({ billing: ["manage"] })`.
+ */
+export const orgPermissionProcedure = (permissions: OrganizationPermissions) =>
+  orgProcedure.use(({ ctx, next }) => {
+    if (!hasOrganizationPermission(ctx.organization.role, permissions)) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Missing permission" });
+    }
+    return next();
+  });
 {{/if}}

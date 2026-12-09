@@ -694,6 +694,44 @@ export const AppNameSchema = z
   .refine((name) => name !== "node_modules", "App name is reserved")
   .describe("Name of an app to scaffold");
 
+export const UserRoleNameSchema = z
+  .string()
+  .min(1, "User type cannot be empty")
+  .max(32, "User type must not exceed 32 characters")
+  .regex(
+    /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/,
+    "User type must be lowercase snake_case, like `vendor` or `support_agent`",
+  )
+  .describe("Name of a user type (a Better Auth admin plugin role)");
+
+export const UserRoleSchema = z
+  .strictObject({
+    name: UserRoleNameSchema,
+    profileTable: z
+      .boolean()
+      .optional()
+      .describe("Generate a `<name>_profile` table with one row per user (Drizzle only)"),
+    apps: z
+      .array(AppNameSchema)
+      .optional()
+      .describe(
+        'Client apps this user type can sign in to ("web", "native" or an extra app name); every app when omitted. Admins can use every app.',
+      ),
+  })
+  .describe("A type of user");
+
+export const UserRolesSchema = z
+  .array(UserRoleSchema)
+  .describe(
+    'User types, stored as Better Auth admin plugin roles. Must include "admin"; the first other type is given to new sign-ups.',
+  );
+
+export const RlsSchema = z
+  .boolean()
+  .describe(
+    "Postgres row-level security for organization data (Drizzle + Postgres + auth-organization)",
+  );
+
 const AppSpecNameSchema = AppNameSchema.optional().describe(
   "Folder name under apps/; required for every app after the first of its kind",
 );
@@ -772,6 +810,8 @@ export const CreateInputSchema = z
     disableAnalytics: z.boolean().optional(),
     manualDb: z.boolean().optional(),
     portless: z.boolean().optional(),
+    userRoles: UserRolesSchema.optional(),
+    rls: RlsSchema.optional(),
     apps: z
       .array(AppSpecSchema)
       .optional()
@@ -976,6 +1016,8 @@ export const ProjectConfigSchema = z.object({
   webDeploy: WebDeploySchema,
   serverDeploy: ServerDeploySchema,
   portless: z.boolean().optional(),
+  userRoles: UserRolesSchema.optional(),
+  rls: RlsSchema.optional(),
   extraApps: z
     .array(ExtraAppSchema)
     .optional()
@@ -1008,6 +1050,8 @@ export const BetterTStackConfigSchema = z.object({
   webDeploy: WebDeploySchema,
   serverDeploy: ServerDeploySchema,
   portless: z.boolean().optional(),
+  userRoles: UserRolesSchema.optional(),
+  rls: RlsSchema.optional(),
   extraApps: z
     .array(ExtraAppSchema)
     .optional()

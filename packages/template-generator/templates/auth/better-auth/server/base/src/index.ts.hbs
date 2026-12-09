@@ -11,6 +11,23 @@ import { organization } from "better-auth/plugins/organization";
 {{#if (includes addons "auth-admin")}}
 import { admin } from "better-auth/plugins/admin";
 {{/if}}
+{{#if (usesPermissions @root)}}
+import {
+{{#if (includes addons "auth-admin")}}
+  ADMIN_ROLES,
+  DEFAULT_USER_ROLE,
+  platformAc,
+  platformRoles,
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+  organizationAc,
+  organizationRoles,
+{{/if}}
+} from "./permissions";
+{{/if}}
+{{#if (restrictsAppAccess @root)}}
+import { appAccess, parseAppOrigins } from "./app-access";
+{{/if}}
 {{#if (includes addons "auth-two-factor")}}
 import { twoFactor } from "better-auth/plugins/two-factor";
 {{/if}}
@@ -120,6 +137,10 @@ export interface AuthConfig{{#if (hasAuthEmail addons)}} extends AuthEmailConfig
 {{#if (includes addons "auth-admin")}}
   /** Comma-separated emails that become admins once the address is verified. */
   ADMIN_EMAILS?: string;
+{{/if}}
+{{#if (restrictsAppAccess @root)}}
+  /** Origins of the extra apps, as `name=origin` pairs: `admin=https://admin.example.com`. */
+  APP_ORIGINS?: string;
 {{/if}}
 {{#if (hasOrgBilling addons payments)}}
   STRIPE_PRO_PRICE_ID?: string;
@@ -345,6 +366,30 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
     },
 {{/if}}
     plugins: [
+{{#if (restrictsAppAccess @root)}}
+      appAccess({
+        origins: parseAppOrigins(
+          [
+{{#if (hasClientApp @root "web")}}
+            ["web", {{#if (eq backend "self")}}env.BETTER_AUTH_URL{{else}}env.CORS_ORIGIN{{/if}}],
+{{#if (ne backend "self")}}
+            ...desktopOrigins.map((origin) => ["web", origin] as const),
+{{/if}}
+{{/if}}
+{{#if (hasClientApp @root "native")}}
+            ["native", "{{projectName}}://"],
+            ["native", "exp://"],
+            ["native", "http://localhost:8081"],
+{{/if}}
+          ],
+          env.APP_ORIGINS,
+        ),
+{{#if (and (eq backend "self") (hasClientApp @root "web"))}}
+        // Same-origin requests from the web app carry no Origin header.
+        defaultApp: "web",
+{{/if}}
+      }),
+{{/if}}
 {{#if (includes addons "turnstile")}}
       captcha({
         provider: "cloudflare-turnstile",
@@ -361,8 +406,10 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
 {{#if (includes addons "auth-admin")}}
       admin({
-        defaultRole: "user",
-        adminRoles: ["admin"],
+        ac: platformAc,
+        roles: platformRoles,
+        defaultRole: DEFAULT_USER_ROLE,
+        adminRoles: [...ADMIN_ROLES],
         impersonationSessionDuration: 60 * 60,
       }),
 {{/if}}
@@ -399,6 +446,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
 {{#if (includes addons "auth-organization")}}
       organization({
+        ac: organizationAc,
+        roles: organizationRoles,
         creatorRole: "owner",
         organizationLimit: 10,
         invitationExpiresIn: 60 * 60 * 24 * 7,

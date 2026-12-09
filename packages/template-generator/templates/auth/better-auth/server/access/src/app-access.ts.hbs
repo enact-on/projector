@@ -1,0 +1,111 @@
+import type { BetterAuthPlugin } from "better-auth";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+
+import { APPS, type AppName, canUseApp } from "./permissions";
+
+/** Origin of each app, so a request can be traced to the app that sent it. */
+export type AppOrigins = ReadonlyMap<string, AppName>;
+
+function isAppName(name: string): name is AppName {
+  return (APPS as readonly string[]).includes(name);
+}
+
+/** `https://admin.example.com/x` -> `https://admin.example.com`; custom schemes keep `scheme://`. */
+function normalizeOrigin(value: string): string | undefined {
+  try {
+    const url = new URL(value);
+    return url.origin === "null" ? `${url.protocol}//` : url.origin;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Maps origins to apps: the generated apps' own origins, then APP_ORIGINS, a
+ * comma-separated `name=origin` list for the other apps, such as
+ * `admin=https://admin.example.com`.
+ */
+export function parseAppOrigins(
+  builtIn: ReadonlyArray<readonly [AppName, string | undefined]>,
+  appOrigins: string | undefined,
+): AppOrigins {
+  const origins = new Map<string, AppName>();
+  for (const [app, value] of builtIn) {
+    const origin = value === undefined ? undefined : normalizeOrigin(value);
+    if (origin !== undefined) origins.set(origin, app);
+  }
+  for (const entry of (appOrigins ?? "").split(",")) {
+    const separator = entry.indexOf("=");
+    if (separator === -1) continue;
+    const name = entry.slice(0, separator).trim();
+    const origin = normalizeOrigin(entry.slice(separator + 1).trim());
+    if (isAppName(name) && origin !== undefined) origins.set(origin, name);
+  }
+  return origins;
+}
+
+interface AppAccessOptions {
+  origins: AppOrigins;
+  /** App for requests without an Origin header, such as same-origin page loads. */
+  defaultApp?: AppName;
+}
+
+/**
+ * Keeps each user type to the apps it may use (`canUseApp` in ./permissions):
+ * signing in from another app fails, and an existing session reads as signed
+ * out there, which also covers API procedures that call getSession. Requests
+ * from an unknown origin, or with none and no default app, are not app-scoped;
+ * procedure permissions still apply to them.
+ */
+export function appAccess(options: AppAccessOptions) {
+  const appFor = (headers: Headers | undefined): AppName | undefined => {
+    const origin = headers?.get("origin") ?? headers?.get("expo-origin");
+    if (!origin) return options.defaultApp;
+    const normalized = normalizeOrigin(origin);
+    return normalized === undefined ? undefined : options.origins.get(normalized);
+  };
+
+  return {
+    id: "app-access",
+    init() {
+      return {
+        options: {
+          databaseHooks: {
+            session: {
+              create: {
+                before: async (session, ctx) => {
+                  // Admins impersonating a user stay in the app they started from.
+                  if (!ctx || session.impersonatedBy) return;
+                  const app = appFor(ctx.request?.headers ?? ctx.headers);
+                  if (app === undefined) return;
+                  const user = await ctx.context.internalAdapter.findUserById(session.userId);
+                  const role = (user as { role?: string | null } | null)?.role;
+                  if (!canUseApp(role, app)) {
+                    throw new APIError("FORBIDDEN", {
+                      message: `This account can't sign in to the ${app} app`,
+                    });
+                  }
+                },
+              },
+            },
+          },
+        },
+      };
+    },
+    hooks: {
+      after: [
+        {
+          matcher: (ctx) => ctx.path === "/get-session",
+          handler: createAuthMiddleware(async (ctx) => {
+            const returned: unknown = ctx.context.returned;
+            if (typeof returned !== "object" || returned === null || !("user" in returned)) return;
+            const app = appFor(ctx.request?.headers ?? ctx.headers);
+            if (app === undefined) return;
+            const role = (returned.user as { role?: string | null } | null)?.role;
+            if (!canUseApp(role, app)) return ctx.json(null);
+          }),
+        },
+      ],
+    },
+  } satisfies BetterAuthPlugin;
+}

@@ -1,0 +1,66 @@
+import { sql } from "drizzle-orm";
+import { type AnyPgColumnBuilder, pgPolicy, pgTable, text } from "drizzle-orm/pg-core";
+
+import type { Database } from "./index";
+import { organization } from "./schema/auth";
+
+/** Role tenant transactions switch to. src/rls-setup.ts creates it after db:push and db:migrate. */
+export const TENANT_ROLE = "app_tenant";
+
+/** The active organization's id, which `withTenant` sets for each transaction. */
+const currentOrganizationId = sql`current_setting('app.organization_id', true)`;
+
+/**
+ * A table whose rows belong to one organization. It gets an `organization_id`
+ * column, filled in from the tenant transaction, and a row-level security policy:
+ * inside `withTenant`, queries only read and write the active organization's
+ * rows, even when a `where` is forgotten. Queries through `db` outside
+ * `withTenant` connect as the table owner and see every row.
+ *
+ * @example
+ * export const project = tenantTable("project", {
+ *   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+ *   name: text("name").notNull(),
+ * });
+ */
+export function tenantTable<
+  TName extends string,
+  TColumns extends Record<string, AnyPgColumnBuilder>,
+>(name: TName, columns: TColumns) {
+  return pgTable(
+    name,
+    {
+      ...columns,
+      organizationId: text("organization_id")
+        .notNull()
+        .default(currentOrganizationId)
+        .references(() => organization.id, { onDelete: "cascade" }),
+    },
+    () => [
+      pgPolicy(`${name}_tenant_isolation`, {
+        for: "all",
+        using: sql`organization_id = ${currentOrganizationId}`,
+        withCheck: sql`organization_id = ${currentOrganizationId}`,
+      }),
+    ],
+  );
+}
+
+export type TenantTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+/**
+ * Runs `run` in a transaction scoped to one organization: Postgres row-level
+ * security limits every `tenantTable` to that organization's rows. API
+ * procedures get it as `withTenant` on the organization procedure's context.
+ */
+export async function withTenant<T>(
+  db: Database,
+  organizationId: string,
+  run: (tx: TenantTransaction) => Promise<T>,
+): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.organization_id', ${organizationId}, true)`);
+    await tx.execute(sql.raw(`set local role ${TENANT_ROLE}`));
+    return run(tx);
+  });
+}

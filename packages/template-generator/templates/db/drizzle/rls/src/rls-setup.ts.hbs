@@ -1,0 +1,64 @@
+{{> databaseEnvLoader}}
+import { sql } from "drizzle-orm";
+
+import { createDb } from "./index";
+import { TENANT_ROLE } from "./tenant";
+
+/*
+ * Creates the role that tenant transactions switch to and grants it what it
+ * needs. Superusers and table owners skip row-level security, so the policies
+ * only hold for this role. Runs after db:push and db:migrate; safe to rerun.
+ * The database user needs CREATEROLE the first time (or create the role once
+ * as an administrator).
+ */
+const db = createDb({ DATABASE_URL: process.env.DATABASE_URL ?? "" });
+
+try {
+  await db.execute(
+    sql.raw(`DO $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${TENANT_ROLE}') THEN
+    CREATE ROLE ${TENANT_ROLE} NOLOGIN;
+  END IF;
+  BEGIN
+    -- Lets the app's own database user switch to the role (SET LOCAL ROLE).
+    GRANT ${TENANT_ROLE} TO CURRENT_USER;
+  EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'Grant ${TENANT_ROLE} to the app database user as an administrator';
+  END;
+END
+$$`),
+  );
+  // Without membership, SET LOCAL ROLE fails and row-level security cannot apply.
+  await db.execute(
+    sql.raw(`DO $$
+BEGIN
+  IF NOT pg_has_role(current_user, '${TENANT_ROLE}', 'MEMBER') THEN
+    RAISE EXCEPTION '"%" cannot switch to the "${TENANT_ROLE}" role. As a database administrator run: GRANT ${TENANT_ROLE} TO "%"; then rerun db:rls', current_user, current_user;
+  END IF;
+END
+$$`),
+  );
+  await db.execute(sql.raw(`GRANT USAGE ON SCHEMA public TO ${TENANT_ROLE}`));
+  // Tables with row-level security (every tenantTable) are readable and writable.
+  await db.execute(
+    sql.raw(`DO $$
+DECLARE tenant_table record;
+BEGIN
+  FOR tenant_table IN
+    SELECT c.relname FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity
+  LOOP
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO ${TENANT_ROLE}', tenant_table.relname);
+  END LOOP;
+END
+$$`),
+  );
+  // Tenant code may read who belongs to which organization; sessions, accounts and tokens stay out.
+  await db.execute(sql.raw(`GRANT SELECT ON "user", "organization", "member" TO ${TENANT_ROLE}`));
+  await db.execute(sql.raw(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${TENANT_ROLE}`));
+  console.info(`Row-level security role "${TENANT_ROLE}" is ready.`);
+} finally {
+  await db.$client.end();
+}

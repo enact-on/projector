@@ -21,6 +21,10 @@ export async function processDbTemplates(
     config,
   );
 
+  if (config.rls && config.orm === "drizzle" && config.database === "postgres") {
+    processTemplatesFromPrefix(vfs, templates, "db/drizzle/rls", "packages/db", config);
+  }
+
   // With a Docker deploy target, the database service lives in the root
   // docker-compose.yml instead of a separate packages/db compose file.
   const hasDockerDeploy = config.webDeploy === "docker" || config.serverDeploy === "docker";

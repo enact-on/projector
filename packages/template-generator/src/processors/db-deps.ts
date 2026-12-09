@@ -134,6 +134,7 @@ function processDrizzleDeps(
     const deps: AvailableDependencies[] = ["drizzle-orm"];
     const devDeps: AvailableDependencies[] = ["drizzle-kit"];
 
+    if (config.rls) devDeps.push("tsx");
     if (dbSetup === "neon") {
       deps.push("@neondatabase/serverless");
     } else if (databaseRunsOnCloudflare) {

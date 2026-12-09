@@ -147,6 +147,14 @@ export function processFlags(options: ShadcnFlaggedInput, projectName?: string) 
     config.portless = options.portless;
   }
 
+  if (options.userRoles !== undefined) {
+    config.userRoles = options.userRoles;
+  }
+
+  if (options.rls !== undefined) {
+    config.rls = options.rls;
+  }
+
   if (options.runtime) {
     config.runtime = options.runtime as Runtime;
   } else if (options.serverDeploy === "vercel") {

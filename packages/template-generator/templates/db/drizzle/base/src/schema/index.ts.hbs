@@ -1,6 +1,9 @@
 {{#if (eq auth "better-auth")}}
 export * from "./auth";
 {{/if}}
+{{#if (hasProfileTables @root)}}
+export * from "./profiles";
+{{/if}}
 {{#unless (eq auth "better-auth")}}
 export {};
 {{/unless}}

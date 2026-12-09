@@ -3,13 +3,16 @@ import {
   getSvelteKitSentryServerSetup,
   AUTH_EMAIL_ADDONS,
   BETTER_AUTH_PLUGIN_ADDONS,
+  getClientApps,
   type ProjectConfig,
+  restrictsAppAccess,
   usesAlchemyManagedDatabase,
   usesShadcnLocaleDirection,
 } from "@better-t-stack/types";
 import Handlebars from "handlebars";
 import isBinaryPath from "is-binary-path";
 
+import { getProfileTableRoles, usesPermissions } from "../template-handlers/access-control";
 import { PRECOMPILED_TEMPLATES, PRECOMPILED_PARTIALS } from "../templates-precompiled.generated";
 import { templatePartials } from "./template-partials";
 
@@ -40,6 +43,21 @@ Handlebars.registerHelper(
     ),
 );
 /** Organizations with Stripe bill per organization through `packages/auth/src/plans.ts`. */
+/** Usage: `{{#if (hasProfileTables @root)}}`: some user type asked for a profile table. */
+Handlebars.registerHelper(
+  "hasProfileTables",
+  (config: ProjectConfig) => getProfileTableRoles(config).length > 0,
+);
+/** Usage: `{{#if (restrictsAppAccess @root)}}`: some user type is kept out of some app. */
+Handlebars.registerHelper("restrictsAppAccess", (config: ProjectConfig) =>
+  restrictsAppAccess(config),
+);
+/** Usage: `{{#if (hasClientApp @root "web")}}`: the project has a client app by that name. */
+Handlebars.registerHelper("hasClientApp", (config: ProjectConfig, app: string) =>
+  getClientApps(config).includes(app),
+);
+/** Usage: `{{#if (usesPermissions @root)}}`: packages/auth/src/permissions.ts exists. */
+Handlebars.registerHelper("usesPermissions", (config: ProjectConfig) => usesPermissions(config));
 Handlebars.registerHelper(
   "hasOrgBilling",
   (addons, payments) =>
