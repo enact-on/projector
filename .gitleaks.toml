@@ -1,0 +1,21 @@
+# gitleaks config: the default rules, plus allowlists for values that are public
+# by design. Add a narrow entry here (or a fingerprint to .gitleaksignore) only
+# after confirming a finding is not a real secret.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Build output committed upstream (Next.js/OpenNext); minified code and per-build keys"
+paths = ['''^apps/web/\.open-next/''']
+
+[[allowlists]]
+description = "PostHog project keys (phc_) are client-side ingestion keys, public by design"
+regexes = ['''phc_[A-Za-z0-9]{43}''']
+
+[[allowlists]]
+description = "Google's published reCAPTCHA v2 test keys, for local development"
+regexes = [
+  '''6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI''',
+  '''6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe''',
+]
