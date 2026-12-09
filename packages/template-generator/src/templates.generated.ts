@@ -4,47 +4,98 @@
 export const EMBEDDED_TEMPLATES: Map<string, string> = new Map([
   ["addons/ai-chat/base/src/ai/chat.ts.hbs", `{{#if (includes addons "mastra")}}
 import { handleChatStream } from "@mastra/ai-sdk";
-import { createUIMessageStreamResponse } from "ai";
+import { createUIMessageStreamResponse, safeValidateUIMessages } from "ai";
 
 import { mastra } from "../mastra";
-
-// The request body as handleChatStream expects it: \`{ messages }\` from the AI SDK client.
-type ChatParams = Parameters<typeof handleChatStream>[0]["params"];
-
-/** Streams the Mastra assistant agent as an AI SDK UI message stream. */
-export async function handleChat(request: Request): Promise<Response> {
-  const params = (await request.json()) as ChatParams;
-  const stream = await handleChatStream({
-    mastra,
-    agentId: "assistantAgent",
-    version: "v7",
-    params,
-  });
-  return createUIMessageStreamResponse({ stream });
-}
 {{else}}
 import { google } from "@ai-sdk/google";
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
+  safeValidateUIMessages,
   streamText,
   toUIMessageStream,
   type UIMessage,
 } from "ai";
+{{/if}}
+{{#if (eq auth "better-auth")}}
 
+import { auth } from "@{{projectName}}/app-services";
+{{/if}}
+
+{{#if (includes addons "mastra")}}
+// Mastra types messages with its own bundled copy of the AI SDK types, which can lag the
+// installed \`ai\` package. The messages are validated with \`ai\` below, then passed on as-is.
+type ChatMessage = Parameters<typeof handleChatStream>[0]["params"]["messages"][number];
+{{else}}
+type ChatMessage = UIMessage;
+{{/if}}
+
+/** The fields this endpoint reads from the AI SDK client's request body. */
+interface ChatRequest {
+  id?: string;
+  messages: ChatMessage[];
+  trigger?: "submit-message" | "regenerate-message";
+}
+
+function jsonError(status: number, error: string): Response {
+  return Response.json({ error }, { status });
+}
+
+/**
+ * Parses the body the AI SDK client sends. Only the chat id, the messages and the trigger are
+ * kept: every other field is dropped, so a client cannot override the agent's instructions,
+ * model settings or memory.
+ */
+async function parseChatRequest(request: Request): Promise<ChatRequest | null> {
+  const body: unknown = await request.json().catch(() => null);
+  if (typeof body !== "object" || body === null) return null;
+  const { id, messages, trigger } = body as Record<string, unknown>;
+
+  const validated = await safeValidateUIMessages({ messages });
+  if (!validated.success) return null;
+
+  return {
+    id: typeof id === "string" ? id : undefined,
+    messages: validated.data{{#if (includes addons "mastra")}} as ChatMessage[]{{/if}},
+    trigger: trigger === "regenerate-message" ? "regenerate-message" : "submit-message",
+  };
+}
+
+{{#if (includes addons "mastra")}}
+/** Streams the Mastra assistant agent as an AI SDK UI message stream. */
+{{else}}
 /** Streams a Gemini reply with the AI SDK as a UI message stream. */
+{{/if}}
 export async function handleChat(request: Request): Promise<Response> {
-  const { messages } = (await request.json()) as { messages: UIMessage[] };
+{{#if (eq auth "better-auth")}}
+  // Every reply spends model credits, so only signed-in users may chat.
+  const session = await auth.api.getSession({ headers: request.headers });
+  if (!session) return jsonError(401, "Unauthorized");
+
+{{/if}}
+  const chat = await parseChatRequest(request);
+  if (!chat) return jsonError(400, "Expected a JSON body with a valid \`messages\` array");
+
+{{#if (includes addons "mastra")}}
+  const stream = await handleChatStream({
+    mastra,
+    agentId: "assistantAgent",
+    version: "v7",
+    params: chat,
+  });
+  return createUIMessageStreamResponse({ stream });
+{{else}}
   const result = streamText({
     model: google("gemini-2.5-flash"),
     system: "You are a friendly, concise assistant. Answer clearly and use Markdown for lists and code.",
-    messages: await convertToModelMessages(messages),
+    messages: await convertToModelMessages(chat.messages),
   });
   return createUIMessageStreamResponse({
     stream: toUIMessageStream({ stream: result.stream }),
   });
-}
 {{/if}}
+}
 `],
   ["addons/ai-chat/routes/next/src/app/api/chat/route.ts.hbs", `import { handleChat } from "../../../ai/chat";
 
@@ -67,26 +118,139 @@ export const Route = createFileRoute("/api/chat")({
   },
 });
 `],
-  ["addons/assistant-ui/next/src/app/assistant/page.tsx.hbs", `import { AssistantThread } from "../../components/assistant-thread";
+  ["addons/assistant-ui/next/src/app/assistant/page.tsx.hbs", `{{#if (and (eq auth "better-auth") (or (includes addons "tauri") (includes addons "electrobun")))}}
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+
+import { AssistantThread } from "../../components/assistant-thread";
 {{#unless (eq backend "self")}}
 import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/unless}}
+import { authClient } from "../../lib/auth-client";
 
+// Desktop builds are statically exported, so the session is resolved in the browser.
 export default function AssistantPage() {
+  const router = useRouter();
+  const { data: session, isPending } = authClient.useSession();
+
+  useEffect(() => {
+    if (!isPending && !session?.user) {
+      router.replace("/login");
+    }
+  }, [isPending, router, session]);
+
+  if (isPending || !session?.user) {
+    return null;
+  }
+
   return (
     <div className="h-full min-h-0 overflow-hidden">
       <AssistantThread api={ {{~#if (eq backend "self")}}"/api/chat"{{else}}\`\${ENV.NEXT_PUBLIC_SERVER_URL}/chat\`{{/if~}} } />
     </div>
   );
 }
+{{else}}
+{{#if (eq auth "better-auth")}}
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+
+{{#if (eq backend "self")}}
+import { auth } from "@{{projectName}}/auth";
+{{/if}}
+{{/if}}
+import { AssistantThread } from "../../components/assistant-thread";
+{{#unless (eq backend "self")}}
+import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+{{#if (and (eq auth "better-auth") (ne backend "self"))}}
+import { authClient } from "../../lib/auth-client";
+{{/if}}
+
+export default {{#if (eq auth "better-auth")}}async {{/if}}function AssistantPage() {
+{{#if (eq auth "better-auth")}}
+  // The chat endpoint rejects anonymous requests, so send signed-out visitors to sign in first.
+{{#if (eq backend "self")}}
+  const session = await auth.api.getSession({ headers: await headers() });
+{{else}}
+  const session = await authClient.getSession({
+    fetchOptions: { headers: await headers(), throw: true },
+  });
+{{/if}}
+  if (!session?.user) {
+    redirect("/login");
+  }
+
+{{/if}}
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <AssistantThread api={ {{~#if (eq backend "self")}}"/api/chat"{{else}}\`\${ENV.NEXT_PUBLIC_SERVER_URL}/chat\`{{/if~}} } />
+    </div>
+  );
+}
+{{/if}}
 `],
-  ["addons/assistant-ui/react-router/src/routes/assistant.tsx.hbs", `import { AssistantThread } from "../components/assistant-thread";
+  ["addons/assistant-ui/react-router/src/routes/assistant.tsx.hbs", `{{#if (eq auth "better-auth")}}
+import type { BetterFetchOption } from "better-auth/client";
+import { redirect } from "react-router";
+
+{{/if}}
+import { AssistantThread } from "../components/assistant-thread";
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{#if (eq auth "better-auth")}}
+import { authClient } from "../lib/auth-client";
+import type { Route } from "./+types/assistant";
+
+// The chat endpoint rejects anonymous requests, so send signed-out visitors to sign in first.
+{{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
+export async function loader({ request }: Route.LoaderArgs) {
+{{else}}
+export async function clientLoader({ request }: Route.ClientLoaderArgs) {
+{{/if}}
+  const fetchOptions = {
+    signal: request.signal,
+{{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
+    headers: { cookie: request.headers.get("cookie") ?? "" },
+{{/if}}
+    throw: true,
+  } satisfies BetterFetchOption;
+  const session = await authClient.getSession({ fetchOptions });
+  if (!session) throw redirect("/login");
+  return null;
+}
+{{#unless (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
+
+export function HydrateFallback() {
+  return null;
+}
+{{/unless}}
+{{/if}}
 
 export default function AssistantPage() {
   return (
     <div className="h-full min-h-0 overflow-hidden">
       <AssistantThread api={\`\${ENV.VITE_SERVER_URL}/chat\`} />
+    </div>
+  );
+}
+`],
+  ["addons/assistant-ui/tanstack-auth/src/routes/_auth/assistant.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { AssistantThread } from "../../components/assistant-thread";
+{{#unless (eq backend "self")}}
+import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+// The \`_auth\` layout redirects signed-out visitors to /login: the chat endpoint requires a session.
+export const Route = createFileRoute("/_auth/assistant")({
+  component: AssistantPage,
+});
+
+function AssistantPage() {
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <AssistantThread api={ {{~#if (eq backend "self")}}"/api/chat"{{else}}\`\${ENV.VITE_SERVER_URL}/chat\`{{/if~}} } />
     </div>
   );
 }
@@ -158,7 +322,12 @@ function AssistantMessage() {
 /** A chat thread built from assistant-ui primitives, streaming from an AI SDK endpoint. */
 export function AssistantThread({ api }: { api: string }) {
   const runtime = useChatRuntime({
+{{#if (and (eq auth "better-auth") (ne backend "self"))}}
+    // The chat server is a separate origin: send the session cookie with each request.
+    transport: new AssistantChatTransport({ api, credentials: "include" }),
+{{else}}
     transport: new AssistantChatTransport({ api }),
+{{/if}}
   });
 
   return (
@@ -5346,14 +5515,32 @@ export type Context = Record<string, never>;
   ["api/trpc/server/src/index.ts.hbs", `import { initTRPC{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}, TRPCError{{/if}} } from "@trpc/server";
 import type { Context } from "./context";
 
-export const t = initTRPC.context<Context>().create();
+export const t = initTRPC.context<Context>().create({
+  // tRPC adds stack traces unless NODE_ENV is "production", and unexpected errors carry their
+  // original message (SQL errors, file paths). Neither belongs in a response to the client.
+  errorFormatter({ shape, error }) {
+    const { stack: _stack, ...data } = shape.data;
+    const message =
+      error.code === "INTERNAL_SERVER_ERROR" ? "Internal server error" : shape.message;
+    return { ...shape, message, data };
+  },
+});
 
 export const { router } = t;
 
-export const publicProcedure = t.procedure;
+/** Logs unexpected errors on the server, since the client only receives a generic message. */
+const logUnexpectedErrors = t.middleware(async ({ path, next }) => {
+  const result = await next();
+  if (!result.ok && result.error.code === "INTERNAL_SERVER_ERROR") {
+    console.error(\`tRPC procedure "\${path}" failed:\`, result.error.cause ?? result.error);
+  }
+  return result;
+});
+
+export const publicProcedure = t.procedure.use(logUnexpectedErrors);
 
 {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
-export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
+export const protectedProcedure = publicProcedure.use(({ ctx, next }) => {
   {{#if (eq auth "better-auth")}}
   if (!ctx.session) {
     throw new TRPCError({
@@ -61523,4 +61710,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 986;
+export const TEMPLATE_COUNT = 987;

@@ -1,12 +1,72 @@
+{{#if (and (eq auth "better-auth") (or (includes addons "tauri") (includes addons "electrobun")))}}
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+
 import { AssistantThread } from "../../components/assistant-thread";
 {{#unless (eq backend "self")}}
 import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/unless}}
+import { authClient } from "../../lib/auth-client";
 
+// Desktop builds are statically exported, so the session is resolved in the browser.
 export default function AssistantPage() {
+  const router = useRouter();
+  const { data: session, isPending } = authClient.useSession();
+
+  useEffect(() => {
+    if (!isPending && !session?.user) {
+      router.replace("/login");
+    }
+  }, [isPending, router, session]);
+
+  if (isPending || !session?.user) {
+    return null;
+  }
+
   return (
     <div className="h-full min-h-0 overflow-hidden">
       <AssistantThread api={ {{~#if (eq backend "self")}}"/api/chat"{{else}}`${ENV.NEXT_PUBLIC_SERVER_URL}/chat`{{/if~}} } />
     </div>
   );
 }
+{{else}}
+{{#if (eq auth "better-auth")}}
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+
+{{#if (eq backend "self")}}
+import { auth } from "@{{projectName}}/auth";
+{{/if}}
+{{/if}}
+import { AssistantThread } from "../../components/assistant-thread";
+{{#unless (eq backend "self")}}
+import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+{{#if (and (eq auth "better-auth") (ne backend "self"))}}
+import { authClient } from "../../lib/auth-client";
+{{/if}}
+
+export default {{#if (eq auth "better-auth")}}async {{/if}}function AssistantPage() {
+{{#if (eq auth "better-auth")}}
+  // The chat endpoint rejects anonymous requests, so send signed-out visitors to sign in first.
+{{#if (eq backend "self")}}
+  const session = await auth.api.getSession({ headers: await headers() });
+{{else}}
+  const session = await authClient.getSession({
+    fetchOptions: { headers: await headers(), throw: true },
+  });
+{{/if}}
+  if (!session?.user) {
+    redirect("/login");
+  }
+
+{{/if}}
+  return (
+    <div className="h-full min-h-0 overflow-hidden">
+      <AssistantThread api={ {{~#if (eq backend "self")}}"/api/chat"{{else}}`${ENV.NEXT_PUBLIC_SERVER_URL}/chat`{{/if~}} } />
+    </div>
+  );
+}
+{{/if}}

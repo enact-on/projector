@@ -46,7 +46,12 @@ function AssistantMessage() {
 /** A chat thread built from assistant-ui primitives, streaming from an AI SDK endpoint. */
 export function AssistantThread({ api }: { api: string }) {
   const runtime = useChatRuntime({
+{{#if (and (eq auth "better-auth") (ne backend "self"))}}
+    // The chat server is a separate origin: send the session cookie with each request.
+    transport: new AssistantChatTransport({ api, credentials: "include" }),
+{{else}}
     transport: new AssistantChatTransport({ api }),
+{{/if}}
   });
 
   return (

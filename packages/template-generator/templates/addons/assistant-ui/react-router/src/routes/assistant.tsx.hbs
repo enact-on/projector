@@ -1,5 +1,38 @@
+{{#if (eq auth "better-auth")}}
+import type { BetterFetchOption } from "better-auth/client";
+import { redirect } from "react-router";
+
+{{/if}}
 import { AssistantThread } from "../components/assistant-thread";
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{#if (eq auth "better-auth")}}
+import { authClient } from "../lib/auth-client";
+import type { Route } from "./+types/assistant";
+
+// The chat endpoint rejects anonymous requests, so send signed-out visitors to sign in first.
+{{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
+export async function loader({ request }: Route.LoaderArgs) {
+{{else}}
+export async function clientLoader({ request }: Route.ClientLoaderArgs) {
+{{/if}}
+  const fetchOptions = {
+    signal: request.signal,
+{{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
+    headers: { cookie: request.headers.get("cookie") ?? "" },
+{{/if}}
+    throw: true,
+  } satisfies BetterFetchOption;
+  const session = await authClient.getSession({ fetchOptions });
+  if (!session) throw redirect("/login");
+  return null;
+}
+{{#unless (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
+
+export function HydrateFallback() {
+  return null;
+}
+{{/unless}}
+{{/if}}
 
 export default function AssistantPage() {
   return (
