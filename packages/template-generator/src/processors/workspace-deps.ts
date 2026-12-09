@@ -174,9 +174,7 @@ export function processWorkspaceDeps(vfs: VirtualFileSystem, config: ProjectConf
   }
 }
 
+/** Mirrors `types` in packages/config/tsconfig.base.json: "bun" for Bun, "node" for every other runtime. */
 function getRuntimeDevDeps(runtime: ProjectConfig["runtime"]): AvailableDependencies[] {
-  if (runtime === "none") return ["@types/node"];
-  if (runtime === "node" || runtime === "workers") return ["@types/node"];
-  if (runtime === "bun") return ["@types/bun"];
-  return [];
+  return runtime === "bun" ? ["@types/bun"] : ["@types/node"];
 }

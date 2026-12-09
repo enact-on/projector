@@ -85,6 +85,13 @@ describe("AWS Alchemy deployment", () => {
     expect(handler).toContain("handle(app)");
     const serverPkg = JSON.parse(files.get("apps/server/package.json") ?? "{}");
     expect(serverPkg.dependencies?.["@hono/aws-lambda"]).toBeDefined();
+
+    // The shared tsconfig compiles every workspace package against `types: ["node"]` on
+    // Lambda; packages resolve those types from the root install.
+    const baseTsconfig = files.get("packages/config/tsconfig.base.json") ?? "";
+    expect(baseTsconfig).toMatch(/"types":\s*\[\s*"node"/);
+    const rootPkg = JSON.parse(files.get("package.json") ?? "{}");
+    expect(rootPkg.devDependencies?.["@types/node"]).toBeDefined();
   });
 
   it("emits Aurora Serverless V2 postgres with a network and composed DATABASE_URL", async () => {
