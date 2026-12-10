@@ -52,7 +52,7 @@ Everything below that is a plain fix. Each is its own task so it can land in a s
 - [x] F7 [7] Add Ultracite presets for the selected stack (next, vitest, playwright, drizzle).
 - [x] F8 [8] OneSignal native reject handler loses `return undefined` under `ultracite fix`.
 - [x] F9 [9] Clear the ~105 Biome findings in generated code; add a test that a fresh project lints clean.
-  - Status: Fixed: a fresh full-stack sample (installed, ultracite fixed) went from ~196 Biome findings to 2, and both remaining ones are fixed in the templates; the sample typechecks. A test that a fresh project lints clean is still to add.
+  - Status: Fixed: a fresh full-stack sample (installed, ultracite fixed) went from ~196 Biome findings to 2, and both remaining ones are fixed in the templates; the sample typechecks. The `ultracite-lint-clean` build sample now runs `ultracite init` as `create` does on a real install, then `ultracite fix`, and requires `ultracite check` to pass (`lint-clean` check).
 - [x] F10 [10] Server `compile` script uses `bun build --compile` on Node stacks.
 - [x] F11 [11] `auth:generate` uses unpinned `pnpm dlx auth@latest`.
 - [x] F12 [12] [24] Tests and scripts are never typechecked; add `tsconfig.test.json` and include `scripts/`.
