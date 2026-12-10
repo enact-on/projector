@@ -14,6 +14,7 @@
 import { access, writeFile } from "node:fs/promises";
 
 import { catalogPath, loadSettings, resolveFromScript } from "../src/catalogs";
+import { isMainScript } from "./runtime";
 
 async function exists(filePath: string): Promise<boolean> {
   try {
@@ -63,7 +64,7 @@ export async function runExtract(): Promise<number> {
   return 0;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   try {
     process.exitCode = await runExtract();
   } catch (error) {

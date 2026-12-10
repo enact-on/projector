@@ -7,7 +7,6 @@ import {
   readdirSync,
   rmSync,
   statSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import os from "node:os";
@@ -215,7 +214,12 @@ function linguiFixture(): ContractFixture {
       // missing translations, `check sync` succeeds unless told otherwise.
       writeFile(
         root,
-        "node_modules/lingui-contract-stub/index.js",
+        "node_modules/@lingui/cli/package.json",
+        JSON.stringify({ name: "@lingui/cli", bin: { lingui: "./index.js" } }),
+      );
+      writeFile(
+        root,
+        "node_modules/@lingui/cli/index.js",
         [
           "const [command, subcommand] = process.argv.slice(2);",
           'if (command === "check" && subcommand === "missing") process.exit(1);',
@@ -223,11 +227,6 @@ function linguiFixture(): ContractFixture {
           "process.exit(0);",
           "",
         ].join("\n"),
-      );
-      mkdirSync(path.join(root, "node_modules", ".bin"), { recursive: true });
-      symlinkSync(
-        path.join(root, "node_modules", "lingui-contract-stub", "index.js"),
-        path.join(root, "node_modules", ".bin", "lingui"),
       );
     },
     validTranslation: (source) => `${source} (fr)`,
@@ -536,6 +535,25 @@ describe("shared contract helper", () => {
           library,
           "scripts",
           "contract.ts",
+        ),
+        "utf8",
+      ),
+    );
+    expect(new Set(copies).size).toBe(1);
+  });
+
+  test("ships identical runtime helpers next to every library's scripts", () => {
+    const copies = (["lingui", "i18next", "paraglide", "wuchale"] as const).map((library) =>
+      readFileSync(
+        path.join(
+          import.meta.dir,
+          "..",
+          "templates",
+          "i18n",
+          "lib",
+          library,
+          "scripts",
+          "runtime.ts",
         ),
         "utf8",
       ),

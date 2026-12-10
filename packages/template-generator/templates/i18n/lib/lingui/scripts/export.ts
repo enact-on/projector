@@ -15,6 +15,7 @@ import path from "node:path";
 import { packageRoot, readCatalog, sourceLocale, targetLocales } from "./catalogs";
 import { validateIcuSubset } from "./icu";
 import { catalogId, sourceTextOf } from "./po";
+import { isMainScript } from "./runtime";
 
 export interface NormalizedMessage {
   source: string;
@@ -94,7 +95,7 @@ export function exportCatalog(
   return { ok: true, messages: Object.keys(catalog.messages).length, errors: [] };
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   const result = exportCatalog();
   if (!result.ok) {
     console.error("i18n:export failed:");

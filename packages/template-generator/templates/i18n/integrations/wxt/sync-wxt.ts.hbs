@@ -10,6 +10,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 interface CatalogMessage {
   readonly source: string;
@@ -25,7 +26,7 @@ interface Catalog {
 type YamlValue = string | { readonly [key: string]: YamlValue };
 
 const EXTENSION_PREFIX = "extension.";
-const packageRoot = resolve(import.meta.dir, "..");
+const packageRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const catalogPath = join(packageRoot, "dist", "catalog.json");
 const localeDir = resolve(packageRoot, "../../apps/extension/locales");
 

@@ -30,6 +30,7 @@ import {
   isComplexMessage,
   type CatalogMessage,
 } from "../src/complex";
+import { isMainScript } from "./runtime";
 
 interface ApplyItem {
   readonly id: string;
@@ -160,7 +161,7 @@ export async function runApply(argv: readonly string[] = process.argv.slice(2)):
   return rejected.length === 0 ? 0 : 1;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   try {
     process.exitCode = await runApply();
   } catch (error) {

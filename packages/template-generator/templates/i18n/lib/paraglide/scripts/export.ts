@@ -28,6 +28,7 @@ import path from "node:path";
 
 import { loadCatalogs, resolveFromScript } from "../src/catalogs";
 import { catalogMessageToIcu, compareCatalogMessages, parseCatalogMessage } from "../src/complex";
+import { isMainScript } from "./runtime";
 
 interface NormalizedMessage {
   readonly source: string;
@@ -122,6 +123,6 @@ export async function runExport(): Promise<number> {
   }
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   process.exitCode = await runExport();
 }

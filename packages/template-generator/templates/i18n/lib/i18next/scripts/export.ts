@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 
 import { locales, sourceLocale } from "../src/config";
 import { icuMessagesById, packageRoot, readCatalogSet } from "./lib/catalogs";
+import { isMainScript } from "./runtime";
 
 export interface NormalizedMessage {
   /** The source-locale ICU message. */
@@ -54,6 +55,6 @@ export function runExport(root: string = packageRoot()): string {
   return output;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   console.log(`i18n:export wrote ${runExport()}`);
 }

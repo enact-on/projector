@@ -1,6 +1,7 @@
 import type { I18nLibrary, ProjectConfig } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
+import { addPackageDependency } from "../utils/add-deps";
 import { getI18nextDeps } from "./i18n/i18next";
 import { processI18nIntegrations } from "./i18n/integrations";
 import { getLinguiDeps } from "./i18n/lingui";
@@ -33,4 +34,27 @@ export function processI18nDeps(vfs: VirtualFileSystem, config: ProjectConfig): 
   I18N_LIBRARY_DEPS[library](vfs, config);
   processI18nRouting(vfs, config);
   processI18nIntegrations(vfs, config);
+  useNodeScriptRunner(vfs, config);
+}
+
+const I18N_PACKAGE = "packages/i18n/package.json";
+
+/**
+ * The `i18n:*` scripts and the package tests are written for Bun's runner. On pnpm and npm the
+ * project may not have Bun at all, so the scripts run through `tsx` and the tests through
+ * Vitest (the test files import `vitest` there, see `shared/test`).
+ */
+function useNodeScriptRunner(vfs: VirtualFileSystem, config: ProjectConfig): void {
+  if (config.packageManager === "bun") return;
+  const pkg = vfs.readJson<{ scripts?: Record<string, string> }>(I18N_PACKAGE);
+  if (!pkg?.scripts) return;
+  const scripts: Record<string, string> = {};
+  for (const [name, script] of Object.entries(pkg.scripts)) {
+    scripts[name] = script
+      .replace(/\bbun run (scripts\/\S+\.ts)/g, "tsx $1")
+      .replace(/^bun test$/, "vitest run");
+  }
+  pkg.scripts = scripts;
+  vfs.writeJson(I18N_PACKAGE, pkg);
+  addPackageDependency({ vfs, packagePath: I18N_PACKAGE, devDependencies: ["tsx", "vitest"] });
 }

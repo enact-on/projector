@@ -9,6 +9,7 @@ import { join } from "node:path";
 
 import { locales, sourceLocale } from "../src/config";
 import { buildNormalizedCatalog, readCatalogs, resolvePackageRoot } from "./catalog";
+import { isMainScript } from "./runtime";
 
 export async function writeNormalizedCatalog(packageRoot: string): Promise<number> {
   const catalogs = await readCatalogs(packageRoot);
@@ -28,6 +29,6 @@ export async function writeNormalizedCatalog(packageRoot: string): Promise<numbe
   return 0;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   process.exit(await writeNormalizedCatalog(resolvePackageRoot(import.meta.url)));
 }

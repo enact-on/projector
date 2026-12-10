@@ -17,6 +17,7 @@ import { readFileSync } from "node:fs";
 import { isConfiguredLocale, readCatalog, sourceLocale, writeCatalog } from "./catalogs";
 import { icuSignature, validateIcuSubset } from "./icu";
 import { findEntry, sourceTextOf, type PoCatalog } from "./po";
+import { isMainScript } from "./runtime";
 
 export interface ApplyItem {
   id: string;
@@ -102,7 +103,7 @@ export function applyTranslations(items: readonly ApplyItem[]): ApplyResult {
   return result;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   const file = process.argv[2];
   if (!file) {
     console.error("Usage: i18n:apply <file>");

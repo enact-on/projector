@@ -22,6 +22,10 @@ Handlebars.registerHelper("and", (...args) => args.slice(0, -1).every(Boolean));
 Handlebars.registerHelper("or", (...args) => args.slice(0, -1).some(Boolean));
 Handlebars.registerHelper("not", (a) => !a);
 Handlebars.registerHelper("includes", (arr, val) => Array.isArray(arr) && arr.includes(val));
+/** Runs an installed package's bin with the project's package manager (`{{pmExec packageManager}} tool`). */
+Handlebars.registerHelper("pmExec", (packageManager: string) =>
+  packageManager === "pnpm" ? "pnpm exec" : packageManager === "npm" ? "npx" : "bunx",
+);
 /** True when an auth addon sends email through the generated `sendAuthEmail` helper. */
 Handlebars.registerHelper(
   "hasAuthEmail",

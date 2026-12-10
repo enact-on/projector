@@ -21,6 +21,7 @@ import {
   type Catalog,
 } from "../src/catalogs";
 import { compareCatalogMessages, parseCatalogMessage } from "../src/complex";
+import { isMainScript } from "./runtime";
 
 interface Problem {
   readonly locale: string;
@@ -129,7 +130,7 @@ export async function runCheck(): Promise<number> {
   return blocking.length === 0 ? 0 : 1;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   try {
     process.exitCode = await runCheck();
   } catch (error) {

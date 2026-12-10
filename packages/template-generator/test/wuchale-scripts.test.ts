@@ -208,7 +208,7 @@ async function createTempPackage(): Promise<string> {
   const sharedConfig = await readFile(`${templatesDir}/shared/src/config.ts.hbs`, "utf8");
   await writeFile(join(dir, "src/config.ts"), processTemplateString(sharedConfig, baseConfig()));
 
-  for (const name of ["po.ts", "catalog.ts"]) {
+  for (const name of ["po.ts", "catalog.ts", "runtime.ts"]) {
     await copyFile(`${templatesDir}/lib/wuchale/scripts/${name}`, join(dir, "scripts", name));
   }
   for (const name of ["extract", "compile", "pending", "apply", "check", "export"]) {

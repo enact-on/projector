@@ -18,6 +18,7 @@
 
 import { loadCatalogs, resolveFromScript } from "../src/catalogs";
 import { extractCatalogArguments, messageForms } from "../src/complex";
+import { isMainScript } from "./runtime";
 
 interface PendingItem {
   readonly id: string;
@@ -106,7 +107,7 @@ export async function runPending(argv: readonly string[] = process.argv.slice(2)
   return 0;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   try {
     process.exitCode = await runPending();
   } catch (error) {

@@ -27321,8 +27321,8 @@ next-env.d.ts
 	"type": "module",
 	"scripts": {
 		"build": "{{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}tsc -b ../../packages/api && {{/if}}tsdown",
-		"check-types": "{{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}tsc -b ../../packages/api && {{/if}}tsc --noEmit",
-		"compile": "bun build --compile --no-compile-autoload-dotenv --minify --sourcemap --bytecode ./src/index.ts --outfile server"
+		"check-types": "{{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}tsc -b ../../packages/api && {{/if}}tsc --noEmit"{{#if (eq runtime "bun")}},
+		"compile": "bun build --compile --no-compile-autoload-dotenv --minify --sourcemap --bytecode ./src/index.ts --outfile server"{{/if}}
 	},
 	"dependencies": {},
 	{{#if (eq dbSetup 'supabase')}}
@@ -40650,6 +40650,7 @@ export function getTurnstileLanguage(locale: string): string {
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 interface CatalogMessage {
   readonly source: string;
@@ -40665,7 +40666,7 @@ interface Catalog {
 type YamlValue = string | { readonly [key: string]: YamlValue };
 
 const EXTENSION_PREFIX = "extension.";
-const packageRoot = resolve(import.meta.dir, "..");
+const packageRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const catalogPath = join(packageRoot, "dist", "catalog.json");
 const localeDir = resolve(packageRoot, "../../apps/extension/locales");
 
@@ -41144,6 +41145,7 @@ import { dirname, join } from "node:path";
 
 import { locales, sourceLocale } from "../src/config";
 import { icuMessagesById, packageRoot, readCatalogSet } from "./lib/catalogs";
+import { isMainScript } from "./runtime";
 
 export interface NormalizedMessage {
   /** The source-locale ICU message. */
@@ -41189,7 +41191,7 @@ export function runExport(root: string = packageRoot()): string {
   return output;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   console.log(\`i18n:export wrote \${runExport()}\`);
 }
 `],
@@ -41202,17 +41204,14 @@ if (import.meta.main) {
  */
 
 import { packageRoot } from "./lib/catalogs";
+import { runPackageBin } from "./runtime";
 
-const root = packageRoot();
-const forwarded = process.argv.slice(2);
-
-const extractor = Bun.spawn(["bunx", "i18next-cli", "extract", ...forwarded], {
-  cwd: root,
-  stdout: "inherit",
-  stderr: "inherit",
+const exitCode = runPackageBin({
+  cwd: packageRoot(),
+  packageName: "i18next-cli",
+  binName: "i18next-cli",
+  args: ["extract", ...process.argv.slice(2)],
 });
-
-const exitCode = await extractor.exited;
 if (exitCode !== 0) process.exit(exitCode);
 `],
   ["i18n/lib/i18next/scripts/lib/catalogs.ts", `/**
@@ -41222,7 +41221,8 @@ if (exitCode !== 0) process.exit(exitCode);
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
   exportCatalogEntries,
@@ -41289,7 +41289,7 @@ export interface CheckResult {
 
 /** Root of the generated \`@<project>/i18n\` package (this file lives in \`scripts/lib\`). */
 export function packageRoot(): string {
-  return dirname(dirname(import.meta.dir));
+  return resolve(fileURLToPath(new URL("../..", import.meta.url)));
 }
 
 export function catalogPath(root: string, locale: string, namespace = DEFAULT_NAMESPACE): string {
@@ -41675,6 +41675,83 @@ const items = collectPending(
 
 console.log(JSON.stringify({ library: "i18next", sourceLocale, items }, null, 2));
 `],
+  ["i18n/lib/i18next/scripts/runtime.ts", `/**
+ * Runtime helpers shared by the \`i18n:*\` scripts (identical copy in every i18n library). They behave the same under
+ * Bun, \`tsx\` (pnpm/npm) and plain Node, so the scripts never depend on the
+ * package manager that installed them.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+/**
+ * Whether the module at \`scriptUrl\` is the script that was started
+ * (\`import.meta.main\`, which Node only has from 24.2 on).
+ */
+export function isMainScript(scriptUrl: string): boolean {
+  const entry = process.argv[1];
+  return entry !== undefined && pathToFileURL(path.resolve(entry)).href === scriptUrl;
+}
+
+interface PackageManifest {
+  readonly bin?: string | Readonly<Record<string, string>>;
+}
+
+/**
+ * Finds the JavaScript file behind the \`bin\` entry of an installed package, walking up the
+ * \`node_modules\` directories from \`fromDirectory\`. \`node_modules/.bin\` holds shell shims under
+ * pnpm, which the runtime cannot execute as JavaScript, so the package's own manifest is read.
+ */
+export function resolvePackageBin(
+  fromDirectory: string,
+  packageName: string,
+  binName: string,
+): string | undefined {
+  let directory = fromDirectory;
+  for (;;) {
+    const packageDirectory = path.join(directory, "node_modules", packageName);
+    const manifestPath = path.join(packageDirectory, "package.json");
+    if (existsSync(manifestPath)) {
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as PackageManifest;
+      // \`bin\` is either one path (named after the package) or a map of bin names to paths.
+      const bin = manifest.bin instanceof Object ? manifest.bin[binName] : manifest.bin;
+      return bin === undefined ? undefined : path.join(packageDirectory, bin);
+    }
+    const parent = path.dirname(directory);
+    if (parent === directory) return undefined;
+    directory = parent;
+  }
+}
+
+/**
+ * Runs an installed package's CLI with the current runtime (Bun or Node) and returns its exit
+ * code. No package-manager shim or registry lookup is involved.
+ */
+export function runPackageBin(options: {
+  readonly cwd: string;
+  readonly packageName: string;
+  readonly binName: string;
+  readonly args: readonly string[];
+}): number {
+  const bin = resolvePackageBin(options.cwd, options.packageName, options.binName);
+  if (bin === undefined) {
+    console.error(
+      \`\${options.packageName} is not installed. Run your package manager's install first.\`,
+    );
+    return 1;
+  }
+  const result = spawnSync(process.execPath, [bin, ...options.args], {
+    cwd: options.cwd,
+    stdio: "inherit",
+  });
+  if (result.error) {
+    console.error(\`Failed to run \${options.binName}: \${result.error.message}\`);
+    return 1;
+  }
+  return result.status ?? 1;
+}
+`],
   ["i18n/lib/i18next/src/runtime.ts.hbs", `/**
  * i18next runtime for the generated project.
  *
@@ -41948,6 +42025,7 @@ import { readFileSync } from "node:fs";
 import { isConfiguredLocale, readCatalog, sourceLocale, writeCatalog } from "./catalogs";
 import { icuSignature, validateIcuSubset } from "./icu";
 import { findEntry, sourceTextOf, type PoCatalog } from "./po";
+import { isMainScript } from "./runtime";
 
 export interface ApplyItem {
   id: string;
@@ -42033,7 +42111,7 @@ export function applyTranslations(items: readonly ApplyItem[]): ApplyResult {
   return result;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   const file = process.argv[2];
   if (!file) {
     console.error("Usage: i18n:apply <file>");
@@ -42361,6 +42439,7 @@ import path from "node:path";
 import { packageRoot, readCatalog, sourceLocale, targetLocales } from "./catalogs";
 import { validateIcuSubset } from "./icu";
 import { catalogId, sourceTextOf } from "./po";
+import { isMainScript } from "./runtime";
 
 export interface NormalizedMessage {
   source: string;
@@ -42440,7 +42519,7 @@ export function exportCatalog(
   return { ok: true, messages: Object.keys(catalog.messages).length, errors: [] };
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   const result = exportCatalog();
   if (!result.ok) {
     console.error("i18n:export failed:");
@@ -42676,44 +42755,15 @@ export function icuPlaceholders(message: string): string[] {
  * PO files so the JSON contract stays library-independent.
  *
  * The CLI spawns its subcommands through \`process.argv[0]\`, which breaks under
- * \`bun x\` (the child inherits \`bun x\` as \`execArgv\` and exits silently). The
- * scripts therefore resolve the local bin and run it with the current runtime.
+ * \`bun x\` (the child inherits \`bun x\` as \`execArgv\` and exits silently), and
+ * \`node_modules/.bin/lingui\` is a shell shim under pnpm. The scripts therefore
+ * run the CLI's own bin file with the current runtime.
  */
-import { spawnSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
-import path from "node:path";
-
 import { packageRoot } from "./catalogs";
-
-function resolveLinguiBin(): string | undefined {
-  let dir = packageRoot;
-  for (;;) {
-    const candidate = path.join(dir, "node_modules", ".bin", "lingui");
-    if (existsSync(candidate)) {
-      try {
-        return realpathSync(candidate);
-      } catch {
-        return candidate;
-      }
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) return undefined;
-    dir = parent;
-  }
-}
+import { runPackageBin } from "./runtime";
 
 export function runLinguiCli(args: string[]): number {
-  const bin = resolveLinguiBin();
-  const commandArgs = bin ? [bin, ...args] : ["x", "lingui", ...args];
-  const result = spawnSync(process.execPath, commandArgs, {
-    cwd: packageRoot,
-    stdio: "inherit",
-  });
-
-  if (result.error) {
-    throw result.error;
-  }
-  return result.status ?? 1;
+  return runPackageBin({ cwd: packageRoot, packageName: "@lingui/cli", binName: "lingui", args });
 }
 `],
   ["i18n/lib/lingui/scripts/pending.ts", `import { isConfiguredLocale, readCatalog, sourceLocale, targetLocales } from "./catalogs";
@@ -42729,6 +42779,7 @@ import { icuPlaceholders } from "./icu";
  */
 import type { PoEntry } from "./po";
 import { catalogId, sourceTextOf } from "./po";
+import { isMainScript } from "./runtime";
 
 export type PendingStatus = "missing" | "fuzzy";
 
@@ -42834,7 +42885,7 @@ export function parsePendingArgs(argv: readonly string[]): PendingOptions {
   return { locales: locales.filter((locale) => locale !== sourceLocale), limit };
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   const options = parsePendingArgs(process.argv.slice(2));
   if (options.error) {
     console.error(options.error);
@@ -43113,6 +43164,83 @@ export function createHeader(language: string) {
     "X-Generator": "@lingui/cli",
     Language: language,
   };
+}
+`],
+  ["i18n/lib/lingui/scripts/runtime.ts", `/**
+ * Runtime helpers shared by the \`i18n:*\` scripts (identical copy in every i18n library). They behave the same under
+ * Bun, \`tsx\` (pnpm/npm) and plain Node, so the scripts never depend on the
+ * package manager that installed them.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+/**
+ * Whether the module at \`scriptUrl\` is the script that was started
+ * (\`import.meta.main\`, which Node only has from 24.2 on).
+ */
+export function isMainScript(scriptUrl: string): boolean {
+  const entry = process.argv[1];
+  return entry !== undefined && pathToFileURL(path.resolve(entry)).href === scriptUrl;
+}
+
+interface PackageManifest {
+  readonly bin?: string | Readonly<Record<string, string>>;
+}
+
+/**
+ * Finds the JavaScript file behind the \`bin\` entry of an installed package, walking up the
+ * \`node_modules\` directories from \`fromDirectory\`. \`node_modules/.bin\` holds shell shims under
+ * pnpm, which the runtime cannot execute as JavaScript, so the package's own manifest is read.
+ */
+export function resolvePackageBin(
+  fromDirectory: string,
+  packageName: string,
+  binName: string,
+): string | undefined {
+  let directory = fromDirectory;
+  for (;;) {
+    const packageDirectory = path.join(directory, "node_modules", packageName);
+    const manifestPath = path.join(packageDirectory, "package.json");
+    if (existsSync(manifestPath)) {
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as PackageManifest;
+      // \`bin\` is either one path (named after the package) or a map of bin names to paths.
+      const bin = manifest.bin instanceof Object ? manifest.bin[binName] : manifest.bin;
+      return bin === undefined ? undefined : path.join(packageDirectory, bin);
+    }
+    const parent = path.dirname(directory);
+    if (parent === directory) return undefined;
+    directory = parent;
+  }
+}
+
+/**
+ * Runs an installed package's CLI with the current runtime (Bun or Node) and returns its exit
+ * code. No package-manager shim or registry lookup is involved.
+ */
+export function runPackageBin(options: {
+  readonly cwd: string;
+  readonly packageName: string;
+  readonly binName: string;
+  readonly args: readonly string[];
+}): number {
+  const bin = resolvePackageBin(options.cwd, options.packageName, options.binName);
+  if (bin === undefined) {
+    console.error(
+      \`\${options.packageName} is not installed. Run your package manager's install first.\`,
+    );
+    return 1;
+  }
+  const result = spawnSync(process.execPath, [bin, ...options.args], {
+    cwd: options.cwd,
+    stdio: "inherit",
+  });
+  if (result.error) {
+    console.error(\`Failed to run \${options.binName}: \${result.error.message}\`);
+    return 1;
+  }
+  return result.status ?? 1;
 }
 `],
   ["i18n/lib/lingui/src/runtime.ts.hbs", `/**
@@ -43394,6 +43522,7 @@ import {
   isComplexMessage,
   type CatalogMessage,
 } from "../src/complex";
+import { isMainScript } from "./runtime";
 
 interface ApplyItem {
   readonly id: string;
@@ -43524,7 +43653,7 @@ export async function runApply(argv: readonly string[] = process.argv.slice(2)):
   return rejected.length === 0 ? 0 : 1;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   try {
     process.exitCode = await runApply();
   } catch (error) {
@@ -43556,6 +43685,7 @@ import {
   type Catalog,
 } from "../src/catalogs";
 import { compareCatalogMessages, parseCatalogMessage } from "../src/complex";
+import { isMainScript } from "./runtime";
 
 interface Problem {
   readonly locale: string;
@@ -43664,7 +43794,7 @@ export async function runCheck(): Promise<number> {
   return blocking.length === 0 ? 0 : 1;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   try {
     process.exitCode = await runCheck();
   } catch (error) {
@@ -43684,30 +43814,23 @@ if (import.meta.main) {
  * the output produced here from \`@{{projectName}}/i18n\`.
  */
 
-import { spawnSync } from "node:child_process";
-
 import { resolveFromScript } from "../src/catalogs";
+import { isMainScript, runPackageBin } from "./runtime";
 
 const packageRoot = resolveFromScript(import.meta.url);
 
 export function runCompile(): number {
-  // \`bun x\` through the running Bun binary: no shim lookup (\`bunx\` ships as
-  // \`bunx.exe\` on Windows, not \`bunx.cmd\`).
-  const result = spawnSync(
-    process.execPath,
-    ["x", "@inlang/paraglide-js", "compile", "--project", "./project.inlang"],
-    { cwd: packageRoot, stdio: "inherit" },
-  );
-
-  if (result.error) {
-    console.error(\`i18n:compile failed to start the Paraglide CLI: \${result.error.message}\`);
-    return 1;
-  }
-
-  return result.status ?? 1;
+  // The locally installed Paraglide CLI, run with the current runtime: no
+  // package-manager shim, so it behaves the same with bun, pnpm or npm.
+  return runPackageBin({
+    cwd: packageRoot,
+    packageName: "@inlang/paraglide-js",
+    binName: "paraglide-js",
+    args: ["compile", "--project", "./project.inlang"],
+  });
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   process.exitCode = runCompile();
 }
 `],
@@ -43947,6 +44070,7 @@ import path from "node:path";
 
 import { loadCatalogs, resolveFromScript } from "../src/catalogs";
 import { catalogMessageToIcu, compareCatalogMessages, parseCatalogMessage } from "../src/complex";
+import { isMainScript } from "./runtime";
 
 interface NormalizedMessage {
   readonly source: string;
@@ -44041,7 +44165,7 @@ export async function runExport(): Promise<number> {
   }
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   process.exitCode = await runExport();
 }
 `],
@@ -44061,6 +44185,7 @@ if (import.meta.main) {
 import { access, writeFile } from "node:fs/promises";
 
 import { catalogPath, loadSettings, resolveFromScript } from "../src/catalogs";
+import { isMainScript } from "./runtime";
 
 async function exists(filePath: string): Promise<boolean> {
   try {
@@ -44110,7 +44235,7 @@ export async function runExtract(): Promise<number> {
   return 0;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   try {
     process.exitCode = await runExtract();
   } catch (error) {
@@ -44139,6 +44264,7 @@ if (import.meta.main) {
 
 import { loadCatalogs, resolveFromScript } from "../src/catalogs";
 import { extractCatalogArguments, messageForms } from "../src/complex";
+import { isMainScript } from "./runtime";
 
 interface PendingItem {
   readonly id: string;
@@ -44227,13 +44353,90 @@ export async function runPending(argv: readonly string[] = process.argv.slice(2)
   return 0;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   try {
     process.exitCode = await runPending();
   } catch (error) {
     console.error(\`i18n:pending failed: \${error instanceof Error ? error.message : String(error)}\`);
     process.exitCode = 1;
   }
+}
+`],
+  ["i18n/lib/paraglide/scripts/runtime.ts", `/**
+ * Runtime helpers shared by the \`i18n:*\` scripts (identical copy in every i18n library). They behave the same under
+ * Bun, \`tsx\` (pnpm/npm) and plain Node, so the scripts never depend on the
+ * package manager that installed them.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+/**
+ * Whether the module at \`scriptUrl\` is the script that was started
+ * (\`import.meta.main\`, which Node only has from 24.2 on).
+ */
+export function isMainScript(scriptUrl: string): boolean {
+  const entry = process.argv[1];
+  return entry !== undefined && pathToFileURL(path.resolve(entry)).href === scriptUrl;
+}
+
+interface PackageManifest {
+  readonly bin?: string | Readonly<Record<string, string>>;
+}
+
+/**
+ * Finds the JavaScript file behind the \`bin\` entry of an installed package, walking up the
+ * \`node_modules\` directories from \`fromDirectory\`. \`node_modules/.bin\` holds shell shims under
+ * pnpm, which the runtime cannot execute as JavaScript, so the package's own manifest is read.
+ */
+export function resolvePackageBin(
+  fromDirectory: string,
+  packageName: string,
+  binName: string,
+): string | undefined {
+  let directory = fromDirectory;
+  for (;;) {
+    const packageDirectory = path.join(directory, "node_modules", packageName);
+    const manifestPath = path.join(packageDirectory, "package.json");
+    if (existsSync(manifestPath)) {
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as PackageManifest;
+      // \`bin\` is either one path (named after the package) or a map of bin names to paths.
+      const bin = manifest.bin instanceof Object ? manifest.bin[binName] : manifest.bin;
+      return bin === undefined ? undefined : path.join(packageDirectory, bin);
+    }
+    const parent = path.dirname(directory);
+    if (parent === directory) return undefined;
+    directory = parent;
+  }
+}
+
+/**
+ * Runs an installed package's CLI with the current runtime (Bun or Node) and returns its exit
+ * code. No package-manager shim or registry lookup is involved.
+ */
+export function runPackageBin(options: {
+  readonly cwd: string;
+  readonly packageName: string;
+  readonly binName: string;
+  readonly args: readonly string[];
+}): number {
+  const bin = resolvePackageBin(options.cwd, options.packageName, options.binName);
+  if (bin === undefined) {
+    console.error(
+      \`\${options.packageName} is not installed. Run your package manager's install first.\`,
+    );
+    return 1;
+  }
+  const result = spawnSync(process.execPath, [bin, ...options.args], {
+    cwd: options.cwd,
+    stdio: "inherit",
+  });
+  if (result.error) {
+    console.error(\`Failed to run \${options.binName}: \${result.error.message}\`);
+    return 1;
+  }
+  return result.status ?? 1;
 }
 `],
   ["i18n/lib/paraglide/src/catalogs.ts", `/**
@@ -45445,10 +45648,8 @@ export function buildNormalizedCatalog(
 }
 
 /**
- * Resolves \`wuchale/dist/cli/index.js\` from this package's dependencies. The
- * published bin has a Node shebang, and Node cannot import a \`.ts\` config
- * without a loader — the scripts always run the CLI with the Bun binary that
- * is already running them.
+ * Resolves \`wuchale/dist/cli/index.js\` from this package's dependencies and runs it with the
+ * current runtime (Bun or Node), so no package-manager shim is involved.
  */
 function resolveWuchaleCli(): string | null {
   try {
@@ -45779,6 +45980,7 @@ import { join } from "node:path";
 
 import { locales, sourceLocale } from "../src/config";
 import { buildNormalizedCatalog, readCatalogs, resolvePackageRoot } from "./catalog";
+import { isMainScript } from "./runtime";
 
 export async function writeNormalizedCatalog(packageRoot: string): Promise<number> {
   const catalogs = await readCatalogs(packageRoot);
@@ -45798,7 +46000,7 @@ export async function writeNormalizedCatalog(packageRoot: string): Promise<numbe
   return 0;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   process.exit(await writeNormalizedCatalog(resolvePackageRoot(import.meta.url)));
 }
 `],
@@ -46071,6 +46273,83 @@ export function serializePo(catalog: PoCatalog): string {
   }
 
   return \`\${lines.join("\\n").trimEnd()}\\n\`;
+}
+`],
+  ["i18n/lib/wuchale/scripts/runtime.ts", `/**
+ * Runtime helpers shared by the \`i18n:*\` scripts (identical copy in every i18n library). They behave the same under
+ * Bun, \`tsx\` (pnpm/npm) and plain Node, so the scripts never depend on the
+ * package manager that installed them.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+/**
+ * Whether the module at \`scriptUrl\` is the script that was started
+ * (\`import.meta.main\`, which Node only has from 24.2 on).
+ */
+export function isMainScript(scriptUrl: string): boolean {
+  const entry = process.argv[1];
+  return entry !== undefined && pathToFileURL(path.resolve(entry)).href === scriptUrl;
+}
+
+interface PackageManifest {
+  readonly bin?: string | Readonly<Record<string, string>>;
+}
+
+/**
+ * Finds the JavaScript file behind the \`bin\` entry of an installed package, walking up the
+ * \`node_modules\` directories from \`fromDirectory\`. \`node_modules/.bin\` holds shell shims under
+ * pnpm, which the runtime cannot execute as JavaScript, so the package's own manifest is read.
+ */
+export function resolvePackageBin(
+  fromDirectory: string,
+  packageName: string,
+  binName: string,
+): string | undefined {
+  let directory = fromDirectory;
+  for (;;) {
+    const packageDirectory = path.join(directory, "node_modules", packageName);
+    const manifestPath = path.join(packageDirectory, "package.json");
+    if (existsSync(manifestPath)) {
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as PackageManifest;
+      // \`bin\` is either one path (named after the package) or a map of bin names to paths.
+      const bin = manifest.bin instanceof Object ? manifest.bin[binName] : manifest.bin;
+      return bin === undefined ? undefined : path.join(packageDirectory, bin);
+    }
+    const parent = path.dirname(directory);
+    if (parent === directory) return undefined;
+    directory = parent;
+  }
+}
+
+/**
+ * Runs an installed package's CLI with the current runtime (Bun or Node) and returns its exit
+ * code. No package-manager shim or registry lookup is involved.
+ */
+export function runPackageBin(options: {
+  readonly cwd: string;
+  readonly packageName: string;
+  readonly binName: string;
+  readonly args: readonly string[];
+}): number {
+  const bin = resolvePackageBin(options.cwd, options.packageName, options.binName);
+  if (bin === undefined) {
+    console.error(
+      \`\${options.packageName} is not installed. Run your package manager's install first.\`,
+    );
+    return 1;
+  }
+  const result = spawnSync(process.execPath, [bin, ...options.args], {
+    cwd: options.cwd,
+    stdio: "inherit",
+  });
+  if (result.error) {
+    console.error(\`Failed to run \${options.binName}: \${result.error.message}\`);
+    return 1;
+  }
+  return result.status ?? 1;
 }
 `],
   ["i18n/lib/wuchale/src/runtime.ts", `/**
@@ -46367,13 +46646,13 @@ translation provider. Translate with the \`i18n-translate\` skill through
 - **Vite frontends** (TanStack Start/Router, React Router, Solid, SvelteKit):
   the \`wuchale/vite\` plugin is **not wired** — it races \`buildStart\` and crashes
   under Vite 8 (wuchale#484, no released fix). \`i18n:extract\` / \`i18n:compile\`
-  still work; transform sources with \`bunx wuchale --modify web\` on a clean
+  still work; transform sources with \`{{pmExec packageManager}} wuchale --modify web\` on a clean
   working tree before \`dev\` / \`build\`.
 - **Astro:** the \`@wuchale/astro/integration\` is wired into
   \`apps/web/astro.config.mjs\`.
 - **Next.js, server, Electrobun, OpenTUI and WXT** have no bundler plugin.
   Extraction works through \`i18n:extract\`; to transform sources for a build,
-  run \`bunx wuchale --modify <adapter>\` on a clean working tree (the command
+  run \`{{pmExec packageManager}} wuchale --modify <adapter>\` on a clean working tree (the command
   overwrites source files in place).
 - **Unsupported surfaces:** Nuxt and WXT Vue have no wuchale adapter, and Expo
   (native) has no wuchale counterpart — the compatibility matrix blocks those
@@ -47764,7 +48043,7 @@ export function getRequestLocale(): Locale {
   return localeStorage.getStore() ?? sourceLocale;
 }
 `],
-  ["i18n/shared/test/format.test.ts.hbs", `import { describe, expect, test } from "bun:test";
+  ["i18n/shared/test/format.test.ts.hbs", `import { describe, expect, test } from "{{#if (eq packageManager "bun")}}bun:test{{else}}vitest{{/if}}";
 
 import { sourceLocale } from "../src/config";
 import { createFormatters } from "../src/format";
@@ -56900,4 +57179,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 970;
+export const TEMPLATE_COUNT = 974;

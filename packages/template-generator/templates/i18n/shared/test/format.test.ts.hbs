@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "{{#if (eq packageManager "bun")}}bun:test{{else}}vitest{{/if}}";
 
 import { sourceLocale } from "../src/config";
 import { createFormatters } from "../src/format";
