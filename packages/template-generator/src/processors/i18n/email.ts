@@ -29,8 +29,8 @@ const AUTH_INCLUDE_ANCHOR = '"include": ["src/**/*.ts"],';
 
 /** Matches the `packages/email` pins; both packages render React email components. */
 const AUTH_REACT_VERSIONS = {
-  react: "^19.2.8",
-  "@types/react": "^19.2.18",
+  react: "^19.3.1",
+  "@types/react": "^19.3.0",
 } as const;
 
 /** Library packages the email templates import directly (paraglide and wuchale re-export). */

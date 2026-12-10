@@ -77,6 +77,11 @@ type PackageJson = {
   devDependencies?: Record<string, string>;
 };
 
+/** Expo apps keep the SDK's own pins; everything else shares the workspace ranges. */
+function manifestKind(pkg: PackageJson | undefined): "expo" | "other" {
+  return pkg?.dependencies?.expo === undefined ? "other" : "expo";
+}
+
 function parseJson(raw: string | undefined): PackageJson | undefined {
   if (raw === undefined) return undefined;
   try {
@@ -221,7 +226,10 @@ export function alignWithProjectVersions(
   packageDirs: readonly string[],
   existingFiles: Map<string, string>,
 ): void {
-  const pinned = new Map<string, string>();
+  // Expo apps pin React, React Native and TypeScript to the versions their SDK was built
+  // with (`19.3.0`, `~6.0.3`). Those pins must not leak into web apps and packages, and the
+  // web ranges must not replace an Expo app's pins, so each side aligns with its own kind.
+  const pinned = { expo: new Map<string, string>(), other: new Map<string, string>() };
   const isPlainRange = (version: string) =>
     !version.startsWith("workspace:") && !version.startsWith("catalog:");
   const manifests = [...existingFiles.keys()]
@@ -229,11 +237,14 @@ export function alignWithProjectVersions(
     .sort((a, b) => (a === "package.json" ? -1 : b === "package.json" ? 1 : a.localeCompare(b)));
   for (const path of manifests) {
     const pkg = parseJson(existingFiles.get(path));
+    // The root manifest only holds workspace tooling, which both kinds share.
+    const kinds = path === "package.json" ? (["expo", "other"] as const) : [manifestKind(pkg)];
     for (const [dep, version] of Object.entries({
       ...pkg?.dependencies,
       ...pkg?.devDependencies,
     })) {
-      if (isPlainRange(version) && !pinned.has(dep)) pinned.set(dep, version);
+      if (!isPlainRange(version)) continue;
+      for (const kind of kinds) if (!pinned[kind].has(dep)) pinned[kind].set(dep, version);
     }
   }
 
@@ -241,11 +252,12 @@ export function alignWithProjectVersions(
     const path = `${dir}/package.json`;
     const pkg = parseJson(readJson(path));
     if (!pkg) continue;
+    const kindPins = pinned[manifestKind(pkg)];
     let changed = false;
     for (const section of [pkg.dependencies, pkg.devDependencies]) {
       if (!section) continue;
       for (const [dep, version] of Object.entries(section)) {
-        const existing = pinned.get(dep);
+        const existing = kindPins.get(dep);
         if (existing !== undefined && isPlainRange(version) && existing !== version) {
           section[dep] = existing;
           changed = true;

@@ -52565,16 +52565,16 @@ export function createSesEmailSender(config: SesEmailSenderConfig = {}): SesEmai
   "dependencies": {
 {{#if (eq emailRenderer "react-email")}}
     "react-email": "^6.11.0",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8"{{#if (eq emailDeploy "ses")}},{{/if}}
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"{{#if (eq emailDeploy "ses")}},{{/if}}
 {{/if}}{{#if (eq emailDeploy "ses")}}
     "@aws-sdk/client-sesv2": "^3.910.0"
 {{/if}}
   },
   "devDependencies": {
 {{#if (eq emailRenderer "react-email")}}
-    "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.7",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
 {{/if}}
     "typescript": "^6.0.3"
   },

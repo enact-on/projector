@@ -41,6 +41,57 @@ function readPnpmCatalog(vfs: VirtualFileSystem): Record<string, string> {
 }
 
 describe("catalog workspace post-processing", () => {
+  it("catalogs React for web apps and packages while the Expo app keeps its SDK pins", () => {
+    const vfs = new VirtualFileSystem();
+    vfs.writeJson("package.json", {});
+    const web = { react: "^19.3.1", "react-dom": "^19.3.1" };
+    vfs.writeJson("apps/web/package.json", { dependencies: web });
+    vfs.writeJson("packages/ui/package.json", { dependencies: web });
+    vfs.writeJson("packages/email/package.json", { dependencies: web });
+    vfs.writeJson("apps/native/package.json", {
+      dependencies: {
+        expo: "~56.0.0",
+        react: "19.3.0",
+        "react-dom": "19.3.0",
+        "@tanstack/react-query": "^5.108.7",
+      },
+      devDependencies: { typescript: "~6.0.3" },
+    });
+    vfs.writeJson("apps/web/package.json", {
+      dependencies: { ...web, "@tanstack/react-query": "^5.108.7" },
+      devDependencies: { typescript: "^6.0.3" },
+    });
+
+    processCatalogs(vfs, { packageManager: "pnpm", projectName: "acme" });
+
+    const catalog = readPnpmCatalog(vfs);
+    expect(catalog.react).toBe("^19.3.1");
+    expect(catalog["react-dom"]).toBe("^19.3.1");
+    for (const path of ["apps/web", "packages/ui", "packages/email"]) {
+      expect(readDependencies(vfs, `${path}/package.json`).react).toBe("catalog:");
+    }
+    const native = vfs.readJson<PackageJson>("apps/native/package.json");
+    expect(native?.dependencies?.react).toBe("19.3.0");
+    expect(native?.dependencies?.["react-dom"]).toBe("19.3.0");
+    expect(native?.devDependencies?.typescript).toBe("~6.0.3");
+    // Caret ranges in the Expo app still share the catalog.
+    expect(native?.dependencies?.["@tanstack/react-query"]).toBe("catalog:");
+  });
+
+  it("does not fold an added Expo app's SDK pins into the existing catalog", () => {
+    const vfs = new VirtualFileSystem();
+    vfs.writeJson("package.json", {});
+    vfs.writeFile("pnpm-workspace.yaml", "packages:\n  - apps/*\ncatalog:\n  react: ^19.3.1\n");
+    vfs.writeJson("apps/web/package.json", { dependencies: { react: "catalog:" } });
+    vfs.writeJson("apps/mobile/package.json", {
+      dependencies: { expo: "~56.0.0", react: "19.3.0" },
+    });
+
+    processCatalogs(vfs, { packageManager: "pnpm", projectName: "acme" }, ["apps/mobile"], true);
+
+    expect(readDependencies(vfs, "apps/mobile/package.json").react).toBe("19.3.0");
+  });
+
   it("adds a newly generated package dir to a fresh bun catalog", () => {
     const vfs = new VirtualFileSystem();
     vfs.writeJson("package.json", {});

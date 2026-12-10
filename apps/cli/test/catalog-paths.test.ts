@@ -23,6 +23,8 @@ const LEGACY_ADD_PACKAGE_JSON_PATHS = [
   "packages/env/package.json",
   "packages/infra/package.json",
   "packages/ui/package.json",
+  "packages/email/package.json",
+  "packages/i18n/package.json",
 ];
 
 describe("workspace paths", () => {
@@ -45,7 +47,7 @@ describe("workspace paths", () => {
     expect(CATALOG_PACKAGE_PATHS[0]).toBe(".");
   });
 
-  it("preserves the previously inlined add-handler list exactly", () => {
+  it("lists every generated workspace package, email and i18n included", () => {
     expect([...ALL_WORKSPACE_PACKAGE_JSON_PATHS]).toEqual(LEGACY_ADD_PACKAGE_JSON_PATHS);
   });
 });

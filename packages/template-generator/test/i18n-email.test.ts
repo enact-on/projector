@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { getI18nIntegrations, getI18nSurfaces, type ProjectConfig } from "@better-t-stack/types";
 
@@ -168,11 +170,18 @@ describe("react-email-locale integration", () => {
 
     const authDependencies = readDependencies(vfs, "packages/auth/package.json");
     expect(authDependencies["@demo/email"]).toBeDefined();
-    expect(authDependencies.react).toBe("^19.2.8");
+    // The auth package renders the email package's components, so both share one React.
+    const emailTemplate = readFileSync(
+      join(import.meta.dir, "..", "templates/packages/email/package.json.hbs"),
+      "utf8",
+    );
+    const templatePin = (name: string) =>
+      new RegExp(`"${name.replace("/", "\\/")}": "([^"]+)"`).exec(emailTemplate)?.[1];
+    expect(authDependencies.react).toBe(templatePin("react") ?? "missing");
     const authDevDependencies =
       vfs.readJson<{ devDependencies?: Record<string, string> }>("packages/auth/package.json")
         ?.devDependencies ?? {};
-    expect(authDevDependencies["@types/react"]).toBe("^19.2.18");
+    expect(authDevDependencies["@types/react"]).toBe(templatePin("@types/react") ?? "missing");
 
     const emailDependencies = readDependencies(vfs, "packages/email/package.json");
     expect(emailDependencies["@demo/i18n"]).toBeDefined();
