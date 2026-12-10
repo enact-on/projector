@@ -11,6 +11,9 @@ import { NAV_THEME } from "@/lib/constants";
 import { authClient } from "@/lib/auth-client";
 import { SignIn } from "@/components/sign-in";
 import { SignUp } from "@/components/sign-up";
+{{#if (hasAuthPlugin addons)}}
+import { AccountLinks } from "@/components/auth/account-links";
+{{/if}}
 {{#if (eq api "orpc")}}
 import { useQuery } from "@tanstack/react-query";
 import { queryClient, orpc } from "@/utils/orpc";
@@ -121,6 +124,11 @@ return (
             }}
           />
         </Host>
+        {{#if (hasAuthPlugin addons)}}
+        <View style={styles.paymentActions}>
+          <AccountLinks />
+        </View>
+        {{/if}}
         {{#if (eq payments "polar")}}
         <Host style={styles.paymentActions} matchContents=\{{ vertical: true }}>
           <Column spacing={8}>

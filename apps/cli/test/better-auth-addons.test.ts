@@ -58,7 +58,7 @@ describe("Better Auth plugin addons", () => {
     expect(auth).toContain("organization({");
     expect(auth).toContain("organization: { enabled: true }");
     expect(auth).toContain("authorizeReference");
-    expect(auth).toContain("getActivePlan(await billingAdapter, organization.id)");
+    expect(auth).toContain("getActivePlan(await authAdapter, organization.id)");
     expect(auth).toContain("/accept-invitation/");
     expect(files.has("packages/auth/src/plans.ts")).toBe(true);
     expect(files.has("packages/auth/src/lib/email.ts")).toBe(true);
@@ -125,10 +125,11 @@ describe("Better Auth plugin addons", () => {
     expect(signIn).toContain("twoFactorRedirect");
 
     const signUp = files.get("apps/web/src/components/sign-up-form.tsx") ?? "";
-    expect(signUp).toContain("Check your inbox");
+    expect(signUp).toContain("/verify-email?email=");
     expect(signUp).not.toContain("useNavigate");
 
     for (const route of [
+      "verify-email",
       "forgot-password",
       "reset-password",
       "two-factor",
@@ -153,6 +154,114 @@ describe("Better Auth plugin addons", () => {
     expect(files.get("apps/web/.env") ?? "").toContain("VITE_RECAPTCHA_SITE_KEY=");
   });
 
+  it("verifies email and resets passwords by link with auth-emails", async () => {
+    const files = await generate({ addons: ["auth-emails"] });
+
+    const auth = files.get("packages/auth/src/index.ts") ?? "";
+    expect(auth).toContain("requireEmailVerification: true");
+    expect(auth).toContain("sendResetPassword");
+    // The sign-in screen sends its own link, so sign-in carries no callbackURL to redirect to.
+    expect(auth).toContain("sendOnSignIn: false");
+
+    const signIn = files.get("apps/web/src/components/sign-in-form.tsx") ?? "";
+    expect(signIn).toContain('"EMAIL_NOT_VERIFIED"');
+    expect(signIn).toContain("authClient.sendVerificationEmail");
+    expect(signIn).not.toContain("callbackURL: `${window.location.origin}/dashboard`");
+
+    const verify = files.get("apps/web/src/components/auth/verify-email.tsx") ?? "";
+    expect(verify).toContain("authClient.sendVerificationEmail");
+    expect(verify).toContain('params.get("error")');
+    expect(verify).not.toContain("emailOtp");
+
+    const forgot = files.get("apps/web/src/components/auth/forgot-password-form.tsx") ?? "";
+    expect(forgot).toContain("authClient.requestPasswordReset");
+    expect(forgot).toContain("/reset-password");
+    expect(files.has("apps/web/src/routes/reset-password.tsx")).toBe(true);
+  });
+
+  it("verifies email and resets passwords by code with auth-email-otp alone", async () => {
+    const files = await generate({ addons: ["auth-email-otp"] });
+
+    const auth = files.get("packages/auth/src/index.ts") ?? "";
+    expect(auth).toContain("requireEmailVerification: true");
+    expect(auth).toContain("revokeSessionsOnPasswordReset: true");
+    expect(auth).toContain("overrideDefaultEmailVerification: true");
+    expect(auth).toContain('storeOTP: "hashed"');
+    expect(auth).not.toContain("sendResetPassword");
+    // The plugin's own 3-per-minute limits on its endpoints stay in force.
+    expect(auth).not.toContain('"/sign-in/email-otp":');
+
+    const signIn = files.get("apps/web/src/components/sign-in-form.tsx") ?? "";
+    expect(signIn).toContain('"EMAIL_NOT_VERIFIED"');
+    expect(signIn).not.toContain("sendVerificationEmail");
+    expect(signIn).toContain("/forgot-password");
+
+    const signUp = files.get("apps/web/src/components/sign-up-form.tsx") ?? "";
+    expect(signUp).toContain("/verify-email?email=");
+    expect(signUp).not.toContain("callbackURL");
+
+    const verify = files.get("apps/web/src/components/auth/verify-email.tsx") ?? "";
+    expect(verify).toContain("authClient.emailOtp.verifyEmail");
+    expect(verify).toContain('type: "email-verification"');
+
+    const forgot = files.get("apps/web/src/components/auth/forgot-password-form.tsx") ?? "";
+    expect(forgot).toContain("authClient.emailOtp.requestPasswordReset");
+    expect(forgot).toContain("authClient.emailOtp.resetPassword");
+    expect(forgot).not.toContain("/reset-password`");
+    expect(files.has("apps/web/src/routes/forgot-password.tsx")).toBe(true);
+    expect(files.has("apps/web/src/routes/verify-email.tsx")).toBe(true);
+    expect(files.has("apps/web/src/routes/reset-password.tsx")).toBe(false);
+
+    // A code-verified address guards invitations as a link-verified one does.
+    const withOrgs = await generate({ addons: ["auth-email-otp", "auth-organization"] });
+    expect(withOrgs.get("packages/auth/src/index.ts") ?? "").toContain(
+      "requireEmailVerificationOnInvitation: true",
+    );
+  });
+
+  it("keeps links for verification when auth-emails and auth-email-otp are both selected", async () => {
+    const files = await generate({ addons: ["auth-emails", "auth-email-otp", "auth-magic-link"] });
+
+    const auth = files.get("packages/auth/src/index.ts") ?? "";
+    expect(auth).not.toContain("overrideDefaultEmailVerification");
+    expect(auth).toContain('storeOTP: "hashed"');
+    expect(auth).toContain('storeToken: "hashed"');
+    expect(files.get("apps/web/src/components/auth/verify-email.tsx") ?? "").not.toContain(
+      "emailOtp",
+    );
+    expect(files.get("apps/web/src/components/auth/alternative-sign-in.tsx") ?? "").toContain(
+      "readOnly={codeSent}",
+    );
+  });
+
+  it("keeps two-factor accounts out of email-only sign-in", async () => {
+    const files = await generate({
+      addons: ["auth-two-factor", "auth-email-otp", "auth-magic-link"],
+    });
+    const auth = files.get("packages/auth/src/index.ts") ?? "";
+    expect(auth).toContain("EMAIL_ONLY_SIGN_IN_PATHS");
+    for (const path of [
+      '"/sign-in/email-otp"',
+      '"/email-otp/verify-email"',
+      '"/magic-link/verify"',
+    ]) {
+      expect(auth).toContain(path);
+    }
+    expect(auth).toContain("twoFactorEnabled");
+
+    const withoutTwoFactor = await generate({ addons: ["auth-email-otp", "auth-magic-link"] });
+    expect(withoutTwoFactor.get("packages/auth/src/index.ts") ?? "").not.toContain(
+      "EMAIL_ONLY_SIGN_IN_PATHS",
+    );
+  });
+
+  it("captchas the code-based password reset request", async () => {
+    const files = await generate({ addons: ["auth-email-otp", "recaptcha"] });
+    expect(files.get("packages/auth/src/index.ts") ?? "").toContain(
+      '"/email-otp/request-password-reset"',
+    );
+  });
+
   it("leaves the default Better Auth output alone without plugin addons", async () => {
     const files = await generate({});
 
@@ -175,6 +284,99 @@ describe("Better Auth plugin addons", () => {
     expect(files.get(path) ?? "").toContain(marker);
   });
 
+  it("adds account settings for email changes, linked accounts and deletion", async () => {
+    const files = await generate({
+      payments: "stripe",
+      addons: ["auth-emails", "auth-social", "auth-organization"],
+    });
+
+    const auth = files.get("packages/auth/src/index.ts") ?? "";
+    expect(auth).toContain("changeEmail: {");
+    expect(auth).toContain('kind: "change-email"');
+    expect(auth).toContain("deleteUser: {");
+    expect(auth).toContain("beforeDelete");
+    expect(auth).toContain("isOwnerRole");
+    expect(auth).toContain("Cancel your subscription before deleting your account.");
+
+    const settings = files.get("apps/web/src/components/auth/account-settings.tsx") ?? "";
+    expect(settings).toContain("authClient.changeEmail(");
+    expect(settings).toContain("authClient.linkSocial(");
+    expect(settings).toContain("authClient.unlinkAccount({ accountId");
+    expect(settings).toContain("authClient.deleteUser(");
+    expect(files.get("apps/web/src/components/auth/organization-settings.tsx") ?? "").toContain(
+      "authClient.organization.delete(",
+    );
+  });
+
+  it("changes the email by code with auth-email-otp alone", async () => {
+    const files = await generate({ addons: ["auth-email-otp"] });
+    const auth = files.get("packages/auth/src/index.ts") ?? "";
+    expect(auth).toContain("changeEmail: { enabled: true, verifyCurrentEmail: true }");
+    expect(auth).not.toContain("beforeDelete: async");
+    expect(files.get("apps/web/src/components/auth/account-settings.tsx") ?? "").toContain(
+      "authClient.emailOtp.requestEmailChange(",
+    );
+  });
+
+  it("generates the Expo auth screens for a native-only project", async () => {
+    const files = await generate({
+      frontend: ["native-uniwind"],
+      addons: ["auth-emails", "auth-social", "auth-two-factor", "auth-organization"],
+    });
+
+    for (const path of [
+      "apps/native/components/auth/ui.tsx",
+      "apps/native/components/auth/social-sign-in.tsx",
+      "apps/native/components/auth/two-factor-settings.tsx",
+      "apps/native/app/verify-email.tsx",
+      "apps/native/app/forgot-password.tsx",
+      "apps/native/app/reset-password.tsx",
+      "apps/native/app/two-factor.tsx",
+      "apps/native/app/settings.tsx",
+      "apps/native/app/organization.tsx",
+    ]) {
+      expect(files.has(path)).toBe(true);
+    }
+    expect(files.get("apps/native/components/auth/ui.tsx") ?? "").toContain("heroui-native");
+    expect(files.get("apps/native/components/sign-in.tsx") ?? "").toContain("/forgot-password");
+
+    const client = files.get("apps/native/lib/auth-client.ts") ?? "";
+    expect(client).toContain("organizationClient()");
+    expect(client).toContain('router.push("/two-factor")');
+    expect(client).not.toContain("passkeyClient");
+
+    // No web app: invitation emails point to the mobile app, without a link mail clients drop.
+    const server = files.get("packages/auth/src/index.ts") ?? "";
+    expect(server).toContain("sendInvitationEmail: async ({ email, organization, inviter })");
+    expect(server).not.toContain("/accept-invitation/");
+    // Expo Go origins are trusted outside production only, and emailed links refuse app schemes.
+    expect(server).toContain('...(isProduction ? [] : ["exp://", "http://localhost:8081"])');
+    expect(server).toContain('"/send-verification-email"');
+    expect(server).toContain("emailed links cannot open the app");
+    expect([...files.keys()].some((path) => path.startsWith("apps/web/"))).toBe(false);
+  });
+
+  it.each([
+    ["native-bare", "NAV_THEME"],
+    ["native-unistyles", "react-native-unistyles"],
+  ] as const)("uses the %s styling in the Expo auth kit", async (frontend, marker) => {
+    const files = await generate({ frontend: [frontend], addons: ["auth-email-otp"] });
+    expect(files.get("apps/native/components/auth/ui.tsx") ?? "").toContain(marker);
+    expect(files.get("apps/native/app/verify-email.tsx") ?? "").toContain(
+      "authClient.emailOtp.verifyEmail(",
+    );
+    expect(files.has("apps/native/app/reset-password.tsx")).toBe(false);
+    expect(files.has("apps/native/app/organization.tsx")).toBe(false);
+  });
+
+  it("leaves the Expo app's default forms without plugin addons", async () => {
+    const files = await generate({ frontend: ["tanstack-router", "native-bare"] });
+    expect(files.has("apps/native/components/auth/ui.tsx")).toBe(false);
+    expect(files.get("apps/native/components/sign-in.tsx") ?? "").not.toContain(
+      "@/components/auth/ui",
+    );
+  });
+
   it("rejects unsupported combinations", async () => {
     expect(await generateError({ addons: ["turnstile", "recaptcha"] })).toBeDefined();
     expect(await generateError({ auth: "none", addons: ["auth-organization"] })).toBeDefined();
@@ -184,6 +386,15 @@ describe("Better Auth plugin addons", () => {
     expect(
       await generateError({ frontend: ["svelte"], api: "orpc", addons: ["auth-two-factor"] }),
     ).toBeDefined();
+    expect(
+      await generateError({ frontend: ["native-bare"], addons: ["auth-passkey"] }),
+    ).toBeDefined();
+    expect(
+      await generateError({ frontend: ["native-bare"], addons: ["auth-magic-link"] }),
+    ).toBeDefined();
+    expect(
+      await generateError({ frontend: ["tanstack-router", "native-bare"], addons: ["recaptcha"] }),
+    ).toContain("recaptcha");
   });
 });
 

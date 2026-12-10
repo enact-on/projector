@@ -1,0 +1,15 @@
+import { router } from "expo-router";
+
+import { Action, Row } from "@/components/auth/ui";
+
+/** Links from the home screen to the signed-in user's account screens. */
+export function AccountLinks() {
+  return (
+    <Row>
+      <Action label="Account settings" variant="outline" onPress={() => router.push("/settings")} />
+{{#if (includes addons "auth-organization")}}
+      <Action label="Organization" variant="outline" onPress={() => router.push("/organization")} />
+{{/if}}
+    </Row>
+  );
+}

@@ -6340,6 +6340,10 @@ function PasswordlessSignIn() {
         type="email"
         placeholder="you@example.com"
         value={email}
+{{#if (includes addons "auth-email-otp")}}
+        // The code belongs to this address; change it with "Use a different email".
+        readOnly={codeSent}
+{{/if}}
         onChange={(event) => setEmail(event.target.value)}
       />
 {{#if (includes addons "auth-email-otp")}}
@@ -6351,7 +6355,7 @@ function PasswordlessSignIn() {
             placeholder="6-digit code"
             maxLength={6}
             value={code}
-            onChange={(event) => setCode(event.target.value)}
+            onChange={(event) => setCode(event.target.value.replace(/\\D/g, ""))}
           />
           <Button
             type="button"
@@ -6360,6 +6364,17 @@ function PasswordlessSignIn() {
             onClick={verifyCode}
           >
             Verify code
+          </Button>
+          <Button
+            type="button"
+            variant="link"
+            className="w-full"
+            onClick={() => {
+              setCodeSent(false);
+              setCode("");
+            }}
+          >
+            Use a different email
           </Button>
         </div>
       ) : null}
@@ -6621,101 +6636,6 @@ export const Route = createFileRoute("/admin")({
   component: AdminUsers,
 });
 `],
-  ["auth/better-auth/addons/react/auth-emails/base/src/components/auth/forgot-password-form.tsx.hbs", `"use client";
-
-import { type FormEvent, useState } from "react";
-import { toast } from "sonner";
-
-import { Button } from "@{{projectName}}/ui/components/button";
-import { Input } from "@{{projectName}}/ui/components/input";
-import { Label } from "@{{projectName}}/ui/components/label";
-import { authClient } from "@/lib/auth-client";
-{{#if (includes addons "recaptcha")}}
-import { RecaptchaWidget } from "./recaptcha-widget";
-{{/if}}
-
-export function ForgotPasswordForm() {
-  const [email, setEmail] = useState("");
-  const [pending, setPending] = useState(false);
-  const [sent, setSent] = useState(false);
-{{#if (includes addons "recaptcha")}}
-  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
-  const [captchaResetKey, setCaptchaResetKey] = useState(0);
-{{/if}}
-
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setPending(true);
-    const { error } = await authClient.requestPasswordReset(
-      { email, redirectTo: \`\${window.location.origin}/reset-password\` },
-{{#if (includes addons "recaptcha")}}
-      { headers: captchaToken ? { "x-captcha-response": captchaToken } : {} },
-{{/if}}
-    );
-    setPending(false);
-    if (error) {
-      toast.error(error.message || "Could not send the reset email");
-{{#if (includes addons "recaptcha")}}
-      setCaptchaResetKey((key) => key + 1);
-{{/if}}
-      return;
-    }
-    // The response is the same whether or not the account exists.
-    setSent(true);
-  };
-
-  return (
-    <div className="mx-auto mt-10 w-full max-w-md p-6">
-      <h1 className="mb-2 text-center text-3xl font-bold">Forgot password</h1>
-      {sent ? (
-        <p className="text-muted-foreground text-center">
-          If an account exists for {email}, a reset link is on its way. It expires in one hour.
-        </p>
-      ) : (
-        <form onSubmit={submit} className="space-y-4">
-          <p className="text-muted-foreground text-center text-sm">
-            Enter your email and we will send you a link to choose a new password.
-          </p>
-          <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
-            <Input
-              id="email"
-              type="email"
-              required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-          </div>
-{{#if (includes addons "recaptcha")}}
-          <RecaptchaWidget
-            siteKey={ {{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!{{else}}import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""{{/if}} }
-            action="forgot-password"
-            onToken={setCaptchaToken}
-            resetKey={captchaResetKey}
-          />
-{{/if}}
-          <Button
-            type="submit"
-            className="w-full"
-{{#if (includes addons "recaptcha")}}
-            {{disabledProp @root.shadcn}}={pending || !email || !captchaToken}
-{{else}}
-            {{disabledProp @root.shadcn}}={pending || !email}
-{{/if}}
-          >
-            {pending ? "Sending..." : "Send reset link"}
-          </Button>
-        </form>
-      )}
-      <div className="mt-4 text-center">
-        <a href="/login" className="text-sm underline-offset-4 hover:underline">
-          Back to sign in
-        </a>
-      </div>
-    </div>
-  );
-}
-`],
   ["auth/better-auth/addons/react/auth-emails/base/src/components/auth/reset-password-form.tsx.hbs", `"use client";
 
 import { type FormEvent, useEffect, useState } from "react";
@@ -6811,22 +6731,10 @@ export function ResetPasswordForm() {
   );
 }
 `],
-  ["auth/better-auth/addons/react/auth-emails/next/src/app/forgot-password/page.tsx.hbs", `import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
-
-export default function ForgotPasswordPage() {
-  return <ForgotPasswordForm />;
-}
-`],
   ["auth/better-auth/addons/react/auth-emails/next/src/app/reset-password/page.tsx.hbs", `import { ResetPasswordForm } from "@/components/auth/reset-password-form";
 
 export default function ResetPasswordPage() {
   return <ResetPasswordForm />;
-}
-`],
-  ["auth/better-auth/addons/react/auth-emails/react-router/src/routes/forgot-password.tsx.hbs", `import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
-
-export default function ForgotPasswordRoute() {
-  return <ForgotPasswordForm />;
 }
 `],
   ["auth/better-auth/addons/react/auth-emails/react-router/src/routes/reset-password.tsx.hbs", `import { ResetPasswordForm } from "@/components/auth/reset-password-form";
@@ -6835,28 +6743,12 @@ export default function ResetPasswordRoute() {
   return <ResetPasswordForm />;
 }
 `],
-  ["auth/better-auth/addons/react/auth-emails/tanstack-router/src/routes/forgot-password.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
-
-import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
-
-export const Route = createFileRoute("/forgot-password")({
-  component: ForgotPasswordForm,
-});
-`],
   ["auth/better-auth/addons/react/auth-emails/tanstack-router/src/routes/reset-password.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
 
 import { ResetPasswordForm } from "@/components/auth/reset-password-form";
 
 export const Route = createFileRoute("/reset-password")({
   component: ResetPasswordForm,
-});
-`],
-  ["auth/better-auth/addons/react/auth-emails/tanstack-start/src/routes/forgot-password.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
-
-import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
-
-export const Route = createFileRoute("/forgot-password")({
-  component: ForgotPasswordForm,
 });
 `],
   ["auth/better-auth/addons/react/auth-emails/tanstack-start/src/routes/reset-password.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
@@ -7186,6 +7078,10 @@ export function OrganizationSettings() {
   const currentMember = active.members.find((member) => member.userId === session.user.id);
   const canManage = currentMember ? hasRole(currentMember.role, "owner", "admin") : false;
   const isOwner = currentMember ? hasRole(currentMember.role, "owner") : false;
+  // An organization must keep an owner: the last one deletes it instead of leaving.
+  const canLeave =
+    !isOwner ||
+    active.members.some((member) => member.userId !== session.user.id && hasRole(member.role, "owner"));
   const pendingInvitations = active.invitations.filter(
     (invitation) => invitation.status === "pending",
   );
@@ -7304,7 +7200,7 @@ export function OrganizationSettings() {
         </section>
       ) : null}
 
-      {!isOwner ? (
+      {canLeave ? (
         <Button
           variant="destructive"
           onClick={async () => {
@@ -7318,7 +7214,56 @@ export function OrganizationSettings() {
           Leave organization
         </Button>
       ) : null}
+      {isOwner ? (
+        <DeleteOrganization organizationId={active.id} name={active.name} onDeleted={refresh} />
+      ) : null}
     </div>
+  );
+}
+
+/** Owners delete the organization, its members and invitations{{#if (hasOrgBilling addons payments)}}; an active plan must be canceled first{{/if}}. */
+function DeleteOrganization({
+  organizationId,
+  name,
+  onDeleted,
+}: {
+  organizationId: string;
+  name: string;
+  onDeleted: () => void;
+}) {
+  const [confirmation, setConfirmation] = useState("");
+  const [pending, setPending] = useState(false);
+
+  return (
+    <section className="border-destructive space-y-2 border p-4">
+      <h2 className="font-semibold">Delete organization</h2>
+      <p className="text-muted-foreground text-sm">
+        This removes {name} with its members and invitations.{{#if (hasOrgBilling addons payments)}} Cancel its plan first.{{/if}}
+      </p>
+      <Label htmlFor="delete-organization">Type the organization name to confirm</Label>
+      <div className="flex gap-2">
+        <Input
+          id="delete-organization"
+          value={confirmation}
+          onChange={(event) => setConfirmation(event.target.value)}
+        />
+        <Button
+          variant="destructive"
+          {{disabledProp @root.shadcn}}={pending || confirmation !== name}
+          onClick={async () => {
+            setPending(true);
+            const ok = await report(
+              authClient.organization.delete({ organizationId }),
+              \`\${name} was deleted\`,
+            );
+            setPending(false);
+            if (ok) onDeleted();
+          }}
+        >
+          Delete
+        </Button>
+      </div>
+    </section>
   );
 }
 `],
@@ -7776,6 +7721,235 @@ export const Route = createFileRoute("/two-factor")({
   component: TwoFactorVerify,
 });
 `],
+  ["auth/better-auth/addons/react/forgot-password/base/src/components/auth/forgot-password-form.tsx.hbs", `"use client";
+
+import { type FormEvent, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { authClient } from "@/lib/auth-client";
+{{#if (includes addons "recaptcha")}}
+import { RecaptchaWidget } from "./recaptcha-widget";
+{{/if}}
+
+{{#if (verifiesEmailByCode addons)}}
+/** Password reset by emailed code: request a code, then enter it with a new password. */
+{{else}}
+/** Requests a password reset link, which lands on /reset-password. */
+{{/if}}
+export function ForgotPasswordForm() {
+  const [email, setEmail] = useState("");
+  const [pending, setPending] = useState(false);
+  const [sent, setSent] = useState(false);
+{{#if (verifiesEmailByCode addons)}}
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+{{/if}}
+{{#if (includes addons "recaptcha")}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+{{/if}}
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPending(true);
+{{#if (verifiesEmailByCode addons)}}
+    const { error } = await authClient.emailOtp.requestPasswordReset(
+      { email },
+{{else}}
+    const { error } = await authClient.requestPasswordReset(
+      { email, redirectTo: \`\${window.location.origin}/reset-password\` },
+{{/if}}
+{{#if (includes addons "recaptcha")}}
+      { headers: captchaToken ? { "x-captcha-response": captchaToken } : {} },
+{{/if}}
+    );
+    setPending(false);
+{{#if (includes addons "recaptcha")}}
+    // reCAPTCHA tokens are single-use.
+    setCaptchaToken(null);
+    setCaptchaResetKey((key) => key + 1);
+{{/if}}
+    if (error) {
+      toast.error(error.message || "Could not send the reset email");
+      return;
+    }
+    // The response is the same whether or not the account exists.
+    setSent(true);
+  };
+
+{{#if (verifiesEmailByCode addons)}}
+  const reset = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (password.length < 8) {
+      toast.error("Password must be at least 8 characters");
+      return;
+    }
+    if (password !== confirm) {
+      toast.error("Passwords do not match");
+      return;
+    }
+    setPending(true);
+    const { error } = await authClient.emailOtp.resetPassword({
+      email,
+      otp: code.trim(),
+      password,
+    });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Invalid or expired code");
+      return;
+    }
+    toast.success("Password updated. Sign in with your new password.");
+    window.location.assign("/login");
+  };
+
+{{/if}}
+  return (
+    <div className="mx-auto mt-10 w-full max-w-md p-6">
+      <h1 className="mb-2 text-center text-3xl font-bold">Forgot password</h1>
+      {sent ? (
+{{#if (verifiesEmailByCode addons)}}
+        <form onSubmit={reset} className="space-y-4">
+          <p className="text-muted-foreground text-center text-sm">
+            If an account exists for {email}, we emailed it a 6-digit code. It expires in 10
+            minutes.
+          </p>
+          <div className="space-y-2">
+            <Label htmlFor="reset-code">Code</Label>
+            <Input
+              id="reset-code"
+              autoFocus
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={code}
+              onChange={(event) => setCode(event.target.value.replace(/\\D/g, ""))}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="reset-password">New password</Label>
+            <Input
+              id="reset-password"
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="reset-confirm">Confirm password</Label>
+            <Input
+              id="reset-confirm"
+              type="password"
+              autoComplete="new-password"
+              value={confirm}
+              onChange={(event) => setConfirm(event.target.value)}
+            />
+          </div>
+          <Button
+            type="submit"
+            className="w-full"
+            {{disabledProp @root.shadcn}}={pending || code.length !== 6 || !password}
+          >
+            {pending ? "Saving..." : "Update password"}
+          </Button>
+          <p className="text-muted-foreground text-center text-xs">
+            Updating your password signs you out on every other device.
+          </p>
+          <div className="text-center">
+            <Button
+              variant="link"
+              onClick={() => {
+                setSent(false);
+                setCode("");
+              }}
+            >
+              Use a different email
+            </Button>
+          </div>
+        </form>
+{{else}}
+        <p className="text-muted-foreground text-center">
+          If an account exists for {email}, a reset link is on its way. It expires in one hour.
+        </p>
+{{/if}}
+      ) : (
+        <form onSubmit={submit} className="space-y-4">
+          <p className="text-muted-foreground text-center text-sm">
+            Enter your email and we will send you a {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}} to choose a new password.
+          </p>
+          <div className="space-y-2">
+            <Label htmlFor="email">Email</Label>
+            <Input
+              id="email"
+              type="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          </div>
+{{#if (includes addons "recaptcha")}}
+          <RecaptchaWidget
+            siteKey={ {{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!{{else}}import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""{{/if}} }
+            action="forgot-password"
+            onToken={setCaptchaToken}
+            resetKey={captchaResetKey}
+          />
+{{/if}}
+          <Button
+            type="submit"
+            className="w-full"
+{{#if (includes addons "recaptcha")}}
+            {{disabledProp @root.shadcn}}={pending || !email || !captchaToken}
+{{else}}
+            {{disabledProp @root.shadcn}}={pending || !email}
+{{/if}}
+          >
+            {pending ? "Sending..." : "Send reset {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}}"}
+          </Button>
+        </form>
+      )}
+      <div className="mt-4 text-center">
+        <a href="/login" className="text-sm underline-offset-4 hover:underline">
+          Back to sign in
+        </a>
+      </div>
+    </div>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/forgot-password/next/src/app/forgot-password/page.tsx.hbs", `import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
+
+export default function ForgotPasswordPage() {
+  return <ForgotPasswordForm />;
+}
+`],
+  ["auth/better-auth/addons/react/forgot-password/react-router/src/routes/forgot-password.tsx.hbs", `import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
+
+export default function ForgotPasswordRoute() {
+  return <ForgotPasswordForm />;
+}
+`],
+  ["auth/better-auth/addons/react/forgot-password/tanstack-router/src/routes/forgot-password.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
+
+export const Route = createFileRoute("/forgot-password")({
+  component: ForgotPasswordForm,
+});
+`],
+  ["auth/better-auth/addons/react/forgot-password/tanstack-start/src/routes/forgot-password.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
+
+export const Route = createFileRoute("/forgot-password")({
+  component: ForgotPasswordForm,
+});
+`],
   ["auth/better-auth/addons/react/org-billing/base/src/components/auth/organization-billing.tsx.hbs", `"use client";
 
 import { useEffect, useState } from "react";
@@ -8030,7 +8204,7 @@ export function RecaptchaWidget({ siteKey, action, onToken, resetKey }: Recaptch
 `],
   ["auth/better-auth/addons/react/settings/base/src/components/auth/account-settings.tsx.hbs", `"use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
@@ -8044,6 +8218,37 @@ import { PasskeySettings } from "./passkey-settings";
 import { TwoFactorSettings } from "./two-factor-settings";
 {{/if}}
 
+type Result = { error: { message?: string; code?: string } | null };
+
+async function report(promise: Promise<Result>, success: string): Promise<boolean> {
+  const { error } = await promise;
+  if (error) {
+    toast.error(
+      error.code === "SESSION_NOT_FRESH"
+        ? "For your security, sign out and back in, then try again."
+        : error.message || "Something went wrong",
+    );
+    return false;
+  }
+  toast.success(success);
+  return true;
+}
+
+type LinkedAccount = { id: string; providerId: string };
+
+/** The sign-in methods linked to the account: \`credential\` (a password) and social providers. */
+function useLinkedAccounts() {
+  const [accounts, setAccounts] = useState<LinkedAccount[] | null>(null);
+  const reload = useCallback(async () => {
+    const { data } = await authClient.listAccounts();
+    setAccounts(data?.map(({ id, providerId }) => ({ id, providerId })) ?? []);
+  }, []);
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+  return { accounts, reload };
+}
+
 function ProfileSection({ name: initialName }: { name: string }) {
   const [name, setName] = useState(initialName);
   const [pending, setPending] = useState(false);
@@ -8052,10 +8257,8 @@ function ProfileSection({ name: initialName }: { name: string }) {
 
   const save = async () => {
     setPending(true);
-    const { error } = await authClient.updateUser({ name: name.trim() });
+    await report(authClient.updateUser({ name: name.trim() }), "Profile updated");
     setPending(false);
-    if (error) toast.error(error.message || "Could not update your profile");
-    else toast.success("Profile updated");
   };
 
   return (
@@ -8071,27 +8274,212 @@ function ProfileSection({ name: initialName }: { name: string }) {
     </section>
   );
 }
+{{#if (verifiesEmail addons)}}
 
-function PasswordSection() {
+{{#if (verifiesEmailByCode addons)}}
+/** Changes the email with a code from the current address, then one from the new address. */
+function EmailSection({ email, onChanged }: { email: string; onChanged: () => void }) {
+  const [step, setStep] = useState<"start" | "current" | "new">("start");
+  const [newEmail, setNewEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [pending, setPending] = useState(false);
+
+  const run = async (action: () => Promise<boolean>) => {
+    setPending(true);
+    const ok = await action();
+    setPending(false);
+    return ok;
+  };
+
+  const sendCurrentCode = () =>
+    run(async () => {
+      const ok = await report(
+        authClient.emailOtp.sendVerificationOtp({ email, type: "email-verification" }),
+        \`We emailed a code to \${email}\`,
+      );
+      if (ok) setStep("current");
+      return ok;
+    });
+
+  const sendNewCode = () =>
+    run(async () => {
+      const ok = await report(
+        authClient.emailOtp.requestEmailChange({ newEmail: newEmail.trim(), otp: code.trim() }),
+        \`If \${newEmail} is free, we emailed it a code\`,
+      );
+      if (ok) {
+        setCode("");
+        setStep("new");
+      }
+      return ok;
+    });
+
+  const confirm = () =>
+    run(async () => {
+      const ok = await report(
+        authClient.emailOtp.changeEmail({ newEmail: newEmail.trim(), otp: code.trim() }),
+        "Email changed",
+      );
+      if (ok) {
+        setStep("start");
+        setNewEmail("");
+        setCode("");
+        onChanged();
+      }
+      return ok;
+    });
+
+  return (
+    <section className="space-y-2 border p-4">
+      <h2 className="font-semibold">Email</h2>
+      <p className="text-muted-foreground text-sm">Signed in as {email}.</p>
+      {step === "start" ? (
+        <Button variant="outline" {{disabledProp @root.shadcn}}={pending} onClick={sendCurrentCode}>
+          Change email
+        </Button>
+      ) : (
+        <>
+          {step === "current" ? (
+            <>
+              <Label htmlFor="new-email">New email</Label>
+              <Input
+                id="new-email"
+                type="email"
+                value={newEmail}
+                onChange={(event) => setNewEmail(event.target.value)}
+              />
+            </>
+          ) : null}
+          <Label htmlFor="email-code">
+            {step === "current" ? \`Code sent to \${email}\` : \`Code sent to \${newEmail}\`}
+          </Label>
+          <Input
+            id="email-code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            value={code}
+            onChange={(event) => setCode(event.target.value.replace(/\\D/g, ""))}
+          />
+          <div className="flex gap-2">
+            <Button
+              {{disabledProp @root.shadcn}}={pending || code.length !== 6 || (step === "current" && !newEmail)}
+              onClick={step === "current" ? sendNewCode : confirm}
+            >
+              {step === "current" ? "Continue" : "Change email"}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setStep("start");
+                setCode("");
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+{{else}}
+/** Changes the email: the current address approves by link, then the new address verifies. */
+function EmailSection({ email }: { email: string; onChanged: () => void }) {
+  const [newEmail, setNewEmail] = useState("");
+  const [pending, setPending] = useState(false);
+
+  const submit = async () => {
+    setPending(true);
+    const ok = await report(
+      authClient.changeEmail({
+        newEmail: newEmail.trim(),
+        callbackURL: \`\${window.location.origin}/settings\`,
+      }),
+      \`Check \${email} to approve the change\`,
+    );
+    setPending(false);
+    if (ok) setNewEmail("");
+  };
+
+  return (
+    <section className="space-y-2 border p-4">
+      <h2 className="font-semibold">Email</h2>
+      <p className="text-muted-foreground text-sm">
+        Signed in as {email}. We ask {email} to approve a change, then verify the new address.
+      </p>
+      <Label htmlFor="new-email">New email</Label>
+      <div className="flex gap-2">
+        <Input
+          id="new-email"
+          type="email"
+          value={newEmail}
+          onChange={(event) => setNewEmail(event.target.value)}
+        />
+        <Button {{disabledProp @root.shadcn}}={pending || !newEmail} onClick={submit}>
+          Change email
+        </Button>
+      </div>
+    </section>
+  );
+}
+{{/if}}
+{{/if}}
+
+function PasswordSection({ hasPassword{{#if (verifiesEmail addons)}}, email{{/if}} }: { hasPassword: boolean{{#if (verifiesEmail addons)}}; email: string{{/if}} }) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [pending, setPending] = useState(false);
 
+  if (!hasPassword) {
+    return (
+      <section className="space-y-2 border p-4">
+        <h2 className="font-semibold">Password</h2>
+{{#if (verifiesEmail addons)}}
+        <p className="text-muted-foreground text-sm">
+          You sign in without a password. Set one to also sign in with your email and password.
+        </p>
+{{#if (verifiesEmailByCode addons)}}
+        <a href="/forgot-password" className="text-sm underline-offset-4 hover:underline">
+          Set a password with an emailed code
+        </a>
+{{else}}
+        <Button
+          variant="outline"
+          {{disabledProp @root.shadcn}}={pending}
+          onClick={async () => {
+            setPending(true);
+            await report(
+              authClient.requestPasswordReset({
+                email,
+                redirectTo: \`\${window.location.origin}/reset-password\`,
+              }),
+              \`We emailed \${email} a link to set your password\`,
+            );
+            setPending(false);
+          }}
+        >
+          Email me a link to set a password
+        </Button>
+{{/if}}
+{{else}}
+        <p className="text-muted-foreground text-sm">You sign in without a password.</p>
+{{/if}}
+      </section>
+    );
+  }
+
   const save = async () => {
     setPending(true);
-    const { error } = await authClient.changePassword({
-      currentPassword,
-      newPassword,
-      revokeOtherSessions: true,
-    });
+    const ok = await report(
+      authClient.changePassword({ currentPassword, newPassword, revokeOtherSessions: true }),
+      "Password changed. Other devices were signed out.",
+    );
     setPending(false);
-    if (error) {
-      toast.error(error.message || "Could not change your password");
-      return;
+    if (ok) {
+      setCurrentPassword("");
+      setNewPassword("");
     }
-    setCurrentPassword("");
-    setNewPassword("");
-    toast.success("Password changed. Other devices were signed out.");
   };
 
   return (
@@ -8119,16 +8507,91 @@ function PasswordSection() {
     </section>
   );
 }
+{{#if (includes addons "auth-social")}}
+
+const SOCIAL_PROVIDERS = [
+  { id: "google", label: "Google" },
+  { id: "github", label: "GitHub" },
+] as const;
+
+/** Connects and disconnects Google and GitHub. The last sign-in method cannot be removed. */
+function LinkedAccountsSection({
+  accounts,
+  onChanged,
+}: {
+  accounts: LinkedAccount[];
+  onChanged: () => void;
+}) {
+  const [pending, setPending] = useState(false);
+
+  return (
+    <section className="space-y-2 border p-4">
+      <h2 className="font-semibold">Connected accounts</h2>
+      <ul className="divide-y border">
+        {SOCIAL_PROVIDERS.map((provider) => {
+          const linked = accounts.find((account) => account.providerId === provider.id);
+          return (
+            <li key={provider.id} className="flex items-center justify-between p-2 text-sm">
+              <span>
+                {provider.label}{" "}
+                <span className="text-muted-foreground">{linked ? "connected" : "not connected"}</span>
+              </span>
+              {linked ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  {{disabledProp @root.shadcn}}={pending || accounts.length < 2}
+                  onClick={async () => {
+                    setPending(true);
+                    const ok = await report(
+                      authClient.unlinkAccount({ accountId: linked.id }),
+                      \`\${provider.label} disconnected\`,
+                    );
+                    setPending(false);
+                    if (ok) onChanged();
+                  }}
+                >
+                  Disconnect
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  {{disabledProp @root.shadcn}}={pending}
+                  onClick={async () => {
+                    setPending(true);
+                    const { error } = await authClient.linkSocial({
+                      provider: provider.id,
+                      callbackURL: \`\${window.location.origin}/settings\`,
+                    });
+                    setPending(false);
+                    if (error) toast.error(error.message || \`\${provider.label} is not configured\`);
+                  }}
+                >
+                  Connect
+                </Button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {accounts.length < 2 ? (
+        <p className="text-muted-foreground text-xs">
+          Add another way to sign in before disconnecting your only one.
+        </p>
+      ) : null}
+    </section>
+  );
+}
+{{/if}}
 
 function SessionsSection() {
   const [pending, setPending] = useState(false);
 
   const signOutOthers = async () => {
     setPending(true);
-    const { error } = await authClient.revokeOtherSessions();
+    await report(authClient.revokeOtherSessions(), "Signed out on every other device");
     setPending(false);
-    if (error) toast.error(error.message || "Could not sign out other devices");
-    else toast.success("Signed out on every other device");
   };
 
   return (
@@ -8144,10 +8607,68 @@ function SessionsSection() {
   );
 }
 
-export function AccountSettings() {
-  const { data: session, isPending } = authClient.useSession();
+/** Deletes the account after the password (or, without one, a recent sign-in) confirms it. */
+function DeleteAccountSection({ hasPassword }: { hasPassword: boolean }) {
+  const [confirmation, setConfirmation] = useState("");
+  const [password, setPassword] = useState("");
+  const [pending, setPending] = useState(false);
 
-  if (isPending) {
+  const remove = async () => {
+    setPending(true);
+    const ok = await report(
+      authClient.deleteUser(hasPassword ? { password } : {}),
+      "Your account was deleted",
+    );
+    setPending(false);
+    if (ok) window.location.assign("/");
+  };
+
+  return (
+    <section className="border-destructive space-y-2 border p-4">
+      <h2 className="font-semibold">Delete account</h2>
+      <p className="text-muted-foreground text-sm">
+        This permanently deletes your account and signs you out everywhere.
+{{#if (includes addons "auth-organization")}}
+        Hand over or delete organizations you alone own first.
+{{/if}}
+{{#if (eq payments "stripe")}}
+        Cancel any subscription first.
+{{/if}}
+      </p>
+      {hasPassword ? (
+        <>
+          <Label htmlFor="delete-password">Password</Label>
+          <Input
+            id="delete-password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </>
+      ) : null}
+      <Label htmlFor="delete-confirmation">Type DELETE to confirm</Label>
+      <Input
+        id="delete-confirmation"
+        value={confirmation}
+        onChange={(event) => setConfirmation(event.target.value)}
+      />
+      <Button
+        variant="destructive"
+        {{disabledProp @root.shadcn}}={pending || confirmation !== "DELETE" || (hasPassword && !password)}
+        onClick={remove}
+      >
+        Delete account
+      </Button>
+    </section>
+  );
+}
+
+export function AccountSettings() {
+  const { data: session, isPending, refetch } = authClient.useSession();
+  const { accounts, reload } = useLinkedAccounts();
+
+  if (isPending || (session && !accounts)) {
     return <p className="text-muted-foreground p-6">Loading...</p>;
   }
 
@@ -8162,18 +8683,36 @@ export function AccountSettings() {
     );
   }
 
+  const hasPassword = accounts?.some((account) => account.providerId === "credential") ?? false;
+
   return (
     <div className="mx-auto w-full max-w-2xl space-y-4 p-6">
       <h1 className="text-2xl font-bold">Account settings</h1>
       <ProfileSection name={session.user.name} />
-      <PasswordSection />
+{{#if (verifiesEmail addons)}}
+      <EmailSection email={session.user.email} onChanged={() => refetch()} />
+{{/if}}
+      <PasswordSection hasPassword={hasPassword}{{#if (verifiesEmail addons)}} email={session.user.email}{{/if}} />
 {{#if (includes addons "auth-two-factor")}}
-      <TwoFactorSettings enabled={Boolean(session.user.twoFactorEnabled)} />
+      {hasPassword ? (
+        <TwoFactorSettings enabled={Boolean(session.user.twoFactorEnabled)} />
+      ) : (
+        <section className="space-y-1 border p-4">
+          <h2 className="font-semibold">Two-factor authentication</h2>
+          <p className="text-muted-foreground text-sm">
+            Two-factor authentication protects password sign-in. Set a password to turn it on.
+          </p>
+        </section>
+      )}
 {{/if}}
 {{#if (includes addons "auth-passkey")}}
       <PasskeySettings />
 {{/if}}
+{{#if (includes addons "auth-social")}}
+      <LinkedAccountsSection accounts={accounts ?? []} onChanged={reload} />
+{{/if}}
       <SessionsSection />
+      <DeleteAccountSection hasPassword={hasPassword} />
     </div>
   );
 }
@@ -8204,6 +8743,224 @@ import { AccountSettings } from "@/components/auth/account-settings";
 
 export const Route = createFileRoute("/settings")({
   component: AccountSettings,
+});
+`],
+  ["auth/better-auth/addons/react/verify-email/base/src/components/auth/verify-email.tsx.hbs", `"use client";
+
+import { type FormEvent, useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { authClient } from "@/lib/auth-client";
+
+const RESEND_COOLDOWN_SECONDS = 60;
+
+{{#if (verifiesEmailByCode addons)}}
+/**
+ * Where sign-up and unverified sign-in land: the user enters the 6-digit code emailed to them.
+ * A correct code verifies the address and signs the user in.
+ */
+{{else}}
+/**
+ * Where sign-up and unverified sign-in land, and where the emailed link returns. The link verifies
+ * the address and signs the user in; Better Auth appends \`?error=\` when the link is invalid or
+ * expired.
+ */
+{{/if}}
+export function VerifyEmail() {
+  const { data: session } = authClient.useSession();
+  const [email, setEmail] = useState("");
+{{#if (verifiesEmailByCode addons)}}
+  const [code, setCode] = useState("");
+{{else}}
+  const [linkError, setLinkError] = useState<string | null>(null);
+{{/if}}
+  const [pending, setPending] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setEmail(params.get("email") ?? "");
+{{#unless (verifiesEmailByCode addons)}}
+    setLinkError(params.get("error"));
+{{/unless}}
+    // Sign-up and sign-in send the first email just before landing here.
+    if (params.get("email")) setCooldown(RESEND_COOLDOWN_SECONDS);
+  }, []);
+
+  // A verified session goes straight on{{#unless (verifiesEmailByCode addons)}}: the emailed link signs the user in and returns here{{/unless}}.
+  useEffect(() => {
+    if (session?.user.emailVerified) window.location.assign("/dashboard");
+  }, [session]);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((seconds) => seconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  const resend = async () => {
+    setPending(true);
+{{#if (verifiesEmailByCode addons)}}
+    const { error } = await authClient.emailOtp.sendVerificationOtp({
+      email,
+      type: "email-verification",
+    });
+{{else}}
+    const { error } = await authClient.sendVerificationEmail({
+      email,
+      callbackURL: \`\${window.location.origin}/verify-email\`,
+    });
+{{/if}}
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Could not send the email");
+      return;
+    }
+{{#unless (verifiesEmailByCode addons)}}
+    setLinkError(null);
+{{/unless}}
+    setCooldown(RESEND_COOLDOWN_SECONDS);
+    toast.success(\`If \${email} needs verifying, a new {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}} is on its way\`);
+  };
+
+{{#if (verifiesEmailByCode addons)}}
+  const verify = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPending(true);
+    const { error } = await authClient.emailOtp.verifyEmail({ email, otp: code.trim() });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Invalid or expired code");
+      return;
+    }
+    toast.success("Email verified");
+    window.location.assign("/dashboard");
+  };
+
+  return (
+    <div className="mx-auto mt-10 w-full max-w-md p-6">
+      <h1 className="mb-2 text-center text-3xl font-bold">Verify your email</h1>
+      <p className="text-muted-foreground mb-6 text-center text-sm">
+        Enter the 6-digit code we emailed you. It expires in 10 minutes.
+      </p>
+      <form onSubmit={verify} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="verify-email">Email</Label>
+          <Input
+            id="verify-email"
+            type="email"
+            required
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="verify-code">Code</Label>
+          <Input
+            id="verify-code"
+            autoFocus
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            value={code}
+            onChange={(event) => setCode(event.target.value.replace(/\\D/g, ""))}
+          />
+        </div>
+        <Button
+          type="submit"
+          className="w-full"
+          {{disabledProp @root.shadcn}}={pending || !email || code.length !== 6}
+        >
+          {pending ? "Verifying..." : "Verify email"}
+        </Button>
+      </form>
+      <div className="mt-4 text-center">
+        <Button
+          variant="link"
+          {{disabledProp @root.shadcn}}={pending || !email || cooldown > 0}
+          onClick={resend}
+        >
+          {cooldown > 0 ? \`Resend code in \${cooldown}s\` : "Resend code"}
+        </Button>
+      </div>
+      <div className="text-center">
+        <a href="/login" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
+          Back to sign in
+        </a>
+      </div>
+    </div>
+  );
+{{else}}
+  return (
+    <div className="mx-auto mt-10 w-full max-w-md p-6">
+      <h1 className="mb-2 text-center text-3xl font-bold">
+        {linkError ? "Link expired" : "Check your inbox"}
+      </h1>
+      <p className="text-muted-foreground mb-6 text-center text-sm">
+        {linkError
+          ? "This verification link is invalid or has expired. Send yourself a new one."
+          : email
+            ? \`We sent a verification link to \${email}. Open it to finish signing in.\`
+            : "Open the verification link we emailed you to finish signing in."}
+      </p>
+      <div className="space-y-2">
+        <Label htmlFor="verify-email">Email</Label>
+        <Input
+          id="verify-email"
+          type="email"
+          required
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          {{disabledProp @root.shadcn}}={pending || !email || cooldown > 0}
+          onClick={resend}
+        >
+          {cooldown > 0 ? \`Resend link in \${cooldown}s\` : "Resend verification link"}
+        </Button>
+      </div>
+      <div className="mt-4 text-center">
+        <a href="/login" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
+          Back to sign in
+        </a>
+      </div>
+    </div>
+  );
+{{/if}}
+}
+`],
+  ["auth/better-auth/addons/react/verify-email/next/src/app/verify-email/page.tsx.hbs", `import { VerifyEmail } from "@/components/auth/verify-email";
+
+export default function VerifyEmailPage() {
+  return <VerifyEmail />;
+}
+`],
+  ["auth/better-auth/addons/react/verify-email/react-router/src/routes/verify-email.tsx.hbs", `import { VerifyEmail } from "@/components/auth/verify-email";
+
+export default function VerifyEmailRoute() {
+  return <VerifyEmail />;
+}
+`],
+  ["auth/better-auth/addons/react/verify-email/tanstack-router/src/routes/verify-email.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { VerifyEmail } from "@/components/auth/verify-email";
+
+export const Route = createFileRoute("/verify-email")({
+  component: VerifyEmail,
+});
+`],
+  ["auth/better-auth/addons/react/verify-email/tanstack-start/src/routes/verify-email.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { VerifyEmail } from "@/components/auth/verify-email";
+
+export const Route = createFileRoute("/verify-email")({
+  component: VerifyEmail,
 });
 `],
   ["auth/better-auth/client/solid/src/client.ts.hbs", `import { createAuthClient } from "better-auth/client";
@@ -11880,6 +12637,2511 @@ export const load = (async ({ fetch }) => {
   return { user: session.user{{#if (eq payments "polar")}}, customerState{{/if}} };
 }) satisfies {{#if (or (eq backend "self") (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker"))))}}PageServerLoad{{else}}PageLoad{{/if}};
 `],
+  ["auth/better-auth/native-addons/auth-emails/app/reset-password.tsx.hbs", `import { router, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
+
+import { messageOf } from "@/components/auth/helpers";
+import { Action, Field, Notice, Screen, Section } from "@/components/auth/ui";
+import { authClient } from "@/lib/auth-client";
+
+/**
+ * Opened by the emailed reset link (\`<scheme>://reset-password?token=...\`). Better Auth appends
+ * \`?error=\` instead when the link is invalid or expired.
+ */
+export default function ResetPasswordScreen() {
+  const params = useLocalSearchParams<{ token?: string; error?: string }>();
+  const token = typeof params.token === "string" ? params.token : null;
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
+    if (!token) return;
+    if (password.length < 8) {
+      setError("Use at least 8 characters for your password");
+      return;
+    }
+    if (password !== confirm) {
+      setError("Passwords do not match");
+      return;
+    }
+    setPending(true);
+    setError(null);
+    const { error } = await authClient.resetPassword({ newPassword: password, token });
+    setPending(false);
+    if (error) {
+      setError(messageOf(error, "This reset link is invalid or has expired"));
+      return;
+    }
+    // Resetting the password signs out every session, this one included.
+    await authClient.signOut();
+    router.replace("/");
+  };
+
+  if (!token || params.error) {
+    return (
+      <Screen title="Reset password">
+        <Section title="Link expired" description="This reset link is invalid or has expired.">
+          <Action label="Request a new link" onPress={() => router.replace("/forgot-password")} />
+        </Section>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen title="Reset password">
+      <Section title="Choose a new password">
+        <Notice message={error} />
+        <Field
+          label="New password"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          autoComplete="new-password"
+          textContentType="newPassword"
+        />
+        <Field
+          label="Confirm password"
+          value={confirm}
+          onChangeText={setConfirm}
+          secureTextEntry
+          autoComplete="new-password"
+          textContentType="newPassword"
+          onSubmitEditing={submit}
+        />
+        <Action
+          label="Set new password"
+          onPress={submit}
+          loading={pending}
+          disabled={!password || !confirm}
+        />
+      </Section>
+    </Screen>
+  );
+}
+`],
+  ["auth/better-auth/native-addons/auth-organization/app/organization.tsx.hbs", `import { router } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+
+import { messageOf } from "@/components/auth/helpers";
+import { Action, Body, Field, Item, Muted, Notice, Row, Screen, Section } from "@/components/auth/ui";
+import { authClient } from "@/lib/auth-client";
+
+const ROLES = ["member", "admin", "owner"] as const;
+type Role = (typeof ROLES)[number];
+
+type Status = { error: string | null; info: string | null };
+type Result = { error: { message?: string; code?: string } | null };
+
+function slugify(name: string): string {
+  const base = name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+  return \`\${base || "org"}-\${Math.random().toString(36).slice(2, 6)}\`;
+}
+
+function hasRole(role: string, ...allowed: Role[]): boolean {
+  return role.split(",").some((value) => allowed.includes(value.trim() as Role));
+}
+
+/** Runs an auth call and keeps its outcome for a <Notice>. */
+function useAction() {
+  const [pending, setPending] = useState(false);
+  const [status, setStatus] = useState<Status>({ error: null, info: null });
+  const run = async (promise: Promise<Result>, success: string) => {
+    setPending(true);
+    setStatus({ error: null, info: null });
+    const { error } = await promise;
+    setPending(false);
+    setStatus({ error: messageOf(error), info: error ? null : success });
+    return !error;
+  };
+  return { pending, status, run };
+}
+
+function StatusNotice({ status }: { status: Status }) {
+  return (
+    <>
+      <Notice message={status.error} />
+      <Notice tone="success" message={status.info} />
+    </>
+  );
+}
+
+function RolePicker({
+  value,
+  onChange,
+  allowOwner,
+  disabled,
+}: {
+  value: string;
+  onChange: (role: Role) => void;
+  allowOwner: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <Row>
+      {ROLES.map((role) => (
+        <Action
+          key={role}
+          label={role}
+          variant={hasRole(value, role) ? "primary" : "outline"}
+          disabled={disabled || hasRole(value, role) || (role === "owner" && !allowOwner)}
+          onPress={() => onChange(role)}
+        />
+      ))}
+    </Row>
+  );
+}
+
+function CreateOrganization({ onCreated }: { onCreated: () => void }) {
+  const [name, setName] = useState("");
+  const { pending, status, run } = useAction();
+
+  const submit = async () => {
+    const ok = await run(
+      authClient.organization.create({ name: name.trim(), slug: slugify(name) }),
+      "Organization created",
+    );
+    if (ok) {
+      setName("");
+      onCreated();
+    }
+  };
+
+  return (
+    <Section title="Create an organization">
+      <StatusNotice status={status} />
+      <Field label="Name" value={name} onChangeText={setName} placeholder="Acme Inc." autoCapitalize="words" />
+      <Action label="Create" onPress={submit} loading={pending} disabled={name.trim().length < 2} />
+    </Section>
+  );
+}
+
+type UserInvitation = { id: string; role: string; organizationName?: string; expiresAt: Date | string };
+
+/** Invitations sent to the signed-in user's (verified) email. */
+function MyInvitations({ onAccepted }: { onAccepted: () => void }) {
+  const [invitations, setInvitations] = useState<UserInvitation[]>([]);
+  const { pending, status, run } = useAction();
+
+  const reload = useCallback(async () => {
+    // disableSignal: an /organization/* call would otherwise refetch the active organization,
+    // which re-renders this screen and lists the invitations again, forever.
+    const { data } = await authClient.organization.listUserInvitations({
+      fetchOptions: { disableSignal: true },
+    });
+    const now = Date.now();
+    setInvitations(
+      ((data ?? []) as UserInvitation[]).filter(
+        (invitation) => new Date(invitation.expiresAt).getTime() > now,
+      ),
+    );
+  }, []);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  if (invitations.length === 0 && !status.error && !status.info) return null;
+
+  return (
+    <Section title="Invitations">
+      <StatusNotice status={status} />
+      {invitations.map((invitation) => (
+        <Item
+          key={invitation.id}
+          title={invitation.organizationName ?? "An organization"}
+          detail={\`Join as \${invitation.role}\`}
+        >
+          <Action
+            label="Accept"
+            disabled={pending}
+            onPress={async () => {
+              const ok = await run(
+                authClient.organization.acceptInvitation({ invitationId: invitation.id }),
+                "Invitation accepted",
+              );
+              if (ok) {
+                await reload();
+                onAccepted();
+              }
+            }}
+          />
+          <Action
+            label="Decline"
+            variant="outline"
+            disabled={pending}
+            onPress={async () => {
+              const ok = await run(
+                authClient.organization.rejectInvitation({ invitationId: invitation.id }),
+                "Invitation declined",
+              );
+              if (ok) await reload();
+            }}
+          />
+        </Item>
+      ))}
+    </Section>
+  );
+}
+
+function SwitchOrganization({ activeId, onSwitched }: { activeId?: string; onSwitched: () => void }) {
+  const { data: organizations } = authClient.useListOrganizations();
+  const { pending, status, run } = useAction();
+
+  if (!organizations || organizations.length === 0) return null;
+
+  return (
+    <Section title="Your organizations">
+      <StatusNotice status={status} />
+      {organizations.map((organization) => (
+        <Item key={organization.id} title={organization.name}>
+          {organization.id === activeId ? (
+            <Muted>Active</Muted>
+          ) : (
+            <Action
+              label="Switch"
+              variant="outline"
+              disabled={pending}
+              onPress={async () => {
+                const ok = await run(
+                  authClient.organization.setActive({ organizationId: organization.id }),
+                  \`Switched to \${organization.name}\`,
+                );
+                if (ok) onSwitched();
+              }}
+            />
+          )}
+        </Item>
+      ))}
+    </Section>
+  );
+}
+
+function InviteMember({ organizationId, isOwner, onInvited }: { organizationId: string; isOwner: boolean; onInvited: () => void }) {
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<Role>("member");
+  const { pending, status, run } = useAction();
+
+  const submit = async () => {
+    const ok = await run(
+      authClient.organization.inviteMember({ email: email.trim(), role, organizationId }),
+      \`Invitation sent to \${email.trim()}\`,
+    );
+    if (ok) {
+      setEmail("");
+      onInvited();
+    }
+  };
+
+  return (
+    <>
+      <StatusNotice status={status} />
+      <Field
+        label="Invite by email"
+        value={email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+        autoComplete="email"
+        placeholder="teammate@example.com"
+      />
+      <RolePicker value={role} onChange={setRole} allowOwner={isOwner} />
+      <Action label="Send invite" onPress={submit} loading={pending} disabled={!email.trim()} />
+    </>
+  );
+}
+
+/** Owners delete the organization with its members and invitations{{#if (hasOrgBilling addons payments)}}; an active plan must be canceled first{{/if}}. */
+function DeleteOrganization({
+  organizationId,
+  name,
+  onDeleted,
+}: {
+  organizationId: string;
+  name: string;
+  onDeleted: () => void;
+}) {
+  const [confirmation, setConfirmation] = useState("");
+  const { pending, status, run } = useAction();
+
+  return (
+    <Section
+      title="Delete organization"
+      tone="danger"
+      description={\`This removes \${name} with its members and invitations.{{#if (hasOrgBilling addons payments)}} Cancel its plan first.{{/if}}\`}
+    >
+      <StatusNotice status={status} />
+      <Field label="Type the organization name to confirm" value={confirmation} onChangeText={setConfirmation} />
+      <Action
+        label="Delete"
+        variant="danger"
+        loading={pending}
+        disabled={confirmation !== name}
+        onPress={async () => {
+          const ok = await run(authClient.organization.delete({ organizationId }), \`\${name} was deleted\`);
+          if (ok) onDeleted();
+        }}
+      />
+    </Section>
+  );
+}
+
+/** Organization home: invitations, switch, create, members{{#if (hasOrgBilling addons payments)}} (billing lives on the web app){{/if}}. */
+export default function OrganizationScreen() {
+  const { data: session, isPending: sessionPending } = authClient.useSession();
+  const { refetch: refetchOrganizations } = authClient.useListOrganizations();
+  const { data: active, isPending: activePending, refetch } = authClient.useActiveOrganization();
+  const [showCreate, setShowCreate] = useState(false);
+  const members = useAction();
+  // Organization calls refetch the active organization; show "Loading..." for the first load
+  // only, so a refetch does not unmount the forms and their input.
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (!sessionPending && !activePending) setLoaded(true);
+  }, [sessionPending, activePending]);
+
+  if (!loaded) {
+    return (
+      <Screen title="Organization">
+        <Muted>Loading...</Muted>
+      </Screen>
+    );
+  }
+
+  if (!session) {
+    return (
+      <Screen title="Organization">
+        <Section description="Sign in to manage your organizations.">
+          <Action label="Sign in" onPress={() => router.replace("/")} />
+        </Section>
+      </Screen>
+    );
+  }
+
+  const refresh = () => {
+    refetch();
+    refetchOrganizations();
+  };
+
+  // Listing invitations needs a verified email.
+  const invitations = session.user.emailVerified ? <MyInvitations onAccepted={refresh} /> : null;
+
+  if (!active) {
+    return (
+      <Screen title="Organizations">
+        {invitations}
+        <SwitchOrganization onSwitched={refresh} />
+        <Muted>Create an organization to invite your team{{#if (hasOrgBilling addons payments)}} and share a plan{{/if}}.</Muted>
+        <CreateOrganization onCreated={refresh} />
+      </Screen>
+    );
+  }
+
+  const currentMember = active.members.find((member) => member.userId === session.user.id);
+  const canManage = currentMember ? hasRole(currentMember.role, "owner", "admin") : false;
+  const isOwner = currentMember ? hasRole(currentMember.role, "owner") : false;
+  // An organization must keep an owner: the last one deletes it instead of leaving.
+  const canLeave =
+    !isOwner ||
+    active.members.some((member) => member.userId !== session.user.id && hasRole(member.role, "owner"));
+  const pendingInvitations = active.invitations.filter((invitation) => invitation.status === "pending");
+
+  return (
+    <Screen title={active.name}>
+      {invitations}
+      <SwitchOrganization activeId={active.id} onSwitched={refresh} />
+      {showCreate ? (
+        <CreateOrganization
+          onCreated={() => {
+            setShowCreate(false);
+            refresh();
+          }}
+        />
+      ) : (
+        <Action label="New organization" variant="outline" onPress={() => setShowCreate(true)} />
+      )}
+{{#if (hasOrgBilling addons payments)}}
+      <Muted>Manage this organization's plan from the web app.</Muted>
+{{/if}}
+
+      <Section title="Members">
+        <StatusNotice status={members.status} />
+        {active.members.map((member) => {
+          const locked = hasRole(member.role, "owner") && !isOwner;
+          return (
+            <Item key={member.id} title={member.user.name} detail={\`\${member.user.email} · \${member.role}\`}>
+              {canManage && member.userId !== session.user.id ? (
+                <Action
+                  label="Remove"
+                  variant="outline"
+                  disabled={members.pending || locked}
+                  onPress={async () => {
+                    const ok = await members.run(
+                      authClient.organization.removeMember({
+                        memberIdOrEmail: member.id,
+                        organizationId: active.id,
+                      }),
+                      "Member removed",
+                    );
+                    if (ok) refetch();
+                  }}
+                />
+              ) : null}
+            </Item>
+          );
+        })}
+        {canManage
+          ? active.members
+              .filter((member) => member.userId !== session.user.id)
+              .map((member) => (
+                <Row key={\`role-\${member.id}\`}>
+                  <Body>{member.user.name}:</Body>
+                  <RolePicker
+                    value={member.role}
+                    allowOwner={isOwner}
+                    disabled={members.pending || (hasRole(member.role, "owner") && !isOwner)}
+                    onChange={async (role) => {
+                      const ok = await members.run(
+                        authClient.organization.updateMemberRole({
+                          memberId: member.id,
+                          role,
+                          organizationId: active.id,
+                        }),
+                        "Role updated",
+                      );
+                      if (ok) refetch();
+                    }}
+                  />
+                </Row>
+              ))
+          : null}
+        {canManage ? (
+          <InviteMember organizationId={active.id} isOwner={isOwner} onInvited={refetch} />
+        ) : null}
+      </Section>
+
+      {canManage && pendingInvitations.length > 0 ? (
+        <Section title="Pending invitations">
+          {pendingInvitations.map((invitation) => (
+            <Item key={invitation.id} title={invitation.email} detail={\`as \${invitation.role}\`}>
+              <Action
+                label="Cancel"
+                variant="outline"
+                disabled={members.pending}
+                onPress={async () => {
+                  const ok = await members.run(
+                    authClient.organization.cancelInvitation({ invitationId: invitation.id }),
+                    "Invitation canceled",
+                  );
+                  if (ok) refetch();
+                }}
+              />
+            </Item>
+          ))}
+        </Section>
+      ) : null}
+
+      {canLeave ? (
+        <Action
+          label="Leave organization"
+          variant="danger"
+          disabled={members.pending}
+          onPress={async () => {
+            const ok = await members.run(
+              authClient.organization.leave({ organizationId: active.id }),
+              \`You left \${active.name}\`,
+            );
+            if (ok) refresh();
+          }}
+        />
+      ) : null}
+      {isOwner ? (
+        <DeleteOrganization organizationId={active.id} name={active.name} onDeleted={refresh} />
+      ) : null}
+    </Screen>
+  );
+}
+`],
+  ["auth/better-auth/native-addons/auth-social/components/auth/social-sign-in.tsx.hbs", `import { useState } from "react";
+
+import { afterSignIn, messageOf } from "@/components/auth/helpers";
+import { Action, Muted, Notice, Row } from "@/components/auth/ui";
+import { authClient } from "@/lib/auth-client";
+
+const PROVIDERS = [
+  { id: "google", label: "Google" },
+  { id: "github", label: "GitHub" },
+] as const;
+
+type Provider = (typeof PROVIDERS)[number]["id"];
+
+/**
+ * Google and GitHub sign-in in the system browser. The Expo auth client brings the session back
+ * through the app's deep link. A provider stays unavailable until its client ID and secret are set.
+ */
+export function SocialSignIn() {
+  const [pending, setPending] = useState<Provider | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const signIn = async (provider: Provider) => {
+    setPending(provider);
+    setError(null);
+    const { error } = await authClient.signIn.social({ provider, callbackURL: "/" });
+    setPending(null);
+    if (error) {
+      setError(messageOf(error, \`\${provider} sign-in is not configured\`));
+      return;
+    }
+    afterSignIn();
+  };
+
+  return (
+    <>
+      <Muted>Or continue with</Muted>
+      <Notice message={error} />
+      <Row>
+        {PROVIDERS.map((provider) => (
+          <Action
+            key={provider.id}
+            label={provider.label}
+            variant="outline"
+            loading={pending === provider.id}
+            disabled={pending !== null}
+            onPress={() => signIn(provider.id)}
+          />
+        ))}
+      </Row>
+    </>
+  );
+}
+`],
+  ["auth/better-auth/native-addons/auth-two-factor/app/two-factor.tsx.hbs", `import { router } from "expo-router";
+import { useState } from "react";
+
+import { afterSignIn, messageOf } from "@/components/auth/helpers";
+import { Action, Field, Notice, Screen, Section, Toggle } from "@/components/auth/ui";
+import { authClient } from "@/lib/auth-client";
+
+/** Second sign-in step for accounts with two-factor authentication enabled. */
+export default function TwoFactorScreen() {
+  const [code, setCode] = useState("");
+  const [useBackupCode, setUseBackupCode] = useState(false);
+  const [trustDevice, setTrustDevice] = useState(true);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const verify = async () => {
+    setPending(true);
+    setError(null);
+    const { error } = useBackupCode
+      ? await authClient.twoFactor.verifyBackupCode({ code: code.trim(), trustDevice })
+      : await authClient.twoFactor.verifyTotp({ code: code.trim(), trustDevice });
+    setPending(false);
+    if (error) {
+      setError(messageOf(error, "Invalid code"));
+      return;
+    }
+    afterSignIn();
+    router.replace("/");
+  };
+
+  return (
+    <Screen title="Two-factor authentication">
+      <Section
+        title="Verify it's you"
+        description={
+          useBackupCode
+            ? "Enter one of your backup codes. Each code works once."
+            : "Enter the 6-digit code from your authenticator app."
+        }
+      >
+        <Notice message={error} />
+        <Field
+          label={useBackupCode ? "Backup code" : "Authentication code"}
+          value={code}
+          onChangeText={setCode}
+          keyboardType={useBackupCode ? "default" : "number-pad"}
+          autoComplete="one-time-code"
+          textContentType="oneTimeCode"
+          onSubmitEditing={verify}
+        />
+        <Toggle label="Trust this device for 30 days" value={trustDevice} onValueChange={setTrustDevice} />
+        <Action label="Verify" onPress={verify} loading={pending} disabled={!code.trim()} />
+        <Action
+          label={useBackupCode ? "Use your authenticator app" : "Use a backup code"}
+          variant="link"
+          onPress={() => {
+            setUseBackupCode((value) => !value);
+            setCode("");
+          }}
+        />
+      </Section>
+    </Screen>
+  );
+}
+`],
+  ["auth/better-auth/native-addons/auth-two-factor/components/auth/two-factor-settings.tsx.hbs", `import * as Linking from "expo-linking";
+import { useState } from "react";
+
+import { digits, messageOf } from "@/components/auth/helpers";
+import { Action, Body, Code, Field, Muted, Notice, Row, Section } from "@/components/auth/ui";
+import { authClient } from "@/lib/auth-client";
+
+type Enrollment = { totpURI: string; backupCodes: string[] };
+
+/** The base32 secret in an otpauth:// URI, for typing into an authenticator by hand. */
+function secretOf(totpURI: string): string {
+  const match = /[?&]secret=([^&]+)/.exec(totpURI);
+  return match ? decodeURIComponent(match[1]) : "";
+}
+
+/** Enables TOTP two-factor authentication, shows backup codes, and turns it off again. */
+export function TwoFactorSettings({ enabled, onChanged }: { enabled: boolean; onChanged: () => void }) {
+  const [password, setPassword] = useState("");
+  const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
+  const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
+  const [code, setCode] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+
+  const run = async (action: () => Promise<{ error: { message?: string; code?: string } | null }>) => {
+    setPending(true);
+    setError(null);
+    setInfo(null);
+    const { error } = await action();
+    setPending(false);
+    setError(messageOf(error));
+    return !error;
+  };
+
+  const startEnrollment = () =>
+    run(async () => {
+      const { data, error } = await authClient.twoFactor.enable({ password });
+      if (data && "totpURI" in data) setEnrollment(data);
+      return { error };
+    });
+
+  const confirmEnrollment = () =>
+    run(async () => {
+      const { error } = await authClient.twoFactor.verifyTotp({ code });
+      if (!error) {
+        setEnrollment(null);
+        setPassword("");
+        setCode("");
+        setInfo("Two-factor authentication is on.");
+        onChanged();
+      }
+      return { error };
+    });
+
+  const disable = () =>
+    run(async () => {
+      const { error } = await authClient.twoFactor.disable({ password });
+      if (!error) {
+        setPassword("");
+        setBackupCodes(null);
+        setInfo("Two-factor authentication is off.");
+        onChanged();
+      }
+      return { error };
+    });
+
+  const regenerateBackupCodes = () =>
+    run(async () => {
+      const { data, error } = await authClient.twoFactor.generateBackupCodes({ password });
+      if (data) setBackupCodes(data.backupCodes);
+      return { error };
+    });
+
+  const codes = enrollment?.backupCodes ?? backupCodes;
+
+  return (
+    <Section
+      title="Two-factor authentication"
+      description={
+        enabled
+          ? "Sign-in asks for a code from your authenticator app."
+          : "Protect your account with an authenticator app such as 1Password or Google Authenticator."
+      }
+    >
+      <Notice message={error} />
+      <Notice tone="success" message={info} />
+      {enrollment ? (
+        <>
+          <Body>Add this account to your authenticator app, then enter the code it shows.</Body>
+          <Action
+            label="Open authenticator app"
+            variant="outline"
+            onPress={() => {
+              Linking.openURL(enrollment.totpURI).catch(() =>
+                setError("No authenticator app found. Enter the setup key by hand."),
+              );
+            }}
+          />
+          <Muted>Or enter this setup key:</Muted>
+          <Code>{secretOf(enrollment.totpURI)}</Code>
+          <Field
+            label="6-digit code"
+            value={code}
+            onChangeText={(value) => setCode(digits(value))}
+            keyboardType="number-pad"
+            autoComplete="one-time-code"
+            textContentType="oneTimeCode"
+          />
+          <Action
+            label="Confirm and turn on"
+            onPress={confirmEnrollment}
+            loading={pending}
+            disabled={code.length !== 6}
+          />
+        </>
+      ) : (
+        <>
+          <Field
+            label="Confirm your password"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoComplete="current-password"
+            textContentType="password"
+          />
+          <Row>
+            {enabled ? (
+              <>
+                <Action
+                  label="New backup codes"
+                  variant="outline"
+                  onPress={regenerateBackupCodes}
+                  disabled={pending || !password}
+                />
+                <Action label="Turn off" variant="danger" onPress={disable} disabled={pending || !password} />
+              </>
+            ) : (
+              <Action
+                label="Set up two-factor"
+                onPress={startEnrollment}
+                loading={pending}
+                disabled={!password}
+              />
+            )}
+          </Row>
+        </>
+      )}
+      {codes ? (
+        <>
+          <Body>Backup codes. Store them somewhere safe; each one works once if you lose your device.</Body>
+          <Code>{codes.join("\\n")}</Code>
+        </>
+      ) : null}
+    </Section>
+  );
+}
+`],
+  ["auth/better-auth/native-addons/base/app/settings.tsx.hbs", `{{#if (and (verifiesEmail addons) (not (verifiesEmailByCode addons)))}}
+import * as Linking from "expo-linking";
+{{/if}}
+import { router } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+
+import { {{#if (verifiesEmailByCode addons)}}digits, {{/if}}messageOf } from "@/components/auth/helpers";
+{{#if (includes addons "auth-two-factor")}}
+import { TwoFactorSettings } from "@/components/auth/two-factor-settings";
+{{/if}}
+import { Action, {{#if (includes addons "auth-social")}}Item, {{/if}}Field, Muted, Notice, Screen, Section } from "@/components/auth/ui";
+import { authClient } from "@/lib/auth-client";
+
+type Status = { error: string | null; info: string | null };
+type Result = { error: { message?: string; code?: string } | null };
+
+/** Runs an auth call and keeps its outcome for a <Notice>. */
+function useAction() {
+  const [pending, setPending] = useState(false);
+  const [status, setStatus] = useState<Status>({ error: null, info: null });
+  const run = async (promise: Promise<Result>, success: string) => {
+    setPending(true);
+    setStatus({ error: null, info: null });
+    const { error } = await promise;
+    setPending(false);
+    setStatus({ error: messageOf(error), info: error ? null : success });
+    return !error;
+  };
+  return { pending, status, run };
+}
+
+function StatusNotice({ status }: { status: Status }) {
+  return (
+    <>
+      <Notice message={status.error} />
+      <Notice tone="success" message={status.info} />
+    </>
+  );
+}
+
+type LinkedAccount = { id: string; providerId: string };
+
+/** The sign-in methods linked to the account: \`credential\` (a password) and social providers. */
+function useLinkedAccounts() {
+  const [accounts, setAccounts] = useState<LinkedAccount[] | null>(null);
+  const reload = useCallback(async () => {
+    const { data } = await authClient.listAccounts();
+    setAccounts(data?.map(({ id, providerId }) => ({ id, providerId })) ?? []);
+  }, []);
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+  return { accounts, reload };
+}
+
+function ProfileSection({ name: initialName }: { name: string }) {
+  const [name, setName] = useState(initialName);
+  const { pending, status, run } = useAction();
+
+  useEffect(() => setName(initialName), [initialName]);
+
+  return (
+    <Section title="Profile">
+      <StatusNotice status={status} />
+      <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" />
+      <Action
+        label="Save"
+        onPress={() => run(authClient.updateUser({ name: name.trim() }), "Profile updated")}
+        loading={pending}
+        disabled={name.trim().length < 2}
+      />
+    </Section>
+  );
+}
+{{#if (verifiesEmail addons)}}
+
+{{#if (verifiesEmailByCode addons)}}
+/** Changes the email with a code from the current address, then one from the new address. */
+function EmailSection({ email, onChanged }: { email: string; onChanged: () => void }) {
+  const [step, setStep] = useState<"start" | "current" | "new">("start");
+  const [newEmail, setNewEmail] = useState("");
+  const [code, setCode] = useState("");
+  const { pending, status, run } = useAction();
+
+  const sendCurrentCode = async () => {
+    const ok = await run(
+      authClient.emailOtp.sendVerificationOtp({ email, type: "email-verification" }),
+      \`We emailed a code to \${email}\`,
+    );
+    if (ok) setStep("current");
+  };
+
+  const sendNewCode = async () => {
+    const ok = await run(
+      authClient.emailOtp.requestEmailChange({ newEmail: newEmail.trim(), otp: code }),
+      \`If \${newEmail.trim()} is free, we emailed it a code\`,
+    );
+    if (ok) {
+      setCode("");
+      setStep("new");
+    }
+  };
+
+  const confirm = async () => {
+    const ok = await run(
+      authClient.emailOtp.changeEmail({ newEmail: newEmail.trim(), otp: code }),
+      "Email changed",
+    );
+    if (ok) {
+      setStep("start");
+      setNewEmail("");
+      setCode("");
+      onChanged();
+    }
+  };
+
+  return (
+    <Section title="Email" description={\`Signed in as \${email}.\`}>
+      <StatusNotice status={status} />
+      {step === "start" ? (
+        <Action label="Change email" variant="outline" onPress={sendCurrentCode} loading={pending} />
+      ) : (
+        <>
+          {step === "current" ? (
+            <Field
+              label="New email"
+              value={newEmail}
+              onChangeText={setNewEmail}
+              keyboardType="email-address"
+              autoComplete="email"
+            />
+          ) : null}
+          <Field
+            label={step === "current" ? \`Code sent to \${email}\` : \`Code sent to \${newEmail.trim()}\`}
+            value={code}
+            onChangeText={(value) => setCode(digits(value))}
+            keyboardType="number-pad"
+            autoComplete="one-time-code"
+            textContentType="oneTimeCode"
+          />
+          <Action
+            label={step === "current" ? "Continue" : "Change email"}
+            onPress={step === "current" ? sendNewCode : confirm}
+            loading={pending}
+            disabled={code.length !== 6 || (step === "current" && !newEmail.trim())}
+          />
+          <Action
+            label="Cancel"
+            variant="link"
+            onPress={() => {
+              setStep("start");
+              setCode("");
+            }}
+          />
+        </>
+      )}
+    </Section>
+  );
+}
+{{else}}
+/** Changes the email: the current address approves by link, then the new address verifies. */
+function EmailSection({ email }: { email: string; onChanged: () => void }) {
+  const [newEmail, setNewEmail] = useState("");
+  const { pending, status, run } = useAction();
+
+  const submit = async () => {
+    // No callbackURL: the emailed links finish in the browser rather than handing this app a
+    // session through a deep link.
+    const ok = await run(
+      authClient.changeEmail({ newEmail: newEmail.trim() }),
+      \`Check \${email} to approve the change\`,
+    );
+    if (ok) setNewEmail("");
+  };
+
+  return (
+    <Section
+      title="Email"
+      description={\`Signed in as \${email}. We ask \${email} to approve a change, then verify the new address.\`}
+    >
+      <StatusNotice status={status} />
+      <Field
+        label="New email"
+        value={newEmail}
+        onChangeText={setNewEmail}
+        keyboardType="email-address"
+        autoComplete="email"
+      />
+      <Action label="Change email" onPress={submit} loading={pending} disabled={!newEmail.trim()} />
+    </Section>
+  );
+}
+{{/if}}
+{{/if}}
+
+function PasswordSection({ hasPassword{{#if (verifiesEmail addons)}}, email{{/if}} }: { hasPassword: boolean{{#if (verifiesEmail addons)}}; email: string{{/if}} }) {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const { pending, status, run } = useAction();
+
+  if (!hasPassword) {
+    return (
+{{#if (verifiesEmail addons)}}
+      <Section
+        title="Password"
+        description="You sign in without a password. Set one to also sign in with your email and password."
+      >
+        <StatusNotice status={status} />
+{{#if (verifiesEmailByCode addons)}}
+        <Action
+          label="Set a password with an emailed code"
+          variant="outline"
+          onPress={() => router.push({ pathname: "/forgot-password", params: { email } })}
+        />
+{{else}}
+        <Action
+          label="Email me a link to set a password"
+          variant="outline"
+          loading={pending}
+          onPress={() =>
+            run(
+              authClient.requestPasswordReset({
+                email,
+                redirectTo: Linking.createURL("/reset-password"),
+              }),
+              \`We emailed \${email} a link to set your password\`,
+            )
+          }
+        />
+{{/if}}
+      </Section>
+{{else}}
+      <Section title="Password" description="You sign in without a password." />
+{{/if}}
+    );
+  }
+
+  const save = async () => {
+    const ok = await run(
+      authClient.changePassword({ currentPassword, newPassword, revokeOtherSessions: true }),
+      "Password changed. Other devices were signed out.",
+    );
+    if (ok) {
+      setCurrentPassword("");
+      setNewPassword("");
+    }
+  };
+
+  return (
+    <Section title="Password">
+      <StatusNotice status={status} />
+      <Field
+        label="Current password"
+        value={currentPassword}
+        onChangeText={setCurrentPassword}
+        secureTextEntry
+        autoComplete="current-password"
+        textContentType="password"
+      />
+      <Field
+        label="New password"
+        value={newPassword}
+        onChangeText={setNewPassword}
+        secureTextEntry
+        autoComplete="new-password"
+        textContentType="newPassword"
+      />
+      <Action
+        label="Change password"
+        onPress={save}
+        loading={pending}
+        disabled={!currentPassword || newPassword.length < 8}
+      />
+    </Section>
+  );
+}
+{{#if (includes addons "auth-social")}}
+
+const SOCIAL_PROVIDERS = [
+  { id: "google", label: "Google" },
+  { id: "github", label: "GitHub" },
+] as const;
+
+/** Connects and disconnects Google and GitHub. The last sign-in method cannot be removed. */
+function LinkedAccountsSection({
+  accounts,
+  onChanged,
+}: {
+  accounts: LinkedAccount[];
+  onChanged: () => void;
+}) {
+  const { pending, status, run } = useAction();
+
+  return (
+    <Section title="Connected accounts">
+      <StatusNotice status={status} />
+      {SOCIAL_PROVIDERS.map((provider) => {
+        const linked = accounts.find((account) => account.providerId === provider.id);
+        return (
+          <Item
+            key={provider.id}
+            title={provider.label}
+            detail={linked ? "Connected" : "Not connected"}
+          >
+            {linked ? (
+              <Action
+                label="Disconnect"
+                variant="outline"
+                disabled={pending || accounts.length < 2}
+                onPress={async () => {
+                  const ok = await run(
+                    authClient.unlinkAccount({ accountId: linked.id }),
+                    \`\${provider.label} disconnected\`,
+                  );
+                  if (ok) onChanged();
+                }}
+              />
+            ) : (
+              <Action
+                label="Connect"
+                variant="outline"
+                disabled={pending}
+                onPress={async () => {
+                  // Opens the provider in the browser and resolves once it closes, whether or not
+                  // the user finished, so reload the list instead of announcing success.
+                  const ok = await run(
+                    authClient.linkSocial({ provider: provider.id, callbackURL: "/settings" }),
+                    "",
+                  );
+                  if (ok) onChanged();
+                }}
+              />
+            )}
+          </Item>
+        );
+      })}
+      {accounts.length < 2 ? (
+        <Muted>Add another way to sign in before disconnecting your only one.</Muted>
+      ) : null}
+    </Section>
+  );
+}
+{{/if}}
+
+function SessionsSection() {
+  const { pending, status, run } = useAction();
+  return (
+    <Section
+      title="Sessions"
+      description="Signed in somewhere you do not recognize? End every session except this one."
+    >
+      <StatusNotice status={status} />
+      <Action
+        label="Sign out other devices"
+        variant="outline"
+        loading={pending}
+        onPress={() => run(authClient.revokeOtherSessions(), "Signed out on every other device")}
+      />
+    </Section>
+  );
+}
+
+/** Deletes the account after the password (or, without one, a recent sign-in) confirms it. */
+function DeleteAccountSection({ hasPassword }: { hasPassword: boolean }) {
+  const [confirmation, setConfirmation] = useState("");
+  const [password, setPassword] = useState("");
+  const { pending, status, run } = useAction();
+
+  const remove = async () => {
+    const ok = await run(
+      authClient.deleteUser(hasPassword ? { password } : {}),
+      "Your account was deleted",
+    );
+    if (ok) router.replace("/");
+  };
+
+  return (
+    <Section
+      title="Delete account"
+      tone="danger"
+      description="This permanently deletes your account and signs you out everywhere.{{#if (includes addons "auth-organization")}} Hand over or delete organizations you alone own first.{{/if}}{{#if (eq payments "stripe")}} Cancel any subscription first.{{/if}}"
+    >
+      <StatusNotice status={status} />
+      {hasPassword ? (
+        <Field
+          label="Password"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          autoComplete="current-password"
+          textContentType="password"
+        />
+      ) : null}
+      <Field label="Type DELETE to confirm" value={confirmation} onChangeText={setConfirmation} />
+      <Action
+        label="Delete account"
+        variant="danger"
+        onPress={remove}
+        loading={pending}
+        disabled={confirmation !== "DELETE" || (hasPassword && !password)}
+      />
+    </Section>
+  );
+}
+
+export default function SettingsScreen() {
+  const { data: session, isPending, refetch } = authClient.useSession();
+  const { accounts, reload } = useLinkedAccounts();
+
+  if (isPending || (session && !accounts)) {
+    return (
+      <Screen title="Account settings">
+        <Muted>Loading...</Muted>
+      </Screen>
+    );
+  }
+
+  if (!session) {
+    return (
+      <Screen title="Account settings">
+        <Section description="Sign in to manage your account.">
+          <Action label="Sign in" onPress={() => router.replace("/")} />
+        </Section>
+      </Screen>
+    );
+  }
+
+  const hasPassword = accounts?.some((account) => account.providerId === "credential") ?? false;
+
+  return (
+    <Screen title="Account settings">
+      <ProfileSection name={session.user.name} />
+{{#if (verifiesEmail addons)}}
+      <EmailSection email={session.user.email} onChanged={() => refetch()} />
+{{/if}}
+      <PasswordSection hasPassword={hasPassword}{{#if (verifiesEmail addons)}} email={session.user.email}{{/if}} />
+{{#if (includes addons "auth-two-factor")}}
+      {hasPassword ? (
+        <TwoFactorSettings
+          enabled={Boolean(session.user.twoFactorEnabled)}
+          onChanged={() => refetch()}
+        />
+      ) : (
+        <Section
+          title="Two-factor authentication"
+          description="Two-factor authentication protects password sign-in. Set a password to turn it on."
+        />
+      )}
+{{/if}}
+{{#if (includes addons "auth-social")}}
+      <LinkedAccountsSection accounts={accounts ?? []} onChanged={reload} />
+{{/if}}
+      <SessionsSection />
+      <DeleteAccountSection hasPassword={hasPassword} />
+    </Screen>
+  );
+}
+`],
+  ["auth/better-auth/native-addons/base/components/auth/account-links.tsx.hbs", `import { router } from "expo-router";
+
+import { Action, Row } from "@/components/auth/ui";
+
+/** Links from the home screen to the signed-in user's account screens. */
+export function AccountLinks() {
+  return (
+    <Row>
+      <Action label="Account settings" variant="outline" onPress={() => router.push("/settings")} />
+{{#if (includes addons "auth-organization")}}
+      <Action label="Organization" variant="outline" onPress={() => router.push("/organization")} />
+{{/if}}
+    </Row>
+  );
+}
+`],
+  ["auth/better-auth/native-addons/base/components/auth/helpers.ts.hbs", `{{#if (eq api "orpc")}}
+import { queryClient } from "@/utils/orpc";
+{{/if}}
+{{#if (eq api "trpc")}}
+import { queryClient } from "@/utils/trpc";
+{{/if}}
+
+type AuthError = { code?: string; message?: string } | null | undefined;
+
+/** A readable message for a Better Auth error, or null when there is none. */
+export function messageOf(error: AuthError, fallback = "Something went wrong"): string | null {
+  if (!error) return null;
+  if (error.code === "SESSION_NOT_FRESH") {
+    return "For your security, sign out and back in, then try again.";
+  }
+  return error.message || fallback;
+}
+
+/** Call once a session exists, so data fetched while signed out is fetched again. */
+export function afterSignIn(): void {
+{{#if (or (eq api "orpc") (eq api "trpc"))}}
+  void queryClient.refetchQueries();
+{{/if}}
+}
+
+/** Keeps the digits of a typed or pasted one-time code. */
+export function digits(value: string, length = 6): string {
+  return value.replace(/\\D/g, "").slice(0, length);
+}
+`],
+  ["auth/better-auth/native-addons/base/components/sign-in.tsx.hbs", `import { router } from "expo-router";
+import { useState } from "react";
+
+import { afterSignIn, {{#if (includes addons "auth-email-otp")}}digits, {{/if}}messageOf } from "@/components/auth/helpers";
+{{#if (includes addons "auth-social")}}
+import { SocialSignIn } from "@/components/auth/social-sign-in";
+{{/if}}
+import { Action, Field, Notice, Section } from "@/components/auth/ui";
+import { authClient } from "@/lib/auth-client";
+
+function SignIn() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+{{#if (includes addons "auth-email-otp")}}
+  const [useCode, setUseCode] = useState(false);
+  const [codeSent, setCodeSent] = useState(false);
+  const [code, setCode] = useState("");
+{{/if}}
+
+  const signInWithPassword = async () => {
+    setPending(true);
+    setError(null);
+    const { data, error } = await authClient.signIn.email({ email: email.trim(), password });
+    setPending(false);
+    if (error) {
+{{#if (verifiesEmail addons)}}
+      if (error.code === "EMAIL_NOT_VERIFIED") {
+{{#if (verifiesEmailByCode addons)}}
+        // The server emailed a fresh verification code with this response.
+{{else}}
+        await authClient.sendVerificationEmail({ email: email.trim() });
+{{/if}}
+        router.push({ pathname: "/verify-email", params: { email: email.trim() } });
+        return;
+      }
+{{/if}}
+      setError(messageOf(error, "Failed to sign in"));
+      return;
+    }
+    setPassword("");
+{{#if (includes addons "auth-two-factor")}}
+    // Two-factor accounts are sent to /two-factor by the auth client plugin.
+    if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) return;
+{{else}}
+    void data;
+{{/if}}
+    afterSignIn();
+  };
+{{#if (includes addons "auth-email-otp")}}
+
+  const sendCode = async () => {
+    setPending(true);
+    setError(null);
+    const { error } = await authClient.emailOtp.sendVerificationOtp({
+      email: email.trim(),
+      type: "sign-in",
+    });
+    setPending(false);
+    if (error) {
+      setError(messageOf(error, "Could not send a code"));
+      return;
+    }
+    setCodeSent(true);
+  };
+
+  const signInWithCode = async () => {
+    setPending(true);
+    setError(null);
+    const { error } = await authClient.signIn.emailOtp({ email: email.trim(), otp: code });
+    setPending(false);
+    if (error) {
+      setError(messageOf(error, "Invalid code"));
+      return;
+    }
+    setCode("");
+    setCodeSent(false);
+    afterSignIn();
+  };
+
+  if (useCode) {
+    return (
+      <Section title="Sign in with a code">
+        <Notice message={error} />
+        <Field
+          label="Email"
+          value={email}
+          onChangeText={setEmail}
+          editable={!codeSent}
+          keyboardType="email-address"
+          autoComplete="email"
+          placeholder="email@example.com"
+        />
+        {codeSent ? (
+          <>
+            <Field
+              label={\`Code sent to \${email.trim()}\`}
+              value={code}
+              onChangeText={(value) => setCode(digits(value))}
+              keyboardType="number-pad"
+              autoComplete="one-time-code"
+              textContentType="oneTimeCode"
+            />
+            <Action
+              label="Sign in"
+              onPress={signInWithCode}
+              loading={pending}
+              disabled={code.length !== 6}
+            />
+            <Action
+              label="Use a different email"
+              variant="link"
+              onPress={() => {
+                setCodeSent(false);
+                setCode("");
+              }}
+            />
+          </>
+        ) : (
+          <Action label="Email me a code" onPress={sendCode} loading={pending} disabled={!email.trim()} />
+        )}
+        <Action
+          label="Sign in with a password"
+          variant="link"
+          onPress={() => {
+            setUseCode(false);
+            setError(null);
+          }}
+        />
+      </Section>
+    );
+  }
+{{/if}}
+
+  return (
+    <Section title="Sign In">
+      <Notice message={error} />
+      <Field
+        label="Email"
+        value={email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+        autoComplete="email"
+        textContentType="emailAddress"
+        placeholder="email@example.com"
+      />
+      <Field
+        label="Password"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry
+        autoComplete="password"
+        textContentType="password"
+        onSubmitEditing={signInWithPassword}
+      />
+      <Action
+        label="Sign In"
+        onPress={signInWithPassword}
+        loading={pending}
+        disabled={!email.trim() || !password}
+      />
+{{#if (verifiesEmail addons)}}
+      <Action
+        label="Forgot password?"
+        variant="link"
+        onPress={() =>
+          router.push({ pathname: "/forgot-password", params: { email: email.trim() } })
+        }
+      />
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+      <Action
+        label="Sign in with an emailed code"
+        variant="link"
+        onPress={() => {
+          setUseCode(true);
+          setError(null);
+        }}
+      />
+{{/if}}
+{{#if (includes addons "auth-social")}}
+      <SocialSignIn />
+{{/if}}
+    </Section>
+  );
+}
+
+export { SignIn };
+`],
+  ["auth/better-auth/native-addons/base/components/sign-up.tsx.hbs", `{{#if (verifiesEmail addons)}}
+import { router } from "expo-router";
+{{/if}}
+import { useState } from "react";
+
+import { afterSignIn, messageOf } from "@/components/auth/helpers";
+import { Action, Field, Notice, Section } from "@/components/auth/ui";
+import { authClient } from "@/lib/auth-client";
+
+function SignUp() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
+    if (password.length < 8) {
+      setError("Use at least 8 characters for your password");
+      return;
+    }
+    setPending(true);
+    setError(null);
+    const { data, error } = await authClient.signUp.email({
+      name: name.trim(),
+      email: email.trim(),
+      password,
+    });
+    setPending(false);
+    if (error) {
+      setError(messageOf(error, "Failed to sign up"));
+      return;
+    }
+    setPassword("");
+{{#if (verifiesEmail addons)}}
+    // New accounts verify their email before they can sign in.
+    if (!data?.token) {
+      router.push({ pathname: "/verify-email", params: { email: email.trim() } });
+      return;
+    }
+{{else}}
+    void data;
+{{/if}}
+    afterSignIn();
+  };
+
+  return (
+    <Section title="Create Account">
+      <Notice message={error} />
+      <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" autoComplete="name" />
+      <Field
+        label="Email"
+        value={email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+        autoComplete="email"
+        textContentType="emailAddress"
+        placeholder="email@example.com"
+      />
+      <Field
+        label="Password"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry
+        autoComplete="new-password"
+        textContentType="newPassword"
+        placeholder="At least 8 characters"
+        onSubmitEditing={submit}
+      />
+      <Action
+        label="Sign Up"
+        onPress={submit}
+        loading={pending}
+        disabled={!name.trim() || !email.trim() || !password}
+      />
+    </Section>
+  );
+}
+
+export { SignUp };
+`],
+  ["auth/better-auth/native-addons/forgot-password/app/forgot-password.tsx.hbs", `{{#unless (verifiesEmailByCode addons)}}
+import * as Linking from "expo-linking";
+{{/unless}}
+import { router, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
+
+import { {{#if (verifiesEmailByCode addons)}}digits, {{/if}}messageOf } from "@/components/auth/helpers";
+import { Action, Field, Notice, Screen, Section } from "@/components/auth/ui";
+import { authClient } from "@/lib/auth-client";
+
+{{#if (verifiesEmailByCode addons)}}
+/** Resets (or, for accounts without one, sets) the password with an emailed 6-digit code. */
+{{else}}
+/** Emails a reset link that opens the app's /reset-password screen. */
+{{/if}}
+export default function ForgotPasswordScreen() {
+  const params = useLocalSearchParams<{ email?: string }>();
+  const [email, setEmail] = useState(typeof params.email === "string" ? params.email : "");
+  const [sent, setSent] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+{{#if (verifiesEmailByCode addons)}}
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+{{/if}}
+
+  const request = async () => {
+    setPending(true);
+    setError(null);
+{{#if (verifiesEmailByCode addons)}}
+    const { error } = await authClient.emailOtp.requestPasswordReset({ email: email.trim() });
+{{else}}
+    const { error } = await authClient.requestPasswordReset({
+      email: email.trim(),
+      redirectTo: Linking.createURL("/reset-password"),
+    });
+{{/if}}
+    setPending(false);
+    if (error) {
+      setError(messageOf(error, "Could not send the reset email"));
+      return;
+    }
+    // The response is the same whether or not the account exists.
+    setSent(true);
+  };
+{{#if (verifiesEmailByCode addons)}}
+
+  const reset = async () => {
+    if (password.length < 8) {
+      setError("Use at least 8 characters for your password");
+      return;
+    }
+    if (password !== confirm) {
+      setError("Passwords do not match");
+      return;
+    }
+    setPending(true);
+    setError(null);
+    const { error } = await authClient.emailOtp.resetPassword({
+      email: email.trim(),
+      otp: code,
+      password,
+    });
+    setPending(false);
+    if (error) {
+      setError(messageOf(error, "Invalid or expired code"));
+      return;
+    }
+    // Resetting the password signs out every session, this one included.
+    await authClient.signOut();
+    router.replace("/");
+  };
+
+  if (sent) {
+    return (
+      <Screen title="Reset password">
+        <Section
+          title="Enter your code"
+          description={\`If an account exists for \${email.trim()}, we emailed it a 6-digit code. It expires in 10 minutes.\`}
+        >
+          <Notice message={error} />
+          <Field
+            label="Code"
+            value={code}
+            onChangeText={(value) => setCode(digits(value))}
+            keyboardType="number-pad"
+            autoComplete="one-time-code"
+            textContentType="oneTimeCode"
+          />
+          <Field
+            label="New password"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoComplete="new-password"
+            textContentType="newPassword"
+          />
+          <Field
+            label="Confirm password"
+            value={confirm}
+            onChangeText={setConfirm}
+            secureTextEntry
+            autoComplete="new-password"
+            textContentType="newPassword"
+            onSubmitEditing={reset}
+          />
+          <Action
+            label="Set new password"
+            onPress={reset}
+            loading={pending}
+            disabled={code.length !== 6 || !password || !confirm}
+          />
+          <Action label="Send another code" variant="link" onPress={() => setSent(false)} />
+        </Section>
+      </Screen>
+    );
+  }
+{{else}}
+
+  if (sent) {
+    return (
+      <Screen title="Reset password">
+        <Section
+          title="Check your email"
+          description={\`If an account exists for \${email.trim()}, we emailed it a reset link. Open it on this device; it expires in an hour.\`}
+        >
+          <Action label="Back to sign in" onPress={() => router.replace("/")} />
+          <Action label="Send another link" variant="link" onPress={() => setSent(false)} />
+        </Section>
+      </Screen>
+    );
+  }
+{{/if}}
+
+  return (
+    <Screen title="Reset password">
+      <Section
+        title="Forgot password"
+        description="Enter your account email and we will send you a {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}} to choose a new password."
+      >
+        <Notice message={error} />
+        <Field
+          label="Email"
+          value={email}
+          onChangeText={setEmail}
+          keyboardType="email-address"
+          autoComplete="email"
+          textContentType="emailAddress"
+          onSubmitEditing={request}
+        />
+        <Action
+          label="Send {{#if (verifiesEmailByCode addons)}}code{{else}}reset link{{/if}}"
+          onPress={request}
+          loading={pending}
+          disabled={!email.trim()}
+        />
+      </Section>
+    </Screen>
+  );
+}
+`],
+  ["auth/better-auth/native-addons/ui/bare/components/auth/ui.tsx.hbs", `import { Stack } from "expo-router";
+import type { ReactNode } from "react";
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  type TextInputProps,
+  TouchableOpacity,
+  View,
+} from "react-native";
+
+import { Container } from "@/components/container";
+import { NAV_THEME } from "@/lib/constants";
+import { useColorScheme } from "@/lib/use-color-scheme";
+
+// Building blocks shared by the auth screens. Restyle them here to restyle every screen.
+
+const DANGER = "hsl(0 72% 51%)";
+const SUCCESS = "hsl(142 71% 35%)";
+
+function useTheme() {
+  const { colorScheme } = useColorScheme();
+  const theme = colorScheme === "dark" ? NAV_THEME.dark : NAV_THEME.light;
+  return { ...theme, muted: colorScheme === "dark" ? "hsl(215 20% 65%)" : "hsl(215 16% 47%)" };
+}
+
+/** A scrolling screen with a header title. */
+export function Screen({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <Container>
+      {title ? <Stack.Screen options=\\{{ title }} /> : null}
+      <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+        {children}
+      </ScrollView>
+    </Container>
+  );
+}
+
+export function Section({
+  title,
+  description,
+  tone,
+  children,
+}: {
+  title?: string;
+  description?: string;
+  tone?: "danger";
+  children?: ReactNode;
+}) {
+  const theme = useTheme();
+  return (
+    <View
+      style={[
+        styles.section,
+        { backgroundColor: theme.card, borderColor: tone === "danger" ? DANGER : theme.border },
+      ]}
+    >
+      {title ? <Text style={[styles.title, { color: theme.text }]}>{title}</Text> : null}
+      {description ? <Muted>{description}</Muted> : null}
+      {children}
+    </View>
+  );
+}
+
+export function Body({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  return <Text style={[styles.body, { color: theme.text }]}>{children}</Text>;
+}
+
+export function Muted({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  return <Text style={[styles.muted, { color: theme.muted }]}>{children}</Text>;
+}
+
+/** Monospaced, selectable text for secrets and backup codes. */
+export function Code({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <Text selectable style={[styles.code, { color: theme.text }]}>
+      {children}
+    </Text>
+  );
+}
+
+export function Field({ label, ...props }: { label: string } & TextInputProps) {
+  const theme = useTheme();
+  return (
+    <View style={styles.field}>
+      <Text style={[styles.label, { color: theme.text }]}>{label}</Text>
+      <TextInput
+        autoCapitalize="none"
+        placeholderTextColor={theme.muted}
+        {...props}
+        style={[
+          styles.input,
+          { color: theme.text, borderColor: theme.border, backgroundColor: theme.background },
+        ]}
+      />
+    </View>
+  );
+}
+
+export function Toggle({
+  label,
+  value,
+  onValueChange,
+}: {
+  label: string;
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+}) {
+  return (
+    <View style={styles.row}>
+      <Switch value={value} onValueChange={onValueChange} accessibilityLabel={label} />
+      <Body>{label}</Body>
+    </View>
+  );
+}
+
+export function Action({
+  label,
+  onPress,
+  variant = "primary",
+  disabled,
+  loading,
+}: {
+  label: string;
+  onPress: () => void;
+  variant?: "primary" | "outline" | "danger" | "link";
+  disabled?: boolean;
+  loading?: boolean;
+}) {
+  const theme = useTheme();
+  const inactive = disabled || loading;
+  const color =
+    variant === "primary" || variant === "danger"
+      ? "#ffffff"
+      : variant === "link"
+        ? theme.primary
+        : theme.text;
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      onPress={onPress}
+      disabled={inactive}
+      style={[
+        variant === "link" ? styles.link : styles.button,
+        variant === "primary" && { backgroundColor: theme.primary },
+        variant === "danger" && { backgroundColor: DANGER },
+        variant === "outline" && { borderWidth: 1, borderColor: theme.border },
+        { opacity: inactive ? 0.5 : 1 },
+      ]}
+    >
+      {loading ? (
+        <ActivityIndicator size="small" color={color} />
+      ) : (
+        <Text style={[styles.buttonText, { color }]}>{label}</Text>
+      )}
+    </TouchableOpacity>
+  );
+}
+
+/** An inline status line. Renders nothing without a message. */
+export function Notice({
+  tone = "error",
+  message,
+}: {
+  tone?: "error" | "success" | "info";
+  message?: string | null;
+}) {
+  const theme = useTheme();
+  if (!message) return null;
+  const color = tone === "error" ? DANGER : tone === "success" ? SUCCESS : theme.text;
+  return (
+    <View style={[styles.notice, { borderColor: color }]}>
+      <Text style={[styles.body, { color }]}>{message}</Text>
+    </View>
+  );
+}
+
+export function Row({ children }: { children: ReactNode }) {
+  return <View style={styles.row}>{children}</View>;
+}
+
+/** A list entry: a title, an optional detail line, and actions on the right. */
+export function Item({
+  title,
+  detail,
+  children,
+}: {
+  title: string;
+  detail?: string;
+  children?: ReactNode;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.item, { borderColor: theme.border }]}>
+      <View style=\\{{ flex: 1 }}>
+        <Body>{title}</Body>
+        {detail ? <Muted>{detail}</Muted> : null}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { padding: 16, gap: 16 },
+  section: { padding: 16, borderRadius: 8, borderWidth: 1, gap: 12 },
+  title: { fontSize: 18, fontWeight: "600" },
+  body: { fontSize: 15 },
+  muted: { fontSize: 14 },
+  code: { fontFamily: "monospace", fontSize: 14 },
+  field: { gap: 6 },
+  label: { fontSize: 14, fontWeight: "500" },
+  input: { padding: 12, borderRadius: 6, borderWidth: 1, fontSize: 16 },
+  button: {
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  link: { paddingVertical: 6, alignItems: "center" },
+  buttonText: { fontSize: 16, fontWeight: "500" },
+  notice: { padding: 12, borderRadius: 6, borderWidth: 1 },
+  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  item: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+});
+`],
+  ["auth/better-auth/native-addons/ui/unistyles/components/auth/ui.tsx.hbs", `import { Stack } from "expo-router";
+import type { ReactNode } from "react";
+import {
+  ActivityIndicator,
+  ScrollView,
+  Switch,
+  Text,
+  TextInput,
+  type TextInputProps,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { StyleSheet, useUnistyles } from "react-native-unistyles";
+
+import { Container } from "@/components/container";
+
+// Building blocks shared by the auth screens. Restyle them here to restyle every screen.
+
+/** A scrolling screen with a header title. */
+export function Screen({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <Container>
+      {title ? <Stack.Screen options=\\{{ title }} /> : null}
+      <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+        {children}
+      </ScrollView>
+    </Container>
+  );
+}
+
+export function Section({
+  title,
+  description,
+  tone,
+  children,
+}: {
+  title?: string;
+  description?: string;
+  tone?: "danger";
+  children?: ReactNode;
+}) {
+  return (
+    <View style={[styles.section, tone === "danger" && styles.sectionDanger]}>
+      {title ? <Text style={styles.title}>{title}</Text> : null}
+      {description ? <Muted>{description}</Muted> : null}
+      {children}
+    </View>
+  );
+}
+
+export function Body({ children }: { children: ReactNode }) {
+  return <Text style={styles.body}>{children}</Text>;
+}
+
+export function Muted({ children }: { children: ReactNode }) {
+  return <Text style={styles.muted}>{children}</Text>;
+}
+
+/** Monospaced, selectable text for secrets and backup codes. */
+export function Code({ children }: { children: ReactNode }) {
+  return (
+    <Text selectable style={styles.code}>
+      {children}
+    </Text>
+  );
+}
+
+export function Field({ label, ...props }: { label: string } & TextInputProps) {
+  const { theme } = useUnistyles();
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <TextInput
+        autoCapitalize="none"
+        placeholderTextColor={theme.colors.mutedForeground}
+        {...props}
+        style={styles.input}
+      />
+    </View>
+  );
+}
+
+export function Toggle({
+  label,
+  value,
+  onValueChange,
+}: {
+  label: string;
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+}) {
+  return (
+    <View style={styles.row}>
+      <Switch value={value} onValueChange={onValueChange} accessibilityLabel={label} />
+      <Body>{label}</Body>
+    </View>
+  );
+}
+
+export function Action({
+  label,
+  onPress,
+  variant = "primary",
+  disabled,
+  loading,
+}: {
+  label: string;
+  onPress: () => void;
+  variant?: "primary" | "outline" | "danger" | "link";
+  disabled?: boolean;
+  loading?: boolean;
+}) {
+  const { theme } = useUnistyles();
+  const inactive = disabled || loading;
+  const color =
+    variant === "primary"
+      ? theme.colors.primaryForeground
+      : variant === "danger"
+        ? theme.colors.destructiveForeground
+        : variant === "link"
+          ? theme.colors.primary
+          : theme.colors.foreground;
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      onPress={onPress}
+      disabled={inactive}
+      style={[
+        variant === "link" ? styles.link : styles.button,
+        variant === "primary" && styles.primary,
+        variant === "danger" && styles.danger,
+        variant === "outline" && styles.outline,
+        { opacity: inactive ? 0.5 : 1 },
+      ]}
+    >
+      {loading ? (
+        <ActivityIndicator size="small" color={color} />
+      ) : (
+        <Text style={[styles.buttonText, { color }]}>{label}</Text>
+      )}
+    </TouchableOpacity>
+  );
+}
+
+/** An inline status line. Renders nothing without a message. */
+export function Notice({
+  tone = "error",
+  message,
+}: {
+  tone?: "error" | "success" | "info";
+  message?: string | null;
+}) {
+  const { theme } = useUnistyles();
+  if (!message) return null;
+  const color =
+    tone === "error"
+      ? theme.colors.destructive
+      : tone === "success"
+        ? theme.colors.success
+        : theme.colors.foreground;
+  return (
+    <View style={[styles.notice, { borderColor: color }]}>
+      <Text style={[styles.body, { color }]}>{message}</Text>
+    </View>
+  );
+}
+
+export function Row({ children }: { children: ReactNode }) {
+  return <View style={styles.row}>{children}</View>;
+}
+
+/** A list entry: a title, an optional detail line, and actions on the right. */
+export function Item({
+  title,
+  detail,
+  children,
+}: {
+  title: string;
+  detail?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <View style={styles.item}>
+      <View style={styles.itemText}>
+        <Body>{title}</Body>
+        {detail ? <Muted>{detail}</Muted> : null}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create((theme) => ({
+  screen: { padding: theme.spacing.md, gap: theme.spacing.md },
+  section: {
+    padding: theme.spacing.md,
+    gap: 12,
+    borderRadius: theme.borderRadius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.card,
+  },
+  sectionDanger: { borderColor: theme.colors.destructive },
+  title: { fontSize: theme.fontSize.lg, fontWeight: "600", color: theme.colors.typography },
+  body: { fontSize: theme.fontSize.base, color: theme.colors.typography },
+  muted: { fontSize: theme.fontSize.sm, color: theme.colors.mutedForeground },
+  code: { fontFamily: "monospace", fontSize: theme.fontSize.sm, color: theme.colors.typography },
+  field: { gap: 6 },
+  label: { fontSize: theme.fontSize.sm, fontWeight: "500", color: theme.colors.typography },
+  input: {
+    padding: 12,
+    borderRadius: theme.borderRadius.sm,
+    borderWidth: 1,
+    borderColor: theme.colors.input,
+    color: theme.colors.typography,
+    fontSize: theme.fontSize.base,
+  },
+  button: {
+    paddingVertical: 12,
+    paddingHorizontal: theme.spacing.md,
+    borderRadius: theme.borderRadius.sm,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  primary: { backgroundColor: theme.colors.primary },
+  danger: { backgroundColor: theme.colors.destructive },
+  outline: { borderWidth: 1, borderColor: theme.colors.border },
+  link: { paddingVertical: 6, alignItems: "center" },
+  buttonText: { fontSize: theme.fontSize.base, fontWeight: "500" },
+  notice: { padding: 12, borderRadius: theme.borderRadius.sm, borderWidth: 1 },
+  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: theme.spacing.sm },
+  item: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.sm,
+    paddingVertical: theme.spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+  },
+  itemText: { flex: 1 },
+}));
+`],
+  ["auth/better-auth/native-addons/ui/uniwind/components/auth/ui.tsx.hbs", `import { Stack } from "expo-router";
+import { Button, Input, Label, Spinner, Surface, TextField, cn } from "heroui-native";
+import type { ReactNode } from "react";
+import { Switch, Text, type TextInputProps, View } from "react-native";
+
+import { Container } from "@/components/container";
+
+// Building blocks shared by the auth screens. Restyle them here to restyle every screen.
+
+/** A scrolling screen with a header title. */
+export function Screen({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <Container>
+      {title ? <Stack.Screen options=\\{{ title }} /> : null}
+      <View className="gap-4 p-4">{children}</View>
+    </Container>
+  );
+}
+
+export function Section({
+  title,
+  description,
+  tone,
+  children,
+}: {
+  title?: string;
+  description?: string;
+  tone?: "danger";
+  children?: ReactNode;
+}) {
+  return (
+    <Surface
+      variant="secondary"
+      className={cn("gap-3 rounded-lg p-4", tone === "danger" && "border border-danger")}
+    >
+      {title ? <Text className="text-lg font-semibold text-foreground">{title}</Text> : null}
+      {description ? <Muted>{description}</Muted> : null}
+      {children}
+    </Surface>
+  );
+}
+
+export function Body({ children }: { children: ReactNode }) {
+  return <Text className="text-base text-foreground">{children}</Text>;
+}
+
+export function Muted({ children }: { children: ReactNode }) {
+  return <Text className="text-sm text-muted">{children}</Text>;
+}
+
+/** Monospaced, selectable text for secrets and backup codes. */
+export function Code({ children }: { children: ReactNode }) {
+  return (
+    <Text selectable className="font-mono text-sm text-foreground">
+      {children}
+    </Text>
+  );
+}
+
+export function Field({ label, ...props }: { label: string } & TextInputProps) {
+  return (
+    <TextField>
+      <Label>{label}</Label>
+      <Input autoCapitalize="none" {...props} />
+    </TextField>
+  );
+}
+
+export function Toggle({
+  label,
+  value,
+  onValueChange,
+}: {
+  label: string;
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+}) {
+  return (
+    <View className="flex-row items-center gap-2">
+      <Switch value={value} onValueChange={onValueChange} accessibilityLabel={label} />
+      <Body>{label}</Body>
+    </View>
+  );
+}
+
+const BUTTON_VARIANTS = {
+  primary: "primary",
+  outline: "outline",
+  danger: "danger",
+  link: "ghost",
+} as const;
+
+export function Action({
+  label,
+  onPress,
+  variant = "primary",
+  disabled,
+  loading,
+}: {
+  label: string;
+  onPress: () => void;
+  variant?: keyof typeof BUTTON_VARIANTS;
+  disabled?: boolean;
+  loading?: boolean;
+}) {
+  return (
+    <Button
+      variant={BUTTON_VARIANTS[variant]}
+      size={variant === "link" ? "sm" : "md"}
+      onPress={onPress}
+      isDisabled={disabled || loading}
+    >
+      {loading ? <Spinner size="sm" color="default" /> : <Button.Label>{label}</Button.Label>}
+    </Button>
+  );
+}
+
+/** An inline status line. Renders nothing without a message. */
+export function Notice({
+  tone = "error",
+  message,
+}: {
+  tone?: "error" | "success" | "info";
+  message?: string | null;
+}) {
+  if (!message) return null;
+  const color =
+    tone === "error"
+      ? "border-danger text-danger"
+      : tone === "success"
+        ? "border-success text-success"
+        : "border-border text-foreground";
+  return (
+    <View className={cn("rounded-lg border p-3", color)}>
+      <Text className={cn("text-sm", color)}>{message}</Text>
+    </View>
+  );
+}
+
+export function Row({ children }: { children: ReactNode }) {
+  return <View className="flex-row flex-wrap items-center gap-2">{children}</View>;
+}
+
+/** A list entry: a title, an optional detail line, and actions on the right. */
+export function Item({
+  title,
+  detail,
+  children,
+}: {
+  title: string;
+  detail?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <View className="flex-row items-center gap-2 border-b border-border py-2">
+      <View className="flex-1">
+        <Body>{title}</Body>
+        {detail ? <Muted>{detail}</Muted> : null}
+      </View>
+      {children}
+    </View>
+  );
+}
+`],
+  ["auth/better-auth/native-addons/verify-email/app/verify-email.tsx.hbs", `import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useState } from "react";
+
+import { {{#if (verifiesEmailByCode addons)}}afterSignIn, digits, {{/if}}messageOf } from "@/components/auth/helpers";
+import { Action, {{#if (verifiesEmailByCode addons)}}Field, {{/if}}Muted, Notice, Screen, Section } from "@/components/auth/ui";
+import { authClient } from "@/lib/auth-client";
+
+const RESEND_COOLDOWN_SECONDS = 60;
+
+{{#if (verifiesEmailByCode addons)}}
+/** Confirms a new account's email with the code the server sent to it. */
+{{else}}
+/**
+ * Waits for a new account's emailed verification link. The link opens in the browser, so the
+ * app does not sign in from it: after verifying, the user signs in here.
+ */
+{{/if}}
+export default function VerifyEmailScreen() {
+  const params = useLocalSearchParams<{ email?: string }>();
+  const email = typeof params.email === "string" ? params.email : "";
+  const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_SECONDS);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+{{#if (verifiesEmailByCode addons)}}
+  const [code, setCode] = useState("");
+{{/if}}
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  const resend = async () => {
+    setPending(true);
+    setError(null);
+{{#if (verifiesEmailByCode addons)}}
+    const { error } = await authClient.emailOtp.sendVerificationOtp({
+      email,
+      type: "email-verification",
+    });
+{{else}}
+    const { error } = await authClient.sendVerificationEmail({ email });
+{{/if}}
+    setPending(false);
+    if (error) {
+      setError(messageOf(error));
+      return;
+    }
+    setInfo(\`We sent a new {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}} to \${email}.\`);
+    setCooldown(RESEND_COOLDOWN_SECONDS);
+  };
+{{#if (verifiesEmailByCode addons)}}
+
+  const verify = async () => {
+    setPending(true);
+    setError(null);
+    const { error } = await authClient.emailOtp.verifyEmail({ email, otp: code });
+    setPending(false);
+    if (error) {
+      setError(messageOf(error, "Invalid code"));
+      return;
+    }
+    afterSignIn();
+    router.replace("/");
+  };
+{{/if}}
+
+  if (!email) {
+    return (
+      <Screen title="Verify email">
+        <Section description="Sign in or create an account to verify your email.">
+          <Action label="Back to sign in" onPress={() => router.replace("/")} />
+        </Section>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen title="Verify email">
+      <Section
+        title="Check your email"
+{{#if (verifiesEmailByCode addons)}}
+        description={\`Enter the 6-digit code we sent to \${email}.\`}
+{{else}}
+        description={\`We sent a verification link to \${email}. Open it, then come back and sign in.\`}
+{{/if}}
+      >
+        <Notice message={error} />
+        <Notice tone="success" message={info} />
+{{#if (verifiesEmailByCode addons)}}
+        <Field
+          label="Verification code"
+          value={code}
+          onChangeText={(value) => setCode(digits(value))}
+          keyboardType="number-pad"
+          autoComplete="one-time-code"
+          textContentType="oneTimeCode"
+          onSubmitEditing={verify}
+        />
+        <Action label="Verify" onPress={verify} loading={pending} disabled={code.length !== 6} />
+{{else}}
+        <Action label="I verified, sign in" onPress={() => router.replace("/")} />
+{{/if}}
+        <Action
+          label={cooldown > 0 ? \`Resend in \${cooldown}s\` : "Resend"}
+          variant="outline"
+          onPress={resend}
+          disabled={pending || cooldown > 0}
+        />
+        <Muted>Wrong address? Go back and sign up again.</Muted>
+      </Section>
+    </Screen>
+  );
+}
+`],
   ["auth/better-auth/native/bare/app/(drawer)/index.tsx.hbs", `import { Button, Column, Host, Text as ExpoUIText } from "@expo/ui";
 import { View, ScrollView, StyleSheet{{#if (eq payments "polar")}}, Alert{{/if}} } from "react-native";
 {{#if (eq payments "polar")}}
@@ -11893,6 +15155,9 @@ import { NAV_THEME } from "@/lib/constants";
 import { authClient } from "@/lib/auth-client";
 import { SignIn } from "@/components/sign-in";
 import { SignUp } from "@/components/sign-up";
+{{#if (hasAuthPlugin addons)}}
+import { AccountLinks } from "@/components/auth/account-links";
+{{/if}}
 {{#if (eq api "orpc")}}
 import { useQuery } from "@tanstack/react-query";
 import { queryClient, orpc } from "@/utils/orpc";
@@ -12003,6 +15268,11 @@ return (
             }}
           />
         </Host>
+        {{#if (hasAuthPlugin addons)}}
+        <View style={styles.paymentActions}>
+          <AccountLinks />
+        </View>
+        {{/if}}
         {{#if (eq payments "polar")}}
         <Host style={styles.paymentActions} matchContents=\\{{ vertical: true }}>
           <Column spacing={8}>
@@ -12645,6 +15915,12 @@ export { SignUp };
 `],
   ["auth/better-auth/native/base/lib/auth-client.ts.hbs", `import { expoClient } from "@better-auth/expo/client";
 import { createAuthClient } from "better-auth/react";
+{{#if (or (includes addons "auth-two-factor") (includes addons "auth-email-otp") (includes addons "auth-organization"))}}
+import { {{#if (includes addons "auth-email-otp")}}emailOTPClient, {{/if}}{{#if (includes addons "auth-organization")}}organizationClient, {{/if}}{{#if (includes addons "auth-two-factor")}}twoFactorClient{{/if}} } from "better-auth/client/plugins";
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+import { router } from "expo-router";
+{{/if}}
 {{#if (eq payments "polar")}}
 import type { BetterAuthClientPlugin } from "better-auth/client";
 import type { polar } from "@polar-sh/better-auth";
@@ -12662,6 +15938,20 @@ export const authClient = createAuthClient({
             id: "polar-client",
             $InferServerPlugin: {} as ReturnType<typeof polar>,
         } satisfies BetterAuthClientPlugin,
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+		organizationClient(),
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+		emailOTPClient(),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+		twoFactorClient({
+			// Password sign-in for a two-factor account needs a second step.
+			onTwoFactorRedirect() {
+				router.push("/two-factor");
+			},
+		}),
 {{/if}}
 		expoClient({
 			scheme: Constants.expoConfig?.scheme as string,
@@ -12683,6 +15973,9 @@ import { StyleSheet } from "react-native-unistyles";
 import { Container } from "@/components/container";
 import { SignIn } from "@/components/sign-in";
 import { SignUp } from "@/components/sign-up";
+{{#if (hasAuthPlugin addons)}}
+import { AccountLinks } from "@/components/auth/account-links";
+{{/if}}
 {{#if (eq api "orpc")}}
 import { useQuery } from "@tanstack/react-query";
 import { queryClient, orpc } from "@/utils/orpc";
@@ -12774,6 +16067,11 @@ export default function Home() {
               >
                 <Text style={styles.signOutButtonText}>Sign Out</Text>
               </TouchableOpacity>
+              {{#if (hasAuthPlugin addons)}}
+              <View style={styles.paymentActions}>
+                <AccountLinks />
+              </View>
+              {{/if}}
               {{#if (eq payments "polar")}}
               <View style={styles.paymentActions}>
                 <TouchableOpacity
@@ -13424,6 +16722,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { Card, Chip, useThemeColor } from "heroui-native";
 import { SignIn } from "@/components/sign-in";
 import { SignUp } from "@/components/sign-up";
+{{#if (hasAuthPlugin addons)}}
+import { AccountLinks } from "@/components/auth/account-links";
+{{/if}}
 {{#if (eq api "orpc")}}
 import { useQuery } from "@tanstack/react-query";
 import { queryClient, orpc } from "@/utils/orpc";
@@ -13523,6 +16824,11 @@ return (
       >
       <Text className="text-foreground font-medium">Sign Out</Text>
     </Pressable>
+    {{#if (hasAuthPlugin addons)}}
+    <View className="mt-4">
+      <AccountLinks />
+    </View>
+    {{/if}}
     {{#if (eq payments "polar")}}
     <View className="mt-4 gap-3">
       <Pressable
@@ -14176,6 +17482,7 @@ export type AuthEmail =
   | { kind: "verify-email"; to: string; name: string; url: string }
   | { kind: "reset-password"; to: string; name: string; url: string }
   | { kind: "magic-link"; to: string; url: string }
+  | { kind: "change-email"; to: string; newEmail: string; url: string }
   | {
       kind: "otp";
       to: string;
@@ -14185,7 +17492,8 @@ export type AuthEmail =
   | {
       kind: "invitation";
       to: string;
-      url: string;
+      /** The web app's accept page. Without one, the email asks the user to open the app. */
+      url?: string;
       organizationName: string;
       inviterName: string;
     };
@@ -14251,6 +17559,15 @@ async function compose(email: AuthEmail): Promise<ComposedEmail> {
         text: \`\${body}\\n\\n\${email.url}\`,
       };
     }
+    case "change-email": {
+      const subject = "Approve your email change";
+      const body = \`Someone asked to change your account email to \${email.newEmail}. If it was you, approve the change; we will then send a link to the new address.\`;
+      return {
+        subject,
+        html: layout(subject, body, { label: "Approve change", url: email.url }),
+        text: \`\${body}\\n\\n\${email.url}\`,
+      };
+    }
     case "otp": {
       const subject = OTP_SUBJECTS[email.purpose];
       const body = \`Your code is \${email.otp}. It expires in 10 minutes.\`;
@@ -14258,11 +17575,15 @@ async function compose(email: AuthEmail): Promise<ComposedEmail> {
     }
     case "invitation": {
       const subject = \`Join \${email.organizationName}\`;
-      const body = \`\${email.inviterName} invited you to join \${email.organizationName}.\`;
+      const invited = \`\${email.inviterName} invited you to join \${email.organizationName}.\`;
+      if (!email.url) {
+        const body = \`\${invited} Open the app and go to Organization to accept.\`;
+        return { subject, html: layout(subject, body), text: body };
+      }
       return {
         subject,
-        html: layout(subject, body, { label: "Accept invitation", url: email.url }),
-        text: \`\${body}\\n\\n\${email.url}\`,
+        html: layout(subject, invited, { label: "Accept invitation", url: email.url }),
+        text: \`\${invited}\\n\\n\${email.url}\`,
       };
     }
   }
@@ -14305,8 +17626,8 @@ async function sendWithResend(
 }
 
 /**
- * Sends Better Auth email: verification, password reset, magic links, one-time codes, and
- * organization invitations.
+ * Sends Better Auth email: verification, password reset, email changes, magic links, one-time
+ * codes, and organization invitations.
 {{#if (eq emailDeploy "ses")}}
  * Amazon SES sends when \`EMAIL_FROM\` is set, then Resend when \`RESEND_API_KEY\` is set.
 {{else if (eq emailDeploy "cloudflare")}}
@@ -14401,8 +17722,14 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
   "devDependencies": {}
 }`],
   ["auth/better-auth/server/base/src/index.ts.hbs", `import { betterAuth } from "better-auth";
-{{#if (hasOrgBilling addons payments)}}
+{{#if (or (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (hasClientApp @root "native"))}}
+import { isProduction } from "better-auth";
+{{/if}}
+{{#if (guardsAccountDeletion addons payments)}}
 import type { AuthContext } from "better-auth";
+{{/if}}
+{{#if (or (guardsEmailSignInWithTwoFactor addons) (guardsAccountDeletion addons payments) (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link"))))}}
+import { APIError{{#if (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link")))}}, createAuthMiddleware{{/if}} } from "better-auth/api";
 {{/if}}
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { captcha } from "better-auth/plugins";
@@ -14550,6 +17877,49 @@ export interface AuthConfig{{#if (hasAuthEmail addons)}} extends AuthEmailConfig
 {{/if}}
 }
 
+{{#if (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link")))}}
+/**
+ * Endpoints that email a link back to the server. The Expo server plugin appends the session
+ * cookie when such a link redirects to an app scheme, and any app can claim a custom scheme, so
+ * these accept only web (or relative) callback URLs. The native screens send none.
+ */
+const EMAIL_LINK_PATHS = new Set([
+  "/sign-up/email",
+  "/send-verification-email",
+{{#if (includes addons "auth-emails")}}
+  "/change-email",
+{{/if}}
+{{#if (includes addons "auth-magic-link")}}
+  "/sign-in/magic-link",
+{{/if}}
+]);
+const CALLBACK_FIELDS = ["callbackURL", "newUserCallbackURL", "errorCallbackURL"] as const;
+
+{{/if}}
+{{#if (guardsEmailSignInWithTwoFactor addons)}}
+/**
+ * Sign-in paths that prove only control of the inbox. Better Auth's two-factor check covers
+ * password sign-in alone, so these refuse accounts that turned on two-factor authentication.
+ */
+const EMAIL_ONLY_SIGN_IN_PATHS = new Set([
+{{#if (includes addons "auth-email-otp")}}
+  "/sign-in/email-otp",
+  // Auto sign-in after a code-verified email would otherwise skip the second factor too.
+  "/email-otp/verify-email",
+{{/if}}
+{{#if (includes addons "auth-magic-link")}}
+  "/magic-link/verify",
+{{/if}}
+]);
+
+{{/if}}
+{{#if (and (guardsAccountDeletion addons payments) (includes addons "auth-organization"))}}
+/** A member can hold several comma-separated roles. */
+function isOwnerRole(role: string): boolean {
+  return role.split(",").some((value) => value.trim() === "owner");
+}
+
+{{/if}}
 export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database: Database{{/if}}{{#if (ne backend "self")}}, desktopOrigins: readonly string[] = []{{/if}}) {
 {{#if (eq payments "stripe")}}
   const stripeClient = new Stripe(env.STRIPE_SECRET_KEY, {
@@ -14572,7 +17942,7 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{#if (eq payments "commet")}}
   const commetClient = new Commet({ apiKey: env.COMMET_API_KEY });
 {{/if}}
-{{#if (or (includes addons "auth-organization") (includes addons "auth-passkey"))}}
+{{#if (or (includes addons "auth-passkey") (and (includes addons "auth-organization") (or (includes frontend "next") (includes frontend "tanstack-router") (includes frontend "tanstack-start") (includes frontend "react-router"))))}}
   /** Origin of the web app; invitation links point here and passkeys are bound to it. */
   const appUrl = {{#if (eq backend "self")}}new URL(env.BETTER_AUTH_URL).origin{{else}}env.CORS_ORIGIN{{/if}};
 {{/if}}
@@ -14584,11 +17954,12 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
       .filter(Boolean),
   );
 {{/if}}
-{{#if (hasOrgBilling addons payments)}}
-  // Organization limits read subscriptions through the auth adapter once the instance exists.
-  let billingAdapter: Promise<Pick<AuthContext["adapter"], "findMany">> | undefined;
+{{#if (guardsAccountDeletion addons payments)}}
+  // Callbacks without an endpoint context ({{#if (hasOrgBilling addons payments)}}organization limits, {{/if}}account deletion) read
+  // through the auth adapter once the instance exists.
+  let authAdapter: Promise<Pick<AuthContext["adapter"], "findMany">> | undefined;
 {{/if}}
-{{#if (includes addons "auth-organization")}}
+{{#if (guardsAccountDeletion addons payments)}}
   const auth = betterAuth({
 {{else}}
   return betterAuth({
@@ -14610,8 +17981,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
       ...desktopOrigins{{/if}},
 {{#if (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles"))}}
       "{{projectName}}://",
-      "exp://",
-      "http://localhost:8081",
+      // Expo Go and the Metro web server, in development only.
+      ...(isProduction ? [] : ["exp://", "http://localhost:8081"]),
 {{/if}}
     ],
 {{#if (includes addons "auth-emails")}}
@@ -14629,13 +18000,33 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         });
       },
     },
+{{else if (includes addons "auth-email-otp")}}
+    // Without auth-emails, the email-OTP plugin verifies addresses and resets passwords by code.
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification: true,
+      revokeSessionsOnPasswordReset: true,
+    },
 {{else}}
     emailAndPassword: { enabled: true },
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+{{#unless (includes addons "auth-emails")}}
+    // emailOTP({ overrideDefaultEmailVerification: true }) supplies sendVerificationEmail, so these
+    // send a 6-digit code instead of a link.
+    emailVerification: {
+      sendOnSignUp: true,
+      sendOnSignIn: true,
+      autoSignInAfterVerification: true,
+    },
+{{/unless}}
 {{/if}}
 {{#if (includes addons "auth-emails")}}
     emailVerification: {
       sendOnSignUp: true,
-      sendOnSignIn: true,
+      // The sign-in screen sends a fresh link (to /verify-email) when it meets an unverified
+      // account, so sign-in itself carries no callbackURL to redirect to.
+      sendOnSignIn: false,
       autoSignInAfterVerification: true,
       expiresIn: 60 * 60 * 24,
       sendVerificationEmail: async ({ user, url }) => {
@@ -14675,6 +18066,66 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
       },
     },
 {{/if}}
+{{#if (hasAuthPlugin addons)}}
+    user: {
+{{#if (includes addons "auth-emails")}}
+      changeEmail: {
+        enabled: true,
+        // A verified address changes only after its owner approves from that address; the new
+        // address then gets its own verification link before it replaces the old one.
+        sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
+          await sendAuthEmail(env, { kind: "change-email", to: user.email, newEmail, url });
+        },
+      },
+{{/if}}
+      deleteUser: {
+        // Deleting needs a sign-in from the last day (session.freshAge); the settings screens also
+        // ask for the password when the account has one. Admins removing users skip beforeDelete.
+        enabled: true,
+{{#if (guardsAccountDeletion addons payments)}}
+        beforeDelete: async (user) => {
+          if (!authAdapter) throw new APIError("SERVICE_UNAVAILABLE");
+          const adapter = await authAdapter;
+{{#if (includes addons "auth-organization")}}
+          // An organization must keep an owner: hand it over or delete it first.
+          const memberships = await adapter.findMany<{ organizationId: string; role: string }>({
+            model: "member",
+            where: [{ field: "userId", value: user.id }],
+          });
+          for (const membership of memberships) {
+            if (!isOwnerRole(membership.role)) continue;
+            const members = await adapter.findMany<{ userId: string; role: string }>({
+              model: "member",
+              where: [{ field: "organizationId", value: membership.organizationId }],
+            });
+            if (!members.some((member) => member.userId !== user.id && isOwnerRole(member.role))) {
+              throw new APIError("BAD_REQUEST", {
+                message:
+                  "You are the only owner of an organization. Make someone else an owner or delete the organization first.",
+              });
+            }
+          }
+{{/if}}
+{{#if (eq payments "stripe")}}
+          // Deleting the user would leave Stripe billing a subscription nobody can manage.
+          const subscriptions = await adapter.findMany<{ status: string }>({
+            model: "subscription",
+            where: [{ field: "referenceId", value: user.id }],
+          });
+          // The statuses @better-auth/stripe treats as over; anything else can still bill.
+          const ended = ["canceled", "incomplete", "incomplete_expired"];
+          if (subscriptions.some((subscription) => !ended.includes(subscription.status))) {
+            throw new APIError("BAD_REQUEST", {
+              message:
+                "Cancel your subscription before deleting your account. If it is set to end, delete your account once it has ended.",
+            });
+          }
+{{/if}}
+        },
+{{/if}}
+      },
+    },
+{{/if}}
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
     session: {
@@ -14691,13 +18142,12 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
       // Shared storage keeps limits consistent across serverless instances and replicas.
       storage: "database",
 {{/if}}
+      // Email-sending and code-checking endpoints keep Better Auth's stricter built-in limits
+      // (3 per minute); a custom rule here would replace them.
       customRules: {
         "/get-session": false,
 {{#if (includes addons "auth-two-factor")}}
         "/two-factor/*": { window: 60, max: 5 },
-{{/if}}
-{{#if (includes addons "auth-email-otp")}}
-        "/sign-in/email-otp": { window: 60, max: 5 },
 {{/if}}
 {{#if (includes addons "auth-organization")}}
         "/organization/invite-member": { window: 60, max: 10 },
@@ -14722,7 +18172,23 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
     },
 {{/if}}
-{{#if (or (includes addons "auth-admin") (includes addons "auth-organization"))}}
+{{#if (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link")))}}
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (!EMAIL_LINK_PATHS.has(ctx.path)) return;
+        const body = (ctx.body ?? {}) as Record<string, unknown>;
+        for (const field of CALLBACK_FIELDS) {
+          const value = body[field];
+          if (typeof value === "string" && /^[a-z][a-z0-9+.-]*:/i.test(value) && !/^https?:/i.test(value)) {
+            throw new APIError("BAD_REQUEST", {
+              message: \`\${field} must be a web URL; emailed links cannot open the app.\`,
+            });
+          }
+        }
+      }),
+    },
+{{/if}}
+{{#if (or (includes addons "auth-admin") (includes addons "auth-organization") (guardsEmailSignInWithTwoFactor addons))}}
     databaseHooks: {
 {{#if (includes addons "auth-admin")}}
       // ADMIN_EMAILS grants the admin role only once the address is proven to belong
@@ -14749,18 +18215,34 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         },
       },
 {{/if}}
-{{#if (includes addons "auth-organization")}}
+{{#if (or (includes addons "auth-organization") (guardsEmailSignInWithTwoFactor addons))}}
       session: {
         create: {
+{{#if (includes addons "auth-organization")}}
           // Start each session in the user's first organization so org-scoped APIs work right away.
+{{/if}}
           before: async (session, ctx) => {
             if (!ctx) return;
+{{#if (guardsEmailSignInWithTwoFactor addons)}}
+            if (EMAIL_ONLY_SIGN_IN_PATHS.has(ctx.path)) {
+              const user = await ctx.context.internalAdapter.findUserById(session.userId);
+              if ((user as { twoFactorEnabled?: boolean | null } | null)?.twoFactorEnabled) {
+                // The magic link is a browser redirect: returning false sends it to its error URL.
+                if (ctx.path === "/magic-link/verify") return false;
+                throw new APIError("FORBIDDEN", {
+                  message: "This account uses two-factor authentication. Sign in with your password.",
+                });
+              }
+            }
+{{/if}}
+{{#if (includes addons "auth-organization")}}
             const membership = await ctx.context.adapter.findOne<{ organizationId: string }>({
               model: "member",
               where: [{ field: "userId", value: session.userId }],
             });
             if (!membership) return;
             return { data: { ...session, activeOrganizationId: membership.organizationId } };
+{{/if}}
           },
         },
       },
@@ -14780,8 +18262,12 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
 {{#if (hasClientApp @root "native")}}
             ["native", "{{projectName}}://"],
-            ["native", "exp://"],
-            ["native", "http://localhost:8081"],
+            ...(isProduction
+              ? []
+              : ([
+                  ["native", "exp://"],
+                  ["native", "http://localhost:8081"],
+                ] as const)),
 {{/if}}
           ],
           env.APP_ORIGINS,
@@ -14803,7 +18289,7 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
       captcha({
         provider: "google-recaptcha",
         secretKey: env.RECAPTCHA_SECRET_KEY,
-        endpoints: ["/sign-in/email", "/sign-up/email"{{#if (includes addons "auth-emails")}}, "/request-password-reset"{{/if}}],
+        endpoints: ["/sign-in/email", "/sign-up/email"{{#if (includes addons "auth-emails")}}, "/request-password-reset"{{else if (includes addons "auth-email-otp")}}, "/email-otp/request-password-reset"{{/if}}],
       }),
 {{/if}}
 {{#if (includes addons "auth-admin")}}
@@ -14831,6 +18317,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{#if (includes addons "auth-magic-link")}}
       magicLink({
         expiresIn: 60 * 10,
+        // Store only a hash, so a leaked verification table cannot be replayed as sign-in links.
+        storeToken: "hashed",
         sendMagicLink: async ({ email, url }) => {
           await sendAuthEmail(env, { kind: "magic-link", to: email, url });
         },
@@ -14841,6 +18329,14 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         otpLength: 6,
         expiresIn: 60 * 10,
         allowedAttempts: 5,
+        // Store only a hash, so a leaked verification table does not expose live codes.
+        storeOTP: "hashed",
+{{#unless (includes addons "auth-emails")}}
+        // Codes, not links, verify email addresses and reset passwords.
+        overrideDefaultEmailVerification: true,
+        // Changing the address needs a code from the current address and one from the new one.
+        changeEmail: { enabled: true, verifyCurrentEmail: true },
+{{/unless}}
         sendVerificationOTP: async ({ email, otp, type }) => {
           await sendAuthEmail(env, { kind: "otp", to: email, otp, purpose: type });
         },
@@ -14854,21 +18350,30 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         organizationLimit: 10,
         invitationExpiresIn: 60 * 60 * 24 * 7,
         cancelPendingInvitationsOnReInvite: true,
-        requireEmailVerificationOnInvitation: {{#if (includes addons "auth-emails")}}true{{else}}false{{/if}},
+        requireEmailVerificationOnInvitation: {{#if (or (includes addons "auth-emails") (includes addons "auth-email-otp"))}}true{{else}}false{{/if}},
 {{#if (hasOrgBilling addons payments)}}
         membershipLimit: async (_user, organization) => {
-          if (!billingAdapter) return PLANS.free.limits.members;
-          const plan = await getActivePlan(await billingAdapter, organization.id);
+          if (!authAdapter) return PLANS.free.limits.members;
+          const plan = await getActivePlan(await authAdapter, organization.id);
           return plan.limits.members;
         },
 {{else}}
         membershipLimit: 100,
 {{/if}}
+{{#if (or (includes frontend "next") (includes frontend "tanstack-router") (includes frontend "tanstack-start") (includes frontend "react-router"))}}
         sendInvitationEmail: async ({ id, email, organization, inviter }) => {
           await sendAuthEmail(env, {
             kind: "invitation",
             to: email,
             url: \`\${appUrl}/accept-invitation/\${id}\`,
+{{else}}
+        // No web app: the email sends the user to the mobile app, which lists their invitations.
+        // (Mail clients drop links to custom app schemes, so it carries no button.)
+        sendInvitationEmail: async ({ email, organization, inviter }) => {
+          await sendAuthEmail(env, {
+            kind: "invitation",
+            to: email,
+{{/if}}
             organizationName: organization.name,
             inviterName: inviter.user.name,
           });
@@ -15004,10 +18509,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
     ],
   });
-{{#if (includes addons "auth-organization")}}
-{{#if (hasOrgBilling addons payments)}}
-  billingAdapter = auth.$context.then((context) => context.adapter);
-{{/if}}
+{{#if (guardsAccountDeletion addons payments)}}
+  authAdapter = auth.$context.then((context) => context.adapter);
   return auth;
 {{/if}}
 }
@@ -18412,9 +21915,6 @@ export default function SignInForm({
         {
           email: value.email,
           password: value.password,
-{{#if (includes addons "auth-emails")}}
-          callbackURL: \`\${window.location.origin}/dashboard\`,
-{{/if}}
         },
         {
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
@@ -18430,7 +21930,24 @@ export default function SignInForm({
             router.push("/dashboard")
             toast.success("Sign in successful");
           },
+{{#if (verifiesEmail addons)}}
+          onError: async (error) => {
+            // Only returned after a correct password, so it reveals nothing about other accounts.
+            if (error.error.code === "EMAIL_NOT_VERIFIED") {
+{{#if (verifiesEmailByCode addons)}}
+              // Sign-in already emailed a fresh verification code.
+{{else}}
+              await authClient.sendVerificationEmail({
+                email: value.email,
+                callbackURL: \`\${window.location.origin}/verify-email\`,
+              });
+{{/if}}
+              window.location.assign(\`/verify-email?email=\${encodeURIComponent(value.email)}\`);
+              return;
+            }
+{{else}}
           onError: (error) => {
+{{/if}}
             toast.error(error.error.message || error.error.statusText);
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
             setCaptchaToken(null);
@@ -18538,7 +22055,7 @@ export default function SignInForm({
           )}
         </form.Subscribe>
       </form>
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
       <div className="mt-2 text-right">
         <a href="/forgot-password" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
           Forgot password?
@@ -18572,7 +22089,7 @@ import { Label } from "@{{projectName}}/ui/components/label";
 {{#if (includes addons "auth-social")}}
 import { SocialSignIn } from "@/components/auth/social-sign-in";
 {{/if}}
-{{#unless (includes addons "auth-emails")}}
+{{#unless (verifiesEmail addons)}}
 import { useRouter } from "next/navigation";
 {{/unless}}
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
@@ -18589,7 +22106,7 @@ export default function SignUpForm({
 }: {
   onSwitchToSignIn: () => void;
 }) {
-{{#unless (includes addons "auth-emails")}}
+{{#unless (verifiesEmail addons)}}
   const router = useRouter();
 {{/unless}}
   const { isPending } = authClient.useSession();
@@ -18611,17 +22128,18 @@ export default function SignUpForm({
           password: value.password,
           name: value.name,
 {{#if (includes addons "auth-emails")}}
-          callbackURL: \`\${window.location.origin}/dashboard\`,
+          // The emailed verification link signs the user in and returns to /verify-email.
+          callbackURL: \`\${window.location.origin}/verify-email\`,
 {{/if}}
         },
         {
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
           headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
+          // No session exists until the address is verified; sign-up already sent the {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}}.
           onSuccess: () => {
-            toast.success("Check your inbox to verify your email, then sign in.");
-            onSwitchToSignIn();
+            window.location.assign(\`/verify-email?email=\${encodeURIComponent(value.email)}\`);
           },
 {{else}}
           onSuccess: () => {
@@ -18966,9 +22484,6 @@ export default function SignInForm({
         {
           email: value.email,
           password: value.password,
-{{#if (includes addons "auth-emails")}}
-          callbackURL: \`\${window.location.origin}/dashboard\`,
-{{/if}}
         },
         {
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
@@ -18985,7 +22500,24 @@ export default function SignInForm({
             navigate("/dashboard");
             toast.success("Sign in successful");
           },
+{{#if (verifiesEmail addons)}}
+          onError: async (error) => {
+            // Only returned after a correct password, so it reveals nothing about other accounts.
+            if (error.error.code === "EMAIL_NOT_VERIFIED") {
+{{#if (verifiesEmailByCode addons)}}
+              // Sign-in already emailed a fresh verification code.
+{{else}}
+              await authClient.sendVerificationEmail({
+                email: value.email,
+                callbackURL: \`\${window.location.origin}/verify-email\`,
+              });
+{{/if}}
+              window.location.assign(\`/verify-email?email=\${encodeURIComponent(value.email)}\`);
+              return;
+            }
+{{else}}
           onError: (error) => {
+{{/if}}
             toast.error(error.error.message || error.error.statusText);
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
             setCaptchaToken(null);
@@ -19093,7 +22625,7 @@ export default function SignInForm({
           )}
         </form.Subscribe>
       </form>
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
       <div className="mt-2 text-right">
         <a href="/forgot-password" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
           Forgot password?
@@ -19118,7 +22650,7 @@ export default function SignInForm({
 `],
   ["auth/better-auth/web/react/react-router/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
 import { useForm } from "@tanstack/react-form";
-{{#unless (includes addons "auth-emails")}}
+{{#unless (verifiesEmail addons)}}
 import { useNavigate } from "react-router";
 {{/unless}}
 import { toast } from "sonner";
@@ -19144,10 +22676,10 @@ export default function SignUpForm({
 }: {
   onSwitchToSignIn: () => void;
 }) {
-{{#unless (includes addons "auth-emails")}}
+{{#unless (verifiesEmail addons)}}
   const navigate = useNavigate();
 {{/unless}}
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
   const { isPending } = authClient.useSession();
 {{else}}
   const { isPending, refetch } = authClient.useSession();
@@ -19170,17 +22702,18 @@ export default function SignUpForm({
           password: value.password,
           name: value.name,
 {{#if (includes addons "auth-emails")}}
-          callbackURL: \`\${window.location.origin}/dashboard\`,
+          // The emailed verification link signs the user in and returns to /verify-email.
+          callbackURL: \`\${window.location.origin}/verify-email\`,
 {{/if}}
         },
         {
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
           headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
+          // No session exists until the address is verified; sign-up already sent the {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}}.
           onSuccess: () => {
-            toast.success("Check your inbox to verify your email, then sign in.");
-            onSwitchToSignIn();
+            window.location.assign(\`/verify-email?email=\${encodeURIComponent(value.email)}\`);
           },
 {{else}}
           onSuccess: async () => {
@@ -19630,9 +23163,6 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
         {
           email: value.email,
           password: value.password,
-{{#if (includes addons "auth-emails")}}
-          callbackURL: \`\${window.location.origin}/dashboard\`,
-{{/if}}
         },
         {
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
@@ -19650,7 +23180,24 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
             });
             toast.success("Sign in successful");
           },
+{{#if (verifiesEmail addons)}}
+          onError: async (error) => {
+            // Only returned after a correct password, so it reveals nothing about other accounts.
+            if (error.error.code === "EMAIL_NOT_VERIFIED") {
+{{#if (verifiesEmailByCode addons)}}
+              // Sign-in already emailed a fresh verification code.
+{{else}}
+              await authClient.sendVerificationEmail({
+                email: value.email,
+                callbackURL: \`\${window.location.origin}/verify-email\`,
+              });
+{{/if}}
+              window.location.assign(\`/verify-email?email=\${encodeURIComponent(value.email)}\`);
+              return;
+            }
+{{else}}
           onError: (error) => {
+{{/if}}
             toast.error(error.error.message || error.error.statusText);
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
             setCaptchaToken(null);
@@ -19758,7 +23305,7 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
           )}
         </form.Subscribe>
       </form>
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
       <div className="mt-2 text-right">
         <a href="/forgot-password" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
           Forgot password?
@@ -19783,7 +23330,7 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
 `],
   ["auth/better-auth/web/react/tanstack-router/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
 import { useForm } from "@tanstack/react-form";
-{{#unless (includes addons "auth-emails")}}
+{{#unless (verifiesEmail addons)}}
 import { useNavigate } from "@tanstack/react-router";
 {{/unless}}
 import { toast } from "sonner";
@@ -19805,7 +23352,7 @@ import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
 
 export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () => void }) {
-{{#unless (includes addons "auth-emails")}}
+{{#unless (verifiesEmail addons)}}
   const navigate = useNavigate({
     from: "/",
   });
@@ -19829,17 +23376,18 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
           password: value.password,
           name: value.name,
 {{#if (includes addons "auth-emails")}}
-          callbackURL: \`\${window.location.origin}/dashboard\`,
+          // The emailed verification link signs the user in and returns to /verify-email.
+          callbackURL: \`\${window.location.origin}/verify-email\`,
 {{/if}}
         },
         {
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
           headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
+          // No session exists until the address is verified; sign-up already sent the {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}}.
           onSuccess: () => {
-            toast.success("Check your inbox to verify your email, then sign in.");
-            onSwitchToSignIn();
+            window.location.assign(\`/verify-email?email=\${encodeURIComponent(value.email)}\`);
           },
 {{else}}
           onSuccess: () => {
@@ -20302,9 +23850,6 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
         {
           email: value.email,
           password: value.password,
-{{#if (includes addons "auth-emails")}}
-          callbackURL: \`\${window.location.origin}/dashboard\`,
-{{/if}}
         },
         {
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
@@ -20322,7 +23867,24 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
             });
             toast.success("Sign in successful");
           },
+{{#if (verifiesEmail addons)}}
+          onError: async (error) => {
+            // Only returned after a correct password, so it reveals nothing about other accounts.
+            if (error.error.code === "EMAIL_NOT_VERIFIED") {
+{{#if (verifiesEmailByCode addons)}}
+              // Sign-in already emailed a fresh verification code.
+{{else}}
+              await authClient.sendVerificationEmail({
+                email: value.email,
+                callbackURL: \`\${window.location.origin}/verify-email\`,
+              });
+{{/if}}
+              window.location.assign(\`/verify-email?email=\${encodeURIComponent(value.email)}\`);
+              return;
+            }
+{{else}}
           onError: (error) => {
+{{/if}}
             toast.error(error.error.message || error.error.statusText);
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
             setCaptchaToken(null);
@@ -20430,7 +23992,7 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
           )}
         </form.Subscribe>
       </form>
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
       <div className="mt-2 text-right">
         <a href="/forgot-password" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
           Forgot password?
@@ -20455,7 +24017,7 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
 `],
   ["auth/better-auth/web/react/tanstack-start/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
 import { useForm } from "@tanstack/react-form";
-{{#unless (includes addons "auth-emails")}}
+{{#unless (verifiesEmail addons)}}
 import { useNavigate } from "@tanstack/react-router";
 {{/unless}}
 import { toast } from "sonner";
@@ -20477,7 +24039,7 @@ import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
 
 export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () => void }) {
-{{#unless (includes addons "auth-emails")}}
+{{#unless (verifiesEmail addons)}}
   const navigate = useNavigate({
     from: "/",
   });
@@ -20501,17 +24063,18 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
           password: value.password,
           name: value.name,
 {{#if (includes addons "auth-emails")}}
-          callbackURL: \`\${window.location.origin}/dashboard\`,
+          // The emailed verification link signs the user in and returns to /verify-email.
+          callbackURL: \`\${window.location.origin}/verify-email\`,
 {{/if}}
         },
         {
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
           headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
+          // No session exists until the address is verified; sign-up already sent the {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}}.
           onSuccess: () => {
-            toast.success("Check your inbox to verify your email, then sign in.");
-            onSwitchToSignIn();
+            window.location.assign(\`/verify-email?email=\${encodeURIComponent(value.email)}\`);
           },
 {{else}}
           onSuccess: () => {
@@ -53337,4 +56900,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 950;
+export const TEMPLATE_COUNT = 970;

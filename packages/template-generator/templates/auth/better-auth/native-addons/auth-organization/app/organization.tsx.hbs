@@ -1,0 +1,445 @@
+import { router } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+
+import { messageOf } from "@/components/auth/helpers";
+import { Action, Body, Field, Item, Muted, Notice, Row, Screen, Section } from "@/components/auth/ui";
+import { authClient } from "@/lib/auth-client";
+
+const ROLES = ["member", "admin", "owner"] as const;
+type Role = (typeof ROLES)[number];
+
+type Status = { error: string | null; info: string | null };
+type Result = { error: { message?: string; code?: string } | null };
+
+function slugify(name: string): string {
+  const base = name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+  return `${base || "org"}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function hasRole(role: string, ...allowed: Role[]): boolean {
+  return role.split(",").some((value) => allowed.includes(value.trim() as Role));
+}
+
+/** Runs an auth call and keeps its outcome for a <Notice>. */
+function useAction() {
+  const [pending, setPending] = useState(false);
+  const [status, setStatus] = useState<Status>({ error: null, info: null });
+  const run = async (promise: Promise<Result>, success: string) => {
+    setPending(true);
+    setStatus({ error: null, info: null });
+    const { error } = await promise;
+    setPending(false);
+    setStatus({ error: messageOf(error), info: error ? null : success });
+    return !error;
+  };
+  return { pending, status, run };
+}
+
+function StatusNotice({ status }: { status: Status }) {
+  return (
+    <>
+      <Notice message={status.error} />
+      <Notice tone="success" message={status.info} />
+    </>
+  );
+}
+
+function RolePicker({
+  value,
+  onChange,
+  allowOwner,
+  disabled,
+}: {
+  value: string;
+  onChange: (role: Role) => void;
+  allowOwner: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <Row>
+      {ROLES.map((role) => (
+        <Action
+          key={role}
+          label={role}
+          variant={hasRole(value, role) ? "primary" : "outline"}
+          disabled={disabled || hasRole(value, role) || (role === "owner" && !allowOwner)}
+          onPress={() => onChange(role)}
+        />
+      ))}
+    </Row>
+  );
+}
+
+function CreateOrganization({ onCreated }: { onCreated: () => void }) {
+  const [name, setName] = useState("");
+  const { pending, status, run } = useAction();
+
+  const submit = async () => {
+    const ok = await run(
+      authClient.organization.create({ name: name.trim(), slug: slugify(name) }),
+      "Organization created",
+    );
+    if (ok) {
+      setName("");
+      onCreated();
+    }
+  };
+
+  return (
+    <Section title="Create an organization">
+      <StatusNotice status={status} />
+      <Field label="Name" value={name} onChangeText={setName} placeholder="Acme Inc." autoCapitalize="words" />
+      <Action label="Create" onPress={submit} loading={pending} disabled={name.trim().length < 2} />
+    </Section>
+  );
+}
+
+type UserInvitation = { id: string; role: string; organizationName?: string; expiresAt: Date | string };
+
+/** Invitations sent to the signed-in user's (verified) email. */
+function MyInvitations({ onAccepted }: { onAccepted: () => void }) {
+  const [invitations, setInvitations] = useState<UserInvitation[]>([]);
+  const { pending, status, run } = useAction();
+
+  const reload = useCallback(async () => {
+    // disableSignal: an /organization/* call would otherwise refetch the active organization,
+    // which re-renders this screen and lists the invitations again, forever.
+    const { data } = await authClient.organization.listUserInvitations({
+      fetchOptions: { disableSignal: true },
+    });
+    const now = Date.now();
+    setInvitations(
+      ((data ?? []) as UserInvitation[]).filter(
+        (invitation) => new Date(invitation.expiresAt).getTime() > now,
+      ),
+    );
+  }, []);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  if (invitations.length === 0 && !status.error && !status.info) return null;
+
+  return (
+    <Section title="Invitations">
+      <StatusNotice status={status} />
+      {invitations.map((invitation) => (
+        <Item
+          key={invitation.id}
+          title={invitation.organizationName ?? "An organization"}
+          detail={`Join as ${invitation.role}`}
+        >
+          <Action
+            label="Accept"
+            disabled={pending}
+            onPress={async () => {
+              const ok = await run(
+                authClient.organization.acceptInvitation({ invitationId: invitation.id }),
+                "Invitation accepted",
+              );
+              if (ok) {
+                await reload();
+                onAccepted();
+              }
+            }}
+          />
+          <Action
+            label="Decline"
+            variant="outline"
+            disabled={pending}
+            onPress={async () => {
+              const ok = await run(
+                authClient.organization.rejectInvitation({ invitationId: invitation.id }),
+                "Invitation declined",
+              );
+              if (ok) await reload();
+            }}
+          />
+        </Item>
+      ))}
+    </Section>
+  );
+}
+
+function SwitchOrganization({ activeId, onSwitched }: { activeId?: string; onSwitched: () => void }) {
+  const { data: organizations } = authClient.useListOrganizations();
+  const { pending, status, run } = useAction();
+
+  if (!organizations || organizations.length === 0) return null;
+
+  return (
+    <Section title="Your organizations">
+      <StatusNotice status={status} />
+      {organizations.map((organization) => (
+        <Item key={organization.id} title={organization.name}>
+          {organization.id === activeId ? (
+            <Muted>Active</Muted>
+          ) : (
+            <Action
+              label="Switch"
+              variant="outline"
+              disabled={pending}
+              onPress={async () => {
+                const ok = await run(
+                  authClient.organization.setActive({ organizationId: organization.id }),
+                  `Switched to ${organization.name}`,
+                );
+                if (ok) onSwitched();
+              }}
+            />
+          )}
+        </Item>
+      ))}
+    </Section>
+  );
+}
+
+function InviteMember({ organizationId, isOwner, onInvited }: { organizationId: string; isOwner: boolean; onInvited: () => void }) {
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<Role>("member");
+  const { pending, status, run } = useAction();
+
+  const submit = async () => {
+    const ok = await run(
+      authClient.organization.inviteMember({ email: email.trim(), role, organizationId }),
+      `Invitation sent to ${email.trim()}`,
+    );
+    if (ok) {
+      setEmail("");
+      onInvited();
+    }
+  };
+
+  return (
+    <>
+      <StatusNotice status={status} />
+      <Field
+        label="Invite by email"
+        value={email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+        autoComplete="email"
+        placeholder="teammate@example.com"
+      />
+      <RolePicker value={role} onChange={setRole} allowOwner={isOwner} />
+      <Action label="Send invite" onPress={submit} loading={pending} disabled={!email.trim()} />
+    </>
+  );
+}
+
+/** Owners delete the organization with its members and invitations{{#if (hasOrgBilling addons payments)}}; an active plan must be canceled first{{/if}}. */
+function DeleteOrganization({
+  organizationId,
+  name,
+  onDeleted,
+}: {
+  organizationId: string;
+  name: string;
+  onDeleted: () => void;
+}) {
+  const [confirmation, setConfirmation] = useState("");
+  const { pending, status, run } = useAction();
+
+  return (
+    <Section
+      title="Delete organization"
+      tone="danger"
+      description={`This removes ${name} with its members and invitations.{{#if (hasOrgBilling addons payments)}} Cancel its plan first.{{/if}}`}
+    >
+      <StatusNotice status={status} />
+      <Field label="Type the organization name to confirm" value={confirmation} onChangeText={setConfirmation} />
+      <Action
+        label="Delete"
+        variant="danger"
+        loading={pending}
+        disabled={confirmation !== name}
+        onPress={async () => {
+          const ok = await run(authClient.organization.delete({ organizationId }), `${name} was deleted`);
+          if (ok) onDeleted();
+        }}
+      />
+    </Section>
+  );
+}
+
+/** Organization home: invitations, switch, create, members{{#if (hasOrgBilling addons payments)}} (billing lives on the web app){{/if}}. */
+export default function OrganizationScreen() {
+  const { data: session, isPending: sessionPending } = authClient.useSession();
+  const { refetch: refetchOrganizations } = authClient.useListOrganizations();
+  const { data: active, isPending: activePending, refetch } = authClient.useActiveOrganization();
+  const [showCreate, setShowCreate] = useState(false);
+  const members = useAction();
+  // Organization calls refetch the active organization; show "Loading..." for the first load
+  // only, so a refetch does not unmount the forms and their input.
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (!sessionPending && !activePending) setLoaded(true);
+  }, [sessionPending, activePending]);
+
+  if (!loaded) {
+    return (
+      <Screen title="Organization">
+        <Muted>Loading...</Muted>
+      </Screen>
+    );
+  }
+
+  if (!session) {
+    return (
+      <Screen title="Organization">
+        <Section description="Sign in to manage your organizations.">
+          <Action label="Sign in" onPress={() => router.replace("/")} />
+        </Section>
+      </Screen>
+    );
+  }
+
+  const refresh = () => {
+    refetch();
+    refetchOrganizations();
+  };
+
+  // Listing invitations needs a verified email.
+  const invitations = session.user.emailVerified ? <MyInvitations onAccepted={refresh} /> : null;
+
+  if (!active) {
+    return (
+      <Screen title="Organizations">
+        {invitations}
+        <SwitchOrganization onSwitched={refresh} />
+        <Muted>Create an organization to invite your team{{#if (hasOrgBilling addons payments)}} and share a plan{{/if}}.</Muted>
+        <CreateOrganization onCreated={refresh} />
+      </Screen>
+    );
+  }
+
+  const currentMember = active.members.find((member) => member.userId === session.user.id);
+  const canManage = currentMember ? hasRole(currentMember.role, "owner", "admin") : false;
+  const isOwner = currentMember ? hasRole(currentMember.role, "owner") : false;
+  // An organization must keep an owner: the last one deletes it instead of leaving.
+  const canLeave =
+    !isOwner ||
+    active.members.some((member) => member.userId !== session.user.id && hasRole(member.role, "owner"));
+  const pendingInvitations = active.invitations.filter((invitation) => invitation.status === "pending");
+
+  return (
+    <Screen title={active.name}>
+      {invitations}
+      <SwitchOrganization activeId={active.id} onSwitched={refresh} />
+      {showCreate ? (
+        <CreateOrganization
+          onCreated={() => {
+            setShowCreate(false);
+            refresh();
+          }}
+        />
+      ) : (
+        <Action label="New organization" variant="outline" onPress={() => setShowCreate(true)} />
+      )}
+{{#if (hasOrgBilling addons payments)}}
+      <Muted>Manage this organization's plan from the web app.</Muted>
+{{/if}}
+
+      <Section title="Members">
+        <StatusNotice status={members.status} />
+        {active.members.map((member) => {
+          const locked = hasRole(member.role, "owner") && !isOwner;
+          return (
+            <Item key={member.id} title={member.user.name} detail={`${member.user.email} · ${member.role}`}>
+              {canManage && member.userId !== session.user.id ? (
+                <Action
+                  label="Remove"
+                  variant="outline"
+                  disabled={members.pending || locked}
+                  onPress={async () => {
+                    const ok = await members.run(
+                      authClient.organization.removeMember({
+                        memberIdOrEmail: member.id,
+                        organizationId: active.id,
+                      }),
+                      "Member removed",
+                    );
+                    if (ok) refetch();
+                  }}
+                />
+              ) : null}
+            </Item>
+          );
+        })}
+        {canManage
+          ? active.members
+              .filter((member) => member.userId !== session.user.id)
+              .map((member) => (
+                <Row key={`role-${member.id}`}>
+                  <Body>{member.user.name}:</Body>
+                  <RolePicker
+                    value={member.role}
+                    allowOwner={isOwner}
+                    disabled={members.pending || (hasRole(member.role, "owner") && !isOwner)}
+                    onChange={async (role) => {
+                      const ok = await members.run(
+                        authClient.organization.updateMemberRole({
+                          memberId: member.id,
+                          role,
+                          organizationId: active.id,
+                        }),
+                        "Role updated",
+                      );
+                      if (ok) refetch();
+                    }}
+                  />
+                </Row>
+              ))
+          : null}
+        {canManage ? (
+          <InviteMember organizationId={active.id} isOwner={isOwner} onInvited={refetch} />
+        ) : null}
+      </Section>
+
+      {canManage && pendingInvitations.length > 0 ? (
+        <Section title="Pending invitations">
+          {pendingInvitations.map((invitation) => (
+            <Item key={invitation.id} title={invitation.email} detail={`as ${invitation.role}`}>
+              <Action
+                label="Cancel"
+                variant="outline"
+                disabled={members.pending}
+                onPress={async () => {
+                  const ok = await members.run(
+                    authClient.organization.cancelInvitation({ invitationId: invitation.id }),
+                    "Invitation canceled",
+                  );
+                  if (ok) refetch();
+                }}
+              />
+            </Item>
+          ))}
+        </Section>
+      ) : null}
+
+      {canLeave ? (
+        <Action
+          label="Leave organization"
+          variant="danger"
+          disabled={members.pending}
+          onPress={async () => {
+            const ok = await members.run(
+              authClient.organization.leave({ organizationId: active.id }),
+              `You left ${active.name}`,
+            );
+            if (ok) refresh();
+          }}
+        />
+      ) : null}
+      {isOwner ? (
+        <DeleteOrganization organizationId={active.id} name={active.name} onDeleted={refresh} />
+      ) : null}
+    </Screen>
+  );
+}

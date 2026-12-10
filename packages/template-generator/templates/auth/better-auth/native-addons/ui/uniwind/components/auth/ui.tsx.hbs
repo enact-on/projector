@@ -1,0 +1,163 @@
+import { Stack } from "expo-router";
+import { Button, Input, Label, Spinner, Surface, TextField, cn } from "heroui-native";
+import type { ReactNode } from "react";
+import { Switch, Text, type TextInputProps, View } from "react-native";
+
+import { Container } from "@/components/container";
+
+// Building blocks shared by the auth screens. Restyle them here to restyle every screen.
+
+/** A scrolling screen with a header title. */
+export function Screen({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <Container>
+      {title ? <Stack.Screen options=\{{ title }} /> : null}
+      <View className="gap-4 p-4">{children}</View>
+    </Container>
+  );
+}
+
+export function Section({
+  title,
+  description,
+  tone,
+  children,
+}: {
+  title?: string;
+  description?: string;
+  tone?: "danger";
+  children?: ReactNode;
+}) {
+  return (
+    <Surface
+      variant="secondary"
+      className={cn("gap-3 rounded-lg p-4", tone === "danger" && "border border-danger")}
+    >
+      {title ? <Text className="text-lg font-semibold text-foreground">{title}</Text> : null}
+      {description ? <Muted>{description}</Muted> : null}
+      {children}
+    </Surface>
+  );
+}
+
+export function Body({ children }: { children: ReactNode }) {
+  return <Text className="text-base text-foreground">{children}</Text>;
+}
+
+export function Muted({ children }: { children: ReactNode }) {
+  return <Text className="text-sm text-muted">{children}</Text>;
+}
+
+/** Monospaced, selectable text for secrets and backup codes. */
+export function Code({ children }: { children: ReactNode }) {
+  return (
+    <Text selectable className="font-mono text-sm text-foreground">
+      {children}
+    </Text>
+  );
+}
+
+export function Field({ label, ...props }: { label: string } & TextInputProps) {
+  return (
+    <TextField>
+      <Label>{label}</Label>
+      <Input autoCapitalize="none" {...props} />
+    </TextField>
+  );
+}
+
+export function Toggle({
+  label,
+  value,
+  onValueChange,
+}: {
+  label: string;
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+}) {
+  return (
+    <View className="flex-row items-center gap-2">
+      <Switch value={value} onValueChange={onValueChange} accessibilityLabel={label} />
+      <Body>{label}</Body>
+    </View>
+  );
+}
+
+const BUTTON_VARIANTS = {
+  primary: "primary",
+  outline: "outline",
+  danger: "danger",
+  link: "ghost",
+} as const;
+
+export function Action({
+  label,
+  onPress,
+  variant = "primary",
+  disabled,
+  loading,
+}: {
+  label: string;
+  onPress: () => void;
+  variant?: keyof typeof BUTTON_VARIANTS;
+  disabled?: boolean;
+  loading?: boolean;
+}) {
+  return (
+    <Button
+      variant={BUTTON_VARIANTS[variant]}
+      size={variant === "link" ? "sm" : "md"}
+      onPress={onPress}
+      isDisabled={disabled || loading}
+    >
+      {loading ? <Spinner size="sm" color="default" /> : <Button.Label>{label}</Button.Label>}
+    </Button>
+  );
+}
+
+/** An inline status line. Renders nothing without a message. */
+export function Notice({
+  tone = "error",
+  message,
+}: {
+  tone?: "error" | "success" | "info";
+  message?: string | null;
+}) {
+  if (!message) return null;
+  const color =
+    tone === "error"
+      ? "border-danger text-danger"
+      : tone === "success"
+        ? "border-success text-success"
+        : "border-border text-foreground";
+  return (
+    <View className={cn("rounded-lg border p-3", color)}>
+      <Text className={cn("text-sm", color)}>{message}</Text>
+    </View>
+  );
+}
+
+export function Row({ children }: { children: ReactNode }) {
+  return <View className="flex-row flex-wrap items-center gap-2">{children}</View>;
+}
+
+/** A list entry: a title, an optional detail line, and actions on the right. */
+export function Item({
+  title,
+  detail,
+  children,
+}: {
+  title: string;
+  detail?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <View className="flex-row items-center gap-2 border-b border-border py-2">
+      <View className="flex-1">
+        <Body>{title}</Body>
+        {detail ? <Muted>{detail}</Muted> : null}
+      </View>
+      {children}
+    </View>
+  );
+}

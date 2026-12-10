@@ -1,0 +1,238 @@
+import { Stack } from "expo-router";
+import type { ReactNode } from "react";
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  type TextInputProps,
+  TouchableOpacity,
+  View,
+} from "react-native";
+
+import { Container } from "@/components/container";
+import { NAV_THEME } from "@/lib/constants";
+import { useColorScheme } from "@/lib/use-color-scheme";
+
+// Building blocks shared by the auth screens. Restyle them here to restyle every screen.
+
+const DANGER = "hsl(0 72% 51%)";
+const SUCCESS = "hsl(142 71% 35%)";
+
+function useTheme() {
+  const { colorScheme } = useColorScheme();
+  const theme = colorScheme === "dark" ? NAV_THEME.dark : NAV_THEME.light;
+  return { ...theme, muted: colorScheme === "dark" ? "hsl(215 20% 65%)" : "hsl(215 16% 47%)" };
+}
+
+/** A scrolling screen with a header title. */
+export function Screen({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <Container>
+      {title ? <Stack.Screen options=\{{ title }} /> : null}
+      <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+        {children}
+      </ScrollView>
+    </Container>
+  );
+}
+
+export function Section({
+  title,
+  description,
+  tone,
+  children,
+}: {
+  title?: string;
+  description?: string;
+  tone?: "danger";
+  children?: ReactNode;
+}) {
+  const theme = useTheme();
+  return (
+    <View
+      style={[
+        styles.section,
+        { backgroundColor: theme.card, borderColor: tone === "danger" ? DANGER : theme.border },
+      ]}
+    >
+      {title ? <Text style={[styles.title, { color: theme.text }]}>{title}</Text> : null}
+      {description ? <Muted>{description}</Muted> : null}
+      {children}
+    </View>
+  );
+}
+
+export function Body({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  return <Text style={[styles.body, { color: theme.text }]}>{children}</Text>;
+}
+
+export function Muted({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  return <Text style={[styles.muted, { color: theme.muted }]}>{children}</Text>;
+}
+
+/** Monospaced, selectable text for secrets and backup codes. */
+export function Code({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <Text selectable style={[styles.code, { color: theme.text }]}>
+      {children}
+    </Text>
+  );
+}
+
+export function Field({ label, ...props }: { label: string } & TextInputProps) {
+  const theme = useTheme();
+  return (
+    <View style={styles.field}>
+      <Text style={[styles.label, { color: theme.text }]}>{label}</Text>
+      <TextInput
+        autoCapitalize="none"
+        placeholderTextColor={theme.muted}
+        {...props}
+        style={[
+          styles.input,
+          { color: theme.text, borderColor: theme.border, backgroundColor: theme.background },
+        ]}
+      />
+    </View>
+  );
+}
+
+export function Toggle({
+  label,
+  value,
+  onValueChange,
+}: {
+  label: string;
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+}) {
+  return (
+    <View style={styles.row}>
+      <Switch value={value} onValueChange={onValueChange} accessibilityLabel={label} />
+      <Body>{label}</Body>
+    </View>
+  );
+}
+
+export function Action({
+  label,
+  onPress,
+  variant = "primary",
+  disabled,
+  loading,
+}: {
+  label: string;
+  onPress: () => void;
+  variant?: "primary" | "outline" | "danger" | "link";
+  disabled?: boolean;
+  loading?: boolean;
+}) {
+  const theme = useTheme();
+  const inactive = disabled || loading;
+  const color =
+    variant === "primary" || variant === "danger"
+      ? "#ffffff"
+      : variant === "link"
+        ? theme.primary
+        : theme.text;
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      onPress={onPress}
+      disabled={inactive}
+      style={[
+        variant === "link" ? styles.link : styles.button,
+        variant === "primary" && { backgroundColor: theme.primary },
+        variant === "danger" && { backgroundColor: DANGER },
+        variant === "outline" && { borderWidth: 1, borderColor: theme.border },
+        { opacity: inactive ? 0.5 : 1 },
+      ]}
+    >
+      {loading ? (
+        <ActivityIndicator size="small" color={color} />
+      ) : (
+        <Text style={[styles.buttonText, { color }]}>{label}</Text>
+      )}
+    </TouchableOpacity>
+  );
+}
+
+/** An inline status line. Renders nothing without a message. */
+export function Notice({
+  tone = "error",
+  message,
+}: {
+  tone?: "error" | "success" | "info";
+  message?: string | null;
+}) {
+  const theme = useTheme();
+  if (!message) return null;
+  const color = tone === "error" ? DANGER : tone === "success" ? SUCCESS : theme.text;
+  return (
+    <View style={[styles.notice, { borderColor: color }]}>
+      <Text style={[styles.body, { color }]}>{message}</Text>
+    </View>
+  );
+}
+
+export function Row({ children }: { children: ReactNode }) {
+  return <View style={styles.row}>{children}</View>;
+}
+
+/** A list entry: a title, an optional detail line, and actions on the right. */
+export function Item({
+  title,
+  detail,
+  children,
+}: {
+  title: string;
+  detail?: string;
+  children?: ReactNode;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.item, { borderColor: theme.border }]}>
+      <View style=\{{ flex: 1 }}>
+        <Body>{title}</Body>
+        {detail ? <Muted>{detail}</Muted> : null}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { padding: 16, gap: 16 },
+  section: { padding: 16, borderRadius: 8, borderWidth: 1, gap: 12 },
+  title: { fontSize: 18, fontWeight: "600" },
+  body: { fontSize: 15 },
+  muted: { fontSize: 14 },
+  code: { fontFamily: "monospace", fontSize: 14 },
+  field: { gap: 6 },
+  label: { fontSize: 14, fontWeight: "500" },
+  input: { padding: 12, borderRadius: 6, borderWidth: 1, fontSize: 16 },
+  button: {
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  link: { paddingVertical: 6, alignItems: "center" },
+  buttonText: { fontSize: 16, fontWeight: "500" },
+  notice: { padding: 12, borderRadius: 6, borderWidth: 1 },
+  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  item: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+});

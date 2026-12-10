@@ -1,6 +1,6 @@
 import { authClient } from "@/lib/auth-client";
 import { useForm } from "@tanstack/react-form";
-{{#unless (includes addons "auth-emails")}}
+{{#unless (verifiesEmail addons)}}
 import { useNavigate } from "react-router";
 {{/unless}}
 import { toast } from "sonner";
@@ -26,10 +26,10 @@ export default function SignUpForm({
 }: {
   onSwitchToSignIn: () => void;
 }) {
-{{#unless (includes addons "auth-emails")}}
+{{#unless (verifiesEmail addons)}}
   const navigate = useNavigate();
 {{/unless}}
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
   const { isPending } = authClient.useSession();
 {{else}}
   const { isPending, refetch } = authClient.useSession();
@@ -52,17 +52,18 @@ export default function SignUpForm({
           password: value.password,
           name: value.name,
 {{#if (includes addons "auth-emails")}}
-          callbackURL: `${window.location.origin}/dashboard`,
+          // The emailed verification link signs the user in and returns to /verify-email.
+          callbackURL: `${window.location.origin}/verify-email`,
 {{/if}}
         },
         {
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
           headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
+          // No session exists until the address is verified; sign-up already sent the {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}}.
           onSuccess: () => {
-            toast.success("Check your inbox to verify your email, then sign in.");
-            onSwitchToSignIn();
+            window.location.assign(`/verify-email?email=${encodeURIComponent(value.email)}`);
           },
 {{else}}
           onSuccess: async () => {

@@ -10,6 +10,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { Card, Chip, useThemeColor } from "heroui-native";
 import { SignIn } from "@/components/sign-in";
 import { SignUp } from "@/components/sign-up";
+{{#if (hasAuthPlugin addons)}}
+import { AccountLinks } from "@/components/auth/account-links";
+{{/if}}
 {{#if (eq api "orpc")}}
 import { useQuery } from "@tanstack/react-query";
 import { queryClient, orpc } from "@/utils/orpc";
@@ -109,6 +112,11 @@ return (
       >
       <Text className="text-foreground font-medium">Sign Out</Text>
     </Pressable>
+    {{#if (hasAuthPlugin addons)}}
+    <View className="mt-4">
+      <AccountLinks />
+    </View>
+    {{/if}}
     {{#if (eq payments "polar")}}
     <View className="mt-4 gap-3">
       <Pressable

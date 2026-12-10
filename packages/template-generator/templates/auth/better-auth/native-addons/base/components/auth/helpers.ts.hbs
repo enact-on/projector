@@ -1,0 +1,29 @@
+{{#if (eq api "orpc")}}
+import { queryClient } from "@/utils/orpc";
+{{/if}}
+{{#if (eq api "trpc")}}
+import { queryClient } from "@/utils/trpc";
+{{/if}}
+
+type AuthError = { code?: string; message?: string } | null | undefined;
+
+/** A readable message for a Better Auth error, or null when there is none. */
+export function messageOf(error: AuthError, fallback = "Something went wrong"): string | null {
+  if (!error) return null;
+  if (error.code === "SESSION_NOT_FRESH") {
+    return "For your security, sign out and back in, then try again.";
+  }
+  return error.message || fallback;
+}
+
+/** Call once a session exists, so data fetched while signed out is fetched again. */
+export function afterSignIn(): void {
+{{#if (or (eq api "orpc") (eq api "trpc"))}}
+  void queryClient.refetchQueries();
+{{/if}}
+}
+
+/** Keeps the digits of a typed or pasted one-time code. */
+export function digits(value: string, length = 6): string {
+  return value.replace(/\D/g, "").slice(0, length);
+}

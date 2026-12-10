@@ -1,0 +1,80 @@
+{{#if (verifiesEmail addons)}}
+import { router } from "expo-router";
+{{/if}}
+import { useState } from "react";
+
+import { afterSignIn, messageOf } from "@/components/auth/helpers";
+import { Action, Field, Notice, Section } from "@/components/auth/ui";
+import { authClient } from "@/lib/auth-client";
+
+function SignUp() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
+    if (password.length < 8) {
+      setError("Use at least 8 characters for your password");
+      return;
+    }
+    setPending(true);
+    setError(null);
+    const { data, error } = await authClient.signUp.email({
+      name: name.trim(),
+      email: email.trim(),
+      password,
+    });
+    setPending(false);
+    if (error) {
+      setError(messageOf(error, "Failed to sign up"));
+      return;
+    }
+    setPassword("");
+{{#if (verifiesEmail addons)}}
+    // New accounts verify their email before they can sign in.
+    if (!data?.token) {
+      router.push({ pathname: "/verify-email", params: { email: email.trim() } });
+      return;
+    }
+{{else}}
+    void data;
+{{/if}}
+    afterSignIn();
+  };
+
+  return (
+    <Section title="Create Account">
+      <Notice message={error} />
+      <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" autoComplete="name" />
+      <Field
+        label="Email"
+        value={email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+        autoComplete="email"
+        textContentType="emailAddress"
+        placeholder="email@example.com"
+      />
+      <Field
+        label="Password"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry
+        autoComplete="new-password"
+        textContentType="newPassword"
+        placeholder="At least 8 characters"
+        onSubmitEditing={submit}
+      />
+      <Action
+        label="Sign Up"
+        onPress={submit}
+        loading={pending}
+        disabled={!name.trim() || !email.trim() || !password}
+      />
+    </Section>
+  );
+}
+
+export { SignUp };

@@ -1,0 +1,457 @@
+{{#if (and (verifiesEmail addons) (not (verifiesEmailByCode addons)))}}
+import * as Linking from "expo-linking";
+{{/if}}
+import { router } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+
+import { {{#if (verifiesEmailByCode addons)}}digits, {{/if}}messageOf } from "@/components/auth/helpers";
+{{#if (includes addons "auth-two-factor")}}
+import { TwoFactorSettings } from "@/components/auth/two-factor-settings";
+{{/if}}
+import { Action, {{#if (includes addons "auth-social")}}Item, {{/if}}Field, Muted, Notice, Screen, Section } from "@/components/auth/ui";
+import { authClient } from "@/lib/auth-client";
+
+type Status = { error: string | null; info: string | null };
+type Result = { error: { message?: string; code?: string } | null };
+
+/** Runs an auth call and keeps its outcome for a <Notice>. */
+function useAction() {
+  const [pending, setPending] = useState(false);
+  const [status, setStatus] = useState<Status>({ error: null, info: null });
+  const run = async (promise: Promise<Result>, success: string) => {
+    setPending(true);
+    setStatus({ error: null, info: null });
+    const { error } = await promise;
+    setPending(false);
+    setStatus({ error: messageOf(error), info: error ? null : success });
+    return !error;
+  };
+  return { pending, status, run };
+}
+
+function StatusNotice({ status }: { status: Status }) {
+  return (
+    <>
+      <Notice message={status.error} />
+      <Notice tone="success" message={status.info} />
+    </>
+  );
+}
+
+type LinkedAccount = { id: string; providerId: string };
+
+/** The sign-in methods linked to the account: `credential` (a password) and social providers. */
+function useLinkedAccounts() {
+  const [accounts, setAccounts] = useState<LinkedAccount[] | null>(null);
+  const reload = useCallback(async () => {
+    const { data } = await authClient.listAccounts();
+    setAccounts(data?.map(({ id, providerId }) => ({ id, providerId })) ?? []);
+  }, []);
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+  return { accounts, reload };
+}
+
+function ProfileSection({ name: initialName }: { name: string }) {
+  const [name, setName] = useState(initialName);
+  const { pending, status, run } = useAction();
+
+  useEffect(() => setName(initialName), [initialName]);
+
+  return (
+    <Section title="Profile">
+      <StatusNotice status={status} />
+      <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" />
+      <Action
+        label="Save"
+        onPress={() => run(authClient.updateUser({ name: name.trim() }), "Profile updated")}
+        loading={pending}
+        disabled={name.trim().length < 2}
+      />
+    </Section>
+  );
+}
+{{#if (verifiesEmail addons)}}
+
+{{#if (verifiesEmailByCode addons)}}
+/** Changes the email with a code from the current address, then one from the new address. */
+function EmailSection({ email, onChanged }: { email: string; onChanged: () => void }) {
+  const [step, setStep] = useState<"start" | "current" | "new">("start");
+  const [newEmail, setNewEmail] = useState("");
+  const [code, setCode] = useState("");
+  const { pending, status, run } = useAction();
+
+  const sendCurrentCode = async () => {
+    const ok = await run(
+      authClient.emailOtp.sendVerificationOtp({ email, type: "email-verification" }),
+      `We emailed a code to ${email}`,
+    );
+    if (ok) setStep("current");
+  };
+
+  const sendNewCode = async () => {
+    const ok = await run(
+      authClient.emailOtp.requestEmailChange({ newEmail: newEmail.trim(), otp: code }),
+      `If ${newEmail.trim()} is free, we emailed it a code`,
+    );
+    if (ok) {
+      setCode("");
+      setStep("new");
+    }
+  };
+
+  const confirm = async () => {
+    const ok = await run(
+      authClient.emailOtp.changeEmail({ newEmail: newEmail.trim(), otp: code }),
+      "Email changed",
+    );
+    if (ok) {
+      setStep("start");
+      setNewEmail("");
+      setCode("");
+      onChanged();
+    }
+  };
+
+  return (
+    <Section title="Email" description={`Signed in as ${email}.`}>
+      <StatusNotice status={status} />
+      {step === "start" ? (
+        <Action label="Change email" variant="outline" onPress={sendCurrentCode} loading={pending} />
+      ) : (
+        <>
+          {step === "current" ? (
+            <Field
+              label="New email"
+              value={newEmail}
+              onChangeText={setNewEmail}
+              keyboardType="email-address"
+              autoComplete="email"
+            />
+          ) : null}
+          <Field
+            label={step === "current" ? `Code sent to ${email}` : `Code sent to ${newEmail.trim()}`}
+            value={code}
+            onChangeText={(value) => setCode(digits(value))}
+            keyboardType="number-pad"
+            autoComplete="one-time-code"
+            textContentType="oneTimeCode"
+          />
+          <Action
+            label={step === "current" ? "Continue" : "Change email"}
+            onPress={step === "current" ? sendNewCode : confirm}
+            loading={pending}
+            disabled={code.length !== 6 || (step === "current" && !newEmail.trim())}
+          />
+          <Action
+            label="Cancel"
+            variant="link"
+            onPress={() => {
+              setStep("start");
+              setCode("");
+            }}
+          />
+        </>
+      )}
+    </Section>
+  );
+}
+{{else}}
+/** Changes the email: the current address approves by link, then the new address verifies. */
+function EmailSection({ email }: { email: string; onChanged: () => void }) {
+  const [newEmail, setNewEmail] = useState("");
+  const { pending, status, run } = useAction();
+
+  const submit = async () => {
+    // No callbackURL: the emailed links finish in the browser rather than handing this app a
+    // session through a deep link.
+    const ok = await run(
+      authClient.changeEmail({ newEmail: newEmail.trim() }),
+      `Check ${email} to approve the change`,
+    );
+    if (ok) setNewEmail("");
+  };
+
+  return (
+    <Section
+      title="Email"
+      description={`Signed in as ${email}. We ask ${email} to approve a change, then verify the new address.`}
+    >
+      <StatusNotice status={status} />
+      <Field
+        label="New email"
+        value={newEmail}
+        onChangeText={setNewEmail}
+        keyboardType="email-address"
+        autoComplete="email"
+      />
+      <Action label="Change email" onPress={submit} loading={pending} disabled={!newEmail.trim()} />
+    </Section>
+  );
+}
+{{/if}}
+{{/if}}
+
+function PasswordSection({ hasPassword{{#if (verifiesEmail addons)}}, email{{/if}} }: { hasPassword: boolean{{#if (verifiesEmail addons)}}; email: string{{/if}} }) {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const { pending, status, run } = useAction();
+
+  if (!hasPassword) {
+    return (
+{{#if (verifiesEmail addons)}}
+      <Section
+        title="Password"
+        description="You sign in without a password. Set one to also sign in with your email and password."
+      >
+        <StatusNotice status={status} />
+{{#if (verifiesEmailByCode addons)}}
+        <Action
+          label="Set a password with an emailed code"
+          variant="outline"
+          onPress={() => router.push({ pathname: "/forgot-password", params: { email } })}
+        />
+{{else}}
+        <Action
+          label="Email me a link to set a password"
+          variant="outline"
+          loading={pending}
+          onPress={() =>
+            run(
+              authClient.requestPasswordReset({
+                email,
+                redirectTo: Linking.createURL("/reset-password"),
+              }),
+              `We emailed ${email} a link to set your password`,
+            )
+          }
+        />
+{{/if}}
+      </Section>
+{{else}}
+      <Section title="Password" description="You sign in without a password." />
+{{/if}}
+    );
+  }
+
+  const save = async () => {
+    const ok = await run(
+      authClient.changePassword({ currentPassword, newPassword, revokeOtherSessions: true }),
+      "Password changed. Other devices were signed out.",
+    );
+    if (ok) {
+      setCurrentPassword("");
+      setNewPassword("");
+    }
+  };
+
+  return (
+    <Section title="Password">
+      <StatusNotice status={status} />
+      <Field
+        label="Current password"
+        value={currentPassword}
+        onChangeText={setCurrentPassword}
+        secureTextEntry
+        autoComplete="current-password"
+        textContentType="password"
+      />
+      <Field
+        label="New password"
+        value={newPassword}
+        onChangeText={setNewPassword}
+        secureTextEntry
+        autoComplete="new-password"
+        textContentType="newPassword"
+      />
+      <Action
+        label="Change password"
+        onPress={save}
+        loading={pending}
+        disabled={!currentPassword || newPassword.length < 8}
+      />
+    </Section>
+  );
+}
+{{#if (includes addons "auth-social")}}
+
+const SOCIAL_PROVIDERS = [
+  { id: "google", label: "Google" },
+  { id: "github", label: "GitHub" },
+] as const;
+
+/** Connects and disconnects Google and GitHub. The last sign-in method cannot be removed. */
+function LinkedAccountsSection({
+  accounts,
+  onChanged,
+}: {
+  accounts: LinkedAccount[];
+  onChanged: () => void;
+}) {
+  const { pending, status, run } = useAction();
+
+  return (
+    <Section title="Connected accounts">
+      <StatusNotice status={status} />
+      {SOCIAL_PROVIDERS.map((provider) => {
+        const linked = accounts.find((account) => account.providerId === provider.id);
+        return (
+          <Item
+            key={provider.id}
+            title={provider.label}
+            detail={linked ? "Connected" : "Not connected"}
+          >
+            {linked ? (
+              <Action
+                label="Disconnect"
+                variant="outline"
+                disabled={pending || accounts.length < 2}
+                onPress={async () => {
+                  const ok = await run(
+                    authClient.unlinkAccount({ accountId: linked.id }),
+                    `${provider.label} disconnected`,
+                  );
+                  if (ok) onChanged();
+                }}
+              />
+            ) : (
+              <Action
+                label="Connect"
+                variant="outline"
+                disabled={pending}
+                onPress={async () => {
+                  // Opens the provider in the browser and resolves once it closes, whether or not
+                  // the user finished, so reload the list instead of announcing success.
+                  const ok = await run(
+                    authClient.linkSocial({ provider: provider.id, callbackURL: "/settings" }),
+                    "",
+                  );
+                  if (ok) onChanged();
+                }}
+              />
+            )}
+          </Item>
+        );
+      })}
+      {accounts.length < 2 ? (
+        <Muted>Add another way to sign in before disconnecting your only one.</Muted>
+      ) : null}
+    </Section>
+  );
+}
+{{/if}}
+
+function SessionsSection() {
+  const { pending, status, run } = useAction();
+  return (
+    <Section
+      title="Sessions"
+      description="Signed in somewhere you do not recognize? End every session except this one."
+    >
+      <StatusNotice status={status} />
+      <Action
+        label="Sign out other devices"
+        variant="outline"
+        loading={pending}
+        onPress={() => run(authClient.revokeOtherSessions(), "Signed out on every other device")}
+      />
+    </Section>
+  );
+}
+
+/** Deletes the account after the password (or, without one, a recent sign-in) confirms it. */
+function DeleteAccountSection({ hasPassword }: { hasPassword: boolean }) {
+  const [confirmation, setConfirmation] = useState("");
+  const [password, setPassword] = useState("");
+  const { pending, status, run } = useAction();
+
+  const remove = async () => {
+    const ok = await run(
+      authClient.deleteUser(hasPassword ? { password } : {}),
+      "Your account was deleted",
+    );
+    if (ok) router.replace("/");
+  };
+
+  return (
+    <Section
+      title="Delete account"
+      tone="danger"
+      description="This permanently deletes your account and signs you out everywhere.{{#if (includes addons "auth-organization")}} Hand over or delete organizations you alone own first.{{/if}}{{#if (eq payments "stripe")}} Cancel any subscription first.{{/if}}"
+    >
+      <StatusNotice status={status} />
+      {hasPassword ? (
+        <Field
+          label="Password"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          autoComplete="current-password"
+          textContentType="password"
+        />
+      ) : null}
+      <Field label="Type DELETE to confirm" value={confirmation} onChangeText={setConfirmation} />
+      <Action
+        label="Delete account"
+        variant="danger"
+        onPress={remove}
+        loading={pending}
+        disabled={confirmation !== "DELETE" || (hasPassword && !password)}
+      />
+    </Section>
+  );
+}
+
+export default function SettingsScreen() {
+  const { data: session, isPending, refetch } = authClient.useSession();
+  const { accounts, reload } = useLinkedAccounts();
+
+  if (isPending || (session && !accounts)) {
+    return (
+      <Screen title="Account settings">
+        <Muted>Loading...</Muted>
+      </Screen>
+    );
+  }
+
+  if (!session) {
+    return (
+      <Screen title="Account settings">
+        <Section description="Sign in to manage your account.">
+          <Action label="Sign in" onPress={() => router.replace("/")} />
+        </Section>
+      </Screen>
+    );
+  }
+
+  const hasPassword = accounts?.some((account) => account.providerId === "credential") ?? false;
+
+  return (
+    <Screen title="Account settings">
+      <ProfileSection name={session.user.name} />
+{{#if (verifiesEmail addons)}}
+      <EmailSection email={session.user.email} onChanged={() => refetch()} />
+{{/if}}
+      <PasswordSection hasPassword={hasPassword}{{#if (verifiesEmail addons)}} email={session.user.email}{{/if}} />
+{{#if (includes addons "auth-two-factor")}}
+      {hasPassword ? (
+        <TwoFactorSettings
+          enabled={Boolean(session.user.twoFactorEnabled)}
+          onChanged={() => refetch()}
+        />
+      ) : (
+        <Section
+          title="Two-factor authentication"
+          description="Two-factor authentication protects password sign-in. Set a password to turn it on."
+        />
+      )}
+{{/if}}
+{{#if (includes addons "auth-social")}}
+      <LinkedAccountsSection accounts={accounts ?? []} onChanged={reload} />
+{{/if}}
+      <SessionsSection />
+      <DeleteAccountSection hasPassword={hasPassword} />
+    </Screen>
+  );
+}
