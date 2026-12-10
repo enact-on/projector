@@ -58,7 +58,7 @@ export function makeTRPCClient() {
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 				url: `${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL)}/trpc`,
 {{else}}
-				url: `${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\/$/, "")}/trpc`,
+				url: `${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\/$/u, "")}/trpc`,
 {{/if}}
 {{/if}}
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
@@ -144,7 +144,7 @@ export const trpcClient = createTRPCClient<AppRouter>({
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 			url: `${getServerUrl(ENV.VITE_SERVER_URL)}/trpc`,
 {{else}}
-			url: `${ENV.VITE_SERVER_URL.replace(/\/$/, "")}/trpc`,
+			url: `${ENV.VITE_SERVER_URL.replace(/\/$/u, "")}/trpc`,
 {{/if}}
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
 			fetch: localeFetch,

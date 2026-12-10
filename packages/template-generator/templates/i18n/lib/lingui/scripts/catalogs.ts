@@ -14,7 +14,7 @@ import { createHeader, parsePoFile, serializePoFile, type PoCatalog } from "./po
 
 export const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-export { locales, sourceLocale };
+export { locales, sourceLocale } from "../src/config";
 
 export function isConfiguredLocale(value: string): boolean {
   return locales.some((locale) => locale === value);

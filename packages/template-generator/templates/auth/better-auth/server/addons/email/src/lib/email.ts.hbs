@@ -96,7 +96,11 @@ function formatHours(hours: number, locale?: string): string {
 }
 
 {{/if}}
+{{#if (or (localizesEmails @root) (eq emailRenderer "react-email"))}}
 async function compose(email: AuthEmail): Promise<ComposedEmail> {
+{{else}}
+function compose(email: AuthEmail): ComposedEmail {
+{{/if}}
   switch (email.kind) {
     case "verify-email": {
 {{#if (localizesEmails @root)}}
@@ -254,7 +258,7 @@ async function sendWithResend(
  * `AUTH_EMAIL_DEV_LOG=true`) refuses to drop it.
  */
 export async function sendAuthEmail(config: AuthEmailConfig, email: AuthEmail): Promise<void> {
-  const message = await compose(email);
+  const message = {{#if (or (localizesEmails @root) (eq emailRenderer "react-email"))}}await {{/if}}compose(email);
 {{#if (eq emailDeploy "ses")}}
   if (config.EMAIL_FROM) {
     await createSesEmailSender({ from: config.EMAIL_FROM }).send({ to: email.to, ...message });

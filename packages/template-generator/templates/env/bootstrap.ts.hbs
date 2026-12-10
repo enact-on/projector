@@ -32,10 +32,10 @@ const PACKAGE_MANAGER = "{{packageManager}}";
 const LOCAL_DEFAULTS: Defaults = __LOCAL_DEFAULTS__;
 const GENERATED_SECRETS = new Set(["BETTER_AUTH_SECRET"]);
 const LINE_BREAK = /\r?\n/u;
-const ENV_LINE = /^([A-Z][A-Z0-9_]*)=(.*)$/u;
+const ENV_LINE = /^(?<key>[A-Z][A-Z0-9_]*)=(?<value>.*)$/u;
 
 const root = resolve(import.meta.dirname, "..");
-const databaseUrl = process.argv[2];
+const [, , databaseUrl] = process.argv;
 
 function envValue(app: string, key: string): string {
   if (key === "DATABASE_URL" && databaseUrl) return databaseUrl;
@@ -47,8 +47,8 @@ function readEnv(file: string): Map<string, string> {
   const values = new Map<string, string>();
   if (!existsSync(file)) return values;
   for (const line of readFileSync(file, "utf8").split(LINE_BREAK)) {
-    const match = ENV_LINE.exec(line);
-    if (match) values.set(match[1] as string, match[2] as string);
+    const entry = ENV_LINE.exec(line)?.groups;
+    if (entry?.key) values.set(entry.key, entry.value ?? "");
   }
   return values;
 }
@@ -76,8 +76,8 @@ function writeEnv(app: string): void {
   const lines = readFileSync(example, "utf8")
     .split(LINE_BREAK)
     .map((line) => {
-      const match = ENV_LINE.exec(line);
-      return match && !match[2] ? `${match[1]}=${envValue(app, match[1] as string)}` : line;
+      const entry = ENV_LINE.exec(line)?.groups;
+      return entry?.key && !entry.value ? `${entry.key}=${envValue(app, entry.key)}` : line;
     });
   writeFileSync(target, lines.join("\n"));
   console.log(`${app}/.env: created`);
@@ -114,13 +114,13 @@ const url =
 {{#if (eq database "postgres")}}
 
 interface PgClient {
-  connect(): Promise<void>;
-  query(text: string): Promise<unknown>;
-  end(): Promise<void>;
+  connect: () => Promise<void>;
+  query: (text: string) => Promise<unknown>;
+  end: () => Promise<void>;
 }
 interface PostgresSql {
-  unsafe(text: string): Promise<unknown>;
-  end(): Promise<void>;
+  unsafe: (text: string) => Promise<unknown>;
+  end: () => Promise<void>;
 }
 
 // `ALTER DATABASE` needs a database name, so it runs through `format` in a DO block.

@@ -104,7 +104,7 @@ export function applyTranslations(items: readonly ApplyItem[]): ApplyResult {
 }
 
 if (isMainScript(import.meta.url)) {
-  const file = process.argv[2];
+  const [, , file] = process.argv;
   if (!file) {
     console.error("Usage: i18n:apply <file>");
     process.exit(2);

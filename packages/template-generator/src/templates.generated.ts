@@ -4766,7 +4766,7 @@ export const link = new RPCLink({
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
   url: \`\${getServerUrl(ENV.PUBLIC_SERVER_URL)}/rpc\`,
 {{else}}
-  url: \`\${ENV.PUBLIC_SERVER_URL.replace(/\\/$/, "")}/rpc\`,
+  url: \`\${ENV.PUBLIC_SERVER_URL.replace(/\\/$/u, "")}/rpc\`,
 {{/if}}
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
   fetch: localeFetch,
@@ -4809,7 +4809,7 @@ export default defineNuxtPlugin(() => {
   const config = useRuntimeConfig();
   const serverUrl =
     (import.meta.server && config.serverUrl) || config.public.serverUrl;
-  const resolvedServerUrl = {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}getServerUrl(serverUrl){{else}}serverUrl.replace(/\\/$/, ""){{/if}};
+  const resolvedServerUrl = {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}getServerUrl(serverUrl){{else}}serverUrl.replace(/\\/$/u, ""){{/if}};
   const rpcUrl = new URL(\`\${resolvedServerUrl}/rpc\`, requestURL.origin).href;
 
   const rpcLink = new RPCLink({
@@ -5014,7 +5014,7 @@ const link = new RPCLink({
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 	url: \`\${getServerUrl(ENV.VITE_SERVER_URL)}/rpc\`,
 {{else}}
-	url: \`\${ENV.VITE_SERVER_URL.replace(/\\/$/, "")}/rpc\`,
+	url: \`\${ENV.VITE_SERVER_URL.replace(/\\/$/u, "")}/rpc\`,
 {{/if}}
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
 	fetch: localeFetch,
@@ -5051,13 +5051,13 @@ export const link = new RPCLink({
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 	url: \`\${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL)}/rpc\`,
 {{else}}
-	url: \`\${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\\/$/, "")}/rpc\`,
+	url: \`\${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\\/$/u, "")}/rpc\`,
 {{/if}}
 {{else}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 	url: \`\${getServerUrl(ENV.VITE_SERVER_URL)}/rpc\`,
 {{else}}
-	url: \`\${ENV.VITE_SERVER_URL.replace(/\\/$/, "")}/rpc\`,
+	url: \`\${ENV.VITE_SERVER_URL.replace(/\\/$/u, "")}/rpc\`,
 {{/if}}
 {{/if}}
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
@@ -5174,7 +5174,7 @@ const link = new RPCLink({
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 	url: \`\${getServerUrl(ENV.VITE_SERVER_URL)}/rpc\`,
 {{else}}
-	url: \`\${ENV.VITE_SERVER_URL.replace(/\\/$/, "")}/rpc\`,
+	url: \`\${ENV.VITE_SERVER_URL.replace(/\\/$/u, "")}/rpc\`,
 {{/if}}
 	headers: () => getRequestEvent()?.request.headers ?? {},
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
@@ -5253,7 +5253,7 @@ export const link = new RPCLink({
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 	url: \`\${getServerUrl(ENV.PUBLIC_SERVER_URL)}/rpc\`,
 {{else}}
-	url: \`\${ENV.PUBLIC_SERVER_URL.replace(/\\/$/, "")}/rpc\`,
+	url: \`\${ENV.PUBLIC_SERVER_URL.replace(/\\/$/u, "")}/rpc\`,
 {{/if}}
 	{{/if}}
 	{{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
@@ -6141,7 +6141,7 @@ export function makeTRPCClient() {
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 				url: \`\${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL)}/trpc\`,
 {{else}}
-				url: \`\${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\\/$/, "")}/trpc\`,
+				url: \`\${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\\/$/u, "")}/trpc\`,
 {{/if}}
 {{/if}}
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
@@ -6227,7 +6227,7 @@ export const trpcClient = createTRPCClient<AppRouter>({
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 			url: \`\${getServerUrl(ENV.VITE_SERVER_URL)}/trpc\`,
 {{else}}
-			url: \`\${ENV.VITE_SERVER_URL.replace(/\\/$/, "")}/trpc\`,
+			url: \`\${ENV.VITE_SERVER_URL.replace(/\\/$/u, "")}/trpc\`,
 {{/if}}
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
 			fetch: localeFetch,
@@ -9010,7 +9010,7 @@ export function VerifyEmail() {
       <div className="mt-4 text-center">
         <Button
           variant="link"
-          {{disabledProp @root.shadcn}}={pending || !email || cooldown > 0}
+          {{disabledProp @root.shadcn}}={!hydrated || pending || !email || cooldown > 0}
           onClick={resend}
         >
           {cooldown > 0 ? \`Resend code in \${cooldown}s\` : "Resend code"}
@@ -9045,7 +9045,7 @@ export function VerifyEmail() {
           type="button"
           variant="outline"
           className="w-full"
-          {{disabledProp @root.shadcn}}={pending || !email || cooldown > 0}
+          {{disabledProp @root.shadcn}}={!hydrated || pending || !email || cooldown > 0}
           onClick={resend}
         >
           {cooldown > 0 ? \`Resend link in \${cooldown}s\` : "Resend verification link"}
@@ -17789,7 +17789,11 @@ function formatHours(hours: number, locale?: string): string {
 }
 
 {{/if}}
+{{#if (or (localizesEmails @root) (eq emailRenderer "react-email"))}}
 async function compose(email: AuthEmail): Promise<ComposedEmail> {
+{{else}}
+function compose(email: AuthEmail): ComposedEmail {
+{{/if}}
   switch (email.kind) {
     case "verify-email": {
 {{#if (localizesEmails @root)}}
@@ -17947,7 +17951,7 @@ async function sendWithResend(
  * \`AUTH_EMAIL_DEV_LOG=true\`) refuses to drop it.
  */
 export async function sendAuthEmail(config: AuthEmailConfig, email: AuthEmail): Promise<void> {
-  const message = await compose(email);
+  const message = {{#if (or (localizesEmails @root) (eq emailRenderer "react-email"))}}await {{/if}}compose(email);
 {{#if (eq emailDeploy "ses")}}
   if (config.EMAIL_FROM) {
     await createSesEmailSender({ from: config.EMAIL_FROM }).send({ to: email.to, ...message });
@@ -18807,7 +18811,7 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
                 !billingEnabled &&
                 (context.path?.startsWith("/subscription/") === true ||
                   context.path === "/stripe/webhook"),
-              handler: createAuthMiddleware(async () => {
+              handler: createAuthMiddleware(() => {
                 throw new APIError("SERVICE_UNAVAILABLE", {
                   message:
                     "Billing is not set up: set STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET on the server.",
@@ -32127,10 +32131,10 @@ const PACKAGE_MANAGER = "{{packageManager}}";
 const LOCAL_DEFAULTS: Defaults = __LOCAL_DEFAULTS__;
 const GENERATED_SECRETS = new Set(["BETTER_AUTH_SECRET"]);
 const LINE_BREAK = /\\r?\\n/u;
-const ENV_LINE = /^([A-Z][A-Z0-9_]*)=(.*)$/u;
+const ENV_LINE = /^(?<key>[A-Z][A-Z0-9_]*)=(?<value>.*)$/u;
 
 const root = resolve(import.meta.dirname, "..");
-const databaseUrl = process.argv[2];
+const [, , databaseUrl] = process.argv;
 
 function envValue(app: string, key: string): string {
   if (key === "DATABASE_URL" && databaseUrl) return databaseUrl;
@@ -32142,8 +32146,8 @@ function readEnv(file: string): Map<string, string> {
   const values = new Map<string, string>();
   if (!existsSync(file)) return values;
   for (const line of readFileSync(file, "utf8").split(LINE_BREAK)) {
-    const match = ENV_LINE.exec(line);
-    if (match) values.set(match[1] as string, match[2] as string);
+    const entry = ENV_LINE.exec(line)?.groups;
+    if (entry?.key) values.set(entry.key, entry.value ?? "");
   }
   return values;
 }
@@ -32171,8 +32175,8 @@ function writeEnv(app: string): void {
   const lines = readFileSync(example, "utf8")
     .split(LINE_BREAK)
     .map((line) => {
-      const match = ENV_LINE.exec(line);
-      return match && !match[2] ? \`\${match[1]}=\${envValue(app, match[1] as string)}\` : line;
+      const entry = ENV_LINE.exec(line)?.groups;
+      return entry?.key && !entry.value ? \`\${entry.key}=\${envValue(app, entry.key)}\` : line;
     });
   writeFileSync(target, lines.join("\\n"));
   console.log(\`\${app}/.env: created\`);
@@ -32209,13 +32213,13 @@ const url =
 {{#if (eq database "postgres")}}
 
 interface PgClient {
-  connect(): Promise<void>;
-  query(text: string): Promise<unknown>;
-  end(): Promise<void>;
+  connect: () => Promise<void>;
+  query: (text: string) => Promise<unknown>;
+  end: () => Promise<void>;
 }
 interface PostgresSql {
-  unsafe(text: string): Promise<unknown>;
-  end(): Promise<void>;
+  unsafe: (text: string) => Promise<unknown>;
+  end: () => Promise<void>;
 }
 
 // \`ALTER DATABASE\` needs a database name, so it runs through \`format\` in a DO block.
@@ -39022,7 +39026,7 @@ const trpcClient = createTRPCClient<AppRouter>({
 {{else if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 			url: \`\${getServerUrl(ENV.VITE_SERVER_URL)}/trpc\`,
 {{else}}
-			url: \`\${ENV.VITE_SERVER_URL.replace(/\\/$/, "")}/trpc\`,
+			url: \`\${ENV.VITE_SERVER_URL.replace(/\\/$/u, "")}/trpc\`,
 {{/if}}
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
 			fetch: localeFetch,
@@ -42724,7 +42728,7 @@ export function applyTranslations(items: readonly ApplyItem[]): ApplyResult {
 }
 
 if (isMainScript(import.meta.url)) {
-  const file = process.argv[2];
+  const [, , file] = process.argv;
   if (!file) {
     console.error("Usage: i18n:apply <file>");
     process.exit(2);
@@ -42769,7 +42773,7 @@ import { createHeader, parsePoFile, serializePoFile, type PoCatalog } from "./po
 
 export const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-export { locales, sourceLocale };
+export { locales, sourceLocale } from "../src/config";
 
 export function isConfiguredLocale(value: string): boolean {
   return locales.some((locale) => locale === value);
@@ -43158,8 +43162,15 @@ process.exitCode = runLinguiCli(["extract", "--clean"]);
 
 const SUPPORTED_TYPES = new Set(["plural", "selectordinal", "select", "number", "date", "time"]);
 
-const IDENTIFIER = /[A-Za-z0-9_$@.-]/;
-const KEY = /[A-Za-z0-9_=+-]/;
+const IDENTIFIER = /[A-Za-z0-9_$@.-]/u;
+const KEY = /[A-Za-z0-9_=+-]/u;
+const WHITESPACE = /\\s/u;
+type ChoiceType = "plural" | "selectordinal" | "select";
+const CHOICE_TYPES: ReadonlyMap<string, ChoiceType> = new Map<string, ChoiceType>([
+  ["plural", "plural"],
+  ["selectordinal", "selectordinal"],
+  ["select", "select"],
+]);
 
 export interface IcuArgument {
   name: string;
@@ -43192,7 +43203,7 @@ function scanIdentifier(state: ScanState): string {
 }
 
 function skipWhitespace(state: ScanState): void {
-  while (state.index < state.text.length && /\\s/.test(state.text[state.index] ?? "")) {
+  while (state.index < state.text.length && WHITESPACE.test(state.text[state.index] ?? "")) {
     state.index += 1;
   }
 }
@@ -43208,119 +43219,110 @@ function scanKey(state: ScanState): string {
   return value;
 }
 
+/** Scans one nested \`{...}\` message body. */
+function scanNested(state: ScanState, argumentsList: IcuArgument[]): void {
+  state.index += 1;
+  state.depth += 1;
+  scanMessage(state, true, argumentsList);
+  state.depth -= 1;
+}
+
+/** Scans the \`key {message}\` pairs of a plural, selectordinal or select argument. */
+function scanChoices(state: ScanState, argumentsList: IcuArgument[]): string[] {
+  const categories: string[] = [];
+  while (state.index < state.text.length) {
+    skipWhitespace(state);
+    const current = state.text[state.index] ?? "";
+    if (current === "}") {
+      state.index += 1;
+      break;
+    }
+    if (current === "{") {
+      state.issues.push('Expected a category key before "{".');
+      scanNested(state, argumentsList);
+      continue;
+    }
+    const category = scanKey(state);
+    if (!category) {
+      state.index += 1;
+      continue;
+    }
+    categories.push(category);
+    skipWhitespace(state);
+    if ((state.text[state.index] ?? "") === "{") scanNested(state, argumentsList);
+  }
+  return categories;
+}
+
+/** Skips a format argument's style (\`number\`, \`date\`, \`time\`): it holds no message. */
+function skipFormatStyle(state: ScanState): void {
+  let braces = 0;
+  for (; state.index < state.text.length; state.index += 1) {
+    const inner = state.text[state.index] ?? "";
+    if (inner === "{") braces += 1;
+    else if (inner === "}") {
+      braces -= 1;
+      if (braces < 0) {
+        state.index += 1;
+        break;
+      }
+    }
+  }
+}
+
+/** Scans one argument after its opening \`{\`. */
+function scanArgument(state: ScanState, argumentsList: IcuArgument[]): void {
+  skipWhitespace(state);
+  const name = scanIdentifier(state);
+  skipWhitespace(state);
+
+  const next = state.text[state.index] ?? "";
+  if (next === "}") {
+    state.index += 1;
+    if (name) argumentsList.push({ name, type: "argument", categories: [] });
+    else state.issues.push("Empty argument name.");
+    return;
+  }
+  if (next !== ",") {
+    state.issues.push(\`Invalid argument syntax near "\${name || "{"}".\`);
+    state.index += 1;
+    return;
+  }
+  state.index += 1;
+  skipWhitespace(state);
+  const type = scanIdentifier(state);
+  skipWhitespace(state);
+
+  if (!SUPPORTED_TYPES.has(type)) {
+    state.issues.push(\`Unsupported argument type "\${type}" in "{\${name}, \${type}".\`);
+  }
+
+  const choiceType = CHOICE_TYPES.get(type);
+  if (!choiceType) {
+    skipFormatStyle(state);
+    if (name) argumentsList.push({ name, type: "format", categories: [] });
+    return;
+  }
+  const counts = choiceType === "select" ? 0 : 1;
+  state.pluralDepth += counts;
+  const categories = scanChoices(state, argumentsList);
+  state.pluralDepth -= counts;
+  if (name) argumentsList.push({ name, type: choiceType, categories: [...categories].sort() });
+  else state.issues.push("Missing argument name.");
+}
+
 function scanMessage(state: ScanState, untilBrace: boolean, argumentsList: IcuArgument[]): void {
   while (state.index < state.text.length) {
     const character = state.text[state.index] ?? "";
-
+    state.index += 1;
     if (character === "}") {
-      if (untilBrace) {
-        state.index += 1;
-        return;
-      }
+      if (untilBrace) return;
       state.issues.push('Unexpected "}".');
-      state.index += 1;
-      continue;
+    } else if (character === "#" && state.pluralDepth === 0) {
+      state.issues.push('"#" is only supported inside plural arguments.');
+    } else if (character === "{") {
+      scanArgument(state, argumentsList);
     }
-
-    if (character === "#") {
-      if (state.pluralDepth === 0) {
-        state.issues.push('"#" is only supported inside plural arguments.');
-      }
-      state.index += 1;
-      continue;
-    }
-
-    if (character !== "{") {
-      state.index += 1;
-      continue;
-    }
-
-    state.index += 1;
-    skipWhitespace(state);
-    const name = scanIdentifier(state);
-    skipWhitespace(state);
-
-    const next = state.text[state.index] ?? "";
-    if (next === "}") {
-      state.index += 1;
-      if (!name) state.issues.push("Empty argument name.");
-      else argumentsList.push({ name, type: "argument", categories: [] });
-      continue;
-    }
-
-    if (next !== ",") {
-      state.issues.push(\`Invalid argument syntax near "\${name || "{"}".\`);
-      state.index += 1;
-      continue;
-    }
-    state.index += 1;
-    skipWhitespace(state);
-    const type = scanIdentifier(state);
-    skipWhitespace(state);
-
-    if (!SUPPORTED_TYPES.has(type)) {
-      state.issues.push(\`Unsupported argument type "\${type}" in "{\${name}, \${type}".\`);
-    }
-
-    if (type === "plural" || type === "selectordinal" || type === "select") {
-      const categories: string[] = [];
-      state.pluralDepth += type === "select" ? 0 : 1;
-      while (state.index < state.text.length) {
-        skipWhitespace(state);
-        const character = state.text[state.index] ?? "";
-        if (character === "}") {
-          state.index += 1;
-          break;
-        }
-        if (character === "{") {
-          state.issues.push('Expected a category key before "{".');
-          state.index += 1;
-          state.depth += 1;
-          scanMessage(state, true, argumentsList);
-          state.depth -= 1;
-          continue;
-        }
-        const category = scanKey(state);
-        if (!category) {
-          state.index += 1;
-          continue;
-        }
-        categories.push(category);
-        skipWhitespace(state);
-        if ((state.text[state.index] ?? "") === "{") {
-          state.index += 1;
-          state.depth += 1;
-          scanMessage(state, true, argumentsList);
-          state.depth -= 1;
-        }
-      }
-      state.pluralDepth -= type === "select" ? 0 : 1;
-      if (!name) state.issues.push("Missing argument name.");
-      else {
-        argumentsList.push({
-          name,
-          type:
-            type === "selectordinal" ? "selectordinal" : type === "select" ? "select" : "plural",
-          categories: [...categories].sort(),
-        });
-      }
-      continue;
-    }
-
-    // Format arguments (\`number\`, \`date\`, \`time\`) keep the style, not a message.
-    let braces = 0;
-    for (; state.index < state.text.length; state.index += 1) {
-      const inner = state.text[state.index] ?? "";
-      if (inner === "{") braces += 1;
-      else if (inner === "}") {
-        braces -= 1;
-        if (braces < 0) {
-          state.index += 1;
-          break;
-        }
-      }
-    }
-    if (name) argumentsList.push({ name, type: "format", categories: [] });
   }
 
   if (untilBrace) state.issues.push('Missing closing "}".');
@@ -43598,16 +43600,16 @@ export function unescapePo(value: string): string {
 
 export function escapePo(value: string): string {
   return value
-    .replace(/\\\\/g, "\\\\\\\\")
-    .replace(/"/g, '\\\\"')
-    .replace(/\\n/g, "\\\\n")
-    .replace(/\\t/g, "\\\\t")
-    .replace(/\\r/g, "\\\\r");
+    .replaceAll("\\\\", "\\\\\\\\")
+    .replaceAll('"', '\\\\"')
+    .replaceAll("\\n", "\\\\n")
+    .replaceAll("\\t", "\\\\t")
+    .replaceAll("\\r", "\\\\r");
 }
 
 function quotedValue(line: string): string | undefined {
-  const match = /^"((?:[^"\\\\]|\\\\.)*)"$/.exec(line);
-  return match ? unescapePo(match[1] ?? "") : undefined;
+  const value = QUOTED.exec(line)?.groups?.value;
+  return value === undefined ? undefined : unescapePo(value);
 }
 
 function emptyEntry(): PoEntry {
@@ -43626,6 +43628,76 @@ interface ParserState {
   field?: "msgid" | "msgctxt" | "msgstr";
 }
 
+const QUOTED = /^"(?<value>(?:[^"\\\\]|\\\\.)*)"$/u;
+const LINE_BREAK = /\\r?\\n/u;
+const OBSOLETE_PREFIX = /^#~\\s?/u;
+const WHITESPACE = /\\s+/u;
+const KEYWORD = /^(?<field>msgid|msgctxt|msgstr)(?:\\s+(?<value>.*))?$/u;
+
+/** Comment lines by prefix: extracted comments, references, flags and previous msgid. */
+const COMMENT_HANDLERS: [prefix: string, apply: (entry: PoEntry, text: string) => void][] = [
+  ["#.", (entry, text) => entry.comments.push(text.trim())],
+  ["#:", (entry, text) => entry.references.push(...text.trim().split(WHITESPACE))],
+  [
+    "#,",
+    (entry, text) =>
+      entry.flags.push(
+        ...text
+          .split(",")
+          .map((flag) => flag.trim())
+          .filter(Boolean),
+      ),
+  ],
+  [
+    "#|",
+    (entry, text) => {
+      const value = quotedValue(text.trim());
+      if (value !== undefined) entry.previous = value;
+    },
+  ],
+];
+
+/** Reads the \`Key: value\` lines of the header entry's msgstr. */
+function readHeaders(msgstr: string, headers: Record<string, string>): void {
+  for (const line of msgstr.split("\\n")) {
+    const separator = line.indexOf(":");
+    if (separator > 0) headers[line.slice(0, separator).trim()] = line.slice(separator + 1).trim();
+  }
+}
+
+/** Applies one non-blank line to the entry being read, starting one when needed. */
+function parseLine(
+  current: ParserState | undefined,
+  trimmed: string,
+  isObsolete: boolean,
+): ParserState | undefined {
+  if (trimmed.startsWith("#")) {
+    const state = current ?? { entry: emptyEntry() };
+    const handler = COMMENT_HANDLERS.find(([prefix]) => trimmed.startsWith(prefix));
+    handler?.[1](state.entry, trimmed.slice(2));
+    return state;
+  }
+
+  const continuation = quotedValue(trimmed);
+  if (continuation !== undefined) {
+    if (current?.field) {
+      current.entry[current.field] = (current.entry[current.field] ?? "") + continuation;
+    }
+    return current;
+  }
+
+  const keyword = KEYWORD.exec(trimmed)?.groups;
+  if (!(keyword || isObsolete)) return current;
+  const state = current ?? { entry: emptyEntry() };
+  if (isObsolete) state.entry.obsolete = true;
+  if (keyword) {
+    const field = keyword.field as ParserState["field"];
+    state.field = field;
+    if (field) state.entry[field] = quotedValue(keyword.value ?? '""') ?? "";
+  }
+  return state;
+}
+
 /** Parses one PO file. Header entries (\`msgid ""\`) feed \`headers\`. */
 export function parsePoFile(content: string): PoCatalog {
   const headers: Record<string, string> = {};
@@ -43634,85 +43706,20 @@ export function parsePoFile(content: string): PoCatalog {
 
   const pushEntry = (): void => {
     if (!state) return;
-    const entry = state.entry;
+    const { entry } = state;
     if (entry.msgid === "" && entry.msgctxt === undefined && !entry.obsolete) {
-      for (const line of entry.msgstr.split("\\n")) {
-        const separator = line.indexOf(":");
-        if (separator > 0) {
-          headers[line.slice(0, separator).trim()] = line.slice(separator + 1).trim();
-        }
-      }
+      readHeaders(entry.msgstr, headers);
     } else if (entry.msgid !== "" || entry.msgctxt !== undefined) {
       entries.push(entry);
     }
     state = undefined;
   };
 
-  for (const rawLine of content.split(/\\r?\\n/)) {
+  for (const rawLine of content.split(LINE_BREAK)) {
     const isObsolete = rawLine.startsWith("#~");
-    const line = isObsolete ? rawLine.replace(/^#~\\s?/, "") : rawLine;
-    const trimmed = line.trim();
-
-    if (trimmed === "") {
-      pushEntry();
-      continue;
-    }
-
-    if (trimmed.startsWith("#.")) {
-      state ??= { entry: emptyEntry() };
-      state.entry.comments.push(trimmed.slice(2).trim());
-      continue;
-    }
-    if (trimmed.startsWith("#:")) {
-      state ??= { entry: emptyEntry() };
-      state.entry.references.push(...trimmed.slice(2).trim().split(/\\s+/));
-      continue;
-    }
-    if (trimmed.startsWith("#,")) {
-      state ??= { entry: emptyEntry() };
-      state.entry.flags.push(
-        ...trimmed
-          .slice(2)
-          .split(",")
-          .map((flag) => flag.trim())
-          .filter(Boolean),
-      );
-      continue;
-    }
-    if (trimmed.startsWith("#|")) {
-      state ??= { entry: emptyEntry() };
-      const value = quotedValue(trimmed.slice(2).trim());
-      if (value !== undefined) state.entry.previous = value;
-      continue;
-    }
-    if (trimmed.startsWith("#")) {
-      state ??= { entry: emptyEntry() };
-      continue;
-    }
-
-    const continuation = quotedValue(trimmed);
-    if (continuation !== undefined) {
-      if (state?.field) {
-        state.entry[state.field] = (state.entry[state.field] ?? "") + continuation;
-      }
-      continue;
-    }
-
-    const keyword = /^(msgid|msgctxt|msgstr)(?:\\s+(.*))?$/.exec(trimmed);
-    if (keyword) {
-      const field = keyword[1] as ParserState["field"];
-      const value = quotedValue(keyword[2] ?? '""') ?? "";
-      state ??= { entry: emptyEntry() };
-      state.field = field;
-      if (field) state.entry[field] = value;
-      if (isObsolete) state.entry.obsolete = true;
-      continue;
-    }
-
-    if (isObsolete) {
-      state ??= { entry: emptyEntry() };
-      state.entry.obsolete = true;
-    }
+    const trimmed = (isObsolete ? rawLine.replace(OBSOLETE_PREFIX, "") : rawLine).trim();
+    if (trimmed === "") pushEntry();
+    else state = parseLine(state, trimmed, isObsolete);
   }
 
   pushEntry();
@@ -43874,8 +43881,8 @@ import type { I18n, Messages } from "@lingui/core";
 import { negotiateLocale, sourceLocale } from "./config";
 import type { Locale, NegotiateLocaleInput } from "./config";
 
-export { i18n };
-export type { I18n, Messages };
+export { i18n } from "@lingui/core";
+export type { I18n, Messages } from "@lingui/core";
 
 /** One static loader per configured locale: \`locales/<locale>/messages.ts\`. */
 const catalogLoaders: Record<Locale, () => Promise<{ messages: Messages }>> = {
@@ -50585,7 +50592,7 @@ export default VerifyEmail;
 `],
   ["i18n/surface/lingui/native/components/i18n-demo.tsx.hbs", `import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { useLingui } from "@lingui/react/macro";
+import { Plural, useLingui } from "@lingui/react/macro";
 
 import { locales, type Locale } from "@{{projectName}}/i18n/config";
 import { createFormatters } from "@{{projectName}}/i18n/format";
@@ -50618,7 +50625,7 @@ function I18nDemoContent() {
       <Text style={styles.title}>{t\`Internationalization\`}</Text>
       <Text style={styles.body}>{t\`Hello \${name}, welcome back!\`}</Text>
       <Text style={styles.body}>
-        {t\`{count, plural, one {# unread message} other {# unread messages}}\`}
+        <Plural value={count} one="# unread message" other="# unread messages" />
       </Text>
       <Text style={styles.body}>{formatters.currency(42.5, "EUR")}</Text>
       <Text style={styles.body}>{formatters.date(new Date())}</Text>
@@ -50695,7 +50702,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   ["i18n/surface/lingui/next/src/components/i18n-demo.tsx.hbs", `"use client";
 
 import { useMemo, useState } from "react";
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
 
 import { LOCALE_COOKIE, locales, type Locale } from "@{{projectName}}/i18n/config";
 import { createFormatters } from "@{{projectName}}/i18n/format";
@@ -50718,7 +50725,7 @@ export function I18nDemo() {
     <section className="rounded-lg border p-4">
       <h2 className="mb-2 font-medium">{t\`Internationalization\`}</h2>
       <p>{t\`Hello \${name}, welcome back!\`}</p>
-      <p>{t\`{count, plural, one {# unread message} other {# unread messages}}\`}</p>
+      <p><Plural value={count} one="# unread message" other="# unread messages" /></p>
       <p>{formatters.currency(42.5, "EUR")}</p>
       <p>{formatters.date(referenceDate)}</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -51094,7 +51101,7 @@ export async function renderI18nDemo(locale?: string): Promise<TuiI18nDemo> {
 }
 `],
   ["i18n/surface/lingui/react-router/src/components/i18n-demo.tsx.hbs", `import { useMemo, useState } from "react";
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
 
 import { LOCALE_COOKIE, locales, type Locale } from "@{{projectName}}/i18n/config";
 import { createFormatters } from "@{{projectName}}/i18n/format";
@@ -51117,7 +51124,7 @@ export function I18nDemo() {
     <section className="rounded-lg border p-4">
       <h2 className="mb-2 font-medium">{t\`Internationalization\`}</h2>
       <p>{t\`Hello \${name}, welcome back!\`}</p>
-      <p>{t\`{count, plural, one {# unread message} other {# unread messages}}\`}</p>
+      <p><Plural value={count} one="# unread message" other="# unread messages" /></p>
       <p>{formatters.currency(42.5, "EUR")}</p>
       <p>{formatters.date(referenceDate)}</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -51313,7 +51320,7 @@ export function I18nProvider(props: { children: JSX.Element }) {
 }
 `],
   ["i18n/surface/lingui/tanstack-router/src/components/i18n-demo.tsx.hbs", `import { useMemo, useState } from "react";
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
 
 import { LOCALE_COOKIE, locales, type Locale } from "@{{projectName}}/i18n/config";
 import { createFormatters } from "@{{projectName}}/i18n/format";
@@ -51336,7 +51343,7 @@ export function I18nDemo() {
     <section className="rounded-lg border p-4">
       <h2 className="mb-2 font-medium">{t\`Internationalization\`}</h2>
       <p>{t\`Hello \${name}, welcome back!\`}</p>
-      <p>{t\`{count, plural, one {# unread message} other {# unread messages}}\`}</p>
+      <p><Plural value={count} one="# unread message" other="# unread messages" /></p>
       <p>{formatters.currency(42.5, "EUR")}</p>
       <p>{formatters.date(referenceDate)}</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -51397,7 +51404,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 }
 `],
   ["i18n/surface/lingui/tanstack-start/src/components/i18n-demo.tsx.hbs", `import { useMemo, useState } from "react";
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
 
 import { LOCALE_COOKIE, locales, type Locale } from "@{{projectName}}/i18n/config";
 import { createFormatters } from "@{{projectName}}/i18n/format";
@@ -51420,7 +51427,7 @@ export function I18nDemo() {
     <section className="rounded-lg border p-4">
       <h2 className="mb-2 font-medium">{t\`Internationalization\`}</h2>
       <p>{t\`Hello \${name}, welcome back!\`}</p>
-      <p>{t\`{count, plural, one {# unread message} other {# unread messages}}\`}</p>
+      <p><Plural value={count} one="# unread message" other="# unread messages" /></p>
       <p>{formatters.currency(42.5, "EUR")}</p>
       <p>{formatters.date(referenceDate)}</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -56517,7 +56524,7 @@ const ACTIVE_STATUSES = ["active", "trialing"];
 // Same origin: the web app serves the checkout route itself or proxies /api to the server.
 const COMMET_CHECKOUT_URL = "/api/payments/commet/checkout";
 {{else}}
-const COMMET_CHECKOUT_URL = \`\${ENV.PUBLIC_SERVER_URL.replace(/\\/$/, "")}/api/payments/commet/checkout\`;
+const COMMET_CHECKOUT_URL = \`\${ENV.PUBLIC_SERVER_URL.replace(/\\/$/u, "")}/api/payments/commet/checkout\`;
 {{/if}}
 
 export interface PaymentState {
@@ -56586,7 +56593,7 @@ export function usePayment(): {
   });
 
   const checkout = async () => {
-    const response = await fetch(\`\${serverUrl.replace(/\\/$/, "")}/api/payments/commet/checkout\`, {
+    const response = await fetch(\`\${serverUrl.replace(/\\/$/u, "")}/api/payments/commet/checkout\`, {
       method: "POST",
 {{#if (ne backend "self")}}
       // The server runs on another origin: send the session cookie with the request.
@@ -56632,7 +56639,7 @@ const COMMET_CHECKOUT_URL = "/api/payments/commet/checkout";
 {{else if (includes frontend "next")}}
 const COMMET_CHECKOUT_URL = \`\${process.env.NEXT_PUBLIC_SERVER_URL ?? ""}/api/payments/commet/checkout\`;
 {{else}}
-const COMMET_CHECKOUT_URL = \`\${ENV.VITE_SERVER_URL.replace(/\\/$/, "")}/api/payments/commet/checkout\`;
+const COMMET_CHECKOUT_URL = \`\${ENV.VITE_SERVER_URL.replace(/\\/$/u, "")}/api/payments/commet/checkout\`;
 {{/if}}
 
 export interface PaymentState {
@@ -56709,7 +56716,7 @@ const ACTIVE_STATUSES = ["active", "trialing"];
 // Same origin: the web app serves the checkout route itself or proxies /api to the server.
 const COMMET_CHECKOUT_URL = "/api/payments/commet/checkout";
 {{else}}
-const COMMET_CHECKOUT_URL = \`\${ENV.VITE_SERVER_URL.replace(/\\/$/, "")}/api/payments/commet/checkout\`;
+const COMMET_CHECKOUT_URL = \`\${ENV.VITE_SERVER_URL.replace(/\\/$/u, "")}/api/payments/commet/checkout\`;
 {{/if}}
 
 export interface PaymentState {
@@ -56775,7 +56782,7 @@ const ACTIVE_STATUSES = ["active", "trialing"];
 // Same origin: the web app serves the checkout route itself or proxies /api to the server.
 const COMMET_CHECKOUT_URL = "/api/payments/commet/checkout";
 {{else}}
-const COMMET_CHECKOUT_URL = \`\${ENV.PUBLIC_SERVER_URL.replace(/\\/$/, "")}/api/payments/commet/checkout\`;
+const COMMET_CHECKOUT_URL = \`\${ENV.PUBLIC_SERVER_URL.replace(/\\/$/u, "")}/api/payments/commet/checkout\`;
 {{/if}}
 
 export interface PaymentState {

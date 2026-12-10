@@ -10,7 +10,7 @@ const ACTIVE_STATUSES = ["active", "trialing"];
 // Same origin: the web app serves the checkout route itself or proxies /api to the server.
 const COMMET_CHECKOUT_URL = "/api/payments/commet/checkout";
 {{else}}
-const COMMET_CHECKOUT_URL = `${ENV.PUBLIC_SERVER_URL.replace(/\/$/, "")}/api/payments/commet/checkout`;
+const COMMET_CHECKOUT_URL = `${ENV.PUBLIC_SERVER_URL.replace(/\/$/u, "")}/api/payments/commet/checkout`;
 {{/if}}
 
 export interface PaymentState {

@@ -136,7 +136,7 @@ export function VerifyEmail() {
       <div className="mt-4 text-center">
         <Button
           variant="link"
-          {{disabledProp @root.shadcn}}={pending || !email || cooldown > 0}
+          {{disabledProp @root.shadcn}}={!hydrated || pending || !email || cooldown > 0}
           onClick={resend}
         >
           {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
@@ -171,7 +171,7 @@ export function VerifyEmail() {
           type="button"
           variant="outline"
           className="w-full"
-          {{disabledProp @root.shadcn}}={pending || !email || cooldown > 0}
+          {{disabledProp @root.shadcn}}={!hydrated || pending || !email || cooldown > 0}
           onClick={resend}
         >
           {cooldown > 0 ? `Resend link in ${cooldown}s` : "Resend verification link"}

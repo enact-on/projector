@@ -8,8 +8,15 @@
 
 const SUPPORTED_TYPES = new Set(["plural", "selectordinal", "select", "number", "date", "time"]);
 
-const IDENTIFIER = /[A-Za-z0-9_$@.-]/;
-const KEY = /[A-Za-z0-9_=+-]/;
+const IDENTIFIER = /[A-Za-z0-9_$@.-]/u;
+const KEY = /[A-Za-z0-9_=+-]/u;
+const WHITESPACE = /\s/u;
+type ChoiceType = "plural" | "selectordinal" | "select";
+const CHOICE_TYPES: ReadonlyMap<string, ChoiceType> = new Map<string, ChoiceType>([
+  ["plural", "plural"],
+  ["selectordinal", "selectordinal"],
+  ["select", "select"],
+]);
 
 export interface IcuArgument {
   name: string;
@@ -42,7 +49,7 @@ function scanIdentifier(state: ScanState): string {
 }
 
 function skipWhitespace(state: ScanState): void {
-  while (state.index < state.text.length && /\s/.test(state.text[state.index] ?? "")) {
+  while (state.index < state.text.length && WHITESPACE.test(state.text[state.index] ?? "")) {
     state.index += 1;
   }
 }
@@ -58,119 +65,110 @@ function scanKey(state: ScanState): string {
   return value;
 }
 
+/** Scans one nested `{...}` message body. */
+function scanNested(state: ScanState, argumentsList: IcuArgument[]): void {
+  state.index += 1;
+  state.depth += 1;
+  scanMessage(state, true, argumentsList);
+  state.depth -= 1;
+}
+
+/** Scans the `key {message}` pairs of a plural, selectordinal or select argument. */
+function scanChoices(state: ScanState, argumentsList: IcuArgument[]): string[] {
+  const categories: string[] = [];
+  while (state.index < state.text.length) {
+    skipWhitespace(state);
+    const current = state.text[state.index] ?? "";
+    if (current === "}") {
+      state.index += 1;
+      break;
+    }
+    if (current === "{") {
+      state.issues.push('Expected a category key before "{".');
+      scanNested(state, argumentsList);
+      continue;
+    }
+    const category = scanKey(state);
+    if (!category) {
+      state.index += 1;
+      continue;
+    }
+    categories.push(category);
+    skipWhitespace(state);
+    if ((state.text[state.index] ?? "") === "{") scanNested(state, argumentsList);
+  }
+  return categories;
+}
+
+/** Skips a format argument's style (`number`, `date`, `time`): it holds no message. */
+function skipFormatStyle(state: ScanState): void {
+  let braces = 0;
+  for (; state.index < state.text.length; state.index += 1) {
+    const inner = state.text[state.index] ?? "";
+    if (inner === "{") braces += 1;
+    else if (inner === "}") {
+      braces -= 1;
+      if (braces < 0) {
+        state.index += 1;
+        break;
+      }
+    }
+  }
+}
+
+/** Scans one argument after its opening `{`. */
+function scanArgument(state: ScanState, argumentsList: IcuArgument[]): void {
+  skipWhitespace(state);
+  const name = scanIdentifier(state);
+  skipWhitespace(state);
+
+  const next = state.text[state.index] ?? "";
+  if (next === "}") {
+    state.index += 1;
+    if (name) argumentsList.push({ name, type: "argument", categories: [] });
+    else state.issues.push("Empty argument name.");
+    return;
+  }
+  if (next !== ",") {
+    state.issues.push(`Invalid argument syntax near "${name || "{"}".`);
+    state.index += 1;
+    return;
+  }
+  state.index += 1;
+  skipWhitespace(state);
+  const type = scanIdentifier(state);
+  skipWhitespace(state);
+
+  if (!SUPPORTED_TYPES.has(type)) {
+    state.issues.push(`Unsupported argument type "${type}" in "{${name}, ${type}".`);
+  }
+
+  const choiceType = CHOICE_TYPES.get(type);
+  if (!choiceType) {
+    skipFormatStyle(state);
+    if (name) argumentsList.push({ name, type: "format", categories: [] });
+    return;
+  }
+  const counts = choiceType === "select" ? 0 : 1;
+  state.pluralDepth += counts;
+  const categories = scanChoices(state, argumentsList);
+  state.pluralDepth -= counts;
+  if (name) argumentsList.push({ name, type: choiceType, categories: [...categories].sort() });
+  else state.issues.push("Missing argument name.");
+}
+
 function scanMessage(state: ScanState, untilBrace: boolean, argumentsList: IcuArgument[]): void {
   while (state.index < state.text.length) {
     const character = state.text[state.index] ?? "";
-
+    state.index += 1;
     if (character === "}") {
-      if (untilBrace) {
-        state.index += 1;
-        return;
-      }
+      if (untilBrace) return;
       state.issues.push('Unexpected "}".');
-      state.index += 1;
-      continue;
+    } else if (character === "#" && state.pluralDepth === 0) {
+      state.issues.push('"#" is only supported inside plural arguments.');
+    } else if (character === "{") {
+      scanArgument(state, argumentsList);
     }
-
-    if (character === "#") {
-      if (state.pluralDepth === 0) {
-        state.issues.push('"#" is only supported inside plural arguments.');
-      }
-      state.index += 1;
-      continue;
-    }
-
-    if (character !== "{") {
-      state.index += 1;
-      continue;
-    }
-
-    state.index += 1;
-    skipWhitespace(state);
-    const name = scanIdentifier(state);
-    skipWhitespace(state);
-
-    const next = state.text[state.index] ?? "";
-    if (next === "}") {
-      state.index += 1;
-      if (!name) state.issues.push("Empty argument name.");
-      else argumentsList.push({ name, type: "argument", categories: [] });
-      continue;
-    }
-
-    if (next !== ",") {
-      state.issues.push(`Invalid argument syntax near "${name || "{"}".`);
-      state.index += 1;
-      continue;
-    }
-    state.index += 1;
-    skipWhitespace(state);
-    const type = scanIdentifier(state);
-    skipWhitespace(state);
-
-    if (!SUPPORTED_TYPES.has(type)) {
-      state.issues.push(`Unsupported argument type "${type}" in "{${name}, ${type}".`);
-    }
-
-    if (type === "plural" || type === "selectordinal" || type === "select") {
-      const categories: string[] = [];
-      state.pluralDepth += type === "select" ? 0 : 1;
-      while (state.index < state.text.length) {
-        skipWhitespace(state);
-        const character = state.text[state.index] ?? "";
-        if (character === "}") {
-          state.index += 1;
-          break;
-        }
-        if (character === "{") {
-          state.issues.push('Expected a category key before "{".');
-          state.index += 1;
-          state.depth += 1;
-          scanMessage(state, true, argumentsList);
-          state.depth -= 1;
-          continue;
-        }
-        const category = scanKey(state);
-        if (!category) {
-          state.index += 1;
-          continue;
-        }
-        categories.push(category);
-        skipWhitespace(state);
-        if ((state.text[state.index] ?? "") === "{") {
-          state.index += 1;
-          state.depth += 1;
-          scanMessage(state, true, argumentsList);
-          state.depth -= 1;
-        }
-      }
-      state.pluralDepth -= type === "select" ? 0 : 1;
-      if (!name) state.issues.push("Missing argument name.");
-      else {
-        argumentsList.push({
-          name,
-          type:
-            type === "selectordinal" ? "selectordinal" : type === "select" ? "select" : "plural",
-          categories: [...categories].sort(),
-        });
-      }
-      continue;
-    }
-
-    // Format arguments (`number`, `date`, `time`) keep the style, not a message.
-    let braces = 0;
-    for (; state.index < state.text.length; state.index += 1) {
-      const inner = state.text[state.index] ?? "";
-      if (inner === "{") braces += 1;
-      else if (inner === "}") {
-        braces -= 1;
-        if (braces < 0) {
-          state.index += 1;
-          break;
-        }
-      }
-    }
-    if (name) argumentsList.push({ name, type: "format", categories: [] });
   }
 
   if (untilBrace) state.issues.push('Missing closing "}".');

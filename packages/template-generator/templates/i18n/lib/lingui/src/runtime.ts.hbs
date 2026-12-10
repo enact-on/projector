@@ -16,8 +16,8 @@ import type { I18n, Messages } from "@lingui/core";
 import { negotiateLocale, sourceLocale } from "./config";
 import type { Locale, NegotiateLocaleInput } from "./config";
 
-export { i18n };
-export type { I18n, Messages };
+export { i18n } from "@lingui/core";
+export type { I18n, Messages } from "@lingui/core";
 
 /** One static loader per configured locale: `locales/<locale>/messages.ts`. */
 const catalogLoaders: Record<Locale, () => Promise<{ messages: Messages }>> = {
