@@ -30,9 +30,26 @@ async function runScriptExpectingFailure(
 export async function validateArchitectureLint(sample: SelectedBuildSample, projectDir: string) {
   if (!sample.config.addons?.includes("boundaries")) return;
 
-  await runCommand(sample.name, projectDir, sample.packageManager, ["run", "lint:architecture"]);
-
   const scope = `@${path.basename(projectDir)}`;
+  // Tests and e2e fixtures may reach across layers to set up state; the rules skip them.
+  const fixtures = (await fs.pathExists(path.join(projectDir, "packages/db/package.json")))
+    ? [
+        path.join(projectDir, "apps/web/e2e/architecture-fixture.ts"),
+        path.join(projectDir, "apps/web/src/architecture-fixture.test.ts"),
+      ]
+    : [];
+  for (const fixture of fixtures) {
+    await fs.outputFile(
+      fixture,
+      `import * as database from "${scope}/db";\nexport const fixture = database;\n`,
+    );
+  }
+  try {
+    await runCommand(sample.name, projectDir, sample.packageManager, ["run", "lint:architecture"]);
+  } finally {
+    for (const fixture of fixtures) await fs.remove(fixture);
+  }
+
   const probe = path.join(projectDir, "packages/db/src/architecture-probe.ts");
   await fs.outputFile(probe, `import { auth } from "${scope}/auth";\nexport const probe = auth;\n`);
   try {
