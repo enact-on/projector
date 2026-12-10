@@ -55,7 +55,8 @@ Everything below that is a plain fix. Each is its own task so it can land in a s
   - Status: Fixed: a fresh full-stack sample (installed, ultracite fixed) went from ~196 Biome findings to 2, and both remaining ones are fixed in the templates; the sample typechecks. A test that a fresh project lints clean is still to add.
 - [x] F10 [10] Server `compile` script uses `bun build --compile` on Node stacks.
 - [x] F11 [11] `auth:generate` uses unpinned `pnpm dlx auth@latest`.
-- [ ] F12 [12] [24] Tests and scripts are never typechecked; add `tsconfig.test.json` and include `scripts/`.
+- [x] F12 [12] [24] Tests and scripts are never typechecked; add `tsconfig.test.json` and include `scripts/`.
+  - Status: Packages built with `tsc -b` get a `tsconfig.test.json` (tests, scripts, root configs) that `check-types` runs; workspaces that do not emit (i18n, SvelteKit) have their own include widened. Lingui's `bun-preload.ts` is only generated with a Bun host, since its imports are only installed then.
 - [x] F13 [13] Conditional spread of the captcha plugin erases inferred Session fields.
   - Status: Not applicable to projector: the captcha plugin is always listed (no conditional spread) and dev uses Cloudflare test keys.
 - [ ] F14 [14] Non-source locale catalogs are generated nearly empty.
@@ -68,13 +69,15 @@ Everything below that is a plain fix. Each is its own task so it can land in a s
   - Status: Hono, Express, Fastify and Elysia all close gracefully and hide 5xx messages.
 - [x] F20 [20] lefthook never installed: add a root `prepare: lefthook install`.
 - [ ] F21 [21] Turbo strict env hides `TEST_DATABASE_URL`, so DB tests silently skip; give each package its own test database.
+  - Status: Not applicable yet: generated projects ship no database tests, so nothing reads `TEST_DATABASE_URL`. Do it together with the first generated DB tests (T2's operations tests).
 - [x] F22 [22] `ultracite fix` leaves empty `if (error) {}` blocks in web `payments.ts`.
 - [x] F23 [23] Server `jsxImportSource: hono/jsx` breaks React Email under tsx; add pragmas to email templates.
   - Status: Also fixed packages/auth tsconfig (jsx + .tsx include) for auth-emails + react-email; a full sample now typechecks.
 - [ ] F24 [25] Web pages query org data before the session resolves; add a workspace gate.
 - [ ] F25 [26] `VITE_SERVER_URL` is redundant with a same-origin `/api` (Vite proxy in dev, Vercel services in prod).
 - [ ] F26 [28] Timestamps without time zone plus `defaultNow()` shift on non-UTC Postgres; set the database to UTC in setup (guarded for missing privileges) or use `withTimezone`.
-- [ ] F27 Turbo `globalEnv` drifts from the apps' env schemas: `VITE_TURNSTILE_SITE_KEY` was missing, so strict env mode built production bundles without the captcha. Generate `globalEnv` from the schemas and make `env:check` fail on missing or stale keys.
+- [x] F27 Turbo `globalEnv` drifts from the apps' env schemas: `VITE_TURNSTILE_SITE_KEY` was missing, so strict env mode built production bundles without the captcha. Generate `globalEnv` from the schemas and make `env:check` fail on missing or stale keys.
+  - Status: `create` already built `globalEnv` from the env files; `generate app` (and extra apps in `create`) now add the new app's keys too. `env:check` and `env:check:examples` fail when `turbo.json` misses a declared key or lists one no app declares.
 - [x] F28 Next.js forms submitted before hydration fall back to a native GET, putting the 2FA code (or a password) in the URL. Give every form `method="post"` and disable submit until hydrated (`useSyncExternalStore` hook). Found by Playwright, not by unit tests.
   - Status: Every web form posts (`method="post"`) and React auth forms disable submit until hydrated (`src/lib/use-hydrated.ts`).
 - [x] F29 Next.js app packages are not `"type": "module"`: tsx scripts with top-level await fail and `import.meta` breaks in Playwright global setup.

@@ -30,6 +30,7 @@ import { processEnvironment } from "./processors/env-config";
 import { processOneSignalWiring } from "./processors/onesignal";
 import { processServerUrlModules } from "./processors/server-url";
 import { processTelemetryWiring } from "./processors/telemetry";
+import { processTestTypecheck } from "./processors/test-typecheck";
 import { createHttpShadcnRegistryClient, resolveShadcnTheme } from "./shadcn";
 import type { GenerationContext } from "./shadcn/context";
 import type { ResolvedShadcnTheme } from "./shadcn/resolve";
@@ -103,6 +104,7 @@ export async function runProjectPipeline(
   processAlchemyPlugins(vfs, config);
   processPwaPlugins(vfs, config);
   processEnvironment(vfs, templates, config);
+  processTestTypecheck(vfs);
 }
 
 /**

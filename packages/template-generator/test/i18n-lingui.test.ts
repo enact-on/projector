@@ -400,6 +400,25 @@ describe("getLinguiDeps on server surfaces", () => {
     expect(bunfig).toContain("packages/i18n/bun-preload.ts");
   });
 
+  test("drops the Bun preload when no app runs on Bun", () => {
+    const vfs = vfsWith({
+      "apps/server/package.json": packageJson("server"),
+      "apps/server/src/index.ts": HONO_INDEX,
+      "packages/i18n/package.json": packageJson("@app/i18n"),
+      "packages/i18n/bun-preload.ts": "export {};\n",
+    });
+    getLinguiDeps(
+      vfs,
+      baseConfig({ frontend: ["tanstack-router"], backend: "hono", runtime: "node" }),
+    );
+
+    expect(vfs.exists("packages/i18n/bun-preload.ts")).toBe(false);
+    expect(vfs.readFile("apps/server/bunfig.toml")).toBeUndefined();
+    expect(readPackage(vfs, "packages/i18n/package.json").devDependencies?.["@babel/core"]).toBe(
+      undefined,
+    );
+  });
+
   test("writes the Nitro route file", () => {
     const vfs = vfsWith({
       "apps/server/package.json": packageJson("server"),

@@ -200,6 +200,9 @@ function addLinguiDependencies(
       dependencies: [],
       devDependencies: [I18N_MACRO],
     });
+  } else {
+    // Only Bun-run hosts load the preload; without one its imports are not even installed.
+    vfs.deleteFile("packages/i18n/bun-preload.ts");
   }
 
   if (vfs.exists("apps/web/package.json")) {
