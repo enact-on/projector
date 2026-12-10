@@ -372,6 +372,9 @@ function processBetterAuthReactAddons(
   reactFramework: string,
 ): void {
   const { addons } = config;
+  // auth-emails verifies addresses and resets passwords by link; auth-email-otp alone does both
+  // by code. Either way the app gets /verify-email and /forgot-password.
+  const verifiesEmail = addons.includes("auth-emails") || addons.includes("auth-email-otp");
   const features: Array<{ name: string; enabled: boolean; hasRoutes: boolean }> = [
     { name: "recaptcha", enabled: addons.includes("recaptcha"), hasRoutes: false },
     { name: "auth-social", enabled: addons.includes("auth-social"), hasRoutes: false },
@@ -380,6 +383,9 @@ function processBetterAuthReactAddons(
       enabled: addons.some((addon) => ALT_SIGN_IN_ADDONS.includes(addon)),
       hasRoutes: false,
     },
+    { name: "verify-email", enabled: verifiesEmail, hasRoutes: true },
+    { name: "forgot-password", enabled: verifiesEmail, hasRoutes: true },
+    // The /reset-password landing page for emailed reset links.
     { name: "auth-emails", enabled: addons.includes("auth-emails"), hasRoutes: true },
     { name: "auth-two-factor", enabled: addons.includes("auth-two-factor"), hasRoutes: true },
     { name: "auth-passkey", enabled: addons.includes("auth-passkey"), hasRoutes: false },

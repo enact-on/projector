@@ -6340,6 +6340,10 @@ function PasswordlessSignIn() {
         type="email"
         placeholder="you@example.com"
         value={email}
+{{#if (includes addons "auth-email-otp")}}
+        // The code belongs to this address; change it with "Use a different email".
+        readOnly={codeSent}
+{{/if}}
         onChange={(event) => setEmail(event.target.value)}
       />
 {{#if (includes addons "auth-email-otp")}}
@@ -6351,7 +6355,7 @@ function PasswordlessSignIn() {
             placeholder="6-digit code"
             maxLength={6}
             value={code}
-            onChange={(event) => setCode(event.target.value)}
+            onChange={(event) => setCode(event.target.value.replace(/\\D/g, ""))}
           />
           <Button
             type="button"
@@ -6360,6 +6364,17 @@ function PasswordlessSignIn() {
             onClick={verifyCode}
           >
             Verify code
+          </Button>
+          <Button
+            type="button"
+            variant="link"
+            className="w-full"
+            onClick={() => {
+              setCodeSent(false);
+              setCode("");
+            }}
+          >
+            Use a different email
           </Button>
         </div>
       ) : null}
@@ -6621,101 +6636,6 @@ export const Route = createFileRoute("/admin")({
   component: AdminUsers,
 });
 `],
-  ["auth/better-auth/addons/react/auth-emails/base/src/components/auth/forgot-password-form.tsx.hbs", `"use client";
-
-import { type FormEvent, useState } from "react";
-import { toast } from "sonner";
-
-import { Button } from "@{{projectName}}/ui/components/button";
-import { Input } from "@{{projectName}}/ui/components/input";
-import { Label } from "@{{projectName}}/ui/components/label";
-import { authClient } from "@/lib/auth-client";
-{{#if (includes addons "recaptcha")}}
-import { RecaptchaWidget } from "./recaptcha-widget";
-{{/if}}
-
-export function ForgotPasswordForm() {
-  const [email, setEmail] = useState("");
-  const [pending, setPending] = useState(false);
-  const [sent, setSent] = useState(false);
-{{#if (includes addons "recaptcha")}}
-  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
-  const [captchaResetKey, setCaptchaResetKey] = useState(0);
-{{/if}}
-
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setPending(true);
-    const { error } = await authClient.requestPasswordReset(
-      { email, redirectTo: \`\${window.location.origin}/reset-password\` },
-{{#if (includes addons "recaptcha")}}
-      { headers: captchaToken ? { "x-captcha-response": captchaToken } : {} },
-{{/if}}
-    );
-    setPending(false);
-    if (error) {
-      toast.error(error.message || "Could not send the reset email");
-{{#if (includes addons "recaptcha")}}
-      setCaptchaResetKey((key) => key + 1);
-{{/if}}
-      return;
-    }
-    // The response is the same whether or not the account exists.
-    setSent(true);
-  };
-
-  return (
-    <div className="mx-auto mt-10 w-full max-w-md p-6">
-      <h1 className="mb-2 text-center text-3xl font-bold">Forgot password</h1>
-      {sent ? (
-        <p className="text-muted-foreground text-center">
-          If an account exists for {email}, a reset link is on its way. It expires in one hour.
-        </p>
-      ) : (
-        <form onSubmit={submit} className="space-y-4">
-          <p className="text-muted-foreground text-center text-sm">
-            Enter your email and we will send you a link to choose a new password.
-          </p>
-          <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
-            <Input
-              id="email"
-              type="email"
-              required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-          </div>
-{{#if (includes addons "recaptcha")}}
-          <RecaptchaWidget
-            siteKey={ {{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!{{else}}import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""{{/if}} }
-            action="forgot-password"
-            onToken={setCaptchaToken}
-            resetKey={captchaResetKey}
-          />
-{{/if}}
-          <Button
-            type="submit"
-            className="w-full"
-{{#if (includes addons "recaptcha")}}
-            {{disabledProp @root.shadcn}}={pending || !email || !captchaToken}
-{{else}}
-            {{disabledProp @root.shadcn}}={pending || !email}
-{{/if}}
-          >
-            {pending ? "Sending..." : "Send reset link"}
-          </Button>
-        </form>
-      )}
-      <div className="mt-4 text-center">
-        <a href="/login" className="text-sm underline-offset-4 hover:underline">
-          Back to sign in
-        </a>
-      </div>
-    </div>
-  );
-}
-`],
   ["auth/better-auth/addons/react/auth-emails/base/src/components/auth/reset-password-form.tsx.hbs", `"use client";
 
 import { type FormEvent, useEffect, useState } from "react";
@@ -6811,22 +6731,10 @@ export function ResetPasswordForm() {
   );
 }
 `],
-  ["auth/better-auth/addons/react/auth-emails/next/src/app/forgot-password/page.tsx.hbs", `import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
-
-export default function ForgotPasswordPage() {
-  return <ForgotPasswordForm />;
-}
-`],
   ["auth/better-auth/addons/react/auth-emails/next/src/app/reset-password/page.tsx.hbs", `import { ResetPasswordForm } from "@/components/auth/reset-password-form";
 
 export default function ResetPasswordPage() {
   return <ResetPasswordForm />;
-}
-`],
-  ["auth/better-auth/addons/react/auth-emails/react-router/src/routes/forgot-password.tsx.hbs", `import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
-
-export default function ForgotPasswordRoute() {
-  return <ForgotPasswordForm />;
 }
 `],
   ["auth/better-auth/addons/react/auth-emails/react-router/src/routes/reset-password.tsx.hbs", `import { ResetPasswordForm } from "@/components/auth/reset-password-form";
@@ -6835,28 +6743,12 @@ export default function ResetPasswordRoute() {
   return <ResetPasswordForm />;
 }
 `],
-  ["auth/better-auth/addons/react/auth-emails/tanstack-router/src/routes/forgot-password.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
-
-import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
-
-export const Route = createFileRoute("/forgot-password")({
-  component: ForgotPasswordForm,
-});
-`],
   ["auth/better-auth/addons/react/auth-emails/tanstack-router/src/routes/reset-password.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
 
 import { ResetPasswordForm } from "@/components/auth/reset-password-form";
 
 export const Route = createFileRoute("/reset-password")({
   component: ResetPasswordForm,
-});
-`],
-  ["auth/better-auth/addons/react/auth-emails/tanstack-start/src/routes/forgot-password.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
-
-import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
-
-export const Route = createFileRoute("/forgot-password")({
-  component: ForgotPasswordForm,
 });
 `],
   ["auth/better-auth/addons/react/auth-emails/tanstack-start/src/routes/reset-password.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
@@ -7776,6 +7668,235 @@ export const Route = createFileRoute("/two-factor")({
   component: TwoFactorVerify,
 });
 `],
+  ["auth/better-auth/addons/react/forgot-password/base/src/components/auth/forgot-password-form.tsx.hbs", `"use client";
+
+import { type FormEvent, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { authClient } from "@/lib/auth-client";
+{{#if (includes addons "recaptcha")}}
+import { RecaptchaWidget } from "./recaptcha-widget";
+{{/if}}
+
+{{#if (verifiesEmailByCode addons)}}
+/** Password reset by emailed code: request a code, then enter it with a new password. */
+{{else}}
+/** Requests a password reset link, which lands on /reset-password. */
+{{/if}}
+export function ForgotPasswordForm() {
+  const [email, setEmail] = useState("");
+  const [pending, setPending] = useState(false);
+  const [sent, setSent] = useState(false);
+{{#if (verifiesEmailByCode addons)}}
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+{{/if}}
+{{#if (includes addons "recaptcha")}}
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+{{/if}}
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPending(true);
+{{#if (verifiesEmailByCode addons)}}
+    const { error } = await authClient.emailOtp.requestPasswordReset(
+      { email },
+{{else}}
+    const { error } = await authClient.requestPasswordReset(
+      { email, redirectTo: \`\${window.location.origin}/reset-password\` },
+{{/if}}
+{{#if (includes addons "recaptcha")}}
+      { headers: captchaToken ? { "x-captcha-response": captchaToken } : {} },
+{{/if}}
+    );
+    setPending(false);
+{{#if (includes addons "recaptcha")}}
+    // reCAPTCHA tokens are single-use.
+    setCaptchaToken(null);
+    setCaptchaResetKey((key) => key + 1);
+{{/if}}
+    if (error) {
+      toast.error(error.message || "Could not send the reset email");
+      return;
+    }
+    // The response is the same whether or not the account exists.
+    setSent(true);
+  };
+
+{{#if (verifiesEmailByCode addons)}}
+  const reset = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (password.length < 8) {
+      toast.error("Password must be at least 8 characters");
+      return;
+    }
+    if (password !== confirm) {
+      toast.error("Passwords do not match");
+      return;
+    }
+    setPending(true);
+    const { error } = await authClient.emailOtp.resetPassword({
+      email,
+      otp: code.trim(),
+      password,
+    });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Invalid or expired code");
+      return;
+    }
+    toast.success("Password updated. Sign in with your new password.");
+    window.location.assign("/login");
+  };
+
+{{/if}}
+  return (
+    <div className="mx-auto mt-10 w-full max-w-md p-6">
+      <h1 className="mb-2 text-center text-3xl font-bold">Forgot password</h1>
+      {sent ? (
+{{#if (verifiesEmailByCode addons)}}
+        <form onSubmit={reset} className="space-y-4">
+          <p className="text-muted-foreground text-center text-sm">
+            If an account exists for {email}, we emailed it a 6-digit code. It expires in 10
+            minutes.
+          </p>
+          <div className="space-y-2">
+            <Label htmlFor="reset-code">Code</Label>
+            <Input
+              id="reset-code"
+              autoFocus
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={code}
+              onChange={(event) => setCode(event.target.value.replace(/\\D/g, ""))}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="reset-password">New password</Label>
+            <Input
+              id="reset-password"
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="reset-confirm">Confirm password</Label>
+            <Input
+              id="reset-confirm"
+              type="password"
+              autoComplete="new-password"
+              value={confirm}
+              onChange={(event) => setConfirm(event.target.value)}
+            />
+          </div>
+          <Button
+            type="submit"
+            className="w-full"
+            {{disabledProp @root.shadcn}}={pending || code.length !== 6 || !password}
+          >
+            {pending ? "Saving..." : "Update password"}
+          </Button>
+          <p className="text-muted-foreground text-center text-xs">
+            Updating your password signs you out on every other device.
+          </p>
+          <div className="text-center">
+            <Button
+              variant="link"
+              onClick={() => {
+                setSent(false);
+                setCode("");
+              }}
+            >
+              Use a different email
+            </Button>
+          </div>
+        </form>
+{{else}}
+        <p className="text-muted-foreground text-center">
+          If an account exists for {email}, a reset link is on its way. It expires in one hour.
+        </p>
+{{/if}}
+      ) : (
+        <form onSubmit={submit} className="space-y-4">
+          <p className="text-muted-foreground text-center text-sm">
+            Enter your email and we will send you a {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}} to choose a new password.
+          </p>
+          <div className="space-y-2">
+            <Label htmlFor="email">Email</Label>
+            <Input
+              id="email"
+              type="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          </div>
+{{#if (includes addons "recaptcha")}}
+          <RecaptchaWidget
+            siteKey={ {{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!{{else}}import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""{{/if}} }
+            action="forgot-password"
+            onToken={setCaptchaToken}
+            resetKey={captchaResetKey}
+          />
+{{/if}}
+          <Button
+            type="submit"
+            className="w-full"
+{{#if (includes addons "recaptcha")}}
+            {{disabledProp @root.shadcn}}={pending || !email || !captchaToken}
+{{else}}
+            {{disabledProp @root.shadcn}}={pending || !email}
+{{/if}}
+          >
+            {pending ? "Sending..." : "Send reset {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}}"}
+          </Button>
+        </form>
+      )}
+      <div className="mt-4 text-center">
+        <a href="/login" className="text-sm underline-offset-4 hover:underline">
+          Back to sign in
+        </a>
+      </div>
+    </div>
+  );
+}
+`],
+  ["auth/better-auth/addons/react/forgot-password/next/src/app/forgot-password/page.tsx.hbs", `import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
+
+export default function ForgotPasswordPage() {
+  return <ForgotPasswordForm />;
+}
+`],
+  ["auth/better-auth/addons/react/forgot-password/react-router/src/routes/forgot-password.tsx.hbs", `import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
+
+export default function ForgotPasswordRoute() {
+  return <ForgotPasswordForm />;
+}
+`],
+  ["auth/better-auth/addons/react/forgot-password/tanstack-router/src/routes/forgot-password.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
+
+export const Route = createFileRoute("/forgot-password")({
+  component: ForgotPasswordForm,
+});
+`],
+  ["auth/better-auth/addons/react/forgot-password/tanstack-start/src/routes/forgot-password.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
+
+export const Route = createFileRoute("/forgot-password")({
+  component: ForgotPasswordForm,
+});
+`],
   ["auth/better-auth/addons/react/org-billing/base/src/components/auth/organization-billing.tsx.hbs", `"use client";
 
 import { useEffect, useState } from "react";
@@ -8204,6 +8325,224 @@ import { AccountSettings } from "@/components/auth/account-settings";
 
 export const Route = createFileRoute("/settings")({
   component: AccountSettings,
+});
+`],
+  ["auth/better-auth/addons/react/verify-email/base/src/components/auth/verify-email.tsx.hbs", `"use client";
+
+import { type FormEvent, useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { authClient } from "@/lib/auth-client";
+
+const RESEND_COOLDOWN_SECONDS = 60;
+
+{{#if (verifiesEmailByCode addons)}}
+/**
+ * Where sign-up and unverified sign-in land: the user enters the 6-digit code emailed to them.
+ * A correct code verifies the address and signs the user in.
+ */
+{{else}}
+/**
+ * Where sign-up and unverified sign-in land, and where the emailed link returns. The link verifies
+ * the address and signs the user in; Better Auth appends \`?error=\` when the link is invalid or
+ * expired.
+ */
+{{/if}}
+export function VerifyEmail() {
+  const { data: session } = authClient.useSession();
+  const [email, setEmail] = useState("");
+{{#if (verifiesEmailByCode addons)}}
+  const [code, setCode] = useState("");
+{{else}}
+  const [linkError, setLinkError] = useState<string | null>(null);
+{{/if}}
+  const [pending, setPending] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setEmail(params.get("email") ?? "");
+{{#unless (verifiesEmailByCode addons)}}
+    setLinkError(params.get("error"));
+{{/unless}}
+    // Sign-up and sign-in send the first email just before landing here.
+    if (params.get("email")) setCooldown(RESEND_COOLDOWN_SECONDS);
+  }, []);
+
+  // A verified session goes straight on{{#unless (verifiesEmailByCode addons)}}: the emailed link signs the user in and returns here{{/unless}}.
+  useEffect(() => {
+    if (session?.user.emailVerified) window.location.assign("/dashboard");
+  }, [session]);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((seconds) => seconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  const resend = async () => {
+    setPending(true);
+{{#if (verifiesEmailByCode addons)}}
+    const { error } = await authClient.emailOtp.sendVerificationOtp({
+      email,
+      type: "email-verification",
+    });
+{{else}}
+    const { error } = await authClient.sendVerificationEmail({
+      email,
+      callbackURL: \`\${window.location.origin}/verify-email\`,
+    });
+{{/if}}
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Could not send the email");
+      return;
+    }
+{{#unless (verifiesEmailByCode addons)}}
+    setLinkError(null);
+{{/unless}}
+    setCooldown(RESEND_COOLDOWN_SECONDS);
+    toast.success(\`If \${email} needs verifying, a new {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}} is on its way\`);
+  };
+
+{{#if (verifiesEmailByCode addons)}}
+  const verify = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPending(true);
+    const { error } = await authClient.emailOtp.verifyEmail({ email, otp: code.trim() });
+    setPending(false);
+    if (error) {
+      toast.error(error.message || "Invalid or expired code");
+      return;
+    }
+    toast.success("Email verified");
+    window.location.assign("/dashboard");
+  };
+
+  return (
+    <div className="mx-auto mt-10 w-full max-w-md p-6">
+      <h1 className="mb-2 text-center text-3xl font-bold">Verify your email</h1>
+      <p className="text-muted-foreground mb-6 text-center text-sm">
+        Enter the 6-digit code we emailed you. It expires in 10 minutes.
+      </p>
+      <form onSubmit={verify} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="verify-email">Email</Label>
+          <Input
+            id="verify-email"
+            type="email"
+            required
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="verify-code">Code</Label>
+          <Input
+            id="verify-code"
+            autoFocus
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            value={code}
+            onChange={(event) => setCode(event.target.value.replace(/\\D/g, ""))}
+          />
+        </div>
+        <Button
+          type="submit"
+          className="w-full"
+          {{disabledProp @root.shadcn}}={pending || !email || code.length !== 6}
+        >
+          {pending ? "Verifying..." : "Verify email"}
+        </Button>
+      </form>
+      <div className="mt-4 text-center">
+        <Button
+          variant="link"
+          {{disabledProp @root.shadcn}}={pending || !email || cooldown > 0}
+          onClick={resend}
+        >
+          {cooldown > 0 ? \`Resend code in \${cooldown}s\` : "Resend code"}
+        </Button>
+      </div>
+      <div className="text-center">
+        <a href="/login" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
+          Back to sign in
+        </a>
+      </div>
+    </div>
+  );
+{{else}}
+  return (
+    <div className="mx-auto mt-10 w-full max-w-md p-6">
+      <h1 className="mb-2 text-center text-3xl font-bold">
+        {linkError ? "Link expired" : "Check your inbox"}
+      </h1>
+      <p className="text-muted-foreground mb-6 text-center text-sm">
+        {linkError
+          ? "This verification link is invalid or has expired. Send yourself a new one."
+          : email
+            ? \`We sent a verification link to \${email}. Open it to finish signing in.\`
+            : "Open the verification link we emailed you to finish signing in."}
+      </p>
+      <div className="space-y-2">
+        <Label htmlFor="verify-email">Email</Label>
+        <Input
+          id="verify-email"
+          type="email"
+          required
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          {{disabledProp @root.shadcn}}={pending || !email || cooldown > 0}
+          onClick={resend}
+        >
+          {cooldown > 0 ? \`Resend link in \${cooldown}s\` : "Resend verification link"}
+        </Button>
+      </div>
+      <div className="mt-4 text-center">
+        <a href="/login" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
+          Back to sign in
+        </a>
+      </div>
+    </div>
+  );
+{{/if}}
+}
+`],
+  ["auth/better-auth/addons/react/verify-email/next/src/app/verify-email/page.tsx.hbs", `import { VerifyEmail } from "@/components/auth/verify-email";
+
+export default function VerifyEmailPage() {
+  return <VerifyEmail />;
+}
+`],
+  ["auth/better-auth/addons/react/verify-email/react-router/src/routes/verify-email.tsx.hbs", `import { VerifyEmail } from "@/components/auth/verify-email";
+
+export default function VerifyEmailRoute() {
+  return <VerifyEmail />;
+}
+`],
+  ["auth/better-auth/addons/react/verify-email/tanstack-router/src/routes/verify-email.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { VerifyEmail } from "@/components/auth/verify-email";
+
+export const Route = createFileRoute("/verify-email")({
+  component: VerifyEmail,
+});
+`],
+  ["auth/better-auth/addons/react/verify-email/tanstack-start/src/routes/verify-email.tsx.hbs", `import { createFileRoute } from "@tanstack/react-router";
+
+import { VerifyEmail } from "@/components/auth/verify-email";
+
+export const Route = createFileRoute("/verify-email")({
+  component: VerifyEmail,
 });
 `],
   ["auth/better-auth/client/solid/src/client.ts.hbs", `import { createAuthClient } from "better-auth/client";
@@ -14404,6 +14743,9 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 {{#if (hasOrgBilling addons payments)}}
 import type { AuthContext } from "better-auth";
 {{/if}}
+{{#if (guardsEmailSignInWithTwoFactor addons)}}
+import { APIError } from "better-auth/api";
+{{/if}}
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { captcha } from "better-auth/plugins";
 {{/if}}
@@ -14550,6 +14892,23 @@ export interface AuthConfig{{#if (hasAuthEmail addons)}} extends AuthEmailConfig
 {{/if}}
 }
 
+{{#if (guardsEmailSignInWithTwoFactor addons)}}
+/**
+ * Sign-in paths that prove only control of the inbox. Better Auth's two-factor check covers
+ * password sign-in alone, so these refuse accounts that turned on two-factor authentication.
+ */
+const EMAIL_ONLY_SIGN_IN_PATHS = new Set([
+{{#if (includes addons "auth-email-otp")}}
+  "/sign-in/email-otp",
+  // Auto sign-in after a code-verified email would otherwise skip the second factor too.
+  "/email-otp/verify-email",
+{{/if}}
+{{#if (includes addons "auth-magic-link")}}
+  "/magic-link/verify",
+{{/if}}
+]);
+
+{{/if}}
 export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database: Database{{/if}}{{#if (ne backend "self")}}, desktopOrigins: readonly string[] = []{{/if}}) {
 {{#if (eq payments "stripe")}}
   const stripeClient = new Stripe(env.STRIPE_SECRET_KEY, {
@@ -14629,13 +14988,33 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         });
       },
     },
+{{else if (includes addons "auth-email-otp")}}
+    // Without auth-emails, the email-OTP plugin verifies addresses and resets passwords by code.
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification: true,
+      revokeSessionsOnPasswordReset: true,
+    },
 {{else}}
     emailAndPassword: { enabled: true },
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+{{#unless (includes addons "auth-emails")}}
+    // emailOTP({ overrideDefaultEmailVerification: true }) supplies sendVerificationEmail, so these
+    // send a 6-digit code instead of a link.
+    emailVerification: {
+      sendOnSignUp: true,
+      sendOnSignIn: true,
+      autoSignInAfterVerification: true,
+    },
+{{/unless}}
 {{/if}}
 {{#if (includes addons "auth-emails")}}
     emailVerification: {
       sendOnSignUp: true,
-      sendOnSignIn: true,
+      // The sign-in screen sends a fresh link (to /verify-email) when it meets an unverified
+      // account, so sign-in itself carries no callbackURL to redirect to.
+      sendOnSignIn: false,
       autoSignInAfterVerification: true,
       expiresIn: 60 * 60 * 24,
       sendVerificationEmail: async ({ user, url }) => {
@@ -14691,13 +15070,12 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
       // Shared storage keeps limits consistent across serverless instances and replicas.
       storage: "database",
 {{/if}}
+      // Email-sending and code-checking endpoints keep Better Auth's stricter built-in limits
+      // (3 per minute); a custom rule here would replace them.
       customRules: {
         "/get-session": false,
 {{#if (includes addons "auth-two-factor")}}
         "/two-factor/*": { window: 60, max: 5 },
-{{/if}}
-{{#if (includes addons "auth-email-otp")}}
-        "/sign-in/email-otp": { window: 60, max: 5 },
 {{/if}}
 {{#if (includes addons "auth-organization")}}
         "/organization/invite-member": { window: 60, max: 10 },
@@ -14722,7 +15100,7 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
     },
 {{/if}}
-{{#if (or (includes addons "auth-admin") (includes addons "auth-organization"))}}
+{{#if (or (includes addons "auth-admin") (includes addons "auth-organization") (guardsEmailSignInWithTwoFactor addons))}}
     databaseHooks: {
 {{#if (includes addons "auth-admin")}}
       // ADMIN_EMAILS grants the admin role only once the address is proven to belong
@@ -14749,18 +15127,34 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         },
       },
 {{/if}}
-{{#if (includes addons "auth-organization")}}
+{{#if (or (includes addons "auth-organization") (guardsEmailSignInWithTwoFactor addons))}}
       session: {
         create: {
+{{#if (includes addons "auth-organization")}}
           // Start each session in the user's first organization so org-scoped APIs work right away.
+{{/if}}
           before: async (session, ctx) => {
             if (!ctx) return;
+{{#if (guardsEmailSignInWithTwoFactor addons)}}
+            if (EMAIL_ONLY_SIGN_IN_PATHS.has(ctx.path)) {
+              const user = await ctx.context.internalAdapter.findUserById(session.userId);
+              if ((user as { twoFactorEnabled?: boolean | null } | null)?.twoFactorEnabled) {
+                // The magic link is a browser redirect: returning false sends it to its error URL.
+                if (ctx.path === "/magic-link/verify") return false;
+                throw new APIError("FORBIDDEN", {
+                  message: "This account uses two-factor authentication. Sign in with your password.",
+                });
+              }
+            }
+{{/if}}
+{{#if (includes addons "auth-organization")}}
             const membership = await ctx.context.adapter.findOne<{ organizationId: string }>({
               model: "member",
               where: [{ field: "userId", value: session.userId }],
             });
             if (!membership) return;
             return { data: { ...session, activeOrganizationId: membership.organizationId } };
+{{/if}}
           },
         },
       },
@@ -14803,7 +15197,7 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
       captcha({
         provider: "google-recaptcha",
         secretKey: env.RECAPTCHA_SECRET_KEY,
-        endpoints: ["/sign-in/email", "/sign-up/email"{{#if (includes addons "auth-emails")}}, "/request-password-reset"{{/if}}],
+        endpoints: ["/sign-in/email", "/sign-up/email"{{#if (includes addons "auth-emails")}}, "/request-password-reset"{{else if (includes addons "auth-email-otp")}}, "/email-otp/request-password-reset"{{/if}}],
       }),
 {{/if}}
 {{#if (includes addons "auth-admin")}}
@@ -14831,6 +15225,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{#if (includes addons "auth-magic-link")}}
       magicLink({
         expiresIn: 60 * 10,
+        // Store only a hash, so a leaked verification table cannot be replayed as sign-in links.
+        storeToken: "hashed",
         sendMagicLink: async ({ email, url }) => {
           await sendAuthEmail(env, { kind: "magic-link", to: email, url });
         },
@@ -14841,6 +15237,12 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         otpLength: 6,
         expiresIn: 60 * 10,
         allowedAttempts: 5,
+        // Store only a hash, so a leaked verification table does not expose live codes.
+        storeOTP: "hashed",
+{{#unless (includes addons "auth-emails")}}
+        // Codes, not links, verify email addresses and reset passwords.
+        overrideDefaultEmailVerification: true,
+{{/unless}}
         sendVerificationOTP: async ({ email, otp, type }) => {
           await sendAuthEmail(env, { kind: "otp", to: email, otp, purpose: type });
         },
@@ -14854,7 +15256,7 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         organizationLimit: 10,
         invitationExpiresIn: 60 * 60 * 24 * 7,
         cancelPendingInvitationsOnReInvite: true,
-        requireEmailVerificationOnInvitation: {{#if (includes addons "auth-emails")}}true{{else}}false{{/if}},
+        requireEmailVerificationOnInvitation: {{#if (or (includes addons "auth-emails") (includes addons "auth-email-otp"))}}true{{else}}false{{/if}},
 {{#if (hasOrgBilling addons payments)}}
         membershipLimit: async (_user, organization) => {
           if (!billingAdapter) return PLANS.free.limits.members;
@@ -18412,9 +18814,6 @@ export default function SignInForm({
         {
           email: value.email,
           password: value.password,
-{{#if (includes addons "auth-emails")}}
-          callbackURL: \`\${window.location.origin}/dashboard\`,
-{{/if}}
         },
         {
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
@@ -18430,7 +18829,24 @@ export default function SignInForm({
             router.push("/dashboard")
             toast.success("Sign in successful");
           },
+{{#if (verifiesEmail addons)}}
+          onError: async (error) => {
+            // Only returned after a correct password, so it reveals nothing about other accounts.
+            if (error.error.code === "EMAIL_NOT_VERIFIED") {
+{{#if (verifiesEmailByCode addons)}}
+              // Sign-in already emailed a fresh verification code.
+{{else}}
+              await authClient.sendVerificationEmail({
+                email: value.email,
+                callbackURL: \`\${window.location.origin}/verify-email\`,
+              });
+{{/if}}
+              window.location.assign(\`/verify-email?email=\${encodeURIComponent(value.email)}\`);
+              return;
+            }
+{{else}}
           onError: (error) => {
+{{/if}}
             toast.error(error.error.message || error.error.statusText);
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
             setCaptchaToken(null);
@@ -18538,7 +18954,7 @@ export default function SignInForm({
           )}
         </form.Subscribe>
       </form>
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
       <div className="mt-2 text-right">
         <a href="/forgot-password" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
           Forgot password?
@@ -18572,7 +18988,7 @@ import { Label } from "@{{projectName}}/ui/components/label";
 {{#if (includes addons "auth-social")}}
 import { SocialSignIn } from "@/components/auth/social-sign-in";
 {{/if}}
-{{#unless (includes addons "auth-emails")}}
+{{#unless (verifiesEmail addons)}}
 import { useRouter } from "next/navigation";
 {{/unless}}
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
@@ -18589,7 +19005,7 @@ export default function SignUpForm({
 }: {
   onSwitchToSignIn: () => void;
 }) {
-{{#unless (includes addons "auth-emails")}}
+{{#unless (verifiesEmail addons)}}
   const router = useRouter();
 {{/unless}}
   const { isPending } = authClient.useSession();
@@ -18611,17 +19027,18 @@ export default function SignUpForm({
           password: value.password,
           name: value.name,
 {{#if (includes addons "auth-emails")}}
-          callbackURL: \`\${window.location.origin}/dashboard\`,
+          // The emailed verification link signs the user in and returns to /verify-email.
+          callbackURL: \`\${window.location.origin}/verify-email\`,
 {{/if}}
         },
         {
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
           headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
+          // No session exists until the address is verified; sign-up already sent the {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}}.
           onSuccess: () => {
-            toast.success("Check your inbox to verify your email, then sign in.");
-            onSwitchToSignIn();
+            window.location.assign(\`/verify-email?email=\${encodeURIComponent(value.email)}\`);
           },
 {{else}}
           onSuccess: () => {
@@ -18966,9 +19383,6 @@ export default function SignInForm({
         {
           email: value.email,
           password: value.password,
-{{#if (includes addons "auth-emails")}}
-          callbackURL: \`\${window.location.origin}/dashboard\`,
-{{/if}}
         },
         {
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
@@ -18985,7 +19399,24 @@ export default function SignInForm({
             navigate("/dashboard");
             toast.success("Sign in successful");
           },
+{{#if (verifiesEmail addons)}}
+          onError: async (error) => {
+            // Only returned after a correct password, so it reveals nothing about other accounts.
+            if (error.error.code === "EMAIL_NOT_VERIFIED") {
+{{#if (verifiesEmailByCode addons)}}
+              // Sign-in already emailed a fresh verification code.
+{{else}}
+              await authClient.sendVerificationEmail({
+                email: value.email,
+                callbackURL: \`\${window.location.origin}/verify-email\`,
+              });
+{{/if}}
+              window.location.assign(\`/verify-email?email=\${encodeURIComponent(value.email)}\`);
+              return;
+            }
+{{else}}
           onError: (error) => {
+{{/if}}
             toast.error(error.error.message || error.error.statusText);
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
             setCaptchaToken(null);
@@ -19093,7 +19524,7 @@ export default function SignInForm({
           )}
         </form.Subscribe>
       </form>
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
       <div className="mt-2 text-right">
         <a href="/forgot-password" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
           Forgot password?
@@ -19118,7 +19549,7 @@ export default function SignInForm({
 `],
   ["auth/better-auth/web/react/react-router/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
 import { useForm } from "@tanstack/react-form";
-{{#unless (includes addons "auth-emails")}}
+{{#unless (verifiesEmail addons)}}
 import { useNavigate } from "react-router";
 {{/unless}}
 import { toast } from "sonner";
@@ -19144,10 +19575,10 @@ export default function SignUpForm({
 }: {
   onSwitchToSignIn: () => void;
 }) {
-{{#unless (includes addons "auth-emails")}}
+{{#unless (verifiesEmail addons)}}
   const navigate = useNavigate();
 {{/unless}}
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
   const { isPending } = authClient.useSession();
 {{else}}
   const { isPending, refetch } = authClient.useSession();
@@ -19170,17 +19601,18 @@ export default function SignUpForm({
           password: value.password,
           name: value.name,
 {{#if (includes addons "auth-emails")}}
-          callbackURL: \`\${window.location.origin}/dashboard\`,
+          // The emailed verification link signs the user in and returns to /verify-email.
+          callbackURL: \`\${window.location.origin}/verify-email\`,
 {{/if}}
         },
         {
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
           headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
+          // No session exists until the address is verified; sign-up already sent the {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}}.
           onSuccess: () => {
-            toast.success("Check your inbox to verify your email, then sign in.");
-            onSwitchToSignIn();
+            window.location.assign(\`/verify-email?email=\${encodeURIComponent(value.email)}\`);
           },
 {{else}}
           onSuccess: async () => {
@@ -19630,9 +20062,6 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
         {
           email: value.email,
           password: value.password,
-{{#if (includes addons "auth-emails")}}
-          callbackURL: \`\${window.location.origin}/dashboard\`,
-{{/if}}
         },
         {
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
@@ -19650,7 +20079,24 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
             });
             toast.success("Sign in successful");
           },
+{{#if (verifiesEmail addons)}}
+          onError: async (error) => {
+            // Only returned after a correct password, so it reveals nothing about other accounts.
+            if (error.error.code === "EMAIL_NOT_VERIFIED") {
+{{#if (verifiesEmailByCode addons)}}
+              // Sign-in already emailed a fresh verification code.
+{{else}}
+              await authClient.sendVerificationEmail({
+                email: value.email,
+                callbackURL: \`\${window.location.origin}/verify-email\`,
+              });
+{{/if}}
+              window.location.assign(\`/verify-email?email=\${encodeURIComponent(value.email)}\`);
+              return;
+            }
+{{else}}
           onError: (error) => {
+{{/if}}
             toast.error(error.error.message || error.error.statusText);
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
             setCaptchaToken(null);
@@ -19758,7 +20204,7 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
           )}
         </form.Subscribe>
       </form>
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
       <div className="mt-2 text-right">
         <a href="/forgot-password" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
           Forgot password?
@@ -19783,7 +20229,7 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
 `],
   ["auth/better-auth/web/react/tanstack-router/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
 import { useForm } from "@tanstack/react-form";
-{{#unless (includes addons "auth-emails")}}
+{{#unless (verifiesEmail addons)}}
 import { useNavigate } from "@tanstack/react-router";
 {{/unless}}
 import { toast } from "sonner";
@@ -19805,7 +20251,7 @@ import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
 
 export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () => void }) {
-{{#unless (includes addons "auth-emails")}}
+{{#unless (verifiesEmail addons)}}
   const navigate = useNavigate({
     from: "/",
   });
@@ -19829,17 +20275,18 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
           password: value.password,
           name: value.name,
 {{#if (includes addons "auth-emails")}}
-          callbackURL: \`\${window.location.origin}/dashboard\`,
+          // The emailed verification link signs the user in and returns to /verify-email.
+          callbackURL: \`\${window.location.origin}/verify-email\`,
 {{/if}}
         },
         {
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
           headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
+          // No session exists until the address is verified; sign-up already sent the {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}}.
           onSuccess: () => {
-            toast.success("Check your inbox to verify your email, then sign in.");
-            onSwitchToSignIn();
+            window.location.assign(\`/verify-email?email=\${encodeURIComponent(value.email)}\`);
           },
 {{else}}
           onSuccess: () => {
@@ -20302,9 +20749,6 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
         {
           email: value.email,
           password: value.password,
-{{#if (includes addons "auth-emails")}}
-          callbackURL: \`\${window.location.origin}/dashboard\`,
-{{/if}}
         },
         {
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
@@ -20322,7 +20766,24 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
             });
             toast.success("Sign in successful");
           },
+{{#if (verifiesEmail addons)}}
+          onError: async (error) => {
+            // Only returned after a correct password, so it reveals nothing about other accounts.
+            if (error.error.code === "EMAIL_NOT_VERIFIED") {
+{{#if (verifiesEmailByCode addons)}}
+              // Sign-in already emailed a fresh verification code.
+{{else}}
+              await authClient.sendVerificationEmail({
+                email: value.email,
+                callbackURL: \`\${window.location.origin}/verify-email\`,
+              });
+{{/if}}
+              window.location.assign(\`/verify-email?email=\${encodeURIComponent(value.email)}\`);
+              return;
+            }
+{{else}}
           onError: (error) => {
+{{/if}}
             toast.error(error.error.message || error.error.statusText);
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
             setCaptchaToken(null);
@@ -20430,7 +20891,7 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
           )}
         </form.Subscribe>
       </form>
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
       <div className="mt-2 text-right">
         <a href="/forgot-password" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
           Forgot password?
@@ -20455,7 +20916,7 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
 `],
   ["auth/better-auth/web/react/tanstack-start/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
 import { useForm } from "@tanstack/react-form";
-{{#unless (includes addons "auth-emails")}}
+{{#unless (verifiesEmail addons)}}
 import { useNavigate } from "@tanstack/react-router";
 {{/unless}}
 import { toast } from "sonner";
@@ -20477,7 +20938,7 @@ import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
 
 export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () => void }) {
-{{#unless (includes addons "auth-emails")}}
+{{#unless (verifiesEmail addons)}}
   const navigate = useNavigate({
     from: "/",
   });
@@ -20501,17 +20962,18 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
           password: value.password,
           name: value.name,
 {{#if (includes addons "auth-emails")}}
-          callbackURL: \`\${window.location.origin}/dashboard\`,
+          // The emailed verification link signs the user in and returns to /verify-email.
+          callbackURL: \`\${window.location.origin}/verify-email\`,
 {{/if}}
         },
         {
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
           headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
+          // No session exists until the address is verified; sign-up already sent the {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}}.
           onSuccess: () => {
-            toast.success("Check your inbox to verify your email, then sign in.");
-            onSwitchToSignIn();
+            window.location.assign(\`/verify-email?email=\${encodeURIComponent(value.email)}\`);
           },
 {{else}}
           onSuccess: () => {
@@ -53337,4 +53799,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 950;
+export const TEMPLATE_COUNT = 955;

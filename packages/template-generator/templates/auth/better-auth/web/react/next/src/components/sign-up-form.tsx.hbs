@@ -9,7 +9,7 @@ import { Label } from "@{{projectName}}/ui/components/label";
 {{#if (includes addons "auth-social")}}
 import { SocialSignIn } from "@/components/auth/social-sign-in";
 {{/if}}
-{{#unless (includes addons "auth-emails")}}
+{{#unless (verifiesEmail addons)}}
 import { useRouter } from "next/navigation";
 {{/unless}}
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
@@ -26,7 +26,7 @@ export default function SignUpForm({
 }: {
   onSwitchToSignIn: () => void;
 }) {
-{{#unless (includes addons "auth-emails")}}
+{{#unless (verifiesEmail addons)}}
   const router = useRouter();
 {{/unless}}
   const { isPending } = authClient.useSession();
@@ -48,17 +48,18 @@ export default function SignUpForm({
           password: value.password,
           name: value.name,
 {{#if (includes addons "auth-emails")}}
-          callbackURL: `${window.location.origin}/dashboard`,
+          // The emailed verification link signs the user in and returns to /verify-email.
+          callbackURL: `${window.location.origin}/verify-email`,
 {{/if}}
         },
         {
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
           headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
 {{/if}}
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
+          // No session exists until the address is verified; sign-up already sent the {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}}.
           onSuccess: () => {
-            toast.success("Check your inbox to verify your email, then sign in.");
-            onSwitchToSignIn();
+            window.location.assign(`/verify-email?email=${encodeURIComponent(value.email)}`);
           },
 {{else}}
           onSuccess: () => {

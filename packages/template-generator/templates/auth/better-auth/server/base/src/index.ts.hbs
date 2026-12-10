@@ -2,6 +2,9 @@ import { betterAuth } from "better-auth";
 {{#if (hasOrgBilling addons payments)}}
 import type { AuthContext } from "better-auth";
 {{/if}}
+{{#if (guardsEmailSignInWithTwoFactor addons)}}
+import { APIError } from "better-auth/api";
+{{/if}}
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { captcha } from "better-auth/plugins";
 {{/if}}
@@ -148,6 +151,23 @@ export interface AuthConfig{{#if (hasAuthEmail addons)}} extends AuthEmailConfig
 {{/if}}
 }
 
+{{#if (guardsEmailSignInWithTwoFactor addons)}}
+/**
+ * Sign-in paths that prove only control of the inbox. Better Auth's two-factor check covers
+ * password sign-in alone, so these refuse accounts that turned on two-factor authentication.
+ */
+const EMAIL_ONLY_SIGN_IN_PATHS = new Set([
+{{#if (includes addons "auth-email-otp")}}
+  "/sign-in/email-otp",
+  // Auto sign-in after a code-verified email would otherwise skip the second factor too.
+  "/email-otp/verify-email",
+{{/if}}
+{{#if (includes addons "auth-magic-link")}}
+  "/magic-link/verify",
+{{/if}}
+]);
+
+{{/if}}
 export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database: Database{{/if}}{{#if (ne backend "self")}}, desktopOrigins: readonly string[] = []{{/if}}) {
 {{#if (eq payments "stripe")}}
   const stripeClient = new Stripe(env.STRIPE_SECRET_KEY, {
@@ -227,13 +247,33 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         });
       },
     },
+{{else if (includes addons "auth-email-otp")}}
+    // Without auth-emails, the email-OTP plugin verifies addresses and resets passwords by code.
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification: true,
+      revokeSessionsOnPasswordReset: true,
+    },
 {{else}}
     emailAndPassword: { enabled: true },
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+{{#unless (includes addons "auth-emails")}}
+    // emailOTP({ overrideDefaultEmailVerification: true }) supplies sendVerificationEmail, so these
+    // send a 6-digit code instead of a link.
+    emailVerification: {
+      sendOnSignUp: true,
+      sendOnSignIn: true,
+      autoSignInAfterVerification: true,
+    },
+{{/unless}}
 {{/if}}
 {{#if (includes addons "auth-emails")}}
     emailVerification: {
       sendOnSignUp: true,
-      sendOnSignIn: true,
+      // The sign-in screen sends a fresh link (to /verify-email) when it meets an unverified
+      // account, so sign-in itself carries no callbackURL to redirect to.
+      sendOnSignIn: false,
       autoSignInAfterVerification: true,
       expiresIn: 60 * 60 * 24,
       sendVerificationEmail: async ({ user, url }) => {
@@ -289,13 +329,12 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
       // Shared storage keeps limits consistent across serverless instances and replicas.
       storage: "database",
 {{/if}}
+      // Email-sending and code-checking endpoints keep Better Auth's stricter built-in limits
+      // (3 per minute); a custom rule here would replace them.
       customRules: {
         "/get-session": false,
 {{#if (includes addons "auth-two-factor")}}
         "/two-factor/*": { window: 60, max: 5 },
-{{/if}}
-{{#if (includes addons "auth-email-otp")}}
-        "/sign-in/email-otp": { window: 60, max: 5 },
 {{/if}}
 {{#if (includes addons "auth-organization")}}
         "/organization/invite-member": { window: 60, max: 10 },
@@ -320,7 +359,7 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
     },
 {{/if}}
-{{#if (or (includes addons "auth-admin") (includes addons "auth-organization"))}}
+{{#if (or (includes addons "auth-admin") (includes addons "auth-organization") (guardsEmailSignInWithTwoFactor addons))}}
     databaseHooks: {
 {{#if (includes addons "auth-admin")}}
       // ADMIN_EMAILS grants the admin role only once the address is proven to belong
@@ -347,18 +386,34 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         },
       },
 {{/if}}
-{{#if (includes addons "auth-organization")}}
+{{#if (or (includes addons "auth-organization") (guardsEmailSignInWithTwoFactor addons))}}
       session: {
         create: {
+{{#if (includes addons "auth-organization")}}
           // Start each session in the user's first organization so org-scoped APIs work right away.
+{{/if}}
           before: async (session, ctx) => {
             if (!ctx) return;
+{{#if (guardsEmailSignInWithTwoFactor addons)}}
+            if (EMAIL_ONLY_SIGN_IN_PATHS.has(ctx.path)) {
+              const user = await ctx.context.internalAdapter.findUserById(session.userId);
+              if ((user as { twoFactorEnabled?: boolean | null } | null)?.twoFactorEnabled) {
+                // The magic link is a browser redirect: returning false sends it to its error URL.
+                if (ctx.path === "/magic-link/verify") return false;
+                throw new APIError("FORBIDDEN", {
+                  message: "This account uses two-factor authentication. Sign in with your password.",
+                });
+              }
+            }
+{{/if}}
+{{#if (includes addons "auth-organization")}}
             const membership = await ctx.context.adapter.findOne<{ organizationId: string }>({
               model: "member",
               where: [{ field: "userId", value: session.userId }],
             });
             if (!membership) return;
             return { data: { ...session, activeOrganizationId: membership.organizationId } };
+{{/if}}
           },
         },
       },
@@ -401,7 +456,7 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
       captcha({
         provider: "google-recaptcha",
         secretKey: env.RECAPTCHA_SECRET_KEY,
-        endpoints: ["/sign-in/email", "/sign-up/email"{{#if (includes addons "auth-emails")}}, "/request-password-reset"{{/if}}],
+        endpoints: ["/sign-in/email", "/sign-up/email"{{#if (includes addons "auth-emails")}}, "/request-password-reset"{{else if (includes addons "auth-email-otp")}}, "/email-otp/request-password-reset"{{/if}}],
       }),
 {{/if}}
 {{#if (includes addons "auth-admin")}}
@@ -429,6 +484,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{#if (includes addons "auth-magic-link")}}
       magicLink({
         expiresIn: 60 * 10,
+        // Store only a hash, so a leaked verification table cannot be replayed as sign-in links.
+        storeToken: "hashed",
         sendMagicLink: async ({ email, url }) => {
           await sendAuthEmail(env, { kind: "magic-link", to: email, url });
         },
@@ -439,6 +496,12 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         otpLength: 6,
         expiresIn: 60 * 10,
         allowedAttempts: 5,
+        // Store only a hash, so a leaked verification table does not expose live codes.
+        storeOTP: "hashed",
+{{#unless (includes addons "auth-emails")}}
+        // Codes, not links, verify email addresses and reset passwords.
+        overrideDefaultEmailVerification: true,
+{{/unless}}
         sendVerificationOTP: async ({ email, otp, type }) => {
           await sendAuthEmail(env, { kind: "otp", to: email, otp, purpose: type });
         },
@@ -452,7 +515,7 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         organizationLimit: 10,
         invitationExpiresIn: 60 * 60 * 24 * 7,
         cancelPendingInvitationsOnReInvite: true,
-        requireEmailVerificationOnInvitation: {{#if (includes addons "auth-emails")}}true{{else}}false{{/if}},
+        requireEmailVerificationOnInvitation: {{#if (or (includes addons "auth-emails") (includes addons "auth-email-otp"))}}true{{else}}false{{/if}},
 {{#if (hasOrgBilling addons payments)}}
         membershipLimit: async (_user, organization) => {
           if (!billingAdapter) return PLANS.free.limits.members;

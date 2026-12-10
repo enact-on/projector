@@ -113,6 +113,10 @@ function PasswordlessSignIn() {
         type="email"
         placeholder="you@example.com"
         value={email}
+{{#if (includes addons "auth-email-otp")}}
+        // The code belongs to this address; change it with "Use a different email".
+        readOnly={codeSent}
+{{/if}}
         onChange={(event) => setEmail(event.target.value)}
       />
 {{#if (includes addons "auth-email-otp")}}
@@ -124,7 +128,7 @@ function PasswordlessSignIn() {
             placeholder="6-digit code"
             maxLength={6}
             value={code}
-            onChange={(event) => setCode(event.target.value)}
+            onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
           />
           <Button
             type="button"
@@ -133,6 +137,17 @@ function PasswordlessSignIn() {
             onClick={verifyCode}
           >
             Verify code
+          </Button>
+          <Button
+            type="button"
+            variant="link"
+            className="w-full"
+            onClick={() => {
+              setCodeSent(false);
+              setCode("");
+            }}
+          >
+            Use a different email
           </Button>
         </div>
       ) : null}

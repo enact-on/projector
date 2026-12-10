@@ -640,16 +640,17 @@ The chat UIs run on a Hono backend (Bun or Node.js runtime) or `--backend self` 
 
 ### Google reCAPTCHA
 
-The `recaptcha` addon adds a Google reCAPTCHA v2 checkbox to Better Auth sign-in and sign-up, and to the forgot-password form when `auth-emails` is selected. It requires `--auth better-auth`, a React web frontend (`next`, `tanstack-router`, `tanstack-start`, or `react-router`), and a non-Convex backend. Choose either `turnstile` or `recaptcha`, not both. Generated env files use Google's always-pass test keys; replace `RECAPTCHA_SECRET_KEY` and the public `RECAPTCHA_SITE_KEY` before deploying.
+The `recaptcha` addon adds a Google reCAPTCHA v2 checkbox to Better Auth sign-in and sign-up, and to the forgot-password form when `auth-emails` or `auth-email-otp` is selected. It requires `--auth better-auth`, a React web frontend (`next`, `tanstack-router`, `tanstack-start`, or `react-router`), and a non-Convex backend. Choose either `turnstile` or `recaptcha`, not both. Generated env files use Google's always-pass test keys; replace `RECAPTCHA_SECRET_KEY` and the public `RECAPTCHA_SITE_KEY` before deploying.
 
 ### Better Auth plugins
 
 The `auth-*` addons configure Better Auth plugins on the server and generate React pages for them. They require `--auth better-auth`, a React web frontend (`next`, `tanstack-router`, `tanstack-start`, or `react-router`), a non-Convex backend, and a database with an ORM. They must be selected during project creation.
 
-- `auth-emails` requires a verified email before sign-in, sends reset links, and adds `/forgot-password` and `/reset-password`.
+- `auth-emails` requires a verified email before sign-in, sends verification and reset links, and adds `/verify-email`, `/forgot-password`, and `/reset-password`. Sign-up and unverified sign-in land on `/verify-email`, which resends the link and explains expired links.
+- `auth-email-otp` adds sign-in by emailed code. Without `auth-emails`, codes also verify email addresses and reset passwords: sign-up requires a verified email, `/verify-email` takes the code, and `/forgot-password` resets the password by code. Codes are stored hashed.
 - `auth-organization` adds `/organization` (create, switch, members, roles, invitations) and `/accept-invitation/<id>`. With `--payments stripe`, subscriptions belong to organizations: owners and admins change the plan, and member limits follow it. Set `STRIPE_PRO_PRICE_ID` and `STRIPE_TEAM_PRICE_ID`.
-- `auth-two-factor` adds a `/two-factor` sign-in step and authenticator setup in `/settings`.
-- `auth-passkey`, `auth-magic-link`, `auth-email-otp`, and `auth-social` add sign-in options; set `GOOGLE_*` and `GITHUB_*` credentials for social providers.
+- `auth-two-factor` adds a `/two-factor` sign-in step and authenticator setup in `/settings`. Better Auth checks the second factor on password sign-in only, so accounts with two-factor turned on cannot sign in by email code or magic link; they use their password and authenticator.
+- `auth-passkey`, `auth-magic-link`, and `auth-social` add sign-in options; set `GOOGLE_*` and `GITHUB_*` credentials for social providers. Magic-link tokens are stored hashed.
 - `auth-admin` adds `/admin`. Emails listed in `ADMIN_EMAILS` become admins when they sign up.
 
 Auth emails send through Resend when `RESEND_API_KEY` is set, or through Amazon SES with `--email-deploy ses`; in development without a provider they print to the server console. Projects with these addons rate-limit auth endpoints in production and store the counters in the database.

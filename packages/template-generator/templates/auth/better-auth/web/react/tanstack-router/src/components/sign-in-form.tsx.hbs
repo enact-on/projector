@@ -39,9 +39,6 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
         {
           email: value.email,
           password: value.password,
-{{#if (includes addons "auth-emails")}}
-          callbackURL: `${window.location.origin}/dashboard`,
-{{/if}}
         },
         {
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
@@ -59,7 +56,24 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
             });
             toast.success("Sign in successful");
           },
+{{#if (verifiesEmail addons)}}
+          onError: async (error) => {
+            // Only returned after a correct password, so it reveals nothing about other accounts.
+            if (error.error.code === "EMAIL_NOT_VERIFIED") {
+{{#if (verifiesEmailByCode addons)}}
+              // Sign-in already emailed a fresh verification code.
+{{else}}
+              await authClient.sendVerificationEmail({
+                email: value.email,
+                callbackURL: `${window.location.origin}/verify-email`,
+              });
+{{/if}}
+              window.location.assign(`/verify-email?email=${encodeURIComponent(value.email)}`);
+              return;
+            }
+{{else}}
           onError: (error) => {
+{{/if}}
             toast.error(error.error.message || error.error.statusText);
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
             setCaptchaToken(null);
@@ -167,7 +181,7 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
           )}
         </form.Subscribe>
       </form>
-{{#if (includes addons "auth-emails")}}
+{{#if (verifiesEmail addons)}}
       <div className="mt-2 text-right">
         <a href="/forgot-password" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
           Forgot password?

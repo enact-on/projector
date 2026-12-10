@@ -42,7 +42,36 @@ Handlebars.registerHelper(
       addons.includes(addon),
     ),
 );
-/** Organizations with Stripe bill per organization through `packages/auth/src/plans.ts`. */
+/**
+ * True when sign-up requires a verified email: by link with auth-emails, otherwise by code with
+ * auth-email-otp. Usage: `{{#if (verifiesEmail addons)}}`.
+ */
+Handlebars.registerHelper(
+  "verifiesEmail",
+  (addons) =>
+    Array.isArray(addons) && (addons.includes("auth-emails") || addons.includes("auth-email-otp")),
+);
+/**
+ * True when email verification and password reset use emailed codes rather than links
+ * (auth-email-otp without auth-emails). Usage: `{{#if (verifiesEmailByCode addons)}}`.
+ */
+Handlebars.registerHelper(
+  "verifiesEmailByCode",
+  (addons) =>
+    Array.isArray(addons) && addons.includes("auth-email-otp") && !addons.includes("auth-emails"),
+);
+/**
+ * True when two-factor accounts must be kept from email-only sign-in (a code or magic link),
+ * which Better Auth's two-factor check does not cover.
+ * Usage: `{{#if (guardsEmailSignInWithTwoFactor addons)}}`.
+ */
+Handlebars.registerHelper(
+  "guardsEmailSignInWithTwoFactor",
+  (addons) =>
+    Array.isArray(addons) &&
+    addons.includes("auth-two-factor") &&
+    (addons.includes("auth-email-otp") || addons.includes("auth-magic-link")),
+);
 /** Usage: `{{#if (hasProfileTables @root)}}`: some user type asked for a profile table. */
 Handlebars.registerHelper(
   "hasProfileTables",
@@ -58,6 +87,7 @@ Handlebars.registerHelper("hasClientApp", (config: ProjectConfig, app: string) =
 );
 /** Usage: `{{#if (usesPermissions @root)}}`: packages/auth/src/permissions.ts exists. */
 Handlebars.registerHelper("usesPermissions", (config: ProjectConfig) => usesPermissions(config));
+/** Organizations with Stripe bill per organization through `packages/auth/src/plans.ts`. */
 Handlebars.registerHelper(
   "hasOrgBilling",
   (addons, payments) =>
