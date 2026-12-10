@@ -27,9 +27,11 @@ import {
   applyBackendPort,
   applyWebPort,
   collectUsedPorts,
+  addTurboGlobalEnv,
   detachFromInfraDev,
   findMissingWorkspacePackages,
   pickFreePort,
+  TURBO_CONFIG_FILE,
 } from "./workspace-app-wiring";
 import type { RootPackageJson } from "./workspace-package";
 import { CATALOG_PACKAGE_PATHS } from "./workspace-paths";
@@ -499,6 +501,15 @@ export async function planWorkspaceApp(
       `Added shared package${addedPackages.length > 1 ? "s" : ""} ${addedPackages.join(", ")} for ${appDir}.`,
     );
   }
+
+  // Strict env mode hides unlisted variables from tasks: list the new app's keys, and any the
+  // wiring above added to existing env files, in turbo.json.
+  const isEnvFile = (path: string) => /(^|\/)\.env(\.example)?$/.test(path);
+  const turbo = addTurboGlobalEnv(existingFiles.get(TURBO_CONFIG_FILE), [
+    ...[...files].filter(([path]) => isEnvFile(path)).map(([, content]) => content),
+    ...[...projectFileUpdates].filter(([path]) => isEnvFile(path)).map(([, content]) => content),
+  ]);
+  if (turbo !== undefined) projectFileUpdates.set(TURBO_CONFIG_FILE, turbo);
 
   const result: PlanWorkspaceAppResult = {
     files,

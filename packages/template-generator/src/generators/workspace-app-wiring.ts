@@ -70,6 +70,11 @@ export const SERVER_ENV_SCHEMA_FILE = "apps/server/.env.schema";
 
 const EXTRA_ORIGINS_KEY = "ADDITIONAL_CORS_ORIGINS";
 
+/** Turborepo config; its `globalEnv` lists the variables tasks may read in strict env mode. */
+export const TURBO_CONFIG_FILE = "turbo.json";
+
+const DOTENV_KEY = /^\s*#?\s*([A-Z][A-Z0-9_]*)=/gm;
+
 type PackageJson = {
   name?: string;
   scripts?: Record<string, string>;
@@ -600,4 +605,38 @@ export function detachFromInfraDev(files: Map<string, string>, appDir: string): 
   pkg.scripts = { dev: bare, ...scripts };
   files.set(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
   return true;
+}
+
+/**
+ * Adds the variables declared in the given dotenv files to `turbo.json`'s `globalEnv`.
+ * Turborepo's strict env mode hides every variable it does not list from tasks, so a key
+ * missing there builds without its value (a production bundle without its captcha key).
+ * Returns the updated file, or undefined when nothing changes or the file has no globalEnv.
+ */
+export function addTurboGlobalEnv(
+  turboRaw: string | undefined,
+  envFiles: Iterable<string>,
+): string | undefined {
+  if (turboRaw === undefined) return undefined;
+  let turbo: { globalEnv?: string[] };
+  try {
+    turbo = JSON.parse(turboRaw) as { globalEnv?: string[] };
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(turbo.globalEnv)) return undefined;
+  const listed = new Set(turbo.globalEnv);
+  const covered = (key: string) =>
+    listed.has(key) ||
+    [...listed].some((entry) => entry.endsWith("*") && key.startsWith(entry.slice(0, -1)));
+  const added = new Set<string>();
+  for (const content of envFiles) {
+    for (const match of content.matchAll(DOTENV_KEY)) {
+      if (!covered(match[1]!)) added.add(match[1]!);
+    }
+  }
+  if (added.size === 0) return undefined;
+  turbo.globalEnv = [...turbo.globalEnv, ...added].sort();
+  const indent = /^[ \t]+(?=")/m.exec(turboRaw)?.[0] ?? "\t";
+  return `${JSON.stringify(turbo, null, indent)}${turboRaw.endsWith("\n") ? "\n" : ""}`;
 }

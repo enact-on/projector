@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+
+import { execa } from "execa";
 
 import { createVirtual } from "../src/index";
-import { collectFiles } from "./setup";
+import { collectFiles, SMOKE_DIR } from "./setup";
 
 type CreateOptions = Parameters<typeof createVirtual>[0];
 
@@ -77,6 +81,31 @@ describe("env-check addon", () => {
     expect(scripts(files)["env:check"]).toBe("bun scripts/check-env.ts");
     expect(scripts(files)["env:check:examples"]).toBe("bun scripts/check-env.ts --examples");
     expect(file(files, "scripts/check-env.ts")).toContain("src/env.schema.ts");
+  });
+
+  it("fails when turbo.json misses a declared variable or lists one nobody declares", async () => {
+    const files = await generate({ addons: ["turborepo", "env-check", "auth-social"] });
+    const dir = join(SMOKE_DIR, "env-check-turbo");
+    for (const [path, content] of files) {
+      await mkdir(dirname(join(dir, path)), { recursive: true });
+      await writeFile(join(dir, path), content);
+    }
+    const check = () =>
+      execa("bun", ["scripts/check-env.ts", "--examples"], { cwd: dir, reject: false });
+
+    // A fresh project lists every declared variable.
+    const fresh = await check();
+    expect(fresh.stderr).toBe("");
+    expect(fresh.exitCode).toBe(0);
+
+    const turboPath = join(dir, "turbo.json");
+    const turbo = JSON.parse(await readFile(turboPath, "utf8")) as { globalEnv: string[] };
+    turbo.globalEnv = [...turbo.globalEnv.filter((key) => key !== "VITE_SERVER_URL"), "OLD_KEY"];
+    await writeFile(turboPath, JSON.stringify(turbo));
+    const drifted = await check();
+    expect(drifted.exitCode).toBe(1);
+    expect(drifted.stderr).toContain("Add VITE_SERVER_URL to globalEnv");
+    expect(drifted.stderr).toContain("OLD_KEY is in globalEnv");
   });
 
   it("runs the checker with node for npm and pnpm projects", async () => {

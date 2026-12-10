@@ -14,6 +14,7 @@ import {
   SERVER_ENV_FILES,
   SERVER_ENV_RUNTIME_FILE,
   SERVER_ENV_SCHEMA_FILE,
+  TURBO_CONFIG_FILE,
 } from "./workspace-app-wiring";
 import { WORKSPACE_PACKAGE_DIRS } from "./workspace-paths";
 
@@ -44,6 +45,7 @@ export function appPlanningFilePaths(
     ...SERVER_ENV_FILES,
     SERVER_ENV_SCHEMA_FILE,
     ALCHEMY_RUN_FILE,
+    TURBO_CONFIG_FILE,
   ]) {
     paths.add(file);
   }
