@@ -58,7 +58,7 @@ describe("Better Auth plugin addons", () => {
     expect(auth).toContain("organization({");
     expect(auth).toContain("organization: { enabled: true }");
     expect(auth).toContain("authorizeReference");
-    expect(auth).toContain("getActivePlan(await authAdapter, organization.id)");
+    expect(auth).toContain("getActivePlan(await authAdapter, organizationId)");
     expect(auth).toContain("/accept-invitation/");
     expect(files.has("packages/auth/src/plans.ts")).toBe(true);
     expect(files.has("packages/auth/src/lib/email.ts")).toBe(true);
@@ -177,6 +177,25 @@ describe("Better Auth plugin addons", () => {
     expect(forgot).toContain("authClient.requestPasswordReset");
     expect(forgot).toContain("/reset-password");
     expect(files.has("apps/web/src/routes/reset-password.tsx")).toBe(true);
+  });
+
+  it("compiles the React Email templates the auth package sends", async () => {
+    for (const api of ["orpc", "trpc"] as const) {
+      const files = await generate({ api, addons: ["auth-emails"], emailRenderer: "react-email" });
+
+      // packages/auth imports the email renderers, which are .tsx modules.
+      const tsconfig = JSON.parse(files.get("packages/auth/tsconfig.json") ?? "{}");
+      expect(tsconfig.compilerOptions.jsx).toBe("react-jsx");
+      if (api === "orpc") expect(tsconfig.include).toContain("src/**/*.tsx");
+
+      // The server may compile them with `jsxImportSource: hono/jsx`; the pragma keeps React.
+      for (const template of ["verify-email", "reset-password", "welcome"]) {
+        const source = files.get(`packages/email/src/templates/${template}.tsx`) ?? "";
+        expect(
+          source.startsWith("/** @jsxRuntime automatic */\n/** @jsxImportSource react */"),
+        ).toBe(true);
+      }
+    }
   });
 
   it("verifies email and resets passwords by code with auth-email-otp alone", async () => {
@@ -347,7 +366,9 @@ describe("Better Auth plugin addons", () => {
 
     // No web app: invitation emails point to the mobile app, without a link mail clients drop.
     const server = files.get("packages/auth/src/index.ts") ?? "";
-    expect(server).toContain("sendInvitationEmail: async ({ email, organization, inviter })");
+    expect(server).toContain(
+      "sendInvitationEmail: async ({ email, organization: invitedTo, inviter })",
+    );
     expect(server).not.toContain("/accept-invitation/");
     // Expo Go origins are trusted outside production only, and emailed links refuse app schemes.
     expect(server).toContain('...(isProduction ? [] : ["exp://", "http://localhost:8081"])');

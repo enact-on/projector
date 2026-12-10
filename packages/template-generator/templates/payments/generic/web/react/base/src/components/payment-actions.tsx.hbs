@@ -1,4 +1,5 @@
 import { Button } from "@{{projectName}}/ui/components/button";
+import { useState } from "react";
 
 export interface PaymentActionsProps {
   isActive: boolean;
@@ -15,18 +16,32 @@ export function PaymentActions({
   onCheckout,
   onPortal,
 }: PaymentActionsProps) {
+  const [error, setError] = useState<string>();
+  // Checkout and the billing portal reject with the server's message; show it instead of dropping it.
+  const run = (action: () => Promise<void>) => {
+    setError(undefined);
+    action().catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : "Something went wrong. Please try again.");
+    });
+  };
+
   return (
     <div>
       <p>Plan: {planLabel}</p>
       {isActive ? (
-        <Button {{disabledProp @root.shadcn}}={pending} onClick={() => void onPortal()}>
+        <Button {{disabledProp @root.shadcn}}={pending} onClick={() => run(onPortal)}>
           Manage Subscription
         </Button>
       ) : (
-        <Button {{disabledProp @root.shadcn}}={pending} onClick={() => void onCheckout()}>
+        <Button {{disabledProp @root.shadcn}}={pending} onClick={() => run(onCheckout)}>
           Upgrade to Pro
         </Button>
       )}
+      {error ? (
+        <p className="text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

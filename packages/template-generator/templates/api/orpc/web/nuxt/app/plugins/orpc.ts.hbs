@@ -9,8 +9,7 @@ import { localeHeader } from "@{{projectName}}/i18n/client";
 {{#if (and i18n (ne i18n "none") (eq auth "better-auth"))}}
 import { localeInit } from "@{{projectName}}/i18n/client";
 {{/if}}
-
-{{> getServerUrlSpaces}}
+{{> getServerUrlImport from="~/lib/server-url"}}
 
 export default defineNuxtPlugin(() => {
   const requestURL = useRequestURL();

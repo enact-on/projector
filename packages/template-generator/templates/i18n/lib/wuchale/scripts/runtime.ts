@@ -13,7 +13,7 @@ import { pathToFileURL } from "node:url";
  * (`import.meta.main`, which Node only has from 24.2 on).
  */
 export function isMainScript(scriptUrl: string): boolean {
-  const entry = process.argv[1];
+  const [, entry] = process.argv;
   return entry !== undefined && pathToFileURL(path.resolve(entry)).href === scriptUrl;
 }
 
@@ -32,7 +32,9 @@ export function resolvePackageBin(
   binName: string,
 ): string | undefined {
   let directory = fromDirectory;
-  for (;;) {
+  let previous: string | undefined;
+  // Walks up until `path.dirname` stops changing the path, at the filesystem root.
+  while (directory !== previous) {
     const packageDirectory = path.join(directory, "node_modules", packageName);
     const manifestPath = path.join(packageDirectory, "package.json");
     if (existsSync(manifestPath)) {
@@ -41,10 +43,10 @@ export function resolvePackageBin(
       const bin = manifest.bin instanceof Object ? manifest.bin[binName] : manifest.bin;
       return bin === undefined ? undefined : path.join(packageDirectory, bin);
     }
-    const parent = path.dirname(directory);
-    if (parent === directory) return undefined;
-    directory = parent;
+    previous = directory;
+    directory = path.dirname(directory);
   }
+  return undefined;
 }
 
 /**

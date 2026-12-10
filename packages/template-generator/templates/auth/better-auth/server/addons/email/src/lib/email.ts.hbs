@@ -7,6 +7,10 @@ import { createCloudflareEmailSender, type CloudflareEmailBinding } from "@{{pro
 {{#if (eq emailRenderer "react-email")}}
 import { renderResetPasswordEmail, renderVerifyEmail } from "@{{projectName}}/email";
 {{/if}}
+{{#if (localizesEmails @root)}}
+import { resetPasswordSubject } from "@{{projectName}}/email/templates/reset-password";
+import { verifyEmailSubject } from "@{{projectName}}/email/templates/verify-email";
+{{/if}}
 
 export interface AuthEmailConfig {
   /** Sender address, for example `Acme <auth@acme.com>`. */
@@ -26,8 +30,16 @@ export interface AuthEmailConfig {
 }
 
 export type AuthEmail =
-  | { kind: "verify-email"; to: string; name: string; url: string }
-  | { kind: "reset-password"; to: string; name: string; url: string }
+  | {
+      kind: "verify-email" | "reset-password";
+      to: string;
+      name: string;
+      url: string;
+{{#if (localizesEmails @root)}}
+      /** The recipient's saved locale; the templates fall back to the source locale. */
+      locale?: string | null;
+{{/if}}
+    }
   | { kind: "magic-link"; to: string; url: string }
   | { kind: "change-email"; to: string; newEmail: string; url: string }
   | {
@@ -45,7 +57,7 @@ export type AuthEmail =
       inviterName: string;
     };
 
-type ComposedEmail = { subject: string; html: string; text: string };
+interface ComposedEmail { subject: string; html: string; text: string }
 
 function escapeHtml(value: string): string {
   return value
@@ -69,13 +81,46 @@ const OTP_SUBJECTS = {
   "change-email": "Your email change code",
 } as const;
 
+{{#if (eq emailRenderer "react-email")}}
+/** Link lifetimes, matching emailVerification.expiresIn and resetPasswordTokenExpiresIn. */
+const VERIFY_LINK_HOURS = 24;
+const RESET_LINK_HOURS = 1;
+
+/** "24 hours", "24 Stunden": a duration in the recipient's language. */
+function formatHours(hours: number, locale?: string): string {
+  return new Intl.NumberFormat(locale ?? "en", {
+    style: "unit",
+    unit: "hour",
+    unitDisplay: "long",
+  }).format(hours);
+}
+
+{{/if}}
 async function compose(email: AuthEmail): Promise<ComposedEmail> {
   switch (email.kind) {
     case "verify-email": {
-      const subject = "Verify your email address";
-{{#if (eq emailRenderer "react-email")}}
-      return { subject, ...(await renderVerifyEmail({ name: email.name, url: email.url })) };
+{{#if (localizesEmails @root)}}
+      const locale = email.locale ?? undefined;
+      return {
+        subject: {{#if (eq i18n "lingui")}}await {{/if}}verifyEmailSubject(locale),
+        ...(await renderVerifyEmail({
+          name: email.name,
+          url: email.url,
+          locale,
+          expiresIn: formatHours(VERIFY_LINK_HOURS, locale),
+        })),
+      };
+{{else if (eq emailRenderer "react-email")}}
+      return {
+        subject: "Verify your email address",
+        ...(await renderVerifyEmail({
+          name: email.name,
+          url: email.url,
+          expiresIn: formatHours(VERIFY_LINK_HOURS),
+        })),
+      };
 {{else}}
+      const subject = "Verify your email address";
       const body = `Hi ${email.name}, confirm your email address to finish setting up your account.`;
       return {
         subject,
@@ -85,10 +130,28 @@ async function compose(email: AuthEmail): Promise<ComposedEmail> {
 {{/if}}
     }
     case "reset-password": {
-      const subject = "Reset your password";
-{{#if (eq emailRenderer "react-email")}}
-      return { subject, ...(await renderResetPasswordEmail({ name: email.name, url: email.url })) };
+{{#if (localizesEmails @root)}}
+      const locale = email.locale ?? undefined;
+      return {
+        subject: {{#if (eq i18n "lingui")}}await {{/if}}resetPasswordSubject(locale),
+        ...(await renderResetPasswordEmail({
+          name: email.name,
+          url: email.url,
+          locale,
+          expiresIn: formatHours(RESET_LINK_HOURS, locale),
+        })),
+      };
+{{else if (eq emailRenderer "react-email")}}
+      return {
+        subject: "Reset your password",
+        ...(await renderResetPasswordEmail({
+          name: email.name,
+          url: email.url,
+          expiresIn: formatHours(RESET_LINK_HOURS),
+        })),
+      };
 {{else}}
+      const subject = "Reset your password";
       const body = `Hi ${email.name}, use the link below to choose a new password. It expires in one hour.`;
       return {
         subject,
@@ -132,6 +195,10 @@ async function compose(email: AuthEmail): Promise<ComposedEmail> {
         html: layout(subject, invited, { label: "Accept invitation", url: email.url }),
         text: `${invited}\n\n${email.url}`,
       };
+    }
+    default: {
+      const unhandled: never = email;
+      throw new Error(`Unhandled auth email: ${JSON.stringify(unhandled)}`);
     }
   }
 }

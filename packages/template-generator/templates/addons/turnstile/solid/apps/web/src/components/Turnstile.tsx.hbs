@@ -4,7 +4,7 @@ import { LOCALE_COOKIE, negotiateLocale } from "@{{projectName}}/i18n/config";
 import { getTurnstileLanguage } from "@{{projectName}}/i18n/integrations/turnstile";
 {{/if}}
 
-type TurnstileWidgetOptions = {
+interface TurnstileWidgetOptions {
   sitekey: string;
   action?: string;
 {{#if (and i18n (ne i18n "none"))}}
@@ -13,13 +13,13 @@ type TurnstileWidgetOptions = {
   callback?: (token: string) => void;
   "expired-callback"?: () => void;
   "error-callback"?: () => void;
-};
+}
 
-type TurnstileApi = {
+interface TurnstileApi {
   render: (container: HTMLElement, options: TurnstileWidgetOptions) => string;
   reset: (widgetId?: string) => void;
   remove: (widgetId?: string) => void;
-};
+}
 
 declare global {
   interface Window {

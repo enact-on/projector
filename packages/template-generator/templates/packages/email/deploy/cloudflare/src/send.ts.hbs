@@ -1,6 +1,6 @@
 export type EmailAddress = string | string[];
 
-export type EmailMessage = {
+export interface EmailMessage {
   from: string;
   to: EmailAddress;
   subject: string;
@@ -9,19 +9,19 @@ export type EmailMessage = {
   cc?: EmailAddress;
   bcc?: EmailAddress;
   replyTo?: string;
-};
+}
 
-export type CloudflareEmailBinding = {
+export interface CloudflareEmailBinding {
   send(message: EmailMessage): Promise<unknown>;
-};
+}
 
-export type CloudflareEmailEnv = {
+export interface CloudflareEmailEnv {
   EMAIL: CloudflareEmailBinding;
-};
+}
 
-export type CloudflareEmailSender = {
+export interface CloudflareEmailSender {
   send(message: EmailMessage): Promise<void>;
-};
+}
 
 export function createCloudflareEmailSender(env: CloudflareEmailEnv): CloudflareEmailSender {
   return {

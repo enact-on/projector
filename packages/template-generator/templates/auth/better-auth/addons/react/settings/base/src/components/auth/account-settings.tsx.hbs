@@ -14,7 +14,7 @@ import { PasskeySettings } from "./passkey-settings";
 import { TwoFactorSettings } from "./two-factor-settings";
 {{/if}}
 
-type Result = { error: { message?: string; code?: string } | null };
+interface Result { error: { message?: string; code?: string } | null }
 
 async function report(promise: Promise<Result>, success: string): Promise<boolean> {
   const { error } = await promise;
@@ -30,7 +30,7 @@ async function report(promise: Promise<Result>, success: string): Promise<boolea
   return true;
 }
 
-type LinkedAccount = { id: string; providerId: string };
+interface LinkedAccount { id: string; providerId: string }
 
 /** The sign-in methods linked to the account: `credential` (a password) and social providers. */
 function useLinkedAccounts() {

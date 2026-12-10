@@ -11,17 +11,17 @@ export default function TwoFactorScreen() {
   const [useBackupCode, setUseBackupCode] = useState(false);
   const [trustDevice, setTrustDevice] = useState(true);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const verify = async () => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { error } = useBackupCode
       ? await authClient.twoFactor.verifyBackupCode({ code: code.trim(), trustDevice })
       : await authClient.twoFactor.verifyTotp({ code: code.trim(), trustDevice });
     setPending(false);
     if (error) {
-      setError(messageOf(error, "Invalid code"));
+      setErrorMessage(messageOf(error, "Invalid code"));
       return;
     }
     afterSignIn();
@@ -38,7 +38,7 @@ export default function TwoFactorScreen() {
             : "Enter the 6-digit code from your authenticator app."
         }
       >
-        <Notice message={error} />
+        <Notice message={errorMessage} />
         <Field
           label={useBackupCode ? "Backup code" : "Authentication code"}
           value={code}

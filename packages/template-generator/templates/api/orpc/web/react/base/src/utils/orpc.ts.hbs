@@ -31,6 +31,9 @@ import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 import { getClerkAuthToken } from "@/utils/clerk-auth";
 {{/if}}
 {{/if}}
+{{#unless (eq backend "self")}}
+{{> getServerUrlImport from="@/lib/server-url"}}
+{{/unless}}
 
 export function createQueryClient() {
 	return new QueryClient({
@@ -67,10 +70,6 @@ export function getQueryClient() {
 export const queryClient = createQueryClient();
 {{/if}}
 
-{{#unless (eq backend "self")}}
-{{> getServerUrl}}
-
-{{/unless}}
 {{#if (and (includes frontend "tanstack-start") (eq backend "self"))}}
 const getORPCClient = createIsomorphicFn()
 	.server(() =>

@@ -140,11 +140,9 @@ export default function Home() {
                 ]}
               />
               <Text style={styles.mutedText}>
-                {healthCheck.isLoading
-                  ? "Checking..."
-                  : healthCheck.data
-                    ? "Connected to API"
-                    : "API Disconnected"}
+                {healthCheck.isLoading ? "Checking..." : null}
+                {healthCheck.data ? "Connected to API" : null}
+                {healthCheck.isLoading || healthCheck.data ? null : "API Disconnected"}
               </Text>
             </View>
           </View>

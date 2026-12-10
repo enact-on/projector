@@ -2,7 +2,7 @@ import { SendEmailCommand, SESv2Client } from "@aws-sdk/client-sesv2";
 
 export type EmailAddress = string | string[];
 
-export type SesEmailMessage = {
+export interface SesEmailMessage {
   from?: string;
   to: EmailAddress;
   subject: string;
@@ -11,17 +11,17 @@ export type SesEmailMessage = {
   cc?: EmailAddress;
   bcc?: EmailAddress;
   replyTo?: string;
-};
+}
 
-export type SesEmailSenderConfig = {
+export interface SesEmailSenderConfig {
   region?: string;
   from?: string;
   client?: SESv2Client;
-};
+}
 
-export type SesEmailSender = {
+export interface SesEmailSender {
   send(message: SesEmailMessage): Promise<void>;
-};
+}
 
 function readEnv(key: string): string | undefined {
   const runtime = globalThis as { process?: { env?: Record<string, string | undefined> } };

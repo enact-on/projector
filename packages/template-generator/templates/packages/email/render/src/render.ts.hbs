@@ -1,16 +1,16 @@
-import { render, toPlainText } from "react-email";
+import { render } from "react-email";
 import { createElement, type ReactElement } from "react";
 
-import { ResetPasswordEmail, type ResetPasswordEmailProps } from "./templates/reset-password";
-import { VerifyEmail, type VerifyEmailProps } from "./templates/verify-email";
-import { WelcomeEmail } from "./templates/welcome";
+import ResetPasswordEmail, { type ResetPasswordEmailProps } from "./templates/reset-password";
+import VerifyEmail, { type VerifyEmailProps } from "./templates/verify-email";
+import WelcomeEmail from "./templates/welcome";
 
-export { render, toPlainText };
+export { render, toPlainText } from "react-email";
 
-export type RenderedEmail = {
+export interface RenderedEmail {
   html: string;
   text: string;
-};
+}
 
 export async function renderEmail(element: ReactElement): Promise<RenderedEmail> {
   const html = await render(element);

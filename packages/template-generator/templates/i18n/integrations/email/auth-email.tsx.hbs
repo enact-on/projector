@@ -1,3 +1,5 @@
+/** @jsxRuntime automatic */
+/** @jsxImportSource react */
 /**
  * Locale-aware Better Auth email callbacks (i18n `react-email-locale`).
  *
@@ -8,14 +10,10 @@
  * selected library's template module.
  */
 import { renderEmail } from "@{{projectName}}/email";
-import {
-  ResetPasswordEmail,
+import ResetPasswordEmail, {
   resetPasswordSubject,
 } from "@{{projectName}}/email/templates/reset-password";
-import {
-  VerifyEmail,
-  verifyEmailSubject,
-} from "@{{projectName}}/email/templates/verify-email";
+import VerifyEmail, { verifyEmailSubject } from "@{{projectName}}/email/templates/verify-email";
 import {
   isLocale,
   LOCALE_COOKIE,

@@ -1,5 +1,6 @@
 {{#unless (eq backend "self")}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{else}}.generated{{/if}}";
+{{> getServerUrlImport from="$lib/server-url"}}
 {{/unless}}
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
@@ -25,10 +26,6 @@ export function createQueryClient() {
 	});
 }
 
-{{#unless (eq backend "self")}}
-{{> getServerUrl}}
-
-{{/unless}}
 export const link = new RPCLink({
 	{{#if (eq backend "self")}}
 	url: () => {

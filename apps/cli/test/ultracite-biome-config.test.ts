@@ -36,6 +36,8 @@ describe("adaptBiomeConfigToScaffold", () => {
     expect(config.overrides.map((o: { includes: string[] }) => o.includes)).toEqual([
       ["scripts/**"],
       ["packages/ui/src/components/**"],
+      ["**/public/OneSignalSDK*.js"],
+      ["**/test/**", "**/*.test.ts", "**/*.test.tsx", "**/e2e/**"],
     ]);
   });
 

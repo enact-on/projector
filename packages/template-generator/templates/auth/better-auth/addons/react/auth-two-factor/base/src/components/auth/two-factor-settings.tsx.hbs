@@ -9,7 +9,7 @@ import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
 import { authClient } from "@/lib/auth-client";
 
-type Enrollment = { totpURI: string; backupCodes: string[] };
+interface Enrollment { totpURI: string; backupCodes: string[] }
 
 /** Enables TOTP two-factor authentication, shows backup codes, and turns it off again. */
 export function TwoFactorSettings({ enabled }: { enabled: boolean }) {

@@ -1,3 +1,5 @@
+/** @jsxRuntime automatic */
+/** @jsxImportSource react */
 import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
 
 import { Button } from "../components/button";
@@ -10,14 +12,14 @@ import {
   CardTitle,
 } from "../components/card";
 
-export type VerifyEmailProps = {
+export interface VerifyEmailProps {
   name: string;
   url: string;
   otp?: string;
   expiresIn?: string;
-};
+}
 
-export function VerifyEmail({ name, url, otp, expiresIn = "10 minutes" }: VerifyEmailProps) {
+function VerifyEmail({ name, url, otp, expiresIn = "24 hours" }: VerifyEmailProps) {
   return (
     <Html>
       <Head />

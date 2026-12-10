@@ -1,10 +1,12 @@
+/** @jsxRuntime automatic */
+/** @jsxImportSource react */
 import { Heading, Section, Text } from "react-email";
 import type { CSSProperties, ReactNode } from "react";
 
-export type CardProps = {
+export interface CardProps {
   children: ReactNode;
   style?: CSSProperties;
-};
+}
 
 export function Card({ children, style }: CardProps) {
   const cardStyle = {

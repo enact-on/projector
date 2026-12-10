@@ -20,7 +20,7 @@ export default function VerifyEmailScreen() {
   const email = typeof params.email === "string" ? params.email : "";
   const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_SECONDS);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 {{#if (verifiesEmailByCode addons)}}
   const [code, setCode] = useState("");
@@ -34,7 +34,7 @@ export default function VerifyEmailScreen() {
 
   const resend = async () => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
 {{#if (verifiesEmailByCode addons)}}
     const { error } = await authClient.emailOtp.sendVerificationOtp({
       email,
@@ -45,7 +45,7 @@ export default function VerifyEmailScreen() {
 {{/if}}
     setPending(false);
     if (error) {
-      setError(messageOf(error));
+      setErrorMessage(messageOf(error));
       return;
     }
     setInfo(`We sent a new {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}} to ${email}.`);
@@ -55,11 +55,11 @@ export default function VerifyEmailScreen() {
 
   const verify = async () => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { error } = await authClient.emailOtp.verifyEmail({ email, otp: code });
     setPending(false);
     if (error) {
-      setError(messageOf(error, "Invalid code"));
+      setErrorMessage(messageOf(error, "Invalid code"));
       return;
     }
     afterSignIn();
@@ -87,7 +87,7 @@ export default function VerifyEmailScreen() {
         description={`We sent a verification link to ${email}. Open it, then come back and sign in.`}
 {{/if}}
       >
-        <Notice message={error} />
+        <Notice message={errorMessage} />
         <Notice tone="success" message={info} />
 {{#if (verifiesEmailByCode addons)}}
         <Field

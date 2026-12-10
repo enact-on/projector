@@ -4,6 +4,7 @@ import {
   AUTH_EMAIL_ADDONS,
   BETTER_AUTH_PLUGIN_ADDONS,
   getClientApps,
+  getI18nIntegrations,
   type ProjectConfig,
   restrictsAppAccess,
   usesAlchemyManagedDatabase,
@@ -102,6 +103,14 @@ Handlebars.registerHelper("hasClientApp", (config: ProjectConfig, app: string) =
 );
 /** Usage: `{{#if (usesPermissions @root)}}`: packages/auth/src/permissions.ts exists. */
 Handlebars.registerHelper("usesPermissions", (config: ProjectConfig) => usesPermissions(config));
+/** Usage: `{{#if (localizesEmails @root)}}`: the email templates render in the recipient's locale. */
+Handlebars.registerHelper(
+  "localizesEmails",
+  (config: ProjectConfig) =>
+    config.i18n !== "none" &&
+    config.emailRenderer === "react-email" &&
+    getI18nIntegrations(config, config.i18n).some(({ id }) => id === "react-email-locale"),
+);
 /** Organizations with Stripe bill per organization through `packages/auth/src/plans.ts`. */
 Handlebars.registerHelper(
   "hasOrgBilling",

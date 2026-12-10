@@ -395,23 +395,42 @@ export async function pinLatestDependencies(projectDir: string): Promise<void> {
 
 /**
  * Biome settings for code this CLI scaffolds, on top of Ultracite's presets:
+ * - TanStack Form render props and the oRPC/Drizzle module layout need inline JSX
+ *   callbacks, namespace imports and re-export modules, which these rules ban;
  * - shadcn components in packages/ui come from the shadcn registry and are kept
  *   as published, so they are not linted;
- * - TanStack Form render props and the oRPC/Drizzle module layout need inline JSX
- *   callbacks, namespace imports and re-export modules, which these rules ban.
+ * - OneSignal loads its service workers by these exact file names;
+ * - test regexes run once, and async mocks implement async interfaces without awaiting.
  */
 export const SCAFFOLD_BIOME_SETTINGS = {
   rules: {
     performance: { noJsxPropsBind: "off", noBarrelFile: "off", noNamespaceImport: "off" },
   },
-  vendoredUi: ["packages/ui/src/components/**"],
+  overrides: [
+    {
+      includes: ["packages/ui/src/components/**"],
+      linter: { enabled: false },
+      assist: { enabled: false },
+    },
+    {
+      includes: ["**/public/OneSignalSDK*.js"],
+      linter: { rules: { style: { useFilenamingConvention: "off" } } },
+    },
+    {
+      includes: ["**/test/**", "**/*.test.ts", "**/*.test.tsx", "**/e2e/**"],
+      linter: {
+        rules: { performance: { useTopLevelRegex: "off" }, suspicious: { useAwait: "off" } },
+      },
+    },
+  ],
 } as const;
+
+type BiomeOverride = { includes?: readonly string[]; linter?: object; assist?: object };
 
 export async function adaptBiomeConfigToScaffold(projectDir: string): Promise<void> {
   const configPath = path.join(projectDir, "biome.jsonc");
   if (!(await fs.pathExists(configPath))) return;
   let content = await fs.readFile(configPath, "utf8");
-  type BiomeOverride = { includes?: string[]; linter?: object; assist?: object };
   type BiomeEdit = typeof SCAFFOLD_BIOME_SETTINGS.rules | BiomeOverride[];
   const current: { overrides?: BiomeOverride[] } = parse(content) ?? {};
   const edit = (jsonPath: string[], value: BiomeEdit) => {
@@ -421,17 +440,7 @@ export async function adaptBiomeConfigToScaffold(projectDir: string): Promise<vo
     );
   };
   edit(["linter", "rules"], SCAFFOLD_BIOME_SETTINGS.rules);
-  edit(
-    ["overrides"],
-    [
-      ...(current.overrides ?? []),
-      {
-        includes: [...SCAFFOLD_BIOME_SETTINGS.vendoredUi],
-        linter: { enabled: false },
-        assist: { enabled: false },
-      },
-    ],
-  );
+  edit(["overrides"], [...(current.overrides ?? []), ...SCAFFOLD_BIOME_SETTINGS.overrides]);
   await fs.writeFile(configPath, content, "utf8");
 }
 

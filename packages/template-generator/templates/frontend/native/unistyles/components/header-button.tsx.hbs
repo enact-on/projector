@@ -1,14 +1,18 @@
 import "@/unistyles";
 
 import FontAwesome from "@expo/vector-icons/FontAwesome";
-import { forwardRef, type ComponentRef } from "react";
+import type { ComponentRef, Ref } from "react";
 import { Pressable } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 
-export const HeaderButton = forwardRef<
-  ComponentRef<typeof Pressable>,
-  { onPress?: () => void }
->(({ onPress }, ref) => {
+// React 19 passes `ref` as a regular prop, so no forwardRef wrapper is needed.
+export function HeaderButton({
+  onPress,
+  ref,
+}: {
+  onPress?: () => void;
+  ref?: Ref<ComponentRef<typeof Pressable>>;
+}) {
   return (
     <Pressable ref={ref} onPress={onPress} style={styles.button}>
       {({ pressed }) => (
@@ -23,7 +27,7 @@ export const HeaderButton = forwardRef<
       )}
     </Pressable>
   );
-});
+}
 
 const styles = StyleSheet.create((theme) => ({
   button: {

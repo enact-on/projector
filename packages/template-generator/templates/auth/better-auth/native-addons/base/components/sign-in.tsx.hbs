@@ -12,7 +12,7 @@ function SignIn() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 {{#if (includes addons "auth-email-otp")}}
   const [useCode, setUseCode] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
@@ -21,7 +21,7 @@ function SignIn() {
 
   const signInWithPassword = async () => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { data, error } = await authClient.signIn.email({ email: email.trim(), password });
     setPending(false);
     if (error) {
@@ -36,7 +36,7 @@ function SignIn() {
         return;
       }
 {{/if}}
-      setError(messageOf(error, "Failed to sign in"));
+      setErrorMessage(messageOf(error, "Failed to sign in"));
       return;
     }
     setPassword("");
@@ -52,14 +52,14 @@ function SignIn() {
 
   const sendCode = async () => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { error } = await authClient.emailOtp.sendVerificationOtp({
       email: email.trim(),
       type: "sign-in",
     });
     setPending(false);
     if (error) {
-      setError(messageOf(error, "Could not send a code"));
+      setErrorMessage(messageOf(error, "Could not send a code"));
       return;
     }
     setCodeSent(true);
@@ -67,11 +67,11 @@ function SignIn() {
 
   const signInWithCode = async () => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { error } = await authClient.signIn.emailOtp({ email: email.trim(), otp: code });
     setPending(false);
     if (error) {
-      setError(messageOf(error, "Invalid code"));
+      setErrorMessage(messageOf(error, "Invalid code"));
       return;
     }
     setCode("");
@@ -82,7 +82,7 @@ function SignIn() {
   if (useCode) {
     return (
       <Section title="Sign in with a code">
-        <Notice message={error} />
+        <Notice message={errorMessage} />
         <Field
           label="Email"
           value={email}
@@ -125,7 +125,7 @@ function SignIn() {
           variant="link"
           onPress={() => {
             setUseCode(false);
-            setError(null);
+            setErrorMessage(null);
           }}
         />
       </Section>
@@ -135,7 +135,7 @@ function SignIn() {
 
   return (
     <Section title="Sign In">
-      <Notice message={error} />
+      <Notice message={errorMessage} />
       <Field
         label="Email"
         value={email}
@@ -175,7 +175,7 @@ function SignIn() {
         variant="link"
         onPress={() => {
           setUseCode(true);
-          setError(null);
+          setErrorMessage(null);
         }}
       />
 {{/if}}

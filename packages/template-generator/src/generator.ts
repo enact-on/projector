@@ -28,6 +28,7 @@ import {
 import { processDesignSystem } from "./processors/design-md-generator";
 import { processEnvironment } from "./processors/env-config";
 import { processOneSignalWiring } from "./processors/onesignal";
+import { processServerUrlModules } from "./processors/server-url";
 import { processTelemetryWiring } from "./processors/telemetry";
 import { createHttpShadcnRegistryClient, resolveShadcnTheme } from "./shadcn";
 import type { GenerationContext } from "./shadcn/context";
@@ -89,6 +90,7 @@ export async function runProjectPipeline(
   await processAddonTemplates(vfs, templates, config);
   await processExtrasTemplates(vfs, templates, config);
   await processDeployTemplates(vfs, templates, config);
+  processServerUrlModules(vfs, config);
   processTelemetryWiring(vfs, config);
   processOneSignalWiring(vfs, config);
 

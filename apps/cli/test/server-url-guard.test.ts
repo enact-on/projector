@@ -3,89 +3,135 @@ import { describe, expect, it } from "bun:test";
 import { createVirtual } from "../src/index";
 import { collectFiles } from "./setup";
 
-async function generateNextDockerProject(): Promise<string> {
+type Frontend =
+  | "tanstack-router"
+  | "react-router"
+  | "tanstack-start"
+  | "next"
+  | "svelte"
+  | "solid"
+  | "nuxt"
+  | "astro";
+type WebDeploy = "vercel" | "docker";
+type GetServerUrl = (url: string | undefined) => string;
+
+const MODULE_PATHS = {
+  "tanstack-router": "apps/web/src/lib/server-url.ts",
+  "react-router": "apps/web/src/lib/server-url.ts",
+  "tanstack-start": "apps/web/src/lib/server-url.ts",
+  next: "apps/web/src/lib/server-url.ts",
+  svelte: "apps/web/src/lib/server-url.ts",
+  solid: "apps/web/src/lib/server-url.ts",
+  nuxt: "apps/web/app/lib/server-url.ts",
+  astro: "apps/web/src/lib/server-url.ts",
+} satisfies Record<Frontend, string>;
+
+async function generate(frontend: Frontend, deploy: WebDeploy, api: "orpc" | "trpc" = "orpc") {
   const result = await createVirtual({
-    projectName: "server-url-guard",
-    frontend: ["next"],
+    projectName: "server-url",
+    frontend: [frontend],
     backend: "hono",
-    runtime: "bun",
-    api: "trpc",
+    runtime: "node",
+    api,
     auth: "better-auth",
     database: "sqlite",
     orm: "drizzle",
     dbSetup: "none",
-    webDeploy: "docker",
-    serverDeploy: "docker",
+    webDeploy: deploy,
+    serverDeploy: deploy,
     install: false,
     git: false,
-    packageManager: "bun",
+    packageManager: "pnpm",
   });
-
-  expect(result.isOk()).toBe(true);
-
-  if (result.isErr()) {
-    throw result.error;
-  }
-
-  const files = collectFiles(result.value.root, result.value.root.path);
-  return files.get("apps/web/src/utils/trpc.ts") ?? "";
+  if (result.isErr()) throw result.error;
+  return collectFiles(result.value.root, result.value.root.path);
 }
 
-/**
- * Slice out the emitted `getServerUrl` function by brace matching so it can be
- * evaluated in isolation, then transpile the TS source down to runnable JS.
- */
-function extractGetServerUrl(source: string): (url: string | undefined) => string {
-  const start = source.indexOf("function getServerUrl(");
-  if (start === -1) {
-    throw new Error("getServerUrl function not found in generated source");
-  }
-  let depth = 0;
-  let end = -1;
-  for (let i = source.indexOf("{", start); i < source.length; i++) {
-    const char = source[i];
-    if (char === "{") depth++;
-    else if (char === "}") {
-      depth--;
-      if (depth === 0) {
-        end = i + 1;
-        break;
+/** Evaluates the generated module with `window` and `process` under the test's control. */
+function load(
+  source: string,
+  window?: { location: { origin: string } },
+  env?: Record<string, string>,
+) {
+  const executable = new Bun.Transpiler({ loader: "ts" })
+    .transformSync(source)
+    .replaceAll("export function", "function");
+  const evaluate = new Function("window", "process", `${executable}\nreturn getServerUrl;`);
+  return evaluate(window, env ? { env } : undefined) as GetServerUrl;
+}
+
+const browser = { location: { origin: "https://app.example.com" } };
+
+describe("getServerUrl module", () => {
+  it.each(Object.keys(MODULE_PATHS) as Frontend[])(
+    "is written once and imported by every caller (%s)",
+    async (frontend) => {
+      const files = await generate(frontend, "vercel");
+      expect(files.get(MODULE_PATHS[frontend])).toContain("export function getServerUrl(");
+
+      const callers = [...files].filter(
+        ([file, content]) => file !== MODULE_PATHS[frontend] && content.includes("getServerUrl("),
+      );
+      expect(callers.length).toBeGreaterThan(0);
+      for (const [file, content] of callers) {
+        expect({ file, inline: content.includes("function getServerUrl(") }).toEqual({
+          file,
+          inline: false,
+        });
+        expect(content).toContain("import { getServerUrl } from");
       }
-    }
-  }
-  if (end === -1) {
-    throw new Error("could not locate end of getServerUrl function");
-  }
-  const functionSource = source.slice(start, end);
-  const executable = new Bun.Transpiler({ loader: "ts" }).transformSync(functionSource);
-  // Controlled globals: `window` undefined (server) and `globalThis.process`
-  // absent, so the process-env lookup yields undefined and the guard is reached.
-  const evaluate = new Function("window", "globalThis", `${executable}\nreturn getServerUrl;`);
-  return evaluate(undefined, {}) as (url: string | undefined) => string;
-}
+    },
+  );
 
-describe("getServerUrl guard", () => {
-  it("emits a nullable-aware signature", async () => {
-    const source = await generateNextDockerProject();
-    expect(source).toMatch(/function getServerUrl\(url: string \| undefined\)/);
+  it("is written for the tRPC client too", async () => {
+    const files = await generate("tanstack-router", "docker", "trpc");
+    expect(files.get("apps/web/src/utils/trpc.ts")).toContain(
+      'import { getServerUrl } from "@/lib/server-url";',
+    );
+    expect(files.has("apps/web/src/lib/server-url.ts")).toBe(true);
   });
 
-  it("throws a clear error before dereferencing the url", async () => {
-    const source = await generateNextDockerProject();
-    expect(source).toContain("throw new Error(");
-    const throwIndex = source.indexOf("throw new Error(");
-    // The SERVER_URL early-return block runs first by design and legitimately
-    // calls `processEnv.SERVER_URL.endsWith(...)`, so the guard only needs to
-    // precede the dereference of the possibly-undefined `url` argument.
-    const urlDerefIndex = source.indexOf("url.endsWith(");
-    expect(throwIndex).toBeGreaterThan(-1);
-    expect(urlDerefIndex).toBeGreaterThan(-1);
-    expect(throwIndex).toBeLessThan(urlDerefIndex);
+  it("is not written when the web app and server deploy separately", async () => {
+    const result = await createVirtual({
+      projectName: "server-url",
+      frontend: ["tanstack-router"],
+      backend: "hono",
+      runtime: "node",
+      api: "orpc",
+      auth: "better-auth",
+      database: "sqlite",
+      orm: "drizzle",
+      dbSetup: "none",
+      webDeploy: "vercel",
+      serverDeploy: "none",
+      install: false,
+      git: false,
+      packageManager: "pnpm",
+    });
+    if (result.isErr()) throw result.error;
+    const files = collectFiles(result.value.root, result.value.root.path);
+    expect(files.has("apps/web/src/lib/server-url.ts")).toBe(false);
   });
 
-  it("throws an Error naming getServerUrl when called with undefined", async () => {
-    const source = await generateNextDockerProject();
-    const getServerUrl = extractGetServerUrl(source);
-    expect(() => getServerUrl(undefined)).toThrow(/getServerUrl/);
+  it("requires a URL on Docker and trims the trailing slash", async () => {
+    const source = (await generate("next", "docker")).get(MODULE_PATHS.next) ?? "";
+    expect(() => load(source, browser)(undefined)).toThrow(/server URL is not set/);
+    expect(load(source, browser)("https://api.example.com/")).toBe("https://api.example.com");
+    expect(load(source, undefined, { SERVER_URL: "http://server:3000/" })("/ignored")).toBe(
+      "http://server:3000",
+    );
+  });
+
+  it("falls back to the same-origin /api prefix on Vercel", async () => {
+    const source = (await generate("next", "vercel")).get(MODULE_PATHS.next) ?? "";
+    expect(load(source, browser)(undefined)).toBe("https://app.example.com/api");
+    expect(load(source, browser)("https://api.example.com/")).toBe("https://api.example.com");
+    expect(load(source, undefined, { SERVER_URL: "https://app.example.com/" })(undefined)).toBe(
+      "https://app.example.com/api",
+    );
+    expect(load(source, undefined, { VERCEL_URL: "preview.example.com" })(undefined)).toBe(
+      "https://preview.example.com/api",
+    );
+    expect(load(source, undefined, {})(undefined)).toBe("http://localhost:3000/api");
   });
 });

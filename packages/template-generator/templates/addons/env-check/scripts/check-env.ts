@@ -31,13 +31,13 @@ const APPS = existsSync(join(root, "apps"))
       .map((entry) => `apps/${entry.name}`)
       .sort()
   : [];
-const KEY_PATTERN = /^[A-Z][A-Z0-9_]*$/;
-const LINE_BREAK = /\r?\n/;
-const TRAILING_SPACE = /\s$/;
-const LEADING_SPACE = /^\s/;
-const EXPORT_PREFIX = /^export\s+/;
-const INLINE_COMMENT = /\s+#.*$/;
-const WHITESPACE = /\s/;
+const KEY_PATTERN = /^[A-Z][A-Z0-9_]*$/u;
+const LINE_BREAK = /\r?\n/u;
+const TRAILING_SPACE = /\s$/u;
+const LEADING_SPACE = /^\s/u;
+const EXPORT_PREFIX = /^export\s+/u;
+const INLINE_COMMENT = /\s+#.*$/u;
+const WHITESPACE = /\s/u;
 
 const examplesOnly = process.argv.includes("--examples");
 const issues: Issue[] = [];

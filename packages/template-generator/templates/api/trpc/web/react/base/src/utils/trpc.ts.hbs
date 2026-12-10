@@ -11,8 +11,7 @@ import { localeFetch } from "@{{projectName}}/i18n/client";
 import { localeInit } from "@{{projectName}}/i18n/client";
 {{/if}}
 {{#unless (eq backend "self")}}
-
-{{> getServerUrl}}
+{{> getServerUrlImport from="@/lib/server-url"}}
 {{/unless}}
 {{#if (eq auth "clerk")}}
 import { getClerkAuthToken } from "@/utils/clerk-auth";
@@ -122,8 +121,7 @@ import { localeInit } from "@{{projectName}}/i18n/client";
 {{#if (eq auth "clerk")}}
 import { getClerkAuthToken } from "@/utils/clerk-auth";
 {{/if}}
-
-{{> getServerUrl}}
+{{> getServerUrlImport from="@/lib/server-url"}}
 
 export const queryClient = new QueryClient({
 	queryCache: new QueryCache({

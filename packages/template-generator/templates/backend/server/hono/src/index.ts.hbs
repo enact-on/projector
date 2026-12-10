@@ -30,6 +30,11 @@ import { sentry } from "@sentry/hono/bun";
 {{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "cloudflare")}}
 import { sentry } from "@sentry/hono/cloudflare";
 {{/if}}
+{{#if (eq runtime "lambda")}}
+import { handle } from "@hono/aws-lambda";
+{{else if (eq runtime "node")}}
+import { serve } from "@hono/node-server";
+{{/if}}
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
@@ -242,12 +247,8 @@ app.onError((error, c) => {
 });
 
 {{#if (eq runtime "lambda")}}
-import { handle } from "@hono/aws-lambda";
-
 export const handler = handle(app);
 {{else if (eq runtime "node")}}
-import { serve } from "@hono/node-server";
-
 {{#if (eq serverDeploy "vercel")}}
 export default app;
 

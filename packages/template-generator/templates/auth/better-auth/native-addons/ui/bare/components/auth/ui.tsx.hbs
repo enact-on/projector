@@ -135,12 +135,12 @@ export function Action({
 }) {
   const theme = useTheme();
   const inactive = disabled || loading;
-  const color =
-    variant === "primary" || variant === "danger"
-      ? "#ffffff"
-      : variant === "link"
-        ? theme.primary
-        : theme.text;
+  const color = {
+    primary: "#ffffff",
+    danger: "#ffffff",
+    link: theme.primary,
+    outline: theme.text,
+  }[variant];
   return (
     <TouchableOpacity
       accessibilityRole="button"
@@ -173,7 +173,7 @@ export function Notice({
 }) {
   const theme = useTheme();
   if (!message) return null;
-  const color = tone === "error" ? DANGER : tone === "success" ? SUCCESS : theme.text;
+  const color = { error: DANGER, success: SUCCESS, info: theme.text }[tone];
   return (
     <View style={[styles.notice, { borderColor: color }]}>
       <Text style={[styles.body, { color }]}>{message}</Text>

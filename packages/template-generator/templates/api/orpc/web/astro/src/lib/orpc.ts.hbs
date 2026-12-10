@@ -19,8 +19,7 @@ export const link = new RPCLink({
 });
 {{else}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
-
-{{> getServerUrlSpaces}}
+{{> getServerUrlImport from="./server-url"}}
 
 export const link = new RPCLink({
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}

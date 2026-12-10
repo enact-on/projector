@@ -75,12 +75,14 @@ export function writeDefaultServerEnv(
   ];
   if (hasVercelOrigin) {
     lines.push(
+      "const HTTP_SCHEME = /^https?:\\/\\//iu;",
+      "",
       'function vercelOrigin(path = "") {',
       '  const url = process.env.VERCEL_ENV === "production"',
       "    ? process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL",
       "    : process.env.VERCEL_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL;",
       "  if (!url) return;",
-      "  const origin = new URL(/^https?:\\/\\//i.test(url) ? url : `https://${url}`).origin;",
+      "  const { origin } = new URL(HTTP_SCHEME.test(url) ? url : `https://${url}`);",
       "  return origin + path;",
       "}",
       "",

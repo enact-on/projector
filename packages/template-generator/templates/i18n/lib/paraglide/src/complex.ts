@@ -34,9 +34,10 @@ export type CatalogMessageComparison =
   | { readonly ok: false; readonly error: string };
 
 const PLURAL_CATEGORY_ORDER = ["zero", "one", "two", "few", "many", "other"] as const;
-const DECLARATION_INPUT = /^input\s+([A-Za-z0-9_]+)$/;
-const DECLARATION_LOCAL_PLURAL = /^local\s+([A-Za-z0-9_]+)\s*=\s*([A-Za-z0-9_]+)\s*:\s*plural$/;
-const PLACEHOLDER = /\{\s*([A-Za-z0-9_]+)/g;
+const DECLARATION_INPUT = /^input\s+(?<name>[A-Za-z0-9_]+)$/u;
+const DECLARATION_LOCAL_PLURAL =
+  /^local\s+(?<local>[A-Za-z0-9_]+)\s*=\s*(?<input>[A-Za-z0-9_]+)\s*:\s*plural$/u;
+const PLACEHOLDER = /\{\s*(?<name>[A-Za-z0-9_]+)/gu;
 
 export function isComplexMessage(value: CatalogMessage): value is ComplexMessage {
   return Array.isArray(value);
@@ -76,7 +77,7 @@ function matchPlaceholders(entry: ComplexMatch): string[] {
 
 function placeholderNames(pattern: ComplexPattern): string[] {
   if (isComplexPattern(pattern)) return pattern.flatMap(matchPlaceholders);
-  return [...pattern.matchAll(PLACEHOLDER)].map((match) => match[1] as string);
+  return [...pattern.matchAll(PLACEHOLDER)].map((match) => match.groups?.name as string);
 }
 
 function collectArguments(message: ComplexMessage): string[] {
@@ -94,7 +95,7 @@ function isPluralMatch(match: ComplexMatch): boolean {
 function pluralInput(match: ComplexMatch): string | undefined {
   for (const line of match.declarations ?? []) {
     const parsed = DECLARATION_LOCAL_PLURAL.exec(line);
-    if (parsed) return parsed[2];
+    if (parsed) return parsed.groups?.input;
   }
   return undefined;
 }
@@ -242,7 +243,7 @@ export function buildComplexMessage(
   locale: string,
   forms: readonly string[],
 ): ComplexMessage {
-  const base = source[0];
+  const [base] = source;
   if (!base) return [];
 
   const selector = selectorOf(base);

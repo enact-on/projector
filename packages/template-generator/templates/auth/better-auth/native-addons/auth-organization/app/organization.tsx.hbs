@@ -8,15 +8,15 @@ import { authClient } from "@/lib/auth-client";
 const ROLES = ["member", "admin", "owner"] as const;
 type Role = (typeof ROLES)[number];
 
-type Status = { error: string | null; info: string | null };
-type Result = { error: { message?: string; code?: string } | null };
+interface Status { error: string | null; info: string | null }
+interface Result { error: { message?: string; code?: string } | null }
 
 function slugify(name: string): string {
   const base = name
     .toLowerCase()
     .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/[^a-z0-9]+/gu, "-")
+    .replace(/^-+|-+$/gu, "")
     .slice(0, 40);
   return `${base || "org"}-${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -99,7 +99,7 @@ function CreateOrganization({ onCreated }: { onCreated: () => void }) {
   );
 }
 
-type UserInvitation = { id: string; role: string; organizationName?: string; expiresAt: Date | string };
+interface UserInvitation { id: string; role: string; organizationName?: string; expiresAt: Date | string }
 
 /** Invitations sent to the signed-in user's (verified) email. */
 function MyInvitations({ onAccepted }: { onAccepted: () => void }) {

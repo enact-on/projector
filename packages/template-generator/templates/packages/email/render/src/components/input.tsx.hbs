@@ -1,11 +1,13 @@
+/** @jsxRuntime automatic */
+/** @jsxImportSource react */
 import { Section, Text } from "react-email";
 import type { CSSProperties } from "react";
 
-export type InputProps = {
+export interface InputProps {
   value?: string;
   placeholder?: string;
   style?: CSSProperties;
-};
+}
 
 export function Input({ value, placeholder, style }: InputProps) {
   const inputStyle = {

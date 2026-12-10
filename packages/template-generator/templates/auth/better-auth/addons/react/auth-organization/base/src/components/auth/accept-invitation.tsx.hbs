@@ -6,14 +6,14 @@ import { toast } from "sonner";
 import { Button } from "@{{projectName}}/ui/components/button";
 import { authClient } from "@/lib/auth-client";
 
-type InvitationDetails = {
+interface InvitationDetails {
   id: string;
   email: string;
   role: string;
   status: string;
   organizationName: string;
   inviterEmail: string;
-};
+}
 
 /** Landing page for the emailed invitation link. */
 export function AcceptInvitation({ invitationId }: { invitationId: string }) {

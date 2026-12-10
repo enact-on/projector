@@ -696,15 +696,15 @@ export function sendEvent(event: string) {
 `],
   ["addons/cloudflare-queues/apps/server/src/cloudflare/queue.ts", `import { ENV } from "../env.server";
 
-type QueueMessage = {
+interface QueueMessage {
   body: unknown;
   ack(): void;
   retry(): void;
-};
+}
 
-type QueueBatch = {
+interface QueueBatch {
   messages: QueueMessage[];
-};
+}
 
 export function enqueueJob(job: string) {
   return ENV.JOB_QUEUE.send(job);
@@ -1295,13 +1295,13 @@ const APPS = existsSync(join(root, "apps"))
       .map((entry) => \`apps/\${entry.name}\`)
       .sort()
   : [];
-const KEY_PATTERN = /^[A-Z][A-Z0-9_]*$/;
-const LINE_BREAK = /\\r?\\n/;
-const TRAILING_SPACE = /\\s$/;
-const LEADING_SPACE = /^\\s/;
-const EXPORT_PREFIX = /^export\\s+/;
-const INLINE_COMMENT = /\\s+#.*$/;
-const WHITESPACE = /\\s/;
+const KEY_PATTERN = /^[A-Z][A-Z0-9_]*$/u;
+const LINE_BREAK = /\\r?\\n/u;
+const TRAILING_SPACE = /\\s$/u;
+const LEADING_SPACE = /^\\s/u;
+const EXPORT_PREFIX = /^export\\s+/u;
+const INLINE_COMMENT = /\\s+#.*$/u;
+const WHITESPACE = /\\s/u;
 
 const examplesOnly = process.argv.includes("--examples");
 const issues: Issue[] = [];
@@ -1708,21 +1708,24 @@ const isSupported =
 let ready: Promise<OneSignalApi | undefined> | undefined;
 
 // Loaded on demand: importing react-native-onesignal throws where the native module is missing.
+async function importOneSignal(id: string): Promise<OneSignalApi | undefined> {
+  let OneSignal: OneSignalApi;
+  try {
+    ({ OneSignal } = await import("react-native-onesignal"));
+  } catch (error) {
+    console.error("OneSignal failed to load", error);
+    return;
+  }
+  OneSignal.initialize(id);
+  // Shows the system prompt once; later calls resolve with the saved choice.
+  OneSignal.Notifications.requestPermission(true).catch((error: unknown) => {
+    console.error("OneSignal could not request notification permission", error);
+  });
+  return OneSignal;
+}
+
 function loadOneSignal(id: string) {
-  ready ??= import("react-native-onesignal").then(
-    ({ OneSignal }) => {
-      OneSignal.initialize(id);
-      // Shows the system prompt once; later calls resolve with the saved choice.
-      OneSignal.Notifications.requestPermission(true).catch((error: unknown) => {
-        console.error("OneSignal could not request notification permission", error);
-      });
-      return OneSignal;
-    },
-    (error: unknown) => {
-      console.error("OneSignal failed to load", error);
-      return undefined;
-    },
-  );
+  ready ??= importOneSignal(id);
   return ready;
 }
 {{#if (ne auth "none")}}
@@ -1843,7 +1846,7 @@ function initOneSignal(id: string) {
 // can target them by external_id, and unlinks it on sign-out.
 async function syncOneSignalUser(id: string, userId: string | null) {
   if (!(await initOneSignal(id))) return;
-  const externalId = OneSignal.User.externalId;
+  const { externalId } = OneSignal.User;
   if (userId && externalId !== userId) await OneSignal.login(userId);
   else if (!userId && externalId) await OneSignal.logout();
 }
@@ -1953,12 +1956,12 @@ authClient.useSession().subscribe(({ data, isPending }) => {
   ["addons/onesignal/web-sdk/onesignal.ts.hbs", `// Loads the OneSignal v16 web SDK and links push subscriptions to the signed-in user.
 // https://documentation.onesignal.com/docs/en/web-push-custom-code-setup
 
-type OneSignalSdk = {
+interface OneSignalSdk {
   init(options: { appId: string; allowLocalhostAsSecureOrigin?: boolean }): Promise<void>;
   login(externalId: string): Promise<void>;
   logout(): Promise<void>;
   User: { externalId?: string | null };
-};
+}
 
 declare global {
   interface Window {
@@ -2000,13 +2003,13 @@ export function syncOneSignalUser(userId: string | null) {
 }
 {{#if (includes addons "posthog")}}
 
-type PostHogClient = {
+interface PostHogClient {
   __loaded?: boolean;
   get_distinct_id(): string;
   get_property(name: string): unknown;
   identify(distinctId: string): void;
   reset(): void;
-};
+}
 
 /** Identifies the signed-in user in PostHog and resets it on sign-out. */
 export function syncPostHogUser(posthog: PostHogClient | undefined, userId: string | null) {
@@ -3128,7 +3131,7 @@ import { LOCALE_COOKIE, negotiateLocale } from "@{{projectName}}/i18n/config";
 import { getTurnstileLanguage } from "@{{projectName}}/i18n/integrations/turnstile";
 {{/if}}
 
-type TurnstileWidgetOptions = {
+interface TurnstileWidgetOptions {
   sitekey: string;
   action?: string;
 {{#if (and i18n (ne i18n "none"))}}
@@ -3137,13 +3140,13 @@ type TurnstileWidgetOptions = {
   callback?: (token: string) => void;
   "expired-callback"?: () => void;
   "error-callback"?: () => void;
-};
+}
 
-type TurnstileApi = {
+interface TurnstileApi {
   render: (container: HTMLElement, options: TurnstileWidgetOptions) => string;
   reset: (widgetId?: string) => void;
   remove: (widgetId?: string) => void;
-};
+}
 
 declare global {
   interface Window {
@@ -4713,8 +4716,7 @@ export const link = new RPCLink({
 });
 {{else}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
-
-{{> getServerUrlSpaces}}
+{{> getServerUrlImport from="./server-url"}}
 
 export const link = new RPCLink({
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
@@ -4756,8 +4758,7 @@ import { localeHeader } from "@{{projectName}}/i18n/client";
 {{#if (and i18n (ne i18n "none") (eq auth "better-auth"))}}
 import { localeInit } from "@{{projectName}}/i18n/client";
 {{/if}}
-
-{{> getServerUrlSpaces}}
+{{> getServerUrlImport from="~/lib/server-url"}}
 
 export default defineNuxtPlugin(() => {
   const requestURL = useRequestURL();
@@ -4889,6 +4890,9 @@ import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 import { getClerkAuthToken } from "@/utils/clerk-auth";
 {{/if}}
 {{/if}}
+{{#unless (eq backend "self")}}
+{{> getServerUrlImport from="@/lib/server-url"}}
+{{/unless}}
 
 export function createQueryClient() {
 	return new QueryClient({
@@ -4925,10 +4929,6 @@ export function getQueryClient() {
 export const queryClient = createQueryClient();
 {{/if}}
 
-{{#unless (eq backend "self")}}
-{{> getServerUrl}}
-
-{{/unless}}
 {{#if (and (includes frontend "tanstack-start") (eq backend "self"))}}
 const getORPCClient = createIsomorphicFn()
 	.server(() =>
@@ -5086,6 +5086,7 @@ import { localeInit } from "@{{projectName}}/i18n/client";
 {{/if}}
 {{#unless (eq backend "self")}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{> getServerUrlImport from="~/lib/server-url"}}
 {{/unless}}
 
 {{#if (eq backend "self")}}
@@ -5125,8 +5126,6 @@ const link = new RPCLink({
 {{/if}}
 });
 {{else}}
-{{> getServerUrl}}
-
 const link = new RPCLink({
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 	url: \`\${getServerUrl(ENV.VITE_SERVER_URL)}/rpc\`,
@@ -5171,6 +5170,7 @@ export function createQueryClient() {
 `],
   ["api/orpc/web/svelte/src/lib/orpc.ts.hbs", `{{#unless (eq backend "self")}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{else}}.generated{{/if}}";
+{{> getServerUrlImport from="$lib/server-url"}}
 {{/unless}}
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
@@ -5196,10 +5196,6 @@ export function createQueryClient() {
 	});
 }
 
-{{#unless (eq backend "self")}}
-{{> getServerUrl}}
-
-{{/unless}}
 export const link = new RPCLink({
 	{{#if (eq backend "self")}}
 	url: () => {
@@ -5269,7 +5265,7 @@ export function hasRole(role: string | null | undefined, allowed: readonly strin
 /** Roles that can manage an organization's members, settings and billing. */
 export const ORGANIZATION_MANAGER_ROLES = ["owner", "admin"] as const;
 
-export type Membership = { role: string };
+export interface Membership { role: string }
 
 {{#if (eq orm "mongoose")}}
 /** Better Auth's MongoDB adapter stores ids and references to them as ObjectIds. */
@@ -5823,7 +5819,7 @@ import type { Database } from "@{{projectName}}/db";
 {{#if (includes addons "ultracite")}}
 // biome-ignore lint/style/useConsistentTypeDefinitions: tRPC adapters need a type alias, which is assignable to Record<string, unknown>.
 {{/if}}
-export type Context = {
+export interface Context {
 {{#if (eq auth "clerk")}}
   auth: Pick<SessionAuthObject, "userId"> | null;
 {{else if (eq auth "better-auth")}}
@@ -5832,7 +5828,7 @@ export type Context = {
 {{#if (ne database "none")}}
   db: Database;
 {{/if}}
-};
+}
 {{else}}
 // No session or database yet: add fields here as the API grows.
 export type Context = Record<string, never>;
@@ -6054,8 +6050,7 @@ import { localeFetch } from "@{{projectName}}/i18n/client";
 import { localeInit } from "@{{projectName}}/i18n/client";
 {{/if}}
 {{#unless (eq backend "self")}}
-
-{{> getServerUrl}}
+{{> getServerUrlImport from="@/lib/server-url"}}
 {{/unless}}
 {{#if (eq auth "clerk")}}
 import { getClerkAuthToken } from "@/utils/clerk-auth";
@@ -6165,8 +6160,7 @@ import { localeInit } from "@{{projectName}}/i18n/client";
 {{#if (eq auth "clerk")}}
 import { getClerkAuthToken } from "@/utils/clerk-auth";
 {{/if}}
-
-{{> getServerUrl}}
+{{> getServerUrlImport from="@/lib/server-url"}}
 
 export const queryClient = new QueryClient({
 	queryCache: new QueryCache({
@@ -6424,14 +6418,14 @@ import { authClient } from "@/lib/auth-client";
 
 const PAGE_SIZE = 20;
 
-type AdminUser = {
+interface AdminUser {
   id: string;
   name: string;
   email: string;
   role?: string | null;
   banned?: boolean | null;
   banReason?: string | null;
-};
+}
 
 async function report(
   promise: Promise<{ error: { message?: string } | null }>,
@@ -6767,14 +6761,14 @@ import { toast } from "sonner";
 import { Button } from "@{{projectName}}/ui/components/button";
 import { authClient } from "@/lib/auth-client";
 
-type InvitationDetails = {
+interface InvitationDetails {
   id: string;
   email: string;
   role: string;
   status: string;
   organizationName: string;
   inviterEmail: string;
-};
+}
 
 /** Landing page for the emailed invitation link. */
 export function AcceptInvitation({ invitationId }: { invitationId: string }) {
@@ -6891,8 +6885,8 @@ function slugify(name: string): string {
   const base = name
     .toLowerCase()
     .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/[^a-z0-9]+/gu, "-")
+    .replace(/^-+|-+$/gu, "")
     .slice(0, 40);
   return \`\${base || "org"}-\${Math.random().toString(36).slice(2, 6)}\`;
 }
@@ -7387,9 +7381,8 @@ export function PasskeySettings() {
           Sign in with your fingerprint, face, or device PIN instead of a password.
         </p>
       </div>
-      {isPending ? (
-        <p className="text-muted-foreground text-sm">Loading passkeys...</p>
-      ) : passkeys && passkeys.length > 0 ? (
+      {isPending ? <p className="text-muted-foreground text-sm">Loading passkeys...</p> : null}
+      {!isPending && passkeys && passkeys.length > 0 ? (
         <ul className="divide-y border">
           {passkeys.map((passkey) => (
             <li key={passkey.id} className="flex items-center justify-between gap-2 p-2 text-sm">
@@ -7408,7 +7401,8 @@ export function PasskeySettings() {
             </li>
           ))}
         </ul>
-      ) : (
+      ) : null}
+      {isPending || (passkeys && passkeys.length > 0) ? null : (
         <p className="text-muted-foreground text-sm">No passkeys yet.</p>
       )}
       <div className="flex gap-2">
@@ -7488,7 +7482,7 @@ import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
 import { authClient } from "@/lib/auth-client";
 
-type Enrollment = { totpURI: string; backupCodes: string[] };
+interface Enrollment { totpURI: string; backupCodes: string[] }
 
 /** Enables TOTP two-factor authentication, shows backup codes, and turns it off again. */
 export function TwoFactorSettings({ enabled }: { enabled: boolean }) {
@@ -7959,12 +7953,12 @@ import { Button } from "@{{projectName}}/ui/components/button";
 import { authClient } from "@/lib/auth-client";
 import { PLANS, type PlanName } from "@/lib/plans";
 
-type ActiveSubscription = {
+interface ActiveSubscription {
   plan: string;
   status: string;
   periodEnd?: Date | string | null;
   cancelAtPeriodEnd?: boolean | null;
-};
+}
 
 const ACTIVE_STATUSES = ["active", "trialing"];
 
@@ -8032,11 +8026,7 @@ export function OrganizationBilling({
         <div>
           <h2 className="font-semibold">Plan</h2>
           <p className="text-muted-foreground text-sm">
-            {loading
-              ? "Loading plan..."
-              : subscription?.cancelAtPeriodEnd && subscription.periodEnd
-                ? \`Cancels on \${new Date(subscription.periodEnd).toLocaleDateString()}\`
-                : "Plans apply to everyone in this organization."}
+            {planNote(loading, subscription)}
           </p>
         </div>
         {canManage && subscription ? (
@@ -8071,6 +8061,14 @@ export function OrganizationBilling({
       ) : null}
     </section>
   );
+}
+
+function planNote(loading: boolean, subscription: ActiveSubscription | null): string {
+  if (loading) return "Loading plan...";
+  if (subscription?.cancelAtPeriodEnd && subscription.periodEnd) {
+    return \`Cancels on \${new Date(subscription.periodEnd).toLocaleDateString()}\`;
+  }
+  return "Plans apply to everyone in this organization.";
 }
 `],
   ["auth/better-auth/addons/react/org-billing/base/src/lib/plans.ts.hbs", `/**
@@ -8218,7 +8216,7 @@ import { PasskeySettings } from "./passkey-settings";
 import { TwoFactorSettings } from "./two-factor-settings";
 {{/if}}
 
-type Result = { error: { message?: string; code?: string } | null };
+interface Result { error: { message?: string; code?: string } | null }
 
 async function report(promise: Promise<Result>, success: string): Promise<boolean> {
   const { error } = await promise;
@@ -8234,7 +8232,7 @@ async function report(promise: Promise<Result>, success: string): Promise<boolea
   return true;
 }
 
-type LinkedAccount = { id: string; providerId: string };
+interface LinkedAccount { id: string; providerId: string }
 
 /** The sign-in methods linked to the account: \`credential\` (a password) and social providers. */
 function useLinkedAccounts() {
@@ -8900,11 +8898,7 @@ export function VerifyEmail() {
         {linkError ? "Link expired" : "Check your inbox"}
       </h1>
       <p className="text-muted-foreground mb-6 text-center text-sm">
-        {linkError
-          ? "This verification link is invalid or has expired. Send yourself a new one."
-          : email
-            ? \`We sent a verification link to \${email}. Open it to finish signing in.\`
-            : "Open the verification link we emailed you to finish signing in."}
+        {verifyNote(linkError, email)}
       </p>
       <div className="space-y-2">
         <Label htmlFor="verify-email">Email</Label>
@@ -8934,6 +8928,14 @@ export function VerifyEmail() {
   );
 {{/if}}
 }
+{{#unless (verifiesEmailByCode addons)}}
+
+function verifyNote(linkError: string | null, email: string): string {
+  if (linkError) return "This verification link is invalid or has expired. Send yourself a new one.";
+  if (email) return \`We sent a verification link to \${email}. Open it to finish signing in.\`;
+  return "Open the verification link we emailed you to finish signing in.";
+}
+{{/unless}}
 `],
   ["auth/better-auth/addons/react/verify-email/next/src/app/verify-email/page.tsx.hbs", `import { VerifyEmail } from "@/components/auth/verify-email";
 
@@ -8983,7 +8985,7 @@ import { chargebeeClient } from "@chargebee/better-auth/client";
 import { commetClient } from "@commet/better-auth/client";
 {{/if}}
 
-type ClientOptions = {
+interface ClientOptions {
   baseURL?: string;
 {{#if (eq payments "polar")}}
   plugins: ReturnType<typeof polarClient>[];
@@ -9003,7 +9005,7 @@ type ClientOptions = {
 {{#if (eq payments "commet")}}
   plugins: ReturnType<typeof commetClient>[];
 {{/if}}
-};
+}
 
 export function createClient(baseURL?: string): ReturnType<typeof createAuthClient<ClientOptions>> {
   return createAuthClient({
@@ -12654,24 +12656,24 @@ export default function ResetPasswordScreen() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const submit = async () => {
     if (!token) return;
     if (password.length < 8) {
-      setError("Use at least 8 characters for your password");
+      setErrorMessage("Use at least 8 characters for your password");
       return;
     }
     if (password !== confirm) {
-      setError("Passwords do not match");
+      setErrorMessage("Passwords do not match");
       return;
     }
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { error } = await authClient.resetPassword({ newPassword: password, token });
     setPending(false);
     if (error) {
-      setError(messageOf(error, "This reset link is invalid or has expired"));
+      setErrorMessage(messageOf(error, "This reset link is invalid or has expired"));
       return;
     }
     // Resetting the password signs out every session, this one included.
@@ -12692,7 +12694,7 @@ export default function ResetPasswordScreen() {
   return (
     <Screen title="Reset password">
       <Section title="Choose a new password">
-        <Notice message={error} />
+        <Notice message={errorMessage} />
         <Field
           label="New password"
           value={password}
@@ -12731,15 +12733,15 @@ import { authClient } from "@/lib/auth-client";
 const ROLES = ["member", "admin", "owner"] as const;
 type Role = (typeof ROLES)[number];
 
-type Status = { error: string | null; info: string | null };
-type Result = { error: { message?: string; code?: string } | null };
+interface Status { error: string | null; info: string | null }
+interface Result { error: { message?: string; code?: string } | null }
 
 function slugify(name: string): string {
   const base = name
     .toLowerCase()
     .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/[^a-z0-9]+/gu, "-")
+    .replace(/^-+|-+$/gu, "")
     .slice(0, 40);
   return \`\${base || "org"}-\${Math.random().toString(36).slice(2, 6)}\`;
 }
@@ -12822,7 +12824,7 @@ function CreateOrganization({ onCreated }: { onCreated: () => void }) {
   );
 }
 
-type UserInvitation = { id: string; role: string; organizationName?: string; expiresAt: Date | string };
+interface UserInvitation { id: string; role: string; organizationName?: string; expiresAt: Date | string }
 
 /** Invitations sent to the signed-in user's (verified) email. */
 function MyInvitations({ onAccepted }: { onAccepted: () => void }) {
@@ -13186,15 +13188,15 @@ type Provider = (typeof PROVIDERS)[number]["id"];
  */
 export function SocialSignIn() {
   const [pending, setPending] = useState<Provider | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const signIn = async (provider: Provider) => {
     setPending(provider);
-    setError(null);
+    setErrorMessage(null);
     const { error } = await authClient.signIn.social({ provider, callbackURL: "/" });
     setPending(null);
     if (error) {
-      setError(messageOf(error, \`\${provider} sign-in is not configured\`));
+      setErrorMessage(messageOf(error, \`\${provider} sign-in is not configured\`));
       return;
     }
     afterSignIn();
@@ -13203,7 +13205,7 @@ export function SocialSignIn() {
   return (
     <>
       <Muted>Or continue with</Muted>
-      <Notice message={error} />
+      <Notice message={errorMessage} />
       <Row>
         {PROVIDERS.map((provider) => (
           <Action
@@ -13233,17 +13235,17 @@ export default function TwoFactorScreen() {
   const [useBackupCode, setUseBackupCode] = useState(false);
   const [trustDevice, setTrustDevice] = useState(true);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const verify = async () => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { error } = useBackupCode
       ? await authClient.twoFactor.verifyBackupCode({ code: code.trim(), trustDevice })
       : await authClient.twoFactor.verifyTotp({ code: code.trim(), trustDevice });
     setPending(false);
     if (error) {
-      setError(messageOf(error, "Invalid code"));
+      setErrorMessage(messageOf(error, "Invalid code"));
       return;
     }
     afterSignIn();
@@ -13260,7 +13262,7 @@ export default function TwoFactorScreen() {
             : "Enter the 6-digit code from your authenticator app."
         }
       >
-        <Notice message={error} />
+        <Notice message={errorMessage} />
         <Field
           label={useBackupCode ? "Backup code" : "Authentication code"}
           value={code}
@@ -13292,12 +13294,14 @@ import { digits, messageOf } from "@/components/auth/helpers";
 import { Action, Body, Code, Field, Muted, Notice, Row, Section } from "@/components/auth/ui";
 import { authClient } from "@/lib/auth-client";
 
-type Enrollment = { totpURI: string; backupCodes: string[] };
+interface Enrollment { totpURI: string; backupCodes: string[] }
+
+const TOTP_SECRET = /[?&]secret=(?<secret>[^&]+)/u;
 
 /** The base32 secret in an otpauth:// URI, for typing into an authenticator by hand. */
 function secretOf(totpURI: string): string {
-  const match = /[?&]secret=([^&]+)/.exec(totpURI);
-  return match ? decodeURIComponent(match[1]) : "";
+  const secret = TOTP_SECRET.exec(totpURI)?.groups?.secret;
+  return secret ? decodeURIComponent(secret) : "";
 }
 
 /** Enables TOTP two-factor authentication, shows backup codes, and turns it off again. */
@@ -13307,16 +13311,16 @@ export function TwoFactorSettings({ enabled, onChanged }: { enabled: boolean; on
   const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
   const run = async (action: () => Promise<{ error: { message?: string; code?: string } | null }>) => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     setInfo(null);
     const { error } = await action();
     setPending(false);
-    setError(messageOf(error));
+    setErrorMessage(messageOf(error));
     return !error;
   };
 
@@ -13370,7 +13374,7 @@ export function TwoFactorSettings({ enabled, onChanged }: { enabled: boolean; on
           : "Protect your account with an authenticator app such as 1Password or Google Authenticator."
       }
     >
-      <Notice message={error} />
+      <Notice message={errorMessage} />
       <Notice tone="success" message={info} />
       {enrollment ? (
         <>
@@ -13380,7 +13384,7 @@ export function TwoFactorSettings({ enabled, onChanged }: { enabled: boolean; on
             variant="outline"
             onPress={() => {
               Linking.openURL(enrollment.totpURI).catch(() =>
-                setError("No authenticator app found. Enter the setup key by hand."),
+                setErrorMessage("No authenticator app found. Enter the setup key by hand."),
               );
             }}
           />
@@ -13456,8 +13460,8 @@ import { TwoFactorSettings } from "@/components/auth/two-factor-settings";
 import { Action, {{#if (includes addons "auth-social")}}Item, {{/if}}Field, Muted, Notice, Screen, Section } from "@/components/auth/ui";
 import { authClient } from "@/lib/auth-client";
 
-type Status = { error: string | null; info: string | null };
-type Result = { error: { message?: string; code?: string } | null };
+interface Status { error: string | null; info: string | null }
+interface Result { error: { message?: string; code?: string } | null }
 
 /** Runs an auth call and keeps its outcome for a <Notice>. */
 function useAction() {
@@ -13483,7 +13487,7 @@ function StatusNotice({ status }: { status: Status }) {
   );
 }
 
-type LinkedAccount = { id: string; providerId: string };
+interface LinkedAccount { id: string; providerId: string }
 
 /** The sign-in methods linked to the account: \`credential\` (a password) and social providers. */
 function useLinkedAccounts() {
@@ -13942,9 +13946,11 @@ export function afterSignIn(): void {
 {{/if}}
 }
 
+const NON_DIGITS = /\\D/gu;
+
 /** Keeps the digits of a typed or pasted one-time code. */
 export function digits(value: string, length = 6): string {
-  return value.replace(/\\D/g, "").slice(0, length);
+  return value.replace(NON_DIGITS, "").slice(0, length);
 }
 `],
   ["auth/better-auth/native-addons/base/components/sign-in.tsx.hbs", `import { router } from "expo-router";
@@ -13961,7 +13967,7 @@ function SignIn() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 {{#if (includes addons "auth-email-otp")}}
   const [useCode, setUseCode] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
@@ -13970,7 +13976,7 @@ function SignIn() {
 
   const signInWithPassword = async () => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { data, error } = await authClient.signIn.email({ email: email.trim(), password });
     setPending(false);
     if (error) {
@@ -13985,7 +13991,7 @@ function SignIn() {
         return;
       }
 {{/if}}
-      setError(messageOf(error, "Failed to sign in"));
+      setErrorMessage(messageOf(error, "Failed to sign in"));
       return;
     }
     setPassword("");
@@ -14001,14 +14007,14 @@ function SignIn() {
 
   const sendCode = async () => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { error } = await authClient.emailOtp.sendVerificationOtp({
       email: email.trim(),
       type: "sign-in",
     });
     setPending(false);
     if (error) {
-      setError(messageOf(error, "Could not send a code"));
+      setErrorMessage(messageOf(error, "Could not send a code"));
       return;
     }
     setCodeSent(true);
@@ -14016,11 +14022,11 @@ function SignIn() {
 
   const signInWithCode = async () => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { error } = await authClient.signIn.emailOtp({ email: email.trim(), otp: code });
     setPending(false);
     if (error) {
-      setError(messageOf(error, "Invalid code"));
+      setErrorMessage(messageOf(error, "Invalid code"));
       return;
     }
     setCode("");
@@ -14031,7 +14037,7 @@ function SignIn() {
   if (useCode) {
     return (
       <Section title="Sign in with a code">
-        <Notice message={error} />
+        <Notice message={errorMessage} />
         <Field
           label="Email"
           value={email}
@@ -14074,7 +14080,7 @@ function SignIn() {
           variant="link"
           onPress={() => {
             setUseCode(false);
-            setError(null);
+            setErrorMessage(null);
           }}
         />
       </Section>
@@ -14084,7 +14090,7 @@ function SignIn() {
 
   return (
     <Section title="Sign In">
-      <Notice message={error} />
+      <Notice message={errorMessage} />
       <Field
         label="Email"
         value={email}
@@ -14124,7 +14130,7 @@ function SignIn() {
         variant="link"
         onPress={() => {
           setUseCode(true);
-          setError(null);
+          setErrorMessage(null);
         }}
       />
 {{/if}}
@@ -14151,15 +14157,15 @@ function SignUp() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const submit = async () => {
     if (password.length < 8) {
-      setError("Use at least 8 characters for your password");
+      setErrorMessage("Use at least 8 characters for your password");
       return;
     }
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { data, error } = await authClient.signUp.email({
       name: name.trim(),
       email: email.trim(),
@@ -14167,7 +14173,7 @@ function SignUp() {
     });
     setPending(false);
     if (error) {
-      setError(messageOf(error, "Failed to sign up"));
+      setErrorMessage(messageOf(error, "Failed to sign up"));
       return;
     }
     setPassword("");
@@ -14185,7 +14191,7 @@ function SignUp() {
 
   return (
     <Section title="Create Account">
-      <Notice message={error} />
+      <Notice message={errorMessage} />
       <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" autoComplete="name" />
       <Field
         label="Email"
@@ -14238,7 +14244,7 @@ export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState(typeof params.email === "string" ? params.email : "");
   const [sent, setSent] = useState(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 {{#if (verifiesEmailByCode addons)}}
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
@@ -14247,7 +14253,7 @@ export default function ForgotPasswordScreen() {
 
   const request = async () => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
 {{#if (verifiesEmailByCode addons)}}
     const { error } = await authClient.emailOtp.requestPasswordReset({ email: email.trim() });
 {{else}}
@@ -14258,7 +14264,7 @@ export default function ForgotPasswordScreen() {
 {{/if}}
     setPending(false);
     if (error) {
-      setError(messageOf(error, "Could not send the reset email"));
+      setErrorMessage(messageOf(error, "Could not send the reset email"));
       return;
     }
     // The response is the same whether or not the account exists.
@@ -14268,15 +14274,15 @@ export default function ForgotPasswordScreen() {
 
   const reset = async () => {
     if (password.length < 8) {
-      setError("Use at least 8 characters for your password");
+      setErrorMessage("Use at least 8 characters for your password");
       return;
     }
     if (password !== confirm) {
-      setError("Passwords do not match");
+      setErrorMessage("Passwords do not match");
       return;
     }
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { error } = await authClient.emailOtp.resetPassword({
       email: email.trim(),
       otp: code,
@@ -14284,7 +14290,7 @@ export default function ForgotPasswordScreen() {
     });
     setPending(false);
     if (error) {
-      setError(messageOf(error, "Invalid or expired code"));
+      setErrorMessage(messageOf(error, "Invalid or expired code"));
       return;
     }
     // Resetting the password signs out every session, this one included.
@@ -14299,7 +14305,7 @@ export default function ForgotPasswordScreen() {
           title="Enter your code"
           description={\`If an account exists for \${email.trim()}, we emailed it a 6-digit code. It expires in 10 minutes.\`}
         >
-          <Notice message={error} />
+          <Notice message={errorMessage} />
           <Field
             label="Code"
             value={code}
@@ -14359,7 +14365,7 @@ export default function ForgotPasswordScreen() {
         title="Forgot password"
         description="Enter your account email and we will send you a {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}} to choose a new password."
       >
-        <Notice message={error} />
+        <Notice message={errorMessage} />
         <Field
           label="Email"
           value={email}
@@ -14517,12 +14523,12 @@ export function Action({
 }) {
   const theme = useTheme();
   const inactive = disabled || loading;
-  const color =
-    variant === "primary" || variant === "danger"
-      ? "#ffffff"
-      : variant === "link"
-        ? theme.primary
-        : theme.text;
+  const color = {
+    primary: "#ffffff",
+    danger: "#ffffff",
+    link: theme.primary,
+    outline: theme.text,
+  }[variant];
   return (
     <TouchableOpacity
       accessibilityRole="button"
@@ -14555,7 +14561,7 @@ export function Notice({
 }) {
   const theme = useTheme();
   if (!message) return null;
-  const color = tone === "error" ? DANGER : tone === "success" ? SUCCESS : theme.text;
+  const color = { error: DANGER, success: SUCCESS, info: theme.text }[tone];
   return (
     <View style={[styles.notice, { borderColor: color }]}>
       <Text style={[styles.body, { color }]}>{message}</Text>
@@ -14733,14 +14739,12 @@ export function Action({
 }) {
   const { theme } = useUnistyles();
   const inactive = disabled || loading;
-  const color =
-    variant === "primary"
-      ? theme.colors.primaryForeground
-      : variant === "danger"
-        ? theme.colors.destructiveForeground
-        : variant === "link"
-          ? theme.colors.primary
-          : theme.colors.foreground;
+  const color = {
+    primary: theme.colors.primaryForeground,
+    danger: theme.colors.destructiveForeground,
+    link: theme.colors.primary,
+    outline: theme.colors.foreground,
+  }[variant];
   return (
     <TouchableOpacity
       accessibilityRole="button"
@@ -14773,12 +14777,11 @@ export function Notice({
 }) {
   const { theme } = useUnistyles();
   if (!message) return null;
-  const color =
-    tone === "error"
-      ? theme.colors.destructive
-      : tone === "success"
-        ? theme.colors.success
-        : theme.colors.foreground;
+  const color = {
+    error: theme.colors.destructive,
+    success: theme.colors.success,
+    info: theme.colors.foreground,
+  }[tone];
   return (
     <View style={[styles.notice, { borderColor: color }]}>
       <Text style={[styles.body, { color }]}>{message}</Text>
@@ -15047,7 +15050,7 @@ export default function VerifyEmailScreen() {
   const email = typeof params.email === "string" ? params.email : "";
   const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_SECONDS);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 {{#if (verifiesEmailByCode addons)}}
   const [code, setCode] = useState("");
@@ -15061,7 +15064,7 @@ export default function VerifyEmailScreen() {
 
   const resend = async () => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
 {{#if (verifiesEmailByCode addons)}}
     const { error } = await authClient.emailOtp.sendVerificationOtp({
       email,
@@ -15072,7 +15075,7 @@ export default function VerifyEmailScreen() {
 {{/if}}
     setPending(false);
     if (error) {
-      setError(messageOf(error));
+      setErrorMessage(messageOf(error));
       return;
     }
     setInfo(\`We sent a new {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}} to \${email}.\`);
@@ -15082,11 +15085,11 @@ export default function VerifyEmailScreen() {
 
   const verify = async () => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { error } = await authClient.emailOtp.verifyEmail({ email, otp: code });
     setPending(false);
     if (error) {
-      setError(messageOf(error, "Invalid code"));
+      setErrorMessage(messageOf(error, "Invalid code"));
       return;
     }
     afterSignIn();
@@ -15114,7 +15117,7 @@ export default function VerifyEmailScreen() {
         description={\`We sent a verification link to \${email}. Open it, then come back and sign in.\`}
 {{/if}}
       >
-        <Notice message={error} />
+        <Notice message={errorMessage} />
         <Notice tone="success" message={info} />
 {{#if (verifiesEmailByCode addons)}}
         <Field
@@ -15173,14 +15176,14 @@ const theme = colorScheme === "dark" ? NAV_THEME.dark : NAV_THEME.light;
 {{#if (eq api "orpc")}}
 const healthCheck = useQuery(orpc.healthCheck.queryOptions());
 const privateData = useQuery(orpc.privateData.queryOptions());
-const isConnected = healthCheck?.data === "OK";
-const isLoading = healthCheck?.isLoading;
+const isConnected = healthCheck.data === "OK";
+const { isLoading } = healthCheck;
 {{/if}}
 {{#if (eq api "trpc")}}
 const healthCheck = useQuery(trpc.healthCheck.queryOptions());
 const privateData = useQuery(trpc.privateData.queryOptions());
-const isConnected = healthCheck?.data === "OK";
-const isLoading = healthCheck?.isLoading;
+const isConnected = healthCheck.data === "OK";
+const { isLoading } = healthCheck;
 {{/if}}
 const { data: session } = authClient.useSession();
 {{#if (eq payments "polar")}}
@@ -15311,11 +15314,9 @@ return (
                   textStyle=\\{{ color: theme.text, fontSize: 12 }}
                   style=\\{{ opacity: 0.7 }}
                 >
-                  {isLoading
-                  ? "Checking connection..."
-                  : isConnected
-                  ? "Connected to API"
-                  : "API Disconnected"}
+                  {isLoading ? "Checking connection..." : null}
+                  {isConnected ? "Connected to API" : null}
+                  {isLoading || isConnected ? null : "API Disconnected"}
                 </ExpoUIText>
               </Column>
             </Host>
@@ -16103,11 +16104,9 @@ export default function Home() {
                 ]}
               />
               <Text style={styles.mutedText}>
-                {healthCheck.isLoading
-                  ? "Checking..."
-                  : healthCheck.data
-                    ? "Connected to API"
-                    : "API Disconnected"}
+                {healthCheck.isLoading ? "Checking..." : null}
+                {healthCheck.data ? "Connected to API" : null}
+                {healthCheck.isLoading || healthCheck.data ? null : "API Disconnected"}
               </Text>
             </View>
           </View>
@@ -16738,14 +16737,14 @@ export default function Home() {
 {{#if (eq api "orpc")}}
 const healthCheck = useQuery(orpc.healthCheck.queryOptions());
 const privateData = useQuery(orpc.privateData.queryOptions());
-const isConnected = healthCheck?.data === "OK";
-const isLoading = healthCheck?.isLoading;
+const isConnected = healthCheck.data === "OK";
+const { isLoading } = healthCheck;
 {{/if}}
 {{#if (eq api "trpc")}}
 const healthCheck = useQuery(trpc.healthCheck.queryOptions());
 const privateData = useQuery(trpc.privateData.queryOptions());
-const isConnected = healthCheck?.data === "OK";
-const isLoading = healthCheck?.isLoading;
+const isConnected = healthCheck.data === "OK";
+const { isLoading } = healthCheck;
 {{/if}}
 const { data: session } = authClient.useSession();
 {{#if (eq payments "polar")}}
@@ -16865,11 +16864,9 @@ return (
             {{#if (eq api "orpc")}}ORPC{{else}}TRPC{{/if}} Backend
           </Text>
           <Card.Description>
-            {isLoading
-            ? "Checking connection..."
-            : isConnected
-            ? "Connected to API"
-            : "API Disconnected"}
+            {isLoading ? "Checking connection..." : null}
+            {isConnected ? "Connected to API" : null}
+            {isLoading || isConnected ? null : "API Disconnected"}
           </Card.Description>
         </View>
         {isLoading && (
@@ -17402,18 +17399,18 @@ export function appAccess(options: AppAccessOptions) {
  */
 export type PlanName = "free" | "pro" | "team";
 
-export type PlanLimits = {
+export interface PlanLimits {
   /** Members, including pending invitations, an organization can hold. */
   members: number;
   /** Example app-level quota; enforce it in your API with \`getActivePlan\`. */
   projects: number;
-};
+}
 
-export type Plan = {
+export interface Plan {
   name: PlanName;
   label: string;
   limits: PlanLimits;
-};
+}
 
 export const PLANS = {
   free: { name: "free", label: "Free", limits: { members: 3, projects: 3 } },
@@ -17460,6 +17457,10 @@ import { createCloudflareEmailSender, type CloudflareEmailBinding } from "@{{pro
 {{#if (eq emailRenderer "react-email")}}
 import { renderResetPasswordEmail, renderVerifyEmail } from "@{{projectName}}/email";
 {{/if}}
+{{#if (localizesEmails @root)}}
+import { resetPasswordSubject } from "@{{projectName}}/email/templates/reset-password";
+import { verifyEmailSubject } from "@{{projectName}}/email/templates/verify-email";
+{{/if}}
 
 export interface AuthEmailConfig {
   /** Sender address, for example \`Acme <auth@acme.com>\`. */
@@ -17479,8 +17480,16 @@ export interface AuthEmailConfig {
 }
 
 export type AuthEmail =
-  | { kind: "verify-email"; to: string; name: string; url: string }
-  | { kind: "reset-password"; to: string; name: string; url: string }
+  | {
+      kind: "verify-email" | "reset-password";
+      to: string;
+      name: string;
+      url: string;
+{{#if (localizesEmails @root)}}
+      /** The recipient's saved locale; the templates fall back to the source locale. */
+      locale?: string | null;
+{{/if}}
+    }
   | { kind: "magic-link"; to: string; url: string }
   | { kind: "change-email"; to: string; newEmail: string; url: string }
   | {
@@ -17498,7 +17507,7 @@ export type AuthEmail =
       inviterName: string;
     };
 
-type ComposedEmail = { subject: string; html: string; text: string };
+interface ComposedEmail { subject: string; html: string; text: string }
 
 function escapeHtml(value: string): string {
   return value
@@ -17522,13 +17531,46 @@ const OTP_SUBJECTS = {
   "change-email": "Your email change code",
 } as const;
 
+{{#if (eq emailRenderer "react-email")}}
+/** Link lifetimes, matching emailVerification.expiresIn and resetPasswordTokenExpiresIn. */
+const VERIFY_LINK_HOURS = 24;
+const RESET_LINK_HOURS = 1;
+
+/** "24 hours", "24 Stunden": a duration in the recipient's language. */
+function formatHours(hours: number, locale?: string): string {
+  return new Intl.NumberFormat(locale ?? "en", {
+    style: "unit",
+    unit: "hour",
+    unitDisplay: "long",
+  }).format(hours);
+}
+
+{{/if}}
 async function compose(email: AuthEmail): Promise<ComposedEmail> {
   switch (email.kind) {
     case "verify-email": {
-      const subject = "Verify your email address";
-{{#if (eq emailRenderer "react-email")}}
-      return { subject, ...(await renderVerifyEmail({ name: email.name, url: email.url })) };
+{{#if (localizesEmails @root)}}
+      const locale = email.locale ?? undefined;
+      return {
+        subject: {{#if (eq i18n "lingui")}}await {{/if}}verifyEmailSubject(locale),
+        ...(await renderVerifyEmail({
+          name: email.name,
+          url: email.url,
+          locale,
+          expiresIn: formatHours(VERIFY_LINK_HOURS, locale),
+        })),
+      };
+{{else if (eq emailRenderer "react-email")}}
+      return {
+        subject: "Verify your email address",
+        ...(await renderVerifyEmail({
+          name: email.name,
+          url: email.url,
+          expiresIn: formatHours(VERIFY_LINK_HOURS),
+        })),
+      };
 {{else}}
+      const subject = "Verify your email address";
       const body = \`Hi \${email.name}, confirm your email address to finish setting up your account.\`;
       return {
         subject,
@@ -17538,10 +17580,28 @@ async function compose(email: AuthEmail): Promise<ComposedEmail> {
 {{/if}}
     }
     case "reset-password": {
-      const subject = "Reset your password";
-{{#if (eq emailRenderer "react-email")}}
-      return { subject, ...(await renderResetPasswordEmail({ name: email.name, url: email.url })) };
+{{#if (localizesEmails @root)}}
+      const locale = email.locale ?? undefined;
+      return {
+        subject: {{#if (eq i18n "lingui")}}await {{/if}}resetPasswordSubject(locale),
+        ...(await renderResetPasswordEmail({
+          name: email.name,
+          url: email.url,
+          locale,
+          expiresIn: formatHours(RESET_LINK_HOURS, locale),
+        })),
+      };
+{{else if (eq emailRenderer "react-email")}}
+      return {
+        subject: "Reset your password",
+        ...(await renderResetPasswordEmail({
+          name: email.name,
+          url: email.url,
+          expiresIn: formatHours(RESET_LINK_HOURS),
+        })),
+      };
 {{else}}
+      const subject = "Reset your password";
       const body = \`Hi \${email.name}, use the link below to choose a new password. It expires in one hour.\`;
       return {
         subject,
@@ -17585,6 +17645,10 @@ async function compose(email: AuthEmail): Promise<ComposedEmail> {
         html: layout(subject, invited, { label: "Accept invitation", url: email.url }),
         text: \`\${invited}\\n\\n\${email.url}\`,
       };
+    }
+    default: {
+      const unhandled: never = email;
+      throw new Error(\`Unhandled auth email: \${JSON.stringify(unhandled)}\`);
     }
   }
 }
@@ -17894,6 +17958,15 @@ const EMAIL_LINK_PATHS = new Set([
 {{/if}}
 ]);
 const CALLBACK_FIELDS = ["callbackURL", "newUserCallbackURL", "errorCallbackURL"] as const;
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/iu;
+const WEB_SCHEME = /^https?:/iu;
+
+{{/if}}
+{{#if (and (includes addons "auth-emails") (localizesEmails @root))}}
+/** The locale the user saved (the i18n integration's \`user.locale\` field), if any. */
+function savedLocale(user: object): string | undefined {
+  return "locale" in user && typeof user.locale === "string" ? user.locale : undefined;
+}
 
 {{/if}}
 {{#if (guardsEmailSignInWithTwoFactor addons)}}
@@ -17997,6 +18070,9 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
           to: user.email,
           name: user.name,
           url,
+{{#if (localizesEmails @root)}}
+          locale: savedLocale(user),
+{{/if}}
         });
       },
     },
@@ -18035,6 +18111,9 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
           to: user.email,
           name: user.name,
           url,
+{{#if (localizesEmails @root)}}
+          locale: savedLocale(user),
+{{/if}}
         });
       },
     },
@@ -18092,8 +18171,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
             model: "member",
             where: [{ field: "userId", value: user.id }],
           });
-          for (const membership of memberships) {
-            if (!isOwnerRole(membership.role)) continue;
+          for (const membership of memberships.filter((entry) => isOwnerRole(entry.role))) {
+            // biome-ignore lint/performance/noAwaitInLoops: a user owns few organizations; checked one by one.
             const members = await adapter.findMany<{ userId: string; role: string }>({
               model: "member",
               where: [{ field: "organizationId", value: membership.organizationId }],
@@ -18174,17 +18253,19 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
 {{#if (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link")))}}
     hooks: {
-      before: createAuthMiddleware(async (ctx) => {
-        if (!EMAIL_LINK_PATHS.has(ctx.path)) return;
+      // Validates synchronously; Better Auth expects the hook to return a promise.
+      before: createAuthMiddleware((ctx) => {
+        if (!EMAIL_LINK_PATHS.has(ctx.path)) return Promise.resolve();
         const body = (ctx.body ?? {}) as Record<string, unknown>;
         for (const field of CALLBACK_FIELDS) {
           const value = body[field];
-          if (typeof value === "string" && /^[a-z][a-z0-9+.-]*:/i.test(value) && !/^https?:/i.test(value)) {
+          if (typeof value === "string" && URL_SCHEME.test(value) && !WEB_SCHEME.test(value)) {
             throw new APIError("BAD_REQUEST", {
               message: \`\${field} must be a web URL; emailed links cannot open the app.\`,
             });
           }
         }
+        return Promise.resolve();
       }),
     },
 {{/if}}
@@ -18352,16 +18433,16 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         cancelPendingInvitationsOnReInvite: true,
         requireEmailVerificationOnInvitation: {{#if (or (includes addons "auth-emails") (includes addons "auth-email-otp"))}}true{{else}}false{{/if}},
 {{#if (hasOrgBilling addons payments)}}
-        membershipLimit: async (_user, organization) => {
+        membershipLimit: async (_user, { id: organizationId }) => {
           if (!authAdapter) return PLANS.free.limits.members;
-          const plan = await getActivePlan(await authAdapter, organization.id);
+          const plan = await getActivePlan(await authAdapter, organizationId);
           return plan.limits.members;
         },
 {{else}}
         membershipLimit: 100,
 {{/if}}
 {{#if (or (includes frontend "next") (includes frontend "tanstack-router") (includes frontend "tanstack-start") (includes frontend "react-router"))}}
-        sendInvitationEmail: async ({ id, email, organization, inviter }) => {
+        sendInvitationEmail: async ({ id, email, organization: invitedTo, inviter }) => {
           await sendAuthEmail(env, {
             kind: "invitation",
             to: email,
@@ -18369,12 +18450,12 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{else}}
         // No web app: the email sends the user to the mobile app, which lists their invitations.
         // (Mail clients drop links to custom app schemes, so it carries no button.)
-        sendInvitationEmail: async ({ email, organization, inviter }) => {
+        sendInvitationEmail: async ({ email, organization: invitedTo, inviter }) => {
           await sendAuthEmail(env, {
             kind: "invitation",
             to: email,
 {{/if}}
-            organizationName: organization.name,
+            organizationName: invitedTo.name,
             inviterName: inviter.user.name,
           });
         },
@@ -18521,16 +18602,22 @@ export type Session = ReturnType<typeof createAuth>["$Infer"]["Session"];
   "extends": "@{{projectName}}/config/tsconfig.base.json",
   {{#if (eq api "orpc")}}
   "compilerOptions": {
+{{#if (and (includes addons "auth-emails") (eq emailRenderer "react-email"))}}
+    "jsx": "react-jsx",
+{{/if}}
     "composite": true,
     "declaration": true,
     "declarationMap": true,
     "emitDeclarationOnly": true,
     "outDir": "dist"
   },
-  "include": ["src/**/*.ts"],
+  "include": ["src/**/*.ts"{{#if (and (includes addons "auth-emails") (eq emailRenderer "react-email"))}}, "src/**/*.tsx"{{/if}}],
   "references": [{{#if (ne database "none")}}{ "path": "../db" }{{/if}}]
   {{else}}
   "compilerOptions": {
+{{#if (and (includes addons "auth-emails") (eq emailRenderer "react-email"))}}
+    "jsx": "react-jsx",
+{{/if}}
     "noEmit": true
   }
   {{/if}}
@@ -20816,14 +20903,9 @@ import { commetClient } from "@commet/better-auth/client";
 {{/if}}
 {{#if (ne backend "self")}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{> getServerUrlImport from="./server-url"}}
 {{/if}}
 
-{{#if (ne backend "self")}}
-{{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
-{{> getServerUrlSpaces}}
-{{/if}}
-
-{{/if}}
 export const authClient = createAuthClient({
 {{#if (and i18n (ne i18n "none"))}}
   fetchOptions: { customFetchImpl: localeFetch },
@@ -20994,20 +21076,27 @@ import PaymentActions from "../components/PaymentActions.astro";
         const planLabel = document.getElementById("payment-plan-label");
         const checkoutButton = document.getElementById("payment-checkout");
         const portalButton = document.getElementById("payment-portal");
+        const paymentError = document.getElementById("payment-error");
+        // Checkout and the billing portal reject with the server's message; show it instead of dropping it.
+        const run = (action: () => Promise<void>) => {
+          if (paymentError) paymentError.hidden = true;
+          action().catch((cause: unknown) => {
+            if (!paymentError) return;
+            paymentError.textContent =
+              cause instanceof Error ? cause.message : "Something went wrong. Please try again.";
+            paymentError.hidden = false;
+          });
+        };
         if (planLabel) {
           planLabel.textContent = \`Plan: \${paymentState.planLabel}\`;
         }
         if (checkoutButton) {
           checkoutButton.hidden = paymentState.isActive;
-          checkoutButton.addEventListener("click", () => {
-            void checkout();
-          });
+          checkoutButton.addEventListener("click", () => run(checkout));
         }
         if (portalButton) {
           portalButton.hidden = !paymentState.isActive;
-          portalButton.addEventListener("click", () => {
-            void portal();
-          });
+          portalButton.addEventListener("click", () => run(portal));
         }
       } catch (e) {
         console.error("Failed to load payment info", e);
@@ -21501,8 +21590,7 @@ import { chargebeeClient } from "@chargebee/better-auth/client";
 {{#if (eq payments "commet")}}
 import { commetClient } from "@commet/better-auth/client";
 {{/if}}
-
-{{> getServerUrlSpaces}}
+{{> getServerUrlImport from="~/lib/server-url"}}
 
 export default defineNuxtPlugin(() => {
   {{#if (ne backend "self")}}
@@ -21607,8 +21695,7 @@ import { passkeyClient } from "@better-auth/passkey/client";
 {{#unless (includes frontend "next")}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/unless}}
-
-{{> getServerUrl}}
+{{> getServerUrlImport from="@/lib/server-url"}}
 {{/unless}}
 
 export const authClient = createAuthClient({
@@ -25359,11 +25446,10 @@ import { chargebeeClient } from "@chargebee/better-auth/client";
 {{#if (eq payments "commet")}}
 import { commetClient } from "@commet/better-auth/client";
 {{/if}}
-
 {{#unless (eq backend "self")}}
-{{> getServerUrl}}
-
+{{> getServerUrlImport from="$lib/server-url"}}
 {{/unless}}
+
 export const authClient = createAuthClient({
 {{#if (and i18n (ne i18n "none"))}}
   fetchOptions: { customFetchImpl: localeFetch },
@@ -27367,7 +27453,7 @@ export default defineConfig({
   plugins: [unwasm({ esmImport: true })],
   {{/if}}
   deps: {
-    alwaysBundle: [/@{{projectName}}\\/.*/],
+    alwaysBundle: [/@{{projectName}}\\/.*/u],
     {{#if (eq runtime "workers")}}
     neverBundle: ["cloudflare:workers"],
     {{/if}}
@@ -28058,6 +28144,11 @@ import { sentry } from "@sentry/hono/bun";
 {{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "cloudflare")}}
 import { sentry } from "@sentry/hono/cloudflare";
 {{/if}}
+{{#if (eq runtime "lambda")}}
+import { handle } from "@hono/aws-lambda";
+{{else if (eq runtime "node")}}
+import { serve } from "@hono/node-server";
+{{/if}}
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
@@ -28270,12 +28361,8 @@ app.onError((error, c) => {
 });
 
 {{#if (eq runtime "lambda")}}
-import { handle } from "@hono/aws-lambda";
-
 export const handler = handle(app);
 {{else if (eq runtime "node")}}
-import { serve } from "@hono/node-server";
-
 {{#if (eq serverDeploy "vercel")}}
 export default app;
 
@@ -29327,11 +29414,13 @@ export type Database = ReturnType<typeof createDb>;
 `],
   ["db/drizzle/postgres/src/migrations/.gitkeep", `
 `],
-  ["db/drizzle/rls/scripts/rls-setup.ts.hbs", `{{> databaseEnvLoader}}
+  ["db/drizzle/rls/scripts/rls-setup.ts.hbs", `{{> databaseEnvImport}}
 import { sql } from "drizzle-orm";
 
 import { createDb } from "../src/index";
 import { TENANT_ROLE } from "../src/tenant";
+
+{{> databaseEnvConfig}}
 
 /*
  * Creates the role that tenant transactions switch to and grants it what it
@@ -29447,7 +29536,7 @@ export type TenantTransaction = Parameters<Parameters<Database["transaction"]>[0
  * security limits every \`tenantTable\` to that organization's rows. API
  * procedures get it as \`withTenant\` on the organization procedure's context.
  */
-export async function withTenant<T>(
+export function withTenant<T>(
   db: Database,
   organizationId: string,
   run: (tx: TenantTransaction) => Promise<T>,
@@ -31472,7 +31561,7 @@ if (env.size === 0) {
 	process.exit(0);
 }
 
-const LOCAL_VALUE_PATTERN = /localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|^file:/i;
+const LOCAL_VALUE_PATTERN = /localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|^file:/iu;
 const localKeys = [...env.entries()]
 	.filter(([, value]) => LOCAL_VALUE_PATTERN.test(value))
 	.map(([key]) => key);
@@ -31673,8 +31762,7 @@ console.log(\`design:check: DESIGN.md is valid and matches globals.css (\${cssCo
   ["env/auth-client.ts.hbs", `import { createClient, type AuthClient } from "@{{projectName}}/auth/client";
 {{#unless (eq backend "self")}}
 import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
-
-{{> getServerUrl}}
+{{> getServerUrlImport from="./lib/server-url"}}
 {{/unless}}
 
 export const authClient: AuthClient = createClient({{#unless (eq backend "self")}}{{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}new URL("/api/auth", getServerUrl(ENV.VITE_SERVER_URL)).toString(){{else}}ENV.VITE_SERVER_URL{{/if}}{{/unless}});
@@ -32384,7 +32472,6 @@ export default function RootLayout() {
   const { isDarkColorScheme } = useColorScheme();
 
   return (
-    <>
       {{#if (eq backend "convex")}}
         {{#if (eq auth "clerk")}}
           <ClerkProvider tokenCache={tokenCache} publishableKey={ENV.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY}>
@@ -32482,7 +32569,6 @@ export default function RootLayout() {
           {{/unless}}
         {{/if}}
       {{/if}}
-    </>
   );
 }
 `],
@@ -32811,7 +32897,7 @@ return (
       <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
         {{#if (eq backend "convex")}}
         <View style={styles.statusRow}>
-          <View style={[styles.statusIndicator, { backgroundColor: healthCheck === "OK" ? "#10b981" : healthCheck === undefined ? "#f59e0b" : "#ef4444" }]} />
+          <View style={[styles.statusIndicator, { backgroundColor: (healthCheck === "OK" && "#10b981") || (healthCheck === undefined && "#f59e0b") || "#ef4444" }]} />
           <View style={styles.statusContent}>
             <Host matchContents=\\{{ vertical: true }}>
               <Column spacing={4}>
@@ -32824,11 +32910,9 @@ return (
                   textStyle=\\{{ color: theme.text, fontSize: 12 }}
                   style=\\{{ opacity: 0.7 }}
                 >
-                  {healthCheck === undefined
-                  ? "Checking..."
-                  : healthCheck === "OK"
-                  ? "Connected to API"
-                  : "API Disconnected"}
+                  {healthCheck === undefined ? "Checking..." : null}
+                  {healthCheck === "OK" ? "Connected to API" : null}
+                  {healthCheck === undefined || healthCheck === "OK" ? null : "API Disconnected"}
                 </ExpoUIText>
               </Column>
             </Host>
@@ -32837,7 +32921,7 @@ return (
         {{else}}
         {{#unless (eq api "none")}}
         <View style={styles.statusRow}>
-          <View style={[styles.statusIndicator, { backgroundColor: healthCheck.data ? "#10b981" : healthCheck.isLoading ? "#f59e0b" : "#ef4444" }]} />
+          <View style={[styles.statusIndicator, { backgroundColor: (healthCheck.data && "#10b981") || (healthCheck.isLoading && "#f59e0b") || "#ef4444" }]} />
           <View style={styles.statusContent}>
             <Host matchContents=\\{{ vertical: true }}>
               <Column spacing={4}>
@@ -32850,11 +32934,9 @@ return (
                   textStyle=\\{{ color: theme.text, fontSize: 12 }}
                   style=\\{{ opacity: 0.7 }}
                 >
-                  {healthCheck.isLoading
-                  ? "Checking connection..."
-                  : healthCheck.data
-                  ? "All systems operational"
-                  : "Service unavailable"}
+                  {healthCheck.isLoading ? "Checking connection..." : null}
+                  {healthCheck.data ? "All systems operational" : null}
+                  {healthCheck.isLoading || healthCheck.data ? null : "Service unavailable"}
                 </ExpoUIText>
               </Column>
             </Host>
@@ -32956,18 +33038,16 @@ return (
           </ExpoUIText>
         </Host>
         <View style={styles.statusRow}>
-          <View style={[styles.statusIndicator, { backgroundColor: healthCheck === "OK" ? "#10b981" : healthCheck === undefined ? "#f59e0b" : "#ef4444" }]} />
+          <View style={[styles.statusIndicator, { backgroundColor: (healthCheck === "OK" && "#10b981") || (healthCheck === undefined && "#f59e0b") || "#ef4444" }]} />
           <View style={styles.statusContent}>
             <Host matchContents=\\{{ vertical: true }}>
               <ExpoUIText
                 textStyle=\\{{ color: theme.text, fontSize: 12 }}
                 style=\\{{ opacity: 0.7 }}
               >
-                {healthCheck === undefined
-                ? "Checking..."
-                : healthCheck === "OK"
-                ? "Connected to API"
-                : "API Disconnected"}
+                {healthCheck === undefined ? "Checking..." : null}
+                {healthCheck === "OK" ? "Connected to API" : null}
+                {healthCheck === undefined || healthCheck === "OK" ? null : "API Disconnected"}
               </ExpoUIText>
             </Host>
           </View>
@@ -33234,15 +33314,19 @@ const styles = StyleSheet.create({
 });
 `],
   ["frontend/native/bare/components/header-button.tsx.hbs", `import FontAwesome from "@expo/vector-icons/FontAwesome";
-import { forwardRef, type ComponentRef } from "react";
+import type { ComponentRef, Ref } from "react";
 import { Pressable, StyleSheet } from "react-native";
 import { useColorScheme } from "@/lib/use-color-scheme";
 import { NAV_THEME } from "@/lib/constants";
 
-export const HeaderButton = forwardRef<
-  ComponentRef<typeof Pressable>,
-  { onPress?: () => void }
->(({ onPress }, ref) => {
+// React 19 passes \`ref\` as a regular prop, so no forwardRef wrapper is needed.
+export function HeaderButton({
+  onPress,
+  ref,
+}: {
+  onPress?: () => void;
+  ref?: Ref<ComponentRef<typeof Pressable>>;
+}) {
   const { colorScheme } = useColorScheme();
   const theme = colorScheme === "dark" ? NAV_THEME.dark : NAV_THEME.light;
 
@@ -33271,7 +33355,7 @@ export const HeaderButton = forwardRef<
       )}
     </Pressable>
   );
-});
+}
 
 const styles = StyleSheet.create({
   button: {
@@ -34129,11 +34213,9 @@ export default function Home() {
               <View style={styles.statusContent}>
                 <Text style={styles.statusLabel}>Convex</Text>
                 <Text style={styles.statusDescription}>
-                  {healthCheck === undefined
-                    ? "Checking connection..."
-                    : healthCheck === "OK"
-                    ? "Connected to API"
-                    : "API Disconnected"}
+                  {healthCheck === undefined ? "Checking connection..." : null}
+                  {healthCheck === "OK" ? "Connected to API" : null}
+                  {healthCheck === undefined || healthCheck === "OK" ? null : "API Disconnected"}
                 </Text>
               </View>
             </View>
@@ -34155,11 +34237,9 @@ export default function Home() {
                   {{#if (eq api "trpc")}}TRPC{{/if}}
                 </Text>
                 <Text style={styles.statusDescription}>
-                  {healthCheck.isLoading
-                    ? "Checking connection..."
-                    : healthCheck.data
-                    ? "Connected to API"
-                    : "API Disconnected"}
+                  {healthCheck.isLoading ? "Checking connection..." : null}
+                  {healthCheck.data ? "Connected to API" : null}
+                  {healthCheck.isLoading || healthCheck.data ? null : "API Disconnected"}
                 </Text>
               </View>
             </View>
@@ -34268,11 +34348,9 @@ export default function Home() {
               ]}
             />
             <Text style={styles.apiStatusText}>
-              {healthCheck === undefined
-                ? "Checking..."
-                : healthCheck === "OK"
-                ? "Connected to API"
-                : "API Disconnected"}
+              {healthCheck === undefined ? "Checking..." : null}
+              {healthCheck === "OK" ? "Connected to API" : null}
+              {healthCheck === undefined || healthCheck === "OK" ? null : "API Disconnected"}
             </Text>
           </View>
         </View>
@@ -34646,14 +34724,18 @@ const styles = StyleSheet.create((theme, rt) => ({
   ["frontend/native/unistyles/components/header-button.tsx.hbs", `import "@/unistyles";
 
 import FontAwesome from "@expo/vector-icons/FontAwesome";
-import { forwardRef, type ComponentRef } from "react";
+import type { ComponentRef, Ref } from "react";
 import { Pressable } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 
-export const HeaderButton = forwardRef<
-  ComponentRef<typeof Pressable>,
-  { onPress?: () => void }
->(({ onPress }, ref) => {
+// React 19 passes \`ref\` as a regular prop, so no forwardRef wrapper is needed.
+export function HeaderButton({
+  onPress,
+  ref,
+}: {
+  onPress?: () => void;
+  ref?: Ref<ComponentRef<typeof Pressable>>;
+}) {
   return (
     <Pressable ref={ref} onPress={onPress} style={styles.button}>
       {({ pressed }) => (
@@ -34668,7 +34750,7 @@ export const HeaderButton = forwardRef<
       )}
     </Pressable>
   );
-});
+}
 
 const styles = StyleSheet.create((theme) => ({
   button: {
@@ -34888,10 +34970,10 @@ import { darkTheme, lightTheme } from "./theme";
 
 type AppBreakpoints = typeof breakpoints;
 
-type AppThemes = {
+interface AppThemes {
   light: typeof lightTheme;
   dark: typeof darkTheme;
-};
+}
 
 declare module "react-native-unistyles" {
   export interface UnistylesBreakpoints extends AppBreakpoints {}
@@ -35454,8 +35536,8 @@ const isConnected = healthCheck === "OK";
 const isLoading = healthCheck === undefined;
 {{else}}
 {{#unless (eq api "none")}}
-const isConnected = healthCheck?.data === "OK";
-const isLoading = healthCheck?.isLoading;
+const isConnected = healthCheck.data === "OK";
+const { isLoading } = healthCheck;
 {{/unless}}
 {{/if}}
 {{/unless}}
@@ -35496,11 +35578,9 @@ return (
             {{/if}}
           </Text>
           <Text className="text-muted text-xs mt-0.5">
-            {isLoading
-            ? "Checking connection..."
-            : isConnected
-            ? "Connected to API"
-            : "API Disconnected"}
+            {isLoading ? "Checking connection..." : null}
+            {isConnected ? "Connected to API" : null}
+            {isLoading || isConnected ? null : "API Disconnected"}
           </Text>
         </View>
         {isLoading && <Spinner size="sm" />}
@@ -35613,11 +35693,9 @@ return (
     <View className="flex-row items-center gap-2">
       <View className={\`w-2 h-2 rounded-full \${healthCheck==="OK" ? "bg-success" : "bg-danger" }\`} />
       <Text className="text-muted text-xs">
-        {healthCheck === undefined
-        ? "Checking..."
-        : healthCheck === "OK"
-        ? "Connected to API"
-        : "API Disconnected"}
+        {healthCheck === undefined ? "Checking..." : null}
+        {healthCheck === "OK" ? "Connected to API" : null}
+        {healthCheck === undefined || healthCheck === "OK" ? null : "API Disconnected"}
       </Text>
     </View>
   </Surface>
@@ -35797,7 +35875,7 @@ import { Uniwind, useUniwind } from 'uniwind';
 
 type ThemeName = 'light' | 'dark';
 
-type AppThemeContextType = {
+interface AppThemeContextType {
     currentTheme: string;
     isLight: boolean;
     isDark: boolean;
@@ -37948,7 +38026,7 @@ declare module "@tanstack/react-router" {
   }
 }
 
-const rootElement = document.getElementById("app");
+const rootElement = document.querySelector("#app");
 
 if (!rootElement) {
   throw new Error("Root element not found");
@@ -38357,6 +38435,7 @@ import type { AppRouter } from "@{{projectName}}/api/routers/index";
 import { TRPCProvider } from "./utils/trpc";
 {{#unless (eq backend "self")}}
 import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{> getServerUrlImport from="@/lib/server-url"}}
 {{/unless}}
 {{#if (and i18n (ne i18n "none") (eq api "trpc") (ne auth "better-auth"))}}
 import { localeFetch } from "@{{projectName}}/i18n/client";
@@ -38410,10 +38489,6 @@ export function getRouter() {
 }
 {{else}}
 {{#if (eq api "trpc")}}
-{{#unless (eq backend "self")}}
-{{> getServerUrl}}
-
-{{/unless}}
 function createQueryClient() {
 	return new QueryClient({
 		queryCache: new QueryCache({
@@ -40269,7 +40344,9 @@ export function ClerkLocalizationProvider({ children, ...props }: ClerkProviderP
   );
 }
 `],
-  ["i18n/integrations/email/auth-email.tsx.hbs", `/**
+  ["i18n/integrations/email/auth-email.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+/**
  * Locale-aware Better Auth email callbacks (i18n \`react-email-locale\`).
  *
  * The recipient's locale resolves as \`user.locale\` → request locale (routing
@@ -40279,14 +40356,10 @@ export function ClerkLocalizationProvider({ children, ...props }: ClerkProviderP
  * selected library's template module.
  */
 import { renderEmail } from "@{{projectName}}/email";
-import {
-  ResetPasswordEmail,
+import ResetPasswordEmail, {
   resetPasswordSubject,
 } from "@{{projectName}}/email/templates/reset-password";
-import {
-  VerifyEmail,
-  verifyEmailSubject,
-} from "@{{projectName}}/email/templates/verify-email";
+import VerifyEmail, { verifyEmailSubject } from "@{{projectName}}/email/templates/verify-email";
 import {
   isLocale,
   LOCALE_COOKIE,
@@ -41078,7 +41151,7 @@ export function parsePendingReport(stdout: string): PendingReport {
   }
   if (!parsed || Array.isArray(parsed)) fail("i18n:pending output must be an object");
 
-  const items = parsed.items;
+  const { items } = parsed;
   if (!Array.isArray(items)) fail("i18n:pending output must contain an items array");
 
   return {
@@ -41107,8 +41180,7 @@ function normalizeApplyItem(
     fail(\`\${path}.locale is the source locale "\${locale}"; edit the source catalog instead\`);
   }
 
-  const translation = item.translation;
-  const translations = item.translations;
+  const { translation, translations } = item;
   if (translation === undefined && translations === undefined) {
     fail(\`\${path} needs a translation or a translations array\`);
   }
@@ -41142,7 +41214,7 @@ export function decodeApplyFile(text: string, options: ApplyFileOptions): ApplyF
     fail('the apply file must be an object with an "items" array');
   }
 
-  const items = parsed.items;
+  const { items } = parsed;
   if (!Array.isArray(items)) fail('the apply file must contain an "items" array');
   if (items.length === 0) {
     fail("the apply file must contain at least one item; skip i18n:apply when nothing is pending");
@@ -41718,7 +41790,7 @@ import { pathToFileURL } from "node:url";
  * (\`import.meta.main\`, which Node only has from 24.2 on).
  */
 export function isMainScript(scriptUrl: string): boolean {
-  const entry = process.argv[1];
+  const [, entry] = process.argv;
   return entry !== undefined && pathToFileURL(path.resolve(entry)).href === scriptUrl;
 }
 
@@ -41737,7 +41809,9 @@ export function resolvePackageBin(
   binName: string,
 ): string | undefined {
   let directory = fromDirectory;
-  for (;;) {
+  let previous: string | undefined;
+  // Walks up until \`path.dirname\` stops changing the path, at the filesystem root.
+  while (directory !== previous) {
     const packageDirectory = path.join(directory, "node_modules", packageName);
     const manifestPath = path.join(packageDirectory, "package.json");
     if (existsSync(manifestPath)) {
@@ -41746,10 +41820,10 @@ export function resolvePackageBin(
       const bin = manifest.bin instanceof Object ? manifest.bin[binName] : manifest.bin;
       return bin === undefined ? undefined : path.join(packageDirectory, bin);
     }
-    const parent = path.dirname(directory);
-    if (parent === directory) return undefined;
-    directory = parent;
+    previous = directory;
+    directory = path.dirname(directory);
   }
+  return undefined;
 }
 
 /**
@@ -41833,7 +41907,10 @@ function instanceOptions(locale: Locale): InitOptions {
 
 interface BrowserGlobals {
   document?: { cookie: string; documentElement: { lang: string } };
-  localStorage?: { getItem(key: string): string | null; setItem(key: string, value: string): void };
+  localStorage?: {
+    getItem: (key: string) => string | null;
+    setItem: (key: string, value: string) => void;
+  };
 }
 
 const browser = globalThis as BrowserGlobals;
@@ -42366,7 +42443,7 @@ export function parsePendingReport(stdout: string): PendingReport {
   }
   if (!parsed || Array.isArray(parsed)) fail("i18n:pending output must be an object");
 
-  const items = parsed.items;
+  const { items } = parsed;
   if (!Array.isArray(items)) fail("i18n:pending output must contain an items array");
 
   return {
@@ -42395,8 +42472,7 @@ function normalizeApplyItem(
     fail(\`\${path}.locale is the source locale "\${locale}"; edit the source catalog instead\`);
   }
 
-  const translation = item.translation;
-  const translations = item.translations;
+  const { translation, translations } = item;
   if (translation === undefined && translations === undefined) {
     fail(\`\${path} needs a translation or a translations array\`);
   }
@@ -42430,7 +42506,7 @@ export function decodeApplyFile(text: string, options: ApplyFileOptions): ApplyF
     fail('the apply file must be an object with an "items" array');
   }
 
-  const items = parsed.items;
+  const { items } = parsed;
   if (!Array.isArray(items)) fail('the apply file must contain an "items" array');
   if (items.length === 0) {
     fail("the apply file must contain at least one item; skip i18n:apply when nothing is pending");
@@ -43209,7 +43285,7 @@ import { pathToFileURL } from "node:url";
  * (\`import.meta.main\`, which Node only has from 24.2 on).
  */
 export function isMainScript(scriptUrl: string): boolean {
-  const entry = process.argv[1];
+  const [, entry] = process.argv;
   return entry !== undefined && pathToFileURL(path.resolve(entry)).href === scriptUrl;
 }
 
@@ -43228,7 +43304,9 @@ export function resolvePackageBin(
   binName: string,
 ): string | undefined {
   let directory = fromDirectory;
-  for (;;) {
+  let previous: string | undefined;
+  // Walks up until \`path.dirname\` stops changing the path, at the filesystem root.
+  while (directory !== previous) {
     const packageDirectory = path.join(directory, "node_modules", packageName);
     const manifestPath = path.join(packageDirectory, "package.json");
     if (existsSync(manifestPath)) {
@@ -43237,10 +43315,10 @@ export function resolvePackageBin(
       const bin = manifest.bin instanceof Object ? manifest.bin[binName] : manifest.bin;
       return bin === undefined ? undefined : path.join(packageDirectory, bin);
     }
-    const parent = path.dirname(directory);
-    if (parent === directory) return undefined;
-    directory = parent;
+    previous = directory;
+    directory = path.dirname(directory);
   }
+  return undefined;
 }
 
 /**
@@ -43544,17 +43622,14 @@ import {
   resolveFromScript,
   writeCatalog,
 } from "../src/catalogs";
-import {
-  buildComplexMessage,
-  compareCatalogMessages,
-  isComplexMessage,
-  type CatalogMessage,
-} from "../src/complex";
+import type { CatalogMessage } from "../src/complex";
+import { buildComplexMessage, compareCatalogMessages, isComplexMessage } from "../src/complex";
 import { isMainScript } from "./runtime";
 
+/** An item as read from the apply file: any field may be missing. */
 interface ApplyItem {
-  readonly id: string;
-  readonly locale: string;
+  readonly id?: string;
+  readonly locale?: string;
   readonly translation?: string;
   readonly translations?: readonly string[];
 }
@@ -43565,117 +43640,133 @@ interface RejectedItem {
   readonly reason: string;
 }
 
+interface Catalogs {
+  readonly locales: readonly string[];
+  readonly source: Record<string, CatalogMessage | undefined>;
+  readonly sourceLocale: string;
+}
+
+type Resolution =
+  | { ok: true; id: string; locale: string; target: CatalogMessage }
+  | { ok: false; reason: string };
+
+/** The translation to write for one item, or why it is rejected. */
+function resolveTranslation(rawItem: ApplyItem | null | undefined, catalogs: Catalogs): Resolution {
+  const id = rawItem?.id;
+  const locale = rawItem?.locale;
+  if (!(id && locale)) {
+    return { ok: false, reason: "items need a non-empty id and locale" };
+  }
+  if (!catalogs.locales.includes(locale)) {
+    return {
+      ok: false,
+      reason: \`"\${locale}" is not one of the configured locales\`,
+    };
+  }
+  if (locale === catalogs.sourceLocale) {
+    return {
+      ok: false,
+      reason: "the source locale is edited in the catalogs directly",
+    };
+  }
+  const sourceMessage = catalogs.source[id];
+  if (sourceMessage === undefined) {
+    return { ok: false, reason: "the message ID is not in the source catalog" };
+  }
+  const target = buildTarget(sourceMessage, locale, rawItem);
+  if (!target.ok) {
+    return target;
+  }
+  const comparison = compareCatalogMessages(sourceMessage, target.value);
+  if (!comparison.ok) {
+    return { ok: false, reason: comparison.error };
+  }
+  return { ok: true, id, locale, target: target.value };
+}
+
+function buildTarget(
+  sourceMessage: CatalogMessage,
+  locale: string,
+  item: ApplyItem,
+): { ok: true; value: CatalogMessage } | { ok: false; reason: string } {
+  if (isComplexMessage(sourceMessage)) {
+    const { translations } = item;
+    if (!(Array.isArray(translations) && translations.length > 0)) {
+      return {
+        ok: false,
+        reason: "a plural item needs one \`translations\` entry per plural form",
+      };
+    }
+    return {
+      ok: true,
+      value: buildComplexMessage(sourceMessage, locale, translations),
+    };
+  }
+  const { translation } = item;
+  if (!translation) {
+    return {
+      ok: false,
+      reason: "the item needs a non-empty \`translation\` string",
+    };
+  }
+  return { ok: true, value: translation };
+}
+
 export async function runApply(argv: readonly string[] = process.argv.slice(2)): Promise<number> {
-  const file = argv[0];
+  const [file] = argv;
   if (!file) {
     console.error("Usage: i18n:apply <file>");
     return 1;
   }
 
-  let payload: { items?: ApplyItem[] };
+  let payload: { items?: (ApplyItem | null)[] };
   try {
-    payload = (await readJsonFile(file)) as { items?: ApplyItem[] };
+    payload = (await readJsonFile(file)) as { items?: (ApplyItem | null)[] };
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     return 1;
   }
 
-  const rawItems = payload.items;
-  if (!Array.isArray(rawItems) || rawItems.length === 0) {
+  const { items } = payload;
+  if (!Array.isArray(items) || items.length === 0) {
     console.error("The apply file must contain a non-empty \`items\` array.");
     return 1;
   }
 
   const packageRoot = resolveFromScript(import.meta.url);
-  const { sourceLocale, locales, source } = await loadCatalogs(packageRoot);
+  const catalogs = await loadCatalogs(packageRoot);
 
   const pending = new Map<string, Map<string, CatalogMessage>>();
   const rejected: RejectedItem[] = [];
   let applied = 0;
 
-  for (const item of rawItems) {
-    if (!item || !item.id || !item.locale) {
+  for (const item of items) {
+    const result = resolveTranslation(item, catalogs);
+    if (!result.ok) {
       rejected.push({
         id: item?.id ?? "?",
         locale: item?.locale ?? "?",
-        reason: "items need a non-empty id and locale",
+        reason: result.reason,
       });
       continue;
     }
-
-    if (!locales.includes(item.locale)) {
-      rejected.push({
-        id: item.id,
-        locale: item.locale,
-        reason: \`"\${item.locale}" is not one of the configured locales\`,
-      });
-      continue;
-    }
-    if (item.locale === sourceLocale) {
-      rejected.push({
-        id: item.id,
-        locale: item.locale,
-        reason: "the source locale is edited in the catalogs directly",
-      });
-      continue;
-    }
-
-    const sourceMessage = source[item.id];
-    if (sourceMessage === undefined) {
-      rejected.push({
-        id: item.id,
-        locale: item.locale,
-        reason: "the message ID is not in the source catalog",
-      });
-      continue;
-    }
-
-    let target: CatalogMessage;
-    if (isComplexMessage(sourceMessage)) {
-      if (!Array.isArray(item.translations) || item.translations.length === 0) {
-        rejected.push({
-          id: item.id,
-          locale: item.locale,
-          reason: "a plural item needs one \`translations\` entry per plural form",
-        });
-        continue;
-      }
-      target = buildComplexMessage(sourceMessage, item.locale, item.translations);
-    } else {
-      if (item.translation === undefined || item.translation.length === 0) {
-        rejected.push({
-          id: item.id,
-          locale: item.locale,
-          reason: "the item needs a non-empty \`translation\` string",
-        });
-        continue;
-      }
-      target = item.translation;
-    }
-
-    const comparison = compareCatalogMessages(sourceMessage, target);
-    if (!comparison.ok) {
-      rejected.push({ id: item.id, locale: item.locale, reason: comparison.error });
-      continue;
-    }
-
-    let localeUpdates = pending.get(item.locale);
-    if (!localeUpdates) {
-      localeUpdates = new Map();
-      pending.set(item.locale, localeUpdates);
-    }
-    localeUpdates.set(item.id, target);
+    const updates = pending.get(result.locale) ?? new Map<string, CatalogMessage>();
+    updates.set(result.id, result.target);
+    pending.set(result.locale, updates);
     applied += 1;
   }
 
-  for (const [locale, updates] of pending) {
-    const filePath = catalogPath(packageRoot, locale);
-    const catalog = await readCatalog(filePath);
-    for (const [id, translation] of updates) {
-      catalog[id] = translation;
-    }
-    await writeCatalog(filePath, catalog);
-  }
+  // One catalog file per locale, so the writes can run in parallel.
+  await Promise.all(
+    [...pending].map(async ([locale, updates]) => {
+      const filePath = catalogPath(packageRoot, locale);
+      const catalog = await readCatalog(filePath);
+      for (const [id, translation] of updates) {
+        catalog[id] = translation;
+      }
+      await writeCatalog(filePath, catalog);
+    }),
+  );
 
   console.log(JSON.stringify({ library: "paraglide", applied, rejected }, null, 2));
   return rejected.length === 0 ? 0 : 1;
@@ -43705,20 +43796,15 @@ if (isMainScript(import.meta.url)) {
 
 import { access } from "node:fs/promises";
 
-import {
-  catalogPath,
-  loadSettings,
-  readCatalog,
-  resolveFromScript,
-  type Catalog,
-} from "../src/catalogs";
+import type { Catalog } from "../src/catalogs";
+import { catalogPath, loadSettings, readCatalog, resolveFromScript } from "../src/catalogs";
 import { compareCatalogMessages, parseCatalogMessage } from "../src/complex";
 import { isMainScript } from "./runtime";
 
 interface Problem {
-  readonly locale: string;
   readonly id: string;
   readonly kind: "catalog" | "missing" | "invalid" | "unknown";
+  readonly locale: string;
   readonly reason: string;
 }
 
@@ -43731,77 +43817,139 @@ async function exists(filePath: string): Promise<boolean> {
   }
 }
 
+type LocaleLoad =
+  | { readonly locale: string; readonly catalog: Catalog }
+  | { readonly locale: string; readonly problem: Problem };
+
+async function loadLocale(packageRoot: string, locale: string): Promise<LocaleLoad> {
+  const filePath = catalogPath(packageRoot, locale);
+  if (!(await exists(filePath))) {
+    return {
+      locale,
+      problem: {
+        locale,
+        id: "*",
+        kind: "catalog",
+        reason: \`messages/\${locale}.json is missing; run \\\`i18n:extract\\\`\`,
+      },
+    };
+  }
+  try {
+    return { locale, catalog: await readCatalog(filePath) };
+  } catch (error) {
+    return {
+      locale,
+      problem: {
+        locale,
+        id: "*",
+        kind: "catalog",
+        reason: error instanceof Error ? error.message : String(error),
+      },
+    };
+  }
+}
+
+// Loads every locale in parallel; results keep the configured locale order.
+async function loadLocaleCatalogs(
+  packageRoot: string,
+  locales: readonly string[],
+  problems: Problem[],
+): Promise<Map<string, Catalog>> {
+  const loads = await Promise.all(locales.map((locale) => loadLocale(packageRoot, locale)));
+  const catalogs = new Map<string, Catalog>();
+  for (const load of loads) {
+    if ("catalog" in load) {
+      catalogs.set(load.locale, load.catalog);
+    } else {
+      problems.push(load.problem);
+    }
+  }
+  return catalogs;
+}
+
+function checkSourceMessages(baseLocale: string, source: Catalog, problems: Problem[]): void {
+  for (const [id, message] of Object.entries(source)) {
+    const parsed = parseCatalogMessage(message);
+    if (!parsed.ok) {
+      problems.push({
+        locale: baseLocale,
+        id,
+        kind: "invalid",
+        reason: parsed.error,
+      });
+    }
+  }
+}
+
+function checkTranslations(
+  locale: string,
+  source: Catalog,
+  catalog: Catalog,
+  problems: Problem[],
+): void {
+  for (const [id, sourceMessage] of Object.entries(source)) {
+    const translation = catalog[id];
+    if (translation === undefined || translation === "") {
+      problems.push({
+        locale,
+        id,
+        kind: "missing",
+        reason: translation === undefined ? "no translation yet" : "translation is empty",
+      });
+      continue;
+    }
+
+    const comparison = compareCatalogMessages(sourceMessage, translation);
+    if (!comparison.ok) {
+      problems.push({
+        locale,
+        id,
+        kind: "invalid",
+        reason: comparison.error,
+      });
+    }
+  }
+}
+
+function checkUnknownIds(
+  locale: string,
+  source: Catalog,
+  catalog: Catalog,
+  problems: Problem[],
+): void {
+  for (const id of Object.keys(catalog)) {
+    if (source[id] === undefined) {
+      problems.push({
+        locale,
+        id,
+        kind: "unknown",
+        reason: "the message ID is not in the source catalog",
+      });
+    }
+  }
+}
+
 export async function runCheck(): Promise<number> {
   const packageRoot = resolveFromScript(import.meta.url);
   const allowMissing = process.env.I18N_CHECK_ALLOW_MISSING === "1";
   const settings = await loadSettings(packageRoot);
   const problems: Problem[] = [];
 
-  const catalogs = new Map<string, Catalog>();
-  for (const locale of settings.locales) {
-    const filePath = catalogPath(packageRoot, locale);
-    if (!(await exists(filePath))) {
-      problems.push({
-        locale,
-        id: "*",
-        kind: "catalog",
-        reason: \`messages/\${locale}.json is missing; run \\\`i18n:extract\\\`\`,
-      });
-      continue;
-    }
-    try {
-      catalogs.set(locale, await readCatalog(filePath));
-    } catch (error) {
-      problems.push({
-        locale,
-        id: "*",
-        kind: "catalog",
-        reason: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
+  const catalogs = await loadLocaleCatalogs(packageRoot, settings.locales, problems);
 
   const source = catalogs.get(settings.baseLocale) ?? {};
-  for (const [id, message] of Object.entries(source)) {
-    const parsed = parseCatalogMessage(message);
-    if (!parsed.ok) {
-      problems.push({ locale: settings.baseLocale, id, kind: "invalid", reason: parsed.error });
-    }
-  }
+  checkSourceMessages(settings.baseLocale, source, problems);
 
   for (const locale of settings.locales) {
-    if (locale === settings.baseLocale) continue;
+    if (locale === settings.baseLocale) {
+      continue;
+    }
     const catalog = catalogs.get(locale);
-    if (!catalog) continue;
-
-    for (const [id, sourceMessage] of Object.entries(source)) {
-      const translation = catalog[id];
-      if (translation === undefined || translation === "") {
-        problems.push({
-          locale,
-          id,
-          kind: "missing",
-          reason: translation === undefined ? "no translation yet" : "translation is empty",
-        });
-        continue;
-      }
-
-      const comparison = compareCatalogMessages(sourceMessage, translation);
-      if (!comparison.ok) {
-        problems.push({ locale, id, kind: "invalid", reason: comparison.error });
-      }
+    if (!catalog) {
+      continue;
     }
-
-    for (const id of Object.keys(catalog)) {
-      if (source[id] === undefined) {
-        problems.push({
-          locale,
-          id,
-          kind: "unknown",
-          reason: "the message ID is not in the source catalog",
-        });
-      }
-    }
+    checkTranslations(locale, source, catalog, problems);
+    checkUnknownIds(locale, source, catalog, problems);
   }
 
   const blocking = problems.filter((problem) => problem.kind !== "missing" || !allowMissing);
@@ -43984,7 +44132,7 @@ export function parsePendingReport(stdout: string): PendingReport {
   }
   if (!parsed || Array.isArray(parsed)) fail("i18n:pending output must be an object");
 
-  const items = parsed.items;
+  const { items } = parsed;
   if (!Array.isArray(items)) fail("i18n:pending output must contain an items array");
 
   return {
@@ -44013,8 +44161,7 @@ function normalizeApplyItem(
     fail(\`\${path}.locale is the source locale "\${locale}"; edit the source catalog instead\`);
   }
 
-  const translation = item.translation;
-  const translations = item.translations;
+  const { translation, translations } = item;
   if (translation === undefined && translations === undefined) {
     fail(\`\${path} needs a translation or a translations array\`);
   }
@@ -44048,7 +44195,7 @@ export function decodeApplyFile(text: string, options: ApplyFileOptions): ApplyF
     fail('the apply file must be an object with an "items" array');
   }
 
-  const items = parsed.items;
+  const { items } = parsed;
   if (!Array.isArray(items)) fail('the apply file must contain an "items" array');
   if (items.length === 0) {
     fail("the apply file must contain at least one item; skip i18n:apply when nothing is pending");
@@ -44096,20 +44243,88 @@ export function decodeApplyFile(text: string, options: ApplyFileOptions): ApplyF
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import type { LoadedCatalogs } from "../src/catalogs";
 import { loadCatalogs, resolveFromScript } from "../src/catalogs";
+import type { CatalogMessage } from "../src/complex";
 import { catalogMessageToIcu, compareCatalogMessages, parseCatalogMessage } from "../src/complex";
 import { isMainScript } from "./runtime";
 
 interface NormalizedMessage {
-  readonly source: string;
   readonly context: null;
+  readonly source: string;
   readonly translations: Record<string, string>;
 }
 
 interface NormalizedCatalog {
-  readonly sourceLocale: string;
   readonly locales: readonly string[];
   readonly messages: Record<string, NormalizedMessage>;
+  readonly sourceLocale: string;
+}
+
+interface ExportContext {
+  readonly allowMissing: boolean;
+  readonly catalogs: LoadedCatalogs["catalogs"];
+  readonly locales: readonly string[];
+  /** Collects \`id (locale)\` entries left out because they are untranslated. */
+  readonly skipped: string[];
+  readonly sourceLocale: string;
+}
+
+/** Validated ICU translations of one message, keyed by locale. */
+function exportTranslations(
+  id: string,
+  sourceMessage: CatalogMessage,
+  context: ExportContext,
+): NormalizedMessage["translations"] {
+  const translations: NormalizedMessage["translations"] = {};
+  for (const locale of context.locales) {
+    const translated = context.catalogs.get(locale)?.[id];
+    if (translated === undefined || translated === "") {
+      if (locale === context.sourceLocale) {
+        throw new Error(\`cannot export "\${id}": the source catalog has no message\`);
+      }
+      if (!context.allowMissing) {
+        throw new Error(
+          \`cannot export "\${id}": no \${locale} translation yet (set I18N_EXPORT_ALLOW_MISSING=1 to skip it)\`,
+        );
+      }
+      context.skipped.push(\`\${id} (\${locale})\`);
+      continue;
+    }
+
+    const comparison = compareCatalogMessages(sourceMessage, translated);
+    if (!comparison.ok) {
+      throw new Error(\`cannot export "\${id}" for \${locale}: \${comparison.error}\`);
+    }
+    translations[locale] = catalogMessageToIcu(translated);
+  }
+  return translations;
+}
+
+function exportMessage(
+  id: string,
+  sourceMessage: CatalogMessage,
+  context: ExportContext,
+): NormalizedMessage {
+  const parsedSource = parseCatalogMessage(sourceMessage);
+  if (!parsedSource.ok) {
+    throw new Error(\`cannot export "\${id}": \${parsedSource.error}\`);
+  }
+  return {
+    source: catalogMessageToIcu(sourceMessage),
+    context: null,
+    translations: exportTranslations(id, sourceMessage, context),
+  };
+}
+
+function warnSkipped(skipped: readonly string[]): void {
+  if (skipped.length === 0) {
+    return;
+  }
+  console.warn(\`i18n:export skipped \${skipped.length} untranslated message(s):\`);
+  for (const entry of skipped) {
+    console.warn(\`  - \${entry}\`);
+  }
 }
 
 export async function runExport(): Promise<number> {
@@ -44120,43 +44335,20 @@ export async function runExport(): Promise<number> {
     const { sourceLocale, locales, source, catalogs } = await loadCatalogs(packageRoot);
     const messages: Record<string, NormalizedMessage> = {};
     const skipped: string[] = [];
+    const context: ExportContext = {
+      allowMissing,
+      catalogs,
+      locales,
+      skipped,
+      sourceLocale,
+    };
 
     for (const id of Object.keys(source).sort()) {
       const sourceMessage = source[id];
-      if (sourceMessage === undefined) continue;
-      const parsedSource = parseCatalogMessage(sourceMessage);
-      if (!parsedSource.ok) {
-        throw new Error(\`cannot export "\${id}": \${parsedSource.error}\`);
+      if (sourceMessage === undefined) {
+        continue;
       }
-
-      const translations: Record<string, string> = {};
-      for (const locale of locales) {
-        const translated = catalogs.get(locale)?.[id];
-        if (translated === undefined || translated === "") {
-          if (locale === sourceLocale) {
-            throw new Error(\`cannot export "\${id}": the source catalog has no message\`);
-          }
-          if (!allowMissing) {
-            throw new Error(
-              \`cannot export "\${id}": no \${locale} translation yet (set I18N_EXPORT_ALLOW_MISSING=1 to skip it)\`,
-            );
-          }
-          skipped.push(\`\${id} (\${locale})\`);
-          continue;
-        }
-
-        const comparison = compareCatalogMessages(sourceMessage, translated);
-        if (!comparison.ok) {
-          throw new Error(\`cannot export "\${id}" for \${locale}: \${comparison.error}\`);
-        }
-        translations[locale] = catalogMessageToIcu(translated);
-      }
-
-      messages[id] = {
-        source: catalogMessageToIcu(sourceMessage),
-        context: null,
-        translations,
-      };
+      messages[id] = exportMessage(id, sourceMessage, context);
     }
 
     const catalog: NormalizedCatalog = { sourceLocale, locales, messages };
@@ -44166,10 +44358,7 @@ export async function runExport(): Promise<number> {
     await mkdir(outputDirectory, { recursive: true });
     await writeFile(outputPath, \`\${JSON.stringify(catalog, null, 2)}\\n\`, "utf8");
 
-    if (skipped.length > 0) {
-      console.warn(\`i18n:export skipped \${skipped.length} untranslated message(s):\`);
-      for (const entry of skipped) console.warn(\`  - \${entry}\`);
-    }
+    warnSkipped(skipped);
 
     console.log(
       JSON.stringify(
@@ -44224,26 +44413,37 @@ async function exists(filePath: string): Promise<boolean> {
   }
 }
 
+/** Creates an empty catalog when none exists. Returns true when it wrote one. */
+async function ensureCatalog(filePath: string): Promise<boolean> {
+  if (await exists(filePath)) return false;
+  await writeFile(
+    filePath,
+    \`\${JSON.stringify({ $schema: "https://inlang.com/schema/inlang-message-format" }, null, 2)}\\n\`,
+    "utf8",
+  );
+  return true;
+}
+
 export async function runExtract(): Promise<number> {
   const packageRoot = resolveFromScript(import.meta.url);
   const settings = await loadSettings(packageRoot);
 
+  // Each locale has its own file, so they can be handled in parallel.
+  const results = await Promise.allSettled(
+    settings.locales.map((locale) => ensureCatalog(catalogPath(packageRoot, locale))),
+  );
+
   const created: string[] = [];
   const existing: string[] = [];
-
-  for (const locale of settings.locales) {
-    const filePath = catalogPath(packageRoot, locale);
-    if (await exists(filePath)) {
+  for (const [index, result] of results.entries()) {
+    // Report the first failure in locale order so the error is deterministic.
+    if (result.status === "rejected") throw result.reason;
+    const locale = settings.locales[index] as string;
+    if (result.value) {
+      created.push(locale);
+    } else {
       existing.push(locale);
-      continue;
     }
-
-    await writeFile(
-      filePath,
-      \`\${JSON.stringify({ $schema: "https://inlang.com/schema/inlang-message-format" }, null, 2)}\\n\`,
-      "utf8",
-    );
-    created.push(locale);
   }
 
   console.log(
@@ -44290,7 +44490,9 @@ if (isMainScript(import.meta.url)) {
  * exactly this output and writes batches back through \`i18n:apply\`.
  */
 
+import type { Catalog } from "../src/catalogs";
 import { loadCatalogs, resolveFromScript } from "../src/catalogs";
+import type { CatalogMessage } from "../src/complex";
 import { extractCatalogArguments, messageForms } from "../src/complex";
 import { isMainScript } from "./runtime";
 
@@ -44309,6 +44511,32 @@ interface PendingOptions {
   readonly locale?: string;
   readonly all: boolean;
   readonly limit?: number;
+}
+
+function pendingStatus(translation: CatalogMessage | undefined): PendingItem["status"] | null {
+  if (translation === undefined) return "missing";
+  if (translation === "") return "empty";
+  return null;
+}
+
+function pendingItemsForLocale(locale: string, source: Catalog, catalog: Catalog): PendingItem[] {
+  const items: PendingItem[] = [];
+  for (const [id, sourceMessage] of Object.entries(source)) {
+    const status = pendingStatus(catalog[id]);
+    if (!status) continue;
+
+    items.push({
+      id,
+      locale,
+      source: messageForms(sourceMessage).join(" || "),
+      context: null,
+      comments: [],
+      references: [],
+      placeholders: extractCatalogArguments(sourceMessage),
+      status,
+    });
+  }
+  return items;
 }
 
 function parseArguments(argv: readonly string[]): PendingOptions {
@@ -44355,23 +44583,7 @@ export async function runPending(argv: readonly string[] = process.argv.slice(2)
     if (locale === sourceLocale) continue;
     const catalog = catalogs.get(locale);
     if (!catalog) continue;
-
-    for (const [id, sourceMessage] of Object.entries(source)) {
-      const translation = catalog[id];
-      const status = translation === undefined ? "missing" : translation === "" ? "empty" : null;
-      if (!status) continue;
-
-      items.push({
-        id,
-        locale,
-        source: messageForms(sourceMessage).join(" || "),
-        context: null,
-        comments: [],
-        references: [],
-        placeholders: extractCatalogArguments(sourceMessage),
-        status,
-      });
-    }
+    items.push(...pendingItemsForLocale(locale, source, catalog));
   }
 
   const limited = options.limit === undefined ? items : items.slice(0, options.limit);
@@ -44405,7 +44617,7 @@ import { pathToFileURL } from "node:url";
  * (\`import.meta.main\`, which Node only has from 24.2 on).
  */
 export function isMainScript(scriptUrl: string): boolean {
-  const entry = process.argv[1];
+  const [, entry] = process.argv;
   return entry !== undefined && pathToFileURL(path.resolve(entry)).href === scriptUrl;
 }
 
@@ -44424,7 +44636,9 @@ export function resolvePackageBin(
   binName: string,
 ): string | undefined {
   let directory = fromDirectory;
-  for (;;) {
+  let previous: string | undefined;
+  // Walks up until \`path.dirname\` stops changing the path, at the filesystem root.
+  while (directory !== previous) {
     const packageDirectory = path.join(directory, "node_modules", packageName);
     const manifestPath = path.join(packageDirectory, "package.json");
     if (existsSync(manifestPath)) {
@@ -44433,10 +44647,10 @@ export function resolvePackageBin(
       const bin = manifest.bin instanceof Object ? manifest.bin[binName] : manifest.bin;
       return bin === undefined ? undefined : path.join(packageDirectory, bin);
     }
-    const parent = path.dirname(directory);
-    if (parent === directory) return undefined;
-    directory = parent;
+    previous = directory;
+    directory = path.dirname(directory);
   }
+  return undefined;
 }
 
 /**
@@ -44535,15 +44749,15 @@ export async function readJsonFile(filePath: string): Promise<JsonValue> {
   let content: string;
   try {
     content = await readFile(filePath, "utf8");
-  } catch {
-    throw new Error(\`Missing file: \${filePath}\`);
+  } catch (error) {
+    throw new Error(\`Missing file: \${filePath}\`, { cause: error });
   }
 
   try {
     return JSON.parse(content) as JsonValue;
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(\`Invalid JSON in \${filePath}: \${reason}\`);
+    throw new Error(\`Invalid JSON in \${filePath}: \${reason}\`, { cause: error });
   }
 }
 
@@ -44570,8 +44784,8 @@ export async function readCatalog(filePath: string): Promise<Catalog> {
   let text: string;
   try {
     text = await readFile(filePath, "utf8");
-  } catch {
-    throw new Error(\`Missing file: \${filePath}\`);
+  } catch (error) {
+    throw new Error(\`Missing file: \${filePath}\`, { cause: error });
   }
 
   let parsed: Catalog;
@@ -44579,7 +44793,7 @@ export async function readCatalog(filePath: string): Promise<Catalog> {
     parsed = JSON.parse(text) as Catalog;
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(\`Invalid JSON in \${filePath}: \${reason}\`);
+    throw new Error(\`Invalid JSON in \${filePath}: \${reason}\`, { cause: error });
   }
 
   if (Array.isArray(parsed)) {
@@ -44609,15 +44823,23 @@ export async function writeCatalog(filePath: string, catalog: Catalog): Promise<
 
 export async function loadCatalogs(packageRoot: string): Promise<LoadedCatalogs> {
   const settings = await loadSettings(packageRoot);
+  // Read every locale in parallel; an unreadable catalog counts as missing.
+  const loaded = await Promise.all(
+    settings.locales.map((locale) =>
+      readCatalog(catalogPath(packageRoot, locale)).then(
+        (catalog) => ({ locale, catalog }),
+        () => ({ locale, catalog: undefined }),
+      ),
+    ),
+  );
+
   const catalogs = new Map<string, Catalog>();
   const missing: string[] = [];
-
-  for (const locale of settings.locales) {
-    const filePath = catalogPath(packageRoot, locale);
-    try {
-      catalogs.set(locale, await readCatalog(filePath));
-    } catch {
+  for (const { locale, catalog } of loaded) {
+    if (catalog === undefined) {
       missing.push(locale);
+    } else {
+      catalogs.set(locale, catalog);
     }
   }
 
@@ -44677,9 +44899,10 @@ export type CatalogMessageComparison =
   | { readonly ok: false; readonly error: string };
 
 const PLURAL_CATEGORY_ORDER = ["zero", "one", "two", "few", "many", "other"] as const;
-const DECLARATION_INPUT = /^input\\s+([A-Za-z0-9_]+)$/;
-const DECLARATION_LOCAL_PLURAL = /^local\\s+([A-Za-z0-9_]+)\\s*=\\s*([A-Za-z0-9_]+)\\s*:\\s*plural$/;
-const PLACEHOLDER = /\\{\\s*([A-Za-z0-9_]+)/g;
+const DECLARATION_INPUT = /^input\\s+(?<name>[A-Za-z0-9_]+)$/u;
+const DECLARATION_LOCAL_PLURAL =
+  /^local\\s+(?<local>[A-Za-z0-9_]+)\\s*=\\s*(?<input>[A-Za-z0-9_]+)\\s*:\\s*plural$/u;
+const PLACEHOLDER = /\\{\\s*(?<name>[A-Za-z0-9_]+)/gu;
 
 export function isComplexMessage(value: CatalogMessage): value is ComplexMessage {
   return Array.isArray(value);
@@ -44719,7 +44942,7 @@ function matchPlaceholders(entry: ComplexMatch): string[] {
 
 function placeholderNames(pattern: ComplexPattern): string[] {
   if (isComplexPattern(pattern)) return pattern.flatMap(matchPlaceholders);
-  return [...pattern.matchAll(PLACEHOLDER)].map((match) => match[1] as string);
+  return [...pattern.matchAll(PLACEHOLDER)].map((match) => match.groups?.name as string);
 }
 
 function collectArguments(message: ComplexMessage): string[] {
@@ -44737,7 +44960,7 @@ function isPluralMatch(match: ComplexMatch): boolean {
 function pluralInput(match: ComplexMatch): string | undefined {
   for (const line of match.declarations ?? []) {
     const parsed = DECLARATION_LOCAL_PLURAL.exec(line);
-    if (parsed) return parsed[2];
+    if (parsed) return parsed.groups?.input;
   }
   return undefined;
 }
@@ -44885,7 +45108,7 @@ export function buildComplexMessage(
   locale: string,
   forms: readonly string[],
 ): ComplexMessage {
-  const base = source[0];
+  const [base] = source;
   if (!base) return [];
 
   const selector = selectorOf(base);
@@ -44956,9 +45179,10 @@ export type IcuParseResult =
 
 export type IcuComparison = { readonly ok: true } | { readonly ok: false; readonly error: string };
 
-const ARGUMENT_NAME = /^[A-Za-z0-9_]+$/;
+const ARGUMENT_NAME = /^[A-Za-z0-9_]+$/u;
 const PLURAL_CATEGORIES = new Set(["zero", "one", "two", "few", "many", "other"]);
-const EXACT_SELECTOR = /^=[0-9]+$/;
+const EXACT_SELECTOR = /^=[0-9]+$/u;
+const WHITESPACE_CHAR = /\\s/u;
 
 class IcuError extends Error {}
 
@@ -45013,19 +45237,20 @@ function record(state: ParseState, argument: IcuArgument): void {
   state.arguments.set(argument.name, argument);
 }
 
+function skipWhitespace(state: ParseState): void {
+  while (
+    state.index < state.message.length &&
+    WHITESPACE_CHAR.test(state.message.charAt(state.index))
+  ) {
+    state.index += 1;
+  }
+}
+
 function parseSelectors(state: ParseState, argumentName: string, type: IcuArgumentType): string[] {
   const options: string[] = [];
 
-  while (true) {
-    while (state.index < state.message.length && /\\s/.test(state.message.charAt(state.index))) {
-      state.index += 1;
-    }
-
-    if (state.message.charAt(state.index) === "}") {
-      state.index += 1;
-      break;
-    }
-
+  skipWhitespace(state);
+  while (state.message.charAt(state.index) !== "}") {
     const key = readUntil(state, ["{", "}"]).trim();
     if (state.message.charAt(state.index) !== "{" || key.length === 0) {
       throw new IcuError(\`selector "\${key}" in {\${argumentName}, \${type}} has no message body\`);
@@ -45038,7 +45263,10 @@ function parseSelectors(state: ParseState, argumentName: string, type: IcuArgume
     }
     state.index += 1;
     options.push(key);
+    skipWhitespace(state);
   }
+  // Consume the closing brace of the selector list.
+  state.index += 1;
 
   if (options.length === 0) {
     throw new IcuError(\`{\${argumentName}, \${type}} has no selectors\`);
@@ -45054,7 +45282,7 @@ function validateSelectors(
   if (type === "select") return;
 
   for (const option of options) {
-    if (!PLURAL_CATEGORIES.has(option) && !EXACT_SELECTOR.test(option)) {
+    if (!(PLURAL_CATEGORIES.has(option) || EXACT_SELECTOR.test(option))) {
       throw new IcuError(\`"\${option}" is not a plural category for {\${argumentName}, \${type}}\`);
     }
   }
@@ -45913,7 +46141,7 @@ export function parsePendingReport(stdout: string): PendingReport {
   }
   if (!parsed || Array.isArray(parsed)) fail("i18n:pending output must be an object");
 
-  const items = parsed.items;
+  const { items } = parsed;
   if (!Array.isArray(items)) fail("i18n:pending output must contain an items array");
 
   return {
@@ -45942,8 +46170,7 @@ function normalizeApplyItem(
     fail(\`\${path}.locale is the source locale "\${locale}"; edit the source catalog instead\`);
   }
 
-  const translation = item.translation;
-  const translations = item.translations;
+  const { translation, translations } = item;
   if (translation === undefined && translations === undefined) {
     fail(\`\${path} needs a translation or a translations array\`);
   }
@@ -45977,7 +46204,7 @@ export function decodeApplyFile(text: string, options: ApplyFileOptions): ApplyF
     fail('the apply file must be an object with an "items" array');
   }
 
-  const items = parsed.items;
+  const { items } = parsed;
   if (!Array.isArray(items)) fail('the apply file must contain an "items" array');
   if (items.length === 0) {
     fail("the apply file must contain at least one item; skip i18n:apply when nothing is pending");
@@ -46318,7 +46545,7 @@ import { pathToFileURL } from "node:url";
  * (\`import.meta.main\`, which Node only has from 24.2 on).
  */
 export function isMainScript(scriptUrl: string): boolean {
-  const entry = process.argv[1];
+  const [, entry] = process.argv;
   return entry !== undefined && pathToFileURL(path.resolve(entry)).href === scriptUrl;
 }
 
@@ -46337,7 +46564,9 @@ export function resolvePackageBin(
   binName: string,
 ): string | undefined {
   let directory = fromDirectory;
-  for (;;) {
+  let previous: string | undefined;
+  // Walks up until \`path.dirname\` stops changing the path, at the filesystem root.
+  while (directory !== previous) {
     const packageDirectory = path.join(directory, "node_modules", packageName);
     const manifestPath = path.join(packageDirectory, "package.json");
     if (existsSync(manifestPath)) {
@@ -46346,10 +46575,10 @@ export function resolvePackageBin(
       const bin = manifest.bin instanceof Object ? manifest.bin[binName] : manifest.bin;
       return bin === undefined ? undefined : path.join(packageDirectory, bin);
     }
-    const parent = path.dirname(directory);
-    if (parent === directory) return undefined;
-    directory = parent;
+    previous = directory;
+    directory = path.dirname(directory);
   }
+  return undefined;
 }
 
 /**
@@ -46850,7 +47079,7 @@ import type { Locale } from "./config";
 const STORAGE_KEY = "locale";
 
 interface StorageLike {
-  getItem(key: string): string | null;
+  getItem: (key: string) => string | null;
 }
 
 function browserStorage(): StorageLike | undefined {
@@ -46941,17 +47170,21 @@ import {
 } from "./config";
 import type { Locale } from "./config";
 
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/iu;
+const QUERY_OR_HASH = /[?#]/u;
+const TRAILING_SLASH = /\\/$/u;
+
 export interface HreflangLink {
   readonly hreflang: string;
   readonly href: string;
 }
 
 function isExternalHref(href: string): boolean {
-  return /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//");
+  return URL_SCHEME.test(href) || href.startsWith("//");
 }
 
 function splitHref(href: string): { path: string; suffix: string } {
-  const index = href.search(/[?#]/);
+  const index = href.search(QUERY_OR_HASH);
   if (index === -1) return { path: href, suffix: "" };
   return { path: href.slice(0, index), suffix: href.slice(index) };
 }
@@ -47074,7 +47307,7 @@ export function hreflangLinks(pathname = "/", origin?: string): HreflangLink[] {
   if (routingStrategy === "cookie") return [];
 
   const bare = stripLocalePrefix(pathname);
-  const trimmedOrigin = origin?.replace(/\\/$/, "");
+  const trimmedOrigin = origin?.replace(TRAILING_SLASH, "");
   const links: HreflangLink[] = [];
 
   for (const locale of locales) {
@@ -47507,7 +47740,7 @@ function languageSubtag(tag: string): string {
 
 /** \`Intl.Locale#getTextInfo\` is newer than some generated \`lib\` targets; read it structurally. */
 interface LocaleWithTextInfo {
-  getTextInfo?(): { readonly direction?: string };
+  getTextInfo?: () => { readonly direction?: string };
 }
 
 function readTextDirection(locale: string): TextDirection | undefined {
@@ -47625,33 +47858,33 @@ export type DateTimeValue = Date | number;
 
 export interface Formatters {
   readonly locale: Locale;
-  date(value: DateTimeValue, options?: Intl.DateTimeFormatOptions): string;
-  time(value: DateTimeValue, options?: Intl.DateTimeFormatOptions): string;
-  dateTime(value: DateTimeValue, options?: Intl.DateTimeFormatOptions): string;
-  dateRange(
+  date: (value: DateTimeValue, options?: Intl.DateTimeFormatOptions) => string;
+  time: (value: DateTimeValue, options?: Intl.DateTimeFormatOptions) => string;
+  dateTime: (value: DateTimeValue, options?: Intl.DateTimeFormatOptions) => string;
+  dateRange: (
     start: DateTimeValue,
     end: DateTimeValue,
     options?: Intl.DateTimeFormatOptions,
-  ): string;
-  relative(
+  ) => string;
+  relative: (
     value: number,
     unit: Intl.RelativeTimeFormatUnit,
     options?: Intl.RelativeTimeFormatOptions,
-  ): string;
+  ) => string;
   /** Formats a date relative to now (or \`base\`) in the best-fitting unit. */
-  relativeFrom(value: DateTimeValue, base?: DateTimeValue): string;
-  number(value: number, options?: Intl.NumberFormatOptions): string;
-  currency(
+  relativeFrom: (value: DateTimeValue, base?: DateTimeValue) => string;
+  number: (value: number, options?: Intl.NumberFormatOptions) => string;
+  currency: (
     value: number,
     currencyCode: string,
     options?: Intl.NumberFormatOptions,
-  ): string;
-  percent(value: number, options?: Intl.NumberFormatOptions): string;
-  unit(value: number, unitCode: string, options?: Intl.NumberFormatOptions): string;
-  compact(value: number, options?: Intl.NumberFormatOptions): string;
-  list(items: readonly string[], options?: Intl.ListFormatOptions): string;
-  plural(value: number, options?: Intl.PluralRulesOptions): Intl.LDMLPluralRule;
-  displayName(code: string, type?: Intl.DisplayNamesType): string | undefined;
+  ) => string;
+  percent: (value: number, options?: Intl.NumberFormatOptions) => string;
+  unit: (value: number, unitCode: string, options?: Intl.NumberFormatOptions) => string;
+  compact: (value: number, options?: Intl.NumberFormatOptions) => string;
+  list: (items: readonly string[], options?: Intl.ListFormatOptions) => string;
+  plural: (value: number, options?: Intl.PluralRulesOptions) => Intl.LDMLPluralRule;
+  displayName: (code: string, type?: Intl.DisplayNamesType) => string | undefined;
 }
 
 const DATE_STYLE: Intl.DateTimeFormatOptions = { dateStyle: "medium" };
@@ -48419,7 +48652,9 @@ export function createEmailI18n(locale?: string | null) {
   return { locale: active, instance, t: instance.getFixedT(active) };
 }
 `],
-  ["i18n/surface/i18next/email/src/templates/reset-password.tsx.hbs", `import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
+  ["i18n/surface/i18next/email/src/templates/reset-password.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -48432,20 +48667,20 @@ import {
 } from "../components/card";
 import { createEmailI18n } from "../i18n";
 
-export type ResetPasswordEmailProps = {
+export interface ResetPasswordEmailProps {
   name: string;
   url: string;
   expiresIn?: string;
   /** Recipient locale from the Better Auth callback (user → request → source). */
   locale?: string;
-};
+}
 
 /** Localized subject line, rendered from the same catalog as the body. */
 export function resetPasswordSubject(locale?: string): string {
   return createEmailI18n(locale).t("Reset your password");
 }
 
-export function ResetPasswordEmail({
+function ResetPasswordEmail({
   name,
   url,
   expiresIn = "1 hour",
@@ -48492,7 +48727,9 @@ export function ResetPasswordEmail({
 
 export default ResetPasswordEmail;
 `],
-  ["i18n/surface/i18next/email/src/templates/verify-email.tsx.hbs", `import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
+  ["i18n/surface/i18next/email/src/templates/verify-email.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -48505,25 +48742,25 @@ import {
 } from "../components/card";
 import { createEmailI18n } from "../i18n";
 
-export type VerifyEmailProps = {
+export interface VerifyEmailProps {
   name: string;
   url: string;
   otp?: string;
   expiresIn?: string;
   /** Recipient locale from the Better Auth callback (user → request → source). */
   locale?: string;
-};
+}
 
 /** Localized subject line, rendered from the same catalog as the body. */
 export function verifyEmailSubject(locale?: string): string {
   return createEmailI18n(locale).t("Verify your email address");
 }
 
-export function VerifyEmail({
+function VerifyEmail({
   name,
   url,
   otp,
-  expiresIn = "10 minutes",
+  expiresIn = "24 hours",
   locale,
 }: VerifyEmailProps) {
   const { locale: active, t } = createEmailI18n(locale);
@@ -49628,7 +49865,9 @@ export async function createEmailI18n(locale?: string | null): Promise<I18n> {
   return setupI18n(resolveEmailLocale(locale));
 }
 `],
-  ["i18n/surface/lingui/email/src/templates/reset-password.tsx.hbs", `import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
+  ["i18n/surface/lingui/email/src/templates/reset-password.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -49641,13 +49880,13 @@ import {
 } from "../components/card";
 import { createEmailI18n, resolveEmailLocale } from "../i18n";
 
-export type ResetPasswordEmailProps = {
+export interface ResetPasswordEmailProps {
   name: string;
   url: string;
   expiresIn?: string;
   /** Recipient locale from the Better Auth callback (user → request → source). */
   locale?: string;
-};
+}
 
 /** Localized subject line, rendered from the same catalog as the body. */
 export async function resetPasswordSubject(locale?: string): Promise<string> {
@@ -49655,7 +49894,7 @@ export async function resetPasswordSubject(locale?: string): Promise<string> {
   return i18n._(/** i18n */ { id: "email.reset.subject", message: "Reset your password" });
 }
 
-export async function ResetPasswordEmail({
+async function ResetPasswordEmail({
   name,
   url,
   expiresIn = "1 hour",
@@ -49723,7 +49962,9 @@ export async function ResetPasswordEmail({
 
 export default ResetPasswordEmail;
 `],
-  ["i18n/surface/lingui/email/src/templates/verify-email.tsx.hbs", `import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
+  ["i18n/surface/lingui/email/src/templates/verify-email.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -49736,14 +49977,14 @@ import {
 } from "../components/card";
 import { createEmailI18n, resolveEmailLocale } from "../i18n";
 
-export type VerifyEmailProps = {
+export interface VerifyEmailProps {
   name: string;
   url: string;
   otp?: string;
   expiresIn?: string;
   /** Recipient locale from the Better Auth callback (user → request → source). */
   locale?: string;
-};
+}
 
 /** Localized subject line, rendered from the same catalog as the body. */
 export async function verifyEmailSubject(locale?: string): Promise<string> {
@@ -49753,11 +49994,11 @@ export async function verifyEmailSubject(locale?: string): Promise<string> {
   );
 }
 
-export async function VerifyEmail({
+async function VerifyEmail({
   name,
   url,
   otp,
-  expiresIn = "10 minutes",
+  expiresIn = "24 hours",
   locale,
 }: VerifyEmailProps) {
   const i18n = await createEmailI18n(locale);
@@ -50998,7 +51239,9 @@ export function resolveEmailLocale(locale?: string | null): Locale {
   return locale !== undefined && locale !== null && isLocale(locale) ? locale : sourceLocale;
 }
 `],
-  ["i18n/surface/paraglide/email/src/templates/reset-password.tsx.hbs", `import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
+  ["i18n/surface/paraglide/email/src/templates/reset-password.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -51013,20 +51256,20 @@ import { resolveEmailLocale } from "../i18n";
 
 import { m } from "@{{projectName}}/i18n/runtime";
 
-export type ResetPasswordEmailProps = {
+export interface ResetPasswordEmailProps {
   name: string;
   url: string;
   expiresIn?: string;
   /** Recipient locale from the Better Auth callback (user → request → source). */
   locale?: string;
-};
+}
 
 /** Localized subject line, rendered from the same catalog as the body. */
 export function resetPasswordSubject(locale?: string): string {
   return m.email_reset_subject({}, { locale: resolveEmailLocale(locale) });
 }
 
-export function ResetPasswordEmail({
+function ResetPasswordEmail({
   name,
   url,
   expiresIn = "1 hour",
@@ -51070,7 +51313,9 @@ export function ResetPasswordEmail({
 
 export default ResetPasswordEmail;
 `],
-  ["i18n/surface/paraglide/email/src/templates/verify-email.tsx.hbs", `import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
+  ["i18n/surface/paraglide/email/src/templates/verify-email.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -51085,25 +51330,25 @@ import { resolveEmailLocale } from "../i18n";
 
 import { m } from "@{{projectName}}/i18n/runtime";
 
-export type VerifyEmailProps = {
+export interface VerifyEmailProps {
   name: string;
   url: string;
   otp?: string;
   expiresIn?: string;
   /** Recipient locale from the Better Auth callback (user → request → source). */
   locale?: string;
-};
+}
 
 /** Localized subject line, rendered from the same catalog as the body. */
 export function verifyEmailSubject(locale?: string): string {
   return m.email_verify_subject({}, { locale: resolveEmailLocale(locale) });
 }
 
-export function VerifyEmail({
+function VerifyEmail({
   name,
   url,
   otp,
-  expiresIn = "10 minutes",
+  expiresIn = "24 hours",
   locale,
 }: VerifyEmailProps) {
   const active = resolveEmailLocale(locale);
@@ -51873,7 +52118,9 @@ export function createEmailI18n(locale?: string | null): EmailI18n {
 `],
   ["i18n/surface/wuchale/email/src/locales/_gitignore", `*
 `],
-  ["i18n/surface/wuchale/email/src/templates/reset-password.tsx.hbs", `import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
+  ["i18n/surface/wuchale/email/src/templates/reset-password.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -51886,13 +52133,13 @@ import {
 } from "../components/card";
 import { createEmailI18n } from "../i18n";
 
-export type ResetPasswordEmailProps = {
+export interface ResetPasswordEmailProps {
   name: string;
   url: string;
   expiresIn?: string;
   /** Recipient locale from the Better Auth callback (user → request → source). */
   locale?: string;
-};
+}
 
 /**
  * Subject for the resolved locale. The wuchale runtime transform only runs on
@@ -51903,7 +52150,7 @@ export function resetPasswordSubject(_locale?: string): string {
   return "Reset your password";
 }
 
-export function ResetPasswordEmail({
+function ResetPasswordEmail({
   name,
   url,
   expiresIn = "1 hour",
@@ -51948,7 +52195,9 @@ export function ResetPasswordEmail({
 
 export default ResetPasswordEmail;
 `],
-  ["i18n/surface/wuchale/email/src/templates/verify-email.tsx.hbs", `import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
+  ["i18n/surface/wuchale/email/src/templates/verify-email.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -51961,14 +52210,14 @@ import {
 } from "../components/card";
 import { createEmailI18n } from "../i18n";
 
-export type VerifyEmailProps = {
+export interface VerifyEmailProps {
   name: string;
   url: string;
   otp?: string;
   expiresIn?: string;
   /** Recipient locale from the Better Auth callback (user → request → source). */
   locale?: string;
-};
+}
 
 /**
  * Subject for the resolved locale. The wuchale runtime transform only runs on
@@ -51979,11 +52228,11 @@ export function verifyEmailSubject(_locale?: string): string {
   return "Verify your email address";
 }
 
-export function VerifyEmail({
+function VerifyEmail({
   name,
   url,
   otp,
-  expiresIn = "10 minutes",
+  expiresIn = "24 hours",
   locale,
 }: VerifyEmailProps) {
   const { locale: active } = createEmailI18n(locale);
@@ -52750,7 +52999,7 @@ export * from "./send";
 `],
   ["packages/email/deploy/cloudflare/src/send.ts.hbs", `export type EmailAddress = string | string[];
 
-export type EmailMessage = {
+export interface EmailMessage {
   from: string;
   to: EmailAddress;
   subject: string;
@@ -52759,19 +53008,19 @@ export type EmailMessage = {
   cc?: EmailAddress;
   bcc?: EmailAddress;
   replyTo?: string;
-};
+}
 
-export type CloudflareEmailBinding = {
+export interface CloudflareEmailBinding {
   send(message: EmailMessage): Promise<unknown>;
-};
+}
 
-export type CloudflareEmailEnv = {
+export interface CloudflareEmailEnv {
   EMAIL: CloudflareEmailBinding;
-};
+}
 
-export type CloudflareEmailSender = {
+export interface CloudflareEmailSender {
   send(message: EmailMessage): Promise<void>;
-};
+}
 
 export function createCloudflareEmailSender(env: CloudflareEmailEnv): CloudflareEmailSender {
   return {
@@ -52785,7 +53034,7 @@ export function createCloudflareEmailSender(env: CloudflareEmailEnv): Cloudflare
 
 export type EmailAddress = string | string[];
 
-export type SesEmailMessage = {
+export interface SesEmailMessage {
   from?: string;
   to: EmailAddress;
   subject: string;
@@ -52794,17 +53043,17 @@ export type SesEmailMessage = {
   cc?: EmailAddress;
   bcc?: EmailAddress;
   replyTo?: string;
-};
+}
 
-export type SesEmailSenderConfig = {
+export interface SesEmailSenderConfig {
   region?: string;
   from?: string;
   client?: SESv2Client;
-};
+}
 
-export type SesEmailSender = {
+export interface SesEmailSender {
   send(message: SesEmailMessage): Promise<void>;
-};
+}
 
 function readEnv(key: string): string | undefined {
   const runtime = globalThis as { process?: { env?: Record<string, string | undefined> } };
@@ -52890,7 +53139,9 @@ export function createSesEmailSender(config: SesEmailSenderConfig = {}): SesEmai
   }
 }
 `],
-  ["packages/email/render/src/components/button.tsx.hbs", `import { Button as EmailButton } from "react-email";
+  ["packages/email/render/src/components/button.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Button as EmailButton } from "react-email";
 import type { CSSProperties, ReactNode } from "react";
 
 export type ButtonVariant = "default" | "secondary" | "outline" | "ghost" | "destructive" | "link";
@@ -52933,13 +53184,13 @@ const sizeStyles = {
   },
 } satisfies Record<ButtonSize, CSSProperties>;
 
-export type ButtonProps = {
+export interface ButtonProps {
   children: ReactNode;
   href?: string;
   variant?: ButtonVariant;
   size?: ButtonSize;
   style?: CSSProperties;
-};
+}
 
 export function Button({
   children,
@@ -52962,13 +53213,15 @@ export function Button({
   );
 }
 `],
-  ["packages/email/render/src/components/card.tsx.hbs", `import { Heading, Section, Text } from "react-email";
+  ["packages/email/render/src/components/card.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Heading, Section, Text } from "react-email";
 import type { CSSProperties, ReactNode } from "react";
 
-export type CardProps = {
+export interface CardProps {
   children: ReactNode;
   style?: CSSProperties;
-};
+}
 
 export function Card({ children, style }: CardProps) {
   const cardStyle = {
@@ -53022,20 +53275,16 @@ export function CardFooter({ children, style }: CardProps) {
   );
 }
 `],
-  ["packages/email/render/src/components/index.ts.hbs", `export * from "./button";
-export * from "./card";
-export * from "./input";
-export * from "./label";
-export * from "./textarea";
-`],
-  ["packages/email/render/src/components/input.tsx.hbs", `import { Section, Text } from "react-email";
+  ["packages/email/render/src/components/input.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Section, Text } from "react-email";
 import type { CSSProperties } from "react";
 
-export type InputProps = {
+export interface InputProps {
   value?: string;
   placeholder?: string;
   style?: CSSProperties;
-};
+}
 
 export function Input({ value, placeholder, style }: InputProps) {
   const inputStyle = {
@@ -53057,13 +53306,15 @@ export function Input({ value, placeholder, style }: InputProps) {
   );
 }
 `],
-  ["packages/email/render/src/components/label.tsx.hbs", `import { Text } from "react-email";
+  ["packages/email/render/src/components/label.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Text } from "react-email";
 import type { CSSProperties, ReactNode } from "react";
 
-export type LabelProps = {
+export interface LabelProps {
   children: ReactNode;
   style?: CSSProperties;
-};
+}
 
 export function Label({ children, style }: LabelProps) {
   const labelStyle = {
@@ -53077,15 +53328,17 @@ export function Label({ children, style }: LabelProps) {
   return <Text style={labelStyle}>{children}</Text>;
 }
 `],
-  ["packages/email/render/src/components/textarea.tsx.hbs", `import { Section, Text } from "react-email";
+  ["packages/email/render/src/components/textarea.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Section, Text } from "react-email";
 import type { CSSProperties } from "react";
 
-export type TextareaProps = {
+export interface TextareaProps {
   value?: string;
   placeholder?: string;
   rows?: number;
   style?: CSSProperties;
-};
+}
 
 export function Textarea({ value, placeholder, rows = 4, style }: TextareaProps) {
   const textareaStyle = {
@@ -53109,19 +53362,19 @@ export function Textarea({ value, placeholder, rows = 4, style }: TextareaProps)
   );
 }
 `],
-  ["packages/email/render/src/render.ts.hbs", `import { render, toPlainText } from "react-email";
+  ["packages/email/render/src/render.ts.hbs", `import { render } from "react-email";
 import { createElement, type ReactElement } from "react";
 
-import { ResetPasswordEmail, type ResetPasswordEmailProps } from "./templates/reset-password";
-import { VerifyEmail, type VerifyEmailProps } from "./templates/verify-email";
-import { WelcomeEmail } from "./templates/welcome";
+import ResetPasswordEmail, { type ResetPasswordEmailProps } from "./templates/reset-password";
+import VerifyEmail, { type VerifyEmailProps } from "./templates/verify-email";
+import WelcomeEmail from "./templates/welcome";
 
-export { render, toPlainText };
+export { render, toPlainText } from "react-email";
 
-export type RenderedEmail = {
+export interface RenderedEmail {
   html: string;
   text: string;
-};
+}
 
 export async function renderEmail(element: ReactElement): Promise<RenderedEmail> {
   const html = await render(element);
@@ -53156,11 +53409,9 @@ export const emailTemplates = [
 export type EmailTemplate = (typeof emailTemplates)[number];
 export type EmailTemplateId = EmailTemplate["id"];
 `],
-  ["packages/email/render/src/templates/index.ts.hbs", `export * from "./reset-password";
-export * from "./verify-email";
-export * from "./welcome";
-`],
-  ["packages/email/render/src/templates/reset-password.tsx.hbs", `import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
+  ["packages/email/render/src/templates/reset-password.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -53172,13 +53423,13 @@ import {
   CardTitle,
 } from "../components/card";
 
-export type ResetPasswordEmailProps = {
+export interface ResetPasswordEmailProps {
   name: string;
   url: string;
   expiresIn?: string;
-};
+}
 
-export function ResetPasswordEmail({
+function ResetPasswordEmail({
   name,
   url,
   expiresIn = "1 hour",
@@ -53218,7 +53469,9 @@ export function ResetPasswordEmail({
 
 export default ResetPasswordEmail;
 `],
-  ["packages/email/render/src/templates/verify-email.tsx.hbs", `import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
+  ["packages/email/render/src/templates/verify-email.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -53230,14 +53483,14 @@ import {
   CardTitle,
 } from "../components/card";
 
-export type VerifyEmailProps = {
+export interface VerifyEmailProps {
   name: string;
   url: string;
   otp?: string;
   expiresIn?: string;
-};
+}
 
-export function VerifyEmail({ name, url, otp, expiresIn = "10 minutes" }: VerifyEmailProps) {
+function VerifyEmail({ name, url, otp, expiresIn = "24 hours" }: VerifyEmailProps) {
   return (
     <Html>
       <Head />
@@ -53284,7 +53537,9 @@ export function VerifyEmail({ name, url, otp, expiresIn = "10 minutes" }: Verify
 
 export default VerifyEmail;
 `],
-  ["packages/email/render/src/templates/welcome.tsx.hbs", `import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
+  ["packages/email/render/src/templates/welcome.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -53296,13 +53551,13 @@ import {
   CardTitle,
 } from "../components/card";
 
-export type WelcomeEmailProps = {
+export interface WelcomeEmailProps {
   name: string;
   url: string;
   productName?: string;
-};
+}
 
-export function WelcomeEmail({ name, url, productName = "Better T Stack" }: WelcomeEmailProps) {
+function WelcomeEmail({ name, url, productName = "Better T Stack" }: WelcomeEmailProps) {
   return (
     <Html>
       <Head />
@@ -56100,12 +56355,12 @@ const checkout_id = route.query.checkout_id as string
     searchParams: Promise<{ checkout_id: string }>
 }) {
     const params = await searchParams;
-    const checkout_id = params.checkout_id;
+    const { checkout_id } = params;
 
     return (
         <div className="px-4 py-8">
             <h1>Payment Successful!</h1>
-            {checkout_id && <p>Checkout ID: {checkout_id}</p>}
+            {checkout_id ? <p>Checkout ID: {checkout_id}</p> : null}
         </div>
     );
 }
@@ -56119,7 +56374,7 @@ export default function SuccessPage() {
     return (
         <div className="container mx-auto px-4 py-8">
             <h1>Payment Successful!</h1>
-            {checkout_id && <p>Checkout ID: {checkout_id}</p>}
+            {checkout_id ? <p>Checkout ID: {checkout_id}</p> : null}
         </div>
     );
 }
@@ -56139,7 +56394,7 @@ function SuccessPage() {
 	return (
 		<div className="container mx-auto px-4 py-8">
 			<h1>Payment Successful!</h1>
-			{checkout_id && <p>Checkout ID: {checkout_id}</p>}
+			{checkout_id ? <p>Checkout ID: {checkout_id}</p> : null}
 		</div>
 	);
 }
@@ -56159,7 +56414,7 @@ function SuccessPage() {
 	return (
 		<div className="container mx-auto px-4 py-8">
 			<h1>Payment Successful!</h1>
-			{checkout_id && <p>Checkout ID: {checkout_id}</p>}
+			{checkout_id ? <p>Checkout ID: {checkout_id}</p> : null}
 		</div>
 	);
 }
@@ -56697,6 +56952,7 @@ const { planLabel = "Free", isActive = false, pending = false } = Astro.props;
   >
     Upgrade to Pro
   </button>
+  <p id="payment-error" class="text-sm text-red-400" role="alert" hidden></p>
 </div>
 `],
   ["payments/generic/web/nuxt/app/components/PaymentActions.vue.hbs", `<script setup lang="ts">
@@ -56729,6 +56985,7 @@ const emit = defineEmits<{
 </template>
 `],
   ["payments/generic/web/react/base/src/components/payment-actions.tsx.hbs", `import { Button } from "@{{projectName}}/ui/components/button";
+import { useState } from "react";
 
 export interface PaymentActionsProps {
   isActive: boolean;
@@ -56745,23 +57002,39 @@ export function PaymentActions({
   onCheckout,
   onPortal,
 }: PaymentActionsProps) {
+  const [error, setError] = useState<string>();
+  // Checkout and the billing portal reject with the server's message; show it instead of dropping it.
+  const run = (action: () => Promise<void>) => {
+    setError(undefined);
+    action().catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : "Something went wrong. Please try again.");
+    });
+  };
+
   return (
     <div>
       <p>Plan: {planLabel}</p>
       {isActive ? (
-        <Button {{disabledProp @root.shadcn}}={pending} onClick={() => void onPortal()}>
+        <Button {{disabledProp @root.shadcn}}={pending} onClick={() => run(onPortal)}>
           Manage Subscription
         </Button>
       ) : (
-        <Button {{disabledProp @root.shadcn}}={pending} onClick={() => void onCheckout()}>
+        <Button {{disabledProp @root.shadcn}}={pending} onClick={() => run(onCheckout)}>
           Upgrade to Pro
         </Button>
       )}
+      {error ? (
+        <p className="text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }
 `],
-  ["payments/generic/web/solid/src/components/payment-actions.tsx.hbs", `export interface PaymentActionsProps {
+  ["payments/generic/web/solid/src/components/payment-actions.tsx.hbs", `import { Show, createSignal } from "solid-js";
+
+export interface PaymentActionsProps {
   isActive: boolean;
   planLabel: string;
   pending: boolean;
@@ -56770,18 +57043,34 @@ export function PaymentActions({
 }
 
 export function PaymentActions(props: PaymentActionsProps) {
+  const [error, setError] = createSignal<string>();
+  // Checkout and the billing portal reject with the server's message; show it instead of dropping it.
+  const run = (action: () => Promise<void>) => {
+    setError(undefined);
+    action().catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : "Something went wrong. Please try again.");
+    });
+  };
+
   return (
     <div>
       <p>Plan: {props.planLabel}</p>
       {props.isActive ? (
-        <button disabled={props.pending} onClick={() => void props.onPortal()}>
+        <button disabled={props.pending} onClick={() => run(props.onPortal)}>
           Manage Subscription
         </button>
       ) : (
-        <button disabled={props.pending} onClick={() => void props.onCheckout()}>
+        <button disabled={props.pending} onClick={() => run(props.onCheckout)}>
           Upgrade to Pro
         </button>
       )}
+      <Show when={error()}>
+        {(message) => (
+          <p class="text-sm text-red-600" role="alert">
+            {message()}
+          </p>
+        )}
+      </Show>
     </div>
   );
 }
@@ -56796,18 +57085,30 @@ export function PaymentActions(props: PaymentActionsProps) {
 	}
 
 	let { isActive, planLabel, pending, onCheckout, onPortal }: Props = $props();
+	let error = $state<string>();
+
+	// Checkout and the billing portal reject with the server's message; show it instead of dropping it.
+	function run(action: () => Promise<void>) {
+		error = undefined;
+		action().catch((cause: unknown) => {
+			error = cause instanceof Error ? cause.message : "Something went wrong. Please try again.";
+		});
+	}
 </script>
 
 <div>
 	<p>Plan: {planLabel}</p>
 	{#if isActive}
-		<button disabled={pending} onclick={() => void onPortal()}>
+		<button disabled={pending} onclick={() => run(onPortal)}>
 			Manage Subscription
 		</button>
 	{:else}
-		<button disabled={pending} onclick={() => void onCheckout()}>
+		<button disabled={pending} onclick={() => run(onCheckout)}>
 			Upgrade to Pro
 		</button>
+	{/if}
+	{#if error}
+		<p class="text-sm text-red-500" role="alert">{error}</p>
 	{/if}
 </div>
 `],
@@ -56932,14 +57233,14 @@ export async function checkout(): Promise<void> {
     successUrl: "/success",
     cancelUrl: "/dashboard",
   });
-  if (error) return;
+  if (error) throw new Error(error.message || "Could not start checkout. Please try again.");
 }
 
 export async function portal(): Promise<void> {
   const { error } = await authClient.subscription.billingPortal({
     returnUrl: "/dashboard",
   });
-  if (error) return;
+  if (error) throw new Error(error.message || "Could not open the billing portal. Please try again.");
 }
 `],
   ["payments/stripe/web/nuxt/app/lib/payments.ts.hbs", `import type { ComputedRef, Ref } from "vue";
@@ -56956,6 +57257,7 @@ export function usePayment(): {
   portal: () => Promise<void>;
 } {
   const { $authClient } = useNuxtApp();
+  const toast = useToast();
   const isActive = ref(false);
   const isLoading = ref(true);
 
@@ -56975,14 +57277,21 @@ export function usePayment(): {
       successUrl: "/success",
       cancelUrl: "/dashboard",
     });
-    if (error) return;
+    if (error) {
+      toast.add({ title: "Could not start checkout", description: error.message || "Please try again." });
+    }
   };
 
   const portal = async () => {
     const { error } = await $authClient.subscription.billingPortal({
       returnUrl: "/dashboard",
     });
-    if (error) return;
+    if (error) {
+      toast.add({
+        title: "Could not open the billing portal",
+        description: error.message || "Please try again.",
+      });
+    }
   };
 
   const state = computed<PaymentState>(() => ({
@@ -57069,7 +57378,7 @@ export function usePayment(): {
       successUrl: "/success",
       cancelUrl: "/dashboard",
     });
-    if (error) return;
+    if (error) throw new Error(error.message || "Could not start checkout. Please try again.");
   };
 
   const portal = async () => {
@@ -57083,7 +57392,7 @@ export function usePayment(): {
 {{/if}}
       returnUrl: "/dashboard",
     });
-    if (error) return;
+    if (error) throw new Error(error.message || "Could not open the billing portal. Please try again.");
   };
 
   return {
@@ -57133,14 +57442,14 @@ export function usePayment(): {
       successUrl: "/success",
       cancelUrl: "/dashboard",
     });
-    if (error) return;
+    if (error) throw new Error(error.message || "Could not start checkout. Please try again.");
   };
 
   const portal = async (): Promise<void> => {
     const { error } = await authClient.subscription.billingPortal({
       returnUrl: "/dashboard",
     });
-    if (error) return;
+    if (error) throw new Error(error.message || "Could not open the billing portal. Please try again.");
   };
 
   return { state, isLoading, checkout, portal };
@@ -57185,14 +57494,14 @@ async function checkout(): Promise<void> {
     successUrl: "/success",
     cancelUrl: "/dashboard",
   });
-  if (error) return;
+  if (error) throw new Error(error.message || "Could not start checkout. Please try again.");
 }
 
 async function portal(): Promise<void> {
   const { error } = await authClient.subscription.billingPortal({
     returnUrl: "/dashboard",
   });
-  if (error) return;
+  if (error) throw new Error(error.message || "Could not open the billing portal. Please try again.");
 }
 
 export function usePayment(): {
@@ -57207,4 +57516,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 975;
+export const TEMPLATE_COUNT = 973;

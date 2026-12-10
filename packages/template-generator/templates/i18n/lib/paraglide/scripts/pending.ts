@@ -16,7 +16,9 @@
  * exactly this output and writes batches back through `i18n:apply`.
  */
 
+import type { Catalog } from "../src/catalogs";
 import { loadCatalogs, resolveFromScript } from "../src/catalogs";
+import type { CatalogMessage } from "../src/complex";
 import { extractCatalogArguments, messageForms } from "../src/complex";
 import { isMainScript } from "./runtime";
 
@@ -35,6 +37,32 @@ interface PendingOptions {
   readonly locale?: string;
   readonly all: boolean;
   readonly limit?: number;
+}
+
+function pendingStatus(translation: CatalogMessage | undefined): PendingItem["status"] | null {
+  if (translation === undefined) return "missing";
+  if (translation === "") return "empty";
+  return null;
+}
+
+function pendingItemsForLocale(locale: string, source: Catalog, catalog: Catalog): PendingItem[] {
+  const items: PendingItem[] = [];
+  for (const [id, sourceMessage] of Object.entries(source)) {
+    const status = pendingStatus(catalog[id]);
+    if (!status) continue;
+
+    items.push({
+      id,
+      locale,
+      source: messageForms(sourceMessage).join(" || "),
+      context: null,
+      comments: [],
+      references: [],
+      placeholders: extractCatalogArguments(sourceMessage),
+      status,
+    });
+  }
+  return items;
 }
 
 function parseArguments(argv: readonly string[]): PendingOptions {
@@ -81,23 +109,7 @@ export async function runPending(argv: readonly string[] = process.argv.slice(2)
     if (locale === sourceLocale) continue;
     const catalog = catalogs.get(locale);
     if (!catalog) continue;
-
-    for (const [id, sourceMessage] of Object.entries(source)) {
-      const translation = catalog[id];
-      const status = translation === undefined ? "missing" : translation === "" ? "empty" : null;
-      if (!status) continue;
-
-      items.push({
-        id,
-        locale,
-        source: messageForms(sourceMessage).join(" || "),
-        context: null,
-        comments: [],
-        references: [],
-        placeholders: extractCatalogArguments(sourceMessage),
-        status,
-      });
-    }
+    items.push(...pendingItemsForLocale(locale, source, catalog));
   }
 
   const limited = options.limit === undefined ? items : items.slice(0, options.limit);

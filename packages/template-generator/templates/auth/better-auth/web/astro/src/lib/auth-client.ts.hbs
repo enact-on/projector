@@ -22,14 +22,9 @@ import { commetClient } from "@commet/better-auth/client";
 {{/if}}
 {{#if (ne backend "self")}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{> getServerUrlImport from="./server-url"}}
 {{/if}}
 
-{{#if (ne backend "self")}}
-{{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
-{{> getServerUrlSpaces}}
-{{/if}}
-
-{{/if}}
 export const authClient = createAuthClient({
 {{#if (and i18n (ne i18n "none"))}}
   fetchOptions: { customFetchImpl: localeFetch },

@@ -218,15 +218,18 @@ function replaceOnce(content: string, anchor: string, replacement: string): stri
 
 function appendAfterLastImport(content: string, statement: string): string {
   const imports = [...content.matchAll(/^import [^\n]*;$/gm)];
-  // Re-export-only modules (e.g. the Paraglide runtime) have no `import` line;
-  // anchor after the last `export … from` so the injected import is not dropped
-  // into the leading JSDoc block.
-  const anchors =
-    imports.length > 0 ? imports : [...content.matchAll(/^export [^\n]*\bfrom\b[^\n]*;$/gm)];
-  const last = anchors[anchors.length - 1];
+  const last = imports[imports.length - 1];
   if (last && last.index !== undefined) {
     const index = last.index + last[0].length;
     return `${content.slice(0, index)}\n${statement}${content.slice(index)}`;
+  }
+  // Re-export-only modules (e.g. the Paraglide runtime) have no `import` line;
+  // put the import before the first `export … from` (imports come first) and
+  // after the leading JSDoc block.
+  const firstReexport = /^export [^\n]*\bfrom\b[^\n]*;$/m.exec(content);
+  if (firstReexport) {
+    const index = firstReexport.index;
+    return `${content.slice(0, index)}${statement}\n\n${content.slice(index)}`;
   }
   const firstLineEnd = content.indexOf("\n");
   if (firstLineEnd === -1) return `${statement}\n${content}`;
@@ -269,12 +272,22 @@ function betterAuthBuiltinFor(locale: string): string | undefined {
   return (BETTER_AUTH_LOCALES as readonly string[]).includes(language) ? language : undefined;
 }
 
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+
+/** `betterAuthTranslations.en`, or `betterAuthTranslations["pt-BR"]` when the tag is not an identifier. */
+function betterAuthOverrides(locale: string): string {
+  return IDENTIFIER.test(locale)
+    ? `betterAuthTranslations.${locale}`
+    : `betterAuthTranslations[${JSON.stringify(locale)}]`;
+}
+
 function betterAuthTranslationsConst(config: ProjectConfig): string {
   const locales = localesOf(config);
   const source = sourceLocaleOf(config);
   const lines = locales.map((locale) => {
     const builtin = betterAuthBuiltinFor(locale) ?? "en";
-    return `  ${JSON.stringify(locale)}: { ...betterAuthLocales.${builtin}, ...(betterAuthTranslations[${JSON.stringify(locale)}] ?? {}) },`;
+    // Spreading a missing locale's overrides (undefined) adds nothing.
+    return `  ${JSON.stringify(locale)}: { ...betterAuthLocales.${builtin}, ...${betterAuthOverrides(locale)} },`;
   });
 
   for (const locale of locales) {
@@ -288,7 +301,7 @@ function betterAuthTranslationsConst(config: ProjectConfig): string {
   const defaultLocale = betterAuthBuiltinFor(source) === undefined ? "en" : source;
   const hasDefault = locales.some((locale) => betterAuthBuiltinFor(locale) === defaultLocale);
   if (!hasDefault) {
-    lines.push(`  "en": { ...betterAuthLocales.en, ...(betterAuthTranslations["en"] ?? {}) },`);
+    lines.push(`  "en": { ...betterAuthLocales.en, ...betterAuthTranslations.en },`);
   }
 
   return [

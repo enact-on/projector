@@ -120,7 +120,7 @@ export function parsePendingReport(stdout: string): PendingReport {
   }
   if (!parsed || Array.isArray(parsed)) fail("i18n:pending output must be an object");
 
-  const items = parsed.items;
+  const { items } = parsed;
   if (!Array.isArray(items)) fail("i18n:pending output must contain an items array");
 
   return {
@@ -149,8 +149,7 @@ function normalizeApplyItem(
     fail(`${path}.locale is the source locale "${locale}"; edit the source catalog instead`);
   }
 
-  const translation = item.translation;
-  const translations = item.translations;
+  const { translation, translations } = item;
   if (translation === undefined && translations === undefined) {
     fail(`${path} needs a translation or a translations array`);
   }
@@ -184,7 +183,7 @@ export function decodeApplyFile(text: string, options: ApplyFileOptions): ApplyF
     fail('the apply file must be an object with an "items" array');
   }
 
-  const items = parsed.items;
+  const { items } = parsed;
   if (!Array.isArray(items)) fail('the apply file must contain an "items" array');
   if (items.length === 0) {
     fail("the apply file must contain at least one item; skip i18n:apply when nothing is pending");

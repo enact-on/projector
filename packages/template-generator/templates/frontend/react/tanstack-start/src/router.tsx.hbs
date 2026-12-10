@@ -24,6 +24,7 @@ import type { AppRouter } from "@{{projectName}}/api/routers/index";
 import { TRPCProvider } from "./utils/trpc";
 {{#unless (eq backend "self")}}
 import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{> getServerUrlImport from="@/lib/server-url"}}
 {{/unless}}
 {{#if (and i18n (ne i18n "none") (eq api "trpc") (ne auth "better-auth"))}}
 import { localeFetch } from "@{{projectName}}/i18n/client";
@@ -77,10 +78,6 @@ export function getRouter() {
 }
 {{else}}
 {{#if (eq api "trpc")}}
-{{#unless (eq backend "self")}}
-{{> getServerUrl}}
-
-{{/unless}}
 function createQueryClient() {
 	return new QueryClient({
 		queryCache: new QueryCache({

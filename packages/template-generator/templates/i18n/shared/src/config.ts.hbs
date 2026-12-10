@@ -68,7 +68,7 @@ function languageSubtag(tag: string): string {
 
 /** `Intl.Locale#getTextInfo` is newer than some generated `lib` targets; read it structurally. */
 interface LocaleWithTextInfo {
-  getTextInfo?(): { readonly direction?: string };
+  getTextInfo?: () => { readonly direction?: string };
 }
 
 function readTextDirection(locale: string): TextDirection | undefined {

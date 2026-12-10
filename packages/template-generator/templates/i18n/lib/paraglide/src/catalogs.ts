@@ -66,15 +66,15 @@ export async function readJsonFile(filePath: string): Promise<JsonValue> {
   let content: string;
   try {
     content = await readFile(filePath, "utf8");
-  } catch {
-    throw new Error(`Missing file: ${filePath}`);
+  } catch (error) {
+    throw new Error(`Missing file: ${filePath}`, { cause: error });
   }
 
   try {
     return JSON.parse(content) as JsonValue;
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`Invalid JSON in ${filePath}: ${reason}`);
+    throw new Error(`Invalid JSON in ${filePath}: ${reason}`, { cause: error });
   }
 }
 
@@ -101,8 +101,8 @@ export async function readCatalog(filePath: string): Promise<Catalog> {
   let text: string;
   try {
     text = await readFile(filePath, "utf8");
-  } catch {
-    throw new Error(`Missing file: ${filePath}`);
+  } catch (error) {
+    throw new Error(`Missing file: ${filePath}`, { cause: error });
   }
 
   let parsed: Catalog;
@@ -110,7 +110,7 @@ export async function readCatalog(filePath: string): Promise<Catalog> {
     parsed = JSON.parse(text) as Catalog;
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`Invalid JSON in ${filePath}: ${reason}`);
+    throw new Error(`Invalid JSON in ${filePath}: ${reason}`, { cause: error });
   }
 
   if (Array.isArray(parsed)) {
@@ -140,15 +140,23 @@ export async function writeCatalog(filePath: string, catalog: Catalog): Promise<
 
 export async function loadCatalogs(packageRoot: string): Promise<LoadedCatalogs> {
   const settings = await loadSettings(packageRoot);
+  // Read every locale in parallel; an unreadable catalog counts as missing.
+  const loaded = await Promise.all(
+    settings.locales.map((locale) =>
+      readCatalog(catalogPath(packageRoot, locale)).then(
+        (catalog) => ({ locale, catalog }),
+        () => ({ locale, catalog: undefined }),
+      ),
+    ),
+  );
+
   const catalogs = new Map<string, Catalog>();
   const missing: string[] = [];
-
-  for (const locale of settings.locales) {
-    const filePath = catalogPath(packageRoot, locale);
-    try {
-      catalogs.set(locale, await readCatalog(filePath));
-    } catch {
+  for (const { locale, catalog } of loaded) {
+    if (catalog === undefined) {
       missing.push(locale);
+    } else {
+      catalogs.set(locale, catalog);
     }
   }
 

@@ -11,8 +11,8 @@ import { TwoFactorSettings } from "@/components/auth/two-factor-settings";
 import { Action, {{#if (includes addons "auth-social")}}Item, {{/if}}Field, Muted, Notice, Screen, Section } from "@/components/auth/ui";
 import { authClient } from "@/lib/auth-client";
 
-type Status = { error: string | null; info: string | null };
-type Result = { error: { message?: string; code?: string } | null };
+interface Status { error: string | null; info: string | null }
+interface Result { error: { message?: string; code?: string } | null }
 
 /** Runs an auth call and keeps its outcome for a <Notice>. */
 function useAction() {
@@ -38,7 +38,7 @@ function StatusNotice({ status }: { status: Status }) {
   );
 }
 
-type LinkedAccount = { id: string; providerId: string };
+interface LinkedAccount { id: string; providerId: string }
 
 /** The sign-in methods linked to the account: `credential` (a password) and social providers. */
 function useLinkedAccounts() {

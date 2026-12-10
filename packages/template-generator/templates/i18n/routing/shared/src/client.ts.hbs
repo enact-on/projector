@@ -12,7 +12,7 @@ import type { Locale } from "./config";
 const STORAGE_KEY = "locale";
 
 interface StorageLike {
-  getItem(key: string): string | null;
+  getItem: (key: string) => string | null;
 }
 
 function browserStorage(): StorageLike | undefined {

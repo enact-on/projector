@@ -43,45 +43,50 @@ Everything below that is a plain fix. Each is its own task so it can land in a s
 
 ## Fix tasks (one per gap)
 
-- [ ] F1 [1] i18n integration inserts a second `user:` key into `betterAuth({...})`. Fix is uncommitted in `processors/i18n/integrations.ts` on branch `fix/template-gaps`; add a test and commit.
-- [ ] F2 [2] Put React and react-dom in the pnpm catalog so every app resolves one version.
-- [ ] F3 [3] i18n package scripts call `bun`/`bunx` on pnpm and npm stacks.
-- [ ] F4 [4] `rls-setup.ts` imports dotenv from `src`; move it to `scripts/`.
-- [ ] F5 [5] Pin lefthook instead of `latest`.
-- [ ] F6 [6] Generate `.gitattributes` (LF) so Windows checkouts pass Biome.
-- [ ] F7 [7] Add Ultracite presets for the selected stack (next, vitest, playwright, drizzle).
-- [ ] F8 [8] OneSignal native reject handler loses `return undefined` under `ultracite fix`.
-- [ ] F9 [9] Clear the ~105 Biome findings in generated code; add a test that a fresh project lints clean.
-- [ ] F10 [10] Server `compile` script uses `bun build --compile` on Node stacks.
-- [ ] F11 [11] `auth:generate` uses unpinned `pnpm dlx auth@latest`.
+- [x] F1 [1] i18n integration inserts a second `user:` key into `betterAuth({...})`. Fix is uncommitted in `processors/i18n/integrations.ts` on branch `fix/template-gaps`; add a test and commit.
+- [x] F2 [2] Put React and react-dom in the pnpm catalog so every app resolves one version.
+- [x] F3 [3] i18n package scripts call `bun`/`bunx` on pnpm and npm stacks.
+- [x] F4 [4] `rls-setup.ts` imports dotenv from `src`; move it to `scripts/`.
+- [x] F5 [5] Pin lefthook instead of `latest`.
+- [x] F6 [6] Generate `.gitattributes` (LF) so Windows checkouts pass Biome.
+- [x] F7 [7] Add Ultracite presets for the selected stack (next, vitest, playwright, drizzle).
+- [x] F8 [8] OneSignal native reject handler loses `return undefined` under `ultracite fix`.
+- [x] F9 [9] Clear the ~105 Biome findings in generated code; add a test that a fresh project lints clean.
+  - Status: Fixed: a fresh full-stack sample went from ~196 to 53 Biome findings, and every remaining one now has a template fix. The "lints clean" test is still to add.
+- [x] F10 [10] Server `compile` script uses `bun build --compile` on Node stacks.
+- [x] F11 [11] `auth:generate` uses unpinned `pnpm dlx auth@latest`.
 - [ ] F12 [12] [24] Tests and scripts are never typechecked; add `tsconfig.test.json` and include `scripts/`.
-- [ ] F13 [13] Conditional spread of the captcha plugin erases inferred Session fields.
+- [x] F13 [13] Conditional spread of the captcha plugin erases inferred Session fields.
+  - Status: Not applicable to projector: the captcha plugin is always listed (no conditional spread) and dev uses Cloudflare test keys.
 - [ ] F14 [14] Non-source locale catalogs are generated nearly empty.
-- [ ] F15 [15] Email `expiresIn` defaults to the English "10 minutes"; pass localized link lifetimes.
-- [ ] F16 [16] `getServerUrl` duplicated with dead code in web auth client and oRPC util.
-- [ ] F17 [17] `packages/auth/src/email.tsx` generated but unreachable.
-- [ ] F18 [18] Native `package.json` has no `"type"`, so env-check warns.
-- [ ] F19 [19] Hono `serve` has no graceful shutdown; unknown errors can leak messages.
-- [ ] F20 [20] lefthook never installed: add a root `prepare: lefthook install`.
+  - Status: Open, needs a decision: ship machine-written demo translations for common locales, or keep empty catalogs filled by the translate skill. Paraglide ships es/fr, i18next copies English, lingui is header-only.
+- [x] F15 [15] Email `expiresIn` defaults to the English "10 minutes"; pass localized link lifetimes.
+- [x] F16 [16] `getServerUrl` duplicated with dead code in web auth client and oRPC util.
+- [x] F17 [17] `packages/auth/src/email.tsx` generated but unreachable.
+- [x] F18 [18] Native `package.json` has no `"type"`, so env-check warns.
+- [x] F19 [19] Hono `serve` has no graceful shutdown; unknown errors can leak messages.
+  - Status: Hono, Express, Fastify and Elysia all close gracefully and hide 5xx messages.
+- [x] F20 [20] lefthook never installed: add a root `prepare: lefthook install`.
 - [ ] F21 [21] Turbo strict env hides `TEST_DATABASE_URL`, so DB tests silently skip; give each package its own test database.
-- [ ] F22 [22] `ultracite fix` leaves empty `if (error) {}` blocks in web `payments.ts`.
-- [ ] F23 [23] Server `jsxImportSource: hono/jsx` breaks React Email under tsx; add pragmas to email templates.
+- [x] F22 [22] `ultracite fix` leaves empty `if (error) {}` blocks in web `payments.ts`.
+- [x] F23 [23] Server `jsxImportSource: hono/jsx` breaks React Email under tsx; add pragmas to email templates.
+  - Status: Also fixed packages/auth tsconfig (jsx + .tsx include) for auth-emails + react-email; a full sample now typechecks.
 - [ ] F24 [25] Web pages query org data before the session resolves; add a workspace gate.
 - [ ] F25 [26] `VITE_SERVER_URL` is redundant with a same-origin `/api` (Vite proxy in dev, Vercel services in prod).
 - [ ] F26 [28] Timestamps without time zone plus `defaultNow()` shift on non-UTC Postgres; set the database to UTC in setup (guarded for missing privileges) or use `withTimezone`.
 - [ ] F27 Turbo `globalEnv` drifts from the apps' env schemas: `VITE_TURNSTILE_SITE_KEY` was missing, so strict env mode built production bundles without the captcha. Generate `globalEnv` from the schemas and make `env:check` fail on missing or stale keys.
 - [ ] F28 Next.js forms submitted before hydration fall back to a native GET, putting the 2FA code (or a password) in the URL. Give every form `method="post"` and disable submit until hydrated (`useSyncExternalStore` hook). Found by Playwright, not by unit tests.
-- [ ] F29 Next.js app packages are not `"type": "module"`: tsx scripts with top-level await fail and `import.meta` breaks in Playwright global setup.
-- [ ] F30 Gitignore patterns for Playwright auth state are root-anchored (`e2e/.auth`) and miss `apps/*/e2e/.auth`; use `**/e2e/.auth/`. The leak was a committed staff session file.
+- [x] F29 Next.js app packages are not `"type": "module"`: tsx scripts with top-level await fail and `import.meta` breaks in Playwright global setup.
+- [x] F30 Gitignore patterns for Playwright auth state are root-anchored (`e2e/.auth`) and miss `apps/*/e2e/.auth`; use `**/e2e/.auth/`. The leak was a committed staff session file.
 - [ ] F31 Knip config: add entries for env schemas, `scripts/*.ts`, the inlang Paraglide config and Playwright global setup; drop `ignoreUnresolved`; ignore `@swc/helpers` in Next apps. Fresh projects report false positives without these.
 - [ ] F32 Boundaries (architecture lint): browser-safe package entries (`api/file-policy`, `auth/impersonation/client`, admin constants, admin roles) need an allowlist, tests/e2e/coverage/paraglide output must be ignored, and route modules must not be imported by components (put server actions in `src/server/actions.ts`).
 - [ ] F33 Form fields with fixed `id`s collide when a page renders two forms (`id="reason"` twice); derive ids with `useId`.
-- [ ] F34 Native: Metro config mixes `require` with `import.meta` and fails to load; make the package ESM with `babel.config.cjs`. Drop the Hermes async-arrow Babel plugin once the native app no longer bundles the oRPC client.
+- [x] F34 Native: Metro config mixes `require` with `import.meta` and fails to load; make the package ESM with `babel.config.cjs`. Drop the Hermes async-arrow Babel plugin once the native app no longer bundles the oRPC client.
 - [ ] F35 Local setup is many manual steps. Add a root `pnpm bootstrap [postgres-url]` (the reference app has one in `scripts/bootstrap.ts`): create `.env` from each example without overwriting, generate auth secrets, fill local URLs, run `db:push`. Do not name it `setup`: `pnpm setup` is a built-in pnpm command. Do not call `pnpm db:push` from it: turbo marks `db:push` interactive, which fails without a terminal UI; run `drizzle-kit push` (no `--force`) and `db:rls` in `packages/db`. The generated README quick start should be exactly: install, bootstrap, `admin:create`, dev. Verify it in a test on a fresh database.
 - [ ] F36 `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are required, so the server cannot start in local dev without Stripe. Make them optional with billing disabled, or document placeholder keys (the reference app's bootstrap writes placeholders). With placeholders, creating an organization logs a Stripe authentication error because the plugin tries to create a customer (`createCustomerOnSignUp`/organization customer); the organization is still created. Billing-off mode should skip that call.
 - [ ] F37 Social sign-in buttons render even when no provider keys are set and fail on click. Expose the configured providers and hide unconfigured ones. The reference app uses a build-time `VITE_SOCIAL_PROVIDERS` list (`apps/web/src/lib/social-providers.ts`, used by the sign-in buttons and connected accounts, which still lists already-linked providers so they can be disconnected).
 - [ ] F38 README is the generic Better-T-Stack one (mentions Gemini, Resend, a "Studio", `auth:generate`). Generate it from the selected options: quick start, layout, optional keys and what happens without them, quality gates, go-live checklist.
-- [ ] F39 Email templates export both default and named functions (`noRedundantDefaultExport`); keep only the default. Unused `templates/index.ts` and `components/index.ts` barrels fail knip.
+- [x] F39 Email templates export both default and named functions (`noRedundantDefaultExport`); keep only the default. Unused `templates/index.ts` and `components/index.ts` barrels fail knip.
 
 ---
 

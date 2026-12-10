@@ -17,15 +17,15 @@ type Provider = (typeof PROVIDERS)[number]["id"];
  */
 export function SocialSignIn() {
   const [pending, setPending] = useState<Provider | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const signIn = async (provider: Provider) => {
     setPending(provider);
-    setError(null);
+    setErrorMessage(null);
     const { error } = await authClient.signIn.social({ provider, callbackURL: "/" });
     setPending(null);
     if (error) {
-      setError(messageOf(error, `${provider} sign-in is not configured`));
+      setErrorMessage(messageOf(error, `${provider} sign-in is not configured`));
       return;
     }
     afterSignIn();
@@ -34,7 +34,7 @@ export function SocialSignIn() {
   return (
     <>
       <Muted>Or continue with</Muted>
-      <Notice message={error} />
+      <Notice message={errorMessage} />
       <Row>
         {PROVIDERS.map((provider) => (
           <Action
