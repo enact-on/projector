@@ -28,6 +28,8 @@ describe("base project files", () => {
 
     expect(files.get(".gitattributes")).toContain("* text=auto eol=lf");
     expect(files.has("_gitattributes")).toBe(false);
+    // Every TanStack Router app writes its own route tree, not only apps/web.
+    expect(files.get(".gitignore")?.split("\n")).toContain("**/src/routeTree.gen.ts");
   });
 
   it.each(["native-bare", "native-uniwind", "native-unistyles"] as const)(

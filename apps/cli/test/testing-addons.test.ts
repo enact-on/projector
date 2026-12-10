@@ -240,7 +240,12 @@ describe("playwright addon", () => {
     expect(readJson(files, "package.json").scripts?.["test:e2e"]).toBe("turbo run test:e2e -F web");
     const turbo = readJson<{ tasks: Record<string, { cache?: boolean }> }>(files, "turbo.json");
     expect(turbo.tasks["test:e2e"]?.cache).toBe(false);
-    expect(files.get(".gitignore")).toContain("playwright-report");
+    const gitignore = files.get(".gitignore") ?? "";
+    expect(gitignore).toContain("playwright-report");
+    // The suite runs inside apps/web, so cache and saved sign-in paths must match below the root.
+    for (const entry of ["**/playwright/.cache/", "**/playwright/.auth/", "**/e2e/.auth/"]) {
+      expect(gitignore.split("\n")).toContain(entry);
+    }
   });
 
   for (const [frontend, port] of [

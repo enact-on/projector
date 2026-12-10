@@ -28573,7 +28573,7 @@ build
 *.tsbuildinfo
 
 # Generated files
-apps/web/src/routeTree.gen.ts
+**/src/routeTree.gen.ts
 local.db
 local.db-*
 mastra.db
