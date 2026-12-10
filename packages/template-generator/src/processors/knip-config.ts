@@ -34,6 +34,7 @@ type KnipWorkspaces = {
   "apps/server"?: KnipWorkspace;
   "apps/native"?: KnipWorkspace;
   "packages/db"?: KnipWorkspace;
+  "packages/i18n"?: KnipWorkspace;
 };
 
 type KnipConfig = {
@@ -107,6 +108,9 @@ function getWorkspaces(vfs: VirtualFileSystem, config: ProjectConfig): KnipWorks
       // `#lib` is the barrel SvelteKit scaffolds for `$lib`-style imports; it starts empty.
       entry.push("src/lib/index.ts");
       workspaces["apps/web"] = { entry, ignoreIssues: { "package.json": ["subpaths"] } };
+    } else if (frontend.includes("next")) {
+      // Next.js compiles with SWC, whose output imports @swc/helpers; no source does.
+      workspaces["apps/web"] = { entry, ignoreDependencies: ["@swc/helpers"] };
     } else {
       workspaces["apps/web"] = { entry };
     }
@@ -119,6 +123,12 @@ function getWorkspaces(vfs: VirtualFileSystem, config: ProjectConfig): KnipWorks
   }
 
   if (envSpecApps.has("apps/server")) workspaces["apps/server"] = { entry: ["src/env.schema.ts"] };
+
+  if (config.i18n !== "none" || vfs.exists("packages/i18n/package.json")) {
+    // Every i18n library ships the translation scripts. Most run from package.json, but
+    // `scripts/contract.ts` is the JSON contract the translate skill reads, imported by none.
+    workspaces["packages/i18n"] = { entry: ["scripts/*.ts"] };
+  }
 
   if (config.orm === "prisma") {
     // Knip's Prisma plugin loads prisma.config.ts, which reads DATABASE_URL and fails

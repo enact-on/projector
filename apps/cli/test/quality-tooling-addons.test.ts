@@ -314,9 +314,20 @@ describe("knip addon", () => {
     const config = await knipConfig({ frontend: ["next"] });
     expect(config.ignoreUnresolved).toBeUndefined();
     expect(config.workspaces?.["apps/web"]?.entry).toEqual(["src/env.ts"]);
+    // SWC's compiled output imports @swc/helpers; no source file does.
+    expect(config.workspaces?.["apps/web"]?.ignoreDependencies).toEqual(["@swc/helpers"]);
 
     const reactRouter = await knipConfig({ frontend: ["react-router"] });
     expect(reactRouter.ignoreUnresolved).toEqual([String.raw`(^|/)\+types/`]);
+  });
+
+  it("treats the i18n translation scripts as entries", async () => {
+    for (const i18n of ["paraglide", "lingui"] as const) {
+      const config = await knipConfig({ frontend: ["tanstack-router"], i18n });
+      expect(config.workspaces?.["packages/i18n"]?.entry).toEqual(["scripts/*.ts"]);
+    }
+    const none = await knipConfig({ frontend: ["tanstack-router"], i18n: "none" });
+    expect(none.workspaces?.["packages/i18n"]).toBeUndefined();
   });
 
   it("covers SvelteKit's empty #lib barrel, Expo updates and prisma.config.ts", async () => {
