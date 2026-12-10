@@ -322,10 +322,14 @@ describe("knip addon", () => {
   });
 
   it("treats the i18n translation scripts as entries", async () => {
-    for (const i18n of ["paraglide", "lingui"] as const) {
-      const config = await knipConfig({ frontend: ["tanstack-router"], i18n });
-      expect(config.workspaces?.["packages/i18n"]?.entry).toEqual(["scripts/*.ts"]);
-    }
+    const lingui = await knipConfig({ frontend: ["tanstack-router"], i18n: "lingui" });
+    expect(lingui.workspaces?.["packages/i18n"]?.entry).toEqual(["scripts/*.ts"]);
+    // Paraglide discovers its config file in the inlang project; nothing imports it.
+    const paraglide = await knipConfig({ frontend: ["tanstack-router"], i18n: "paraglide" });
+    expect(paraglide.workspaces?.["packages/i18n"]?.entry).toEqual([
+      "scripts/*.ts",
+      "project.inlang/paraglide.config.mjs",
+    ]);
     const none = await knipConfig({ frontend: ["tanstack-router"], i18n: "none" });
     expect(none.workspaces?.["packages/i18n"]).toBeUndefined();
   });
