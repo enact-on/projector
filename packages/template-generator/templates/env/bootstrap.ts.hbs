@@ -1,0 +1,196 @@
+// Prepares a fresh clone for local development:
+//
+//   {{packageManager}} run bootstrap{{#if (eq packageManager "npm")}} --{{/if}} [database-url]
+//
+// 1. Creates each app's .env from its .env.example, filled with local defaults and a new
+//    BETTER_AUTH_SECRET. Existing .env files are kept; only a database URL given on the
+//    command line replaces DATABASE_URL in them.
+{{#if (eq database "postgres")}}
+// 2. Sets the database time zone to UTC, so `timestamp` columns and `now()` agree whatever
+//    the server's default is. Only warns when the user does not own the database.
+// 3. Pushes the schema with the db package's own `db:push`.
+{{else}}
+// 2. Pushes the schema with the db package's own `db:push`.
+{{/if}}
+//
+// Safe to rerun.
+import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+{{#if (eq database "postgres")}}
+import { createRequire } from "node:module";
+{{/if}}
+import { join, resolve } from "node:path";
+{{#if (eq database "postgres")}}
+import { pathToFileURL } from "node:url";
+{{/if}}
+
+type Defaults = Record<string, Record<string, string>>;
+
+const PACKAGE_MANAGER = "{{packageManager}}";
+// Local development values per app, from the generated project.
+const LOCAL_DEFAULTS: Defaults = __LOCAL_DEFAULTS__;
+const GENERATED_SECRETS = new Set(["BETTER_AUTH_SECRET"]);
+const LINE_BREAK = /\r?\n/u;
+const ENV_LINE = /^([A-Z][A-Z0-9_]*)=(.*)$/u;
+
+const root = resolve(import.meta.dirname, "..");
+const databaseUrl = process.argv[2];
+
+function envValue(app: string, key: string): string {
+  if (key === "DATABASE_URL" && databaseUrl) return databaseUrl;
+  if (GENERATED_SECRETS.has(key)) return randomBytes(32).toString("base64url");
+  return LOCAL_DEFAULTS[app]?.[key] ?? "";
+}
+
+function readEnv(file: string): Map<string, string> {
+  const values = new Map<string, string>();
+  if (!existsSync(file)) return values;
+  for (const line of readFileSync(file, "utf8").split(LINE_BREAK)) {
+    const match = ENV_LINE.exec(line);
+    if (match) values.set(match[1] as string, match[2] as string);
+  }
+  return values;
+}
+
+/** Writes `.env` from `.env.example`, or points an existing one at the given database. */
+function writeEnv(app: string): void {
+  const example = join(root, app, ".env.example");
+  const target = join(root, app, ".env");
+  if (!existsSync(example)) return;
+  if (existsSync(target)) {
+    const content = readFileSync(target, "utf8");
+    const current = readEnv(target).get("DATABASE_URL");
+    if (databaseUrl && current !== undefined && current !== databaseUrl) {
+      writeFileSync(
+        target,
+        content
+          .split("\n")
+          .map((line) => (line.startsWith("DATABASE_URL=") ? `DATABASE_URL=${databaseUrl}` : line))
+          .join("\n"),
+      );
+      console.log(`${app}/.env: kept, DATABASE_URL updated`);
+    } else console.log(`${app}/.env: kept`);
+    return;
+  }
+  const lines = readFileSync(example, "utf8")
+    .split(LINE_BREAK)
+    .map((line) => {
+      const match = ENV_LINE.exec(line);
+      return match && !match[2] ? `${match[1]}=${envValue(app, match[1] as string)}` : line;
+    });
+  writeFileSync(target, lines.join("\n"));
+  console.log(`${app}/.env: created`);
+}
+
+function run(command: string, cwd: string): boolean {
+  console.log(`\n$ ${command}`);
+  return spawnSync(command, { cwd, shell: true, stdio: "inherit" }).status === 0;
+}
+
+const apps = existsSync(join(root, "apps"))
+  ? readdirSync(join(root, "apps"), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => `apps/${entry.name}`)
+      .sort()
+  : [];
+for (const app of apps) writeEnv(app);
+
+const dbDir = join(root, "packages/db");
+interface DbPackage {
+  scripts?: Record<string, string>;
+  dependencies?: Record<string, string>;
+}
+const dbPackage: DbPackage = existsSync(join(dbDir, "package.json"))
+  ? JSON.parse(readFileSync(join(dbDir, "package.json"), "utf8"))
+  : {};
+const dbScripts = dbPackage.scripts ?? {};
+{{#if (eq database "postgres")}}
+const dbDependencies = dbPackage.dependencies ?? {};
+{{/if}}
+const url =
+  databaseUrl ??
+  apps.map((app) => readEnv(join(root, app, ".env")).get("DATABASE_URL")).find(Boolean);
+{{#if (eq database "postgres")}}
+
+interface PgClient {
+  connect(): Promise<void>;
+  query(text: string): Promise<unknown>;
+  end(): Promise<void>;
+}
+interface PostgresSql {
+  unsafe(text: string): Promise<unknown>;
+  end(): Promise<void>;
+}
+
+// `ALTER DATABASE` needs a database name, so it runs through `format` in a DO block.
+const UTC_STATEMENT = `DO $$
+BEGIN
+  EXECUTE format('ALTER DATABASE %I SET timezone TO %L', current_database(), 'UTC');
+END $$`;
+const INSUFFICIENT_PRIVILEGE = "42501";
+
+/** Runs one statement with the Postgres driver the db package depends on. */
+async function execute(connectionString: string, statement: string): Promise<boolean> {
+  const requireFromDb = createRequire(join(dbDir, "package.json"));
+  const load = (name: string) => import(pathToFileURL(requireFromDb.resolve(name)).href);
+  if (dbDependencies.pg) {
+    const { default: pg } = (await load("pg")) as {
+      default: { Client: new (options: { connectionString: string }) => PgClient };
+    };
+    const client = new pg.Client({ connectionString });
+    await client.connect();
+    try {
+      await client.query(statement);
+    } finally {
+      await client.end();
+    }
+    return true;
+  }
+  if (dbDependencies.postgres) {
+    const { default: postgres } = (await load("postgres")) as {
+      default: (url: string) => PostgresSql;
+    };
+    const sql = postgres(connectionString);
+    try {
+      await sql.unsafe(statement);
+    } finally {
+      await sql.end();
+    }
+    return true;
+  }
+  return false;
+}
+
+if (url) {
+  try {
+    if (await execute(url, UTC_STATEMENT)) console.log("\nDatabase time zone: UTC");
+    // Hosted Postgres drivers (Neon, Prisma Postgres) connect over HTTP; those databases run in UTC.
+    else console.log("\nDatabase time zone: left to the provider (hosted Postgres runs in UTC)");
+  } catch (error) {
+    const { code, message } = error as { code?: string; message: string };
+    if (code === INSUFFICIENT_PRIVILEGE) {
+      console.warn(
+        "\nDatabase time zone: unchanged. Only the database owner can set it; ask them to run\n" +
+          "  ALTER DATABASE <name> SET timezone TO 'UTC';\n" +
+          "Until then, timestamps without a time zone follow the server's default.",
+      );
+    } else {
+      console.error(`\nCould not connect to the database: ${message}`);
+      if (!databaseUrl) {
+        console.error(`Start it, or pass its URL: ${PACKAGE_MANAGER} run bootstrap{{#if (eq packageManager "npm")}} --{{/if}} <database-url>`);
+      }
+      process.exit(1);
+    }
+  }
+}
+{{/if}}
+
+if (dbScripts["db:push"] && url) {
+  // Run in packages/db: the root `db:push` goes through turbo, which needs an interactive terminal.
+  if (!run(`${PACKAGE_MANAGER} run db:push`, dbDir)) process.exit(1);
+} else if (dbScripts["db:push"]) {
+  console.log(`\nNo DATABASE_URL yet: set it, then run ${PACKAGE_MANAGER} run bootstrap again.`);
+}
+
+console.log(`\nReady. Start the apps with: ${PACKAGE_MANAGER} run dev`);

@@ -23,6 +23,11 @@ export type SampleCheck =
    * access, custom roles, organization permissions and `ctx.withTenant`. Needs BTS_POSTGRES_URL.
    */
   | "access-runtime"
+  /**
+   * Run `bootstrap` on a fresh clone and an empty non-UTC database: `.env` files from their
+   * examples, the database switched to UTC, the schema pushed. Needs BTS_POSTGRES_URL.
+   */
+  | "bootstrap"
   /** Boot Nuxt and check server-rendered sessions and private oRPC calls. */
   | "nuxt-auth-runtime"
   /** Boot the built Astro site and check its pages and assets. */
@@ -359,7 +364,7 @@ const buildSamples: BuildSample[] = [
   ),
   {
     name: "hono-trpc-access-pg",
-    checks: ["access-runtime"],
+    checks: ["bootstrap", "access-runtime"],
     config: {
       ...baseConfig,
       apps: [

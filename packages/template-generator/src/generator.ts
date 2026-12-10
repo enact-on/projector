@@ -25,6 +25,7 @@ import {
   processEnvVariables,
   processPortlessMode,
 } from "./processors";
+import { processBootstrap } from "./processors/bootstrap";
 import { processDesignSystem } from "./processors/design-md-generator";
 import { processEnvironment } from "./processors/env-config";
 import { processOneSignalWiring } from "./processors/onesignal";
@@ -228,6 +229,9 @@ export async function generate(
           );
         }
       }
+
+      // After the extra apps, so their local defaults are in the script too.
+      processBootstrap(vfs, templates, config);
 
       // Write bts.jsonc config file
       if (options.version) {

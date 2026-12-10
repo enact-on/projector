@@ -5,6 +5,7 @@ import fs from "fs-extra";
 
 import { create } from "../src";
 import { bootAndValidateAccessRuntime, writeAccessFixture } from "./generated-builds/access";
+import { bootAndValidateBootstrap } from "./generated-builds/bootstrap";
 import {
   getPackageManagerCommand,
   runCommand,
@@ -129,6 +130,7 @@ describe.skipIf(!shouldRunBuildSamples)("Generated project install/build samples
           await bootAndValidateAxiomRuntime(sample, projectDir);
           await bootAndValidateStartAuthRuntime(sample, projectDir);
           await bootAndValidateTenancyRuntime(sample, projectDir);
+          await bootAndValidateBootstrap(sample, projectDir);
           await bootAndValidateAccessRuntime(sample, projectDir);
           await bootAndValidateStartCsrf(sample, projectDir);
           await bootAndValidateNuxtAuthRuntime(sample, projectDir);

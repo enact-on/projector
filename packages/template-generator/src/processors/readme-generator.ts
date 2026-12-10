@@ -19,6 +19,7 @@ import type { VirtualFileSystem } from "../core/virtual-fs";
 import { getDbScriptSupport } from "../utils/db-scripts";
 import { isDatabaseConsumedByDocker } from "../utils/docker-database";
 import { hasI18n } from "../utils/i18n";
+import { bootstrapReadmeSection, hasBootstrap } from "./bootstrap";
 import { hasBundleAnalyzeScript } from "./bundle-analysis";
 import { sharedRegistrableParent } from "./i18n/routing";
 import { getPortlessNames } from "./portless";
@@ -164,7 +165,10 @@ function hasWebFrontend(frontend: ProjectConfig["frontend"]): boolean {
 }
 
 export function processReadme(vfs: VirtualFileSystem, config: ProjectConfig): void {
-  let content = generateReadmeContent(config);
+  let content = generateReadmeContent(
+    config,
+    hasBootstrap(vfs, config) ? bootstrapReadmeSection(config) : "",
+  );
   if (
     vfs.readJson<{ scripts?: Record<string, string> }>("package.json")?.scripts?.["auth:generate"]
   ) {
@@ -173,7 +177,7 @@ export function processReadme(vfs: VirtualFileSystem, config: ProjectConfig): vo
   vfs.writeFile("README.md", content);
 }
 
-function generateReadmeContent(options: ProjectConfig): string {
+function generateReadmeContent(options: ProjectConfig, bootstrapSection = ""): string {
   const {
     projectName,
     packageManager,
@@ -221,9 +225,9 @@ First, install the dependencies:
 \`\`\`bash
 ${packageManager} install
 \`\`\`
-${
-  isConvex
-    ? `
+${bootstrapSection}${
+    isConvex
+      ? `
 ## Convex Setup
 
 This project uses Convex as a backend. You'll need to set up Convex before running the app:
@@ -244,8 +248,8 @@ ${
 ${getClerkSetupLines(frontend, backend, api, true).join("\n")}`
     : ""
 }`
-    : generateDatabaseSetup(options, packageManagerRunCmd)
-}
+      : generateDatabaseSetup(options, packageManagerRunCmd)
+  }
 ${
   !isConvex && auth === "clerk"
     ? `

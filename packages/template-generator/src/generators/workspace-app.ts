@@ -16,6 +16,7 @@ import { Result } from "better-result";
 import { VirtualFileSystem } from "../core/virtual-fs";
 import { runProjectPipeline } from "../generator";
 import { processCatalogs } from "../post-process/catalogs";
+import { BOOTSTRAP_FILE, updateBootstrapDefaults } from "../utils/bootstrap-defaults";
 import { extractAndRenameSubtree } from "./extract-subtree";
 import { ALCHEMY_RUN_FILE, planAstroAlchemyApp } from "./workspace-app-alchemy";
 import {
@@ -510,6 +511,14 @@ export async function planWorkspaceApp(
     ...[...projectFileUpdates].filter(([path]) => isEnvFile(path)).map(([, content]) => content),
   ]);
   if (turbo !== undefined) projectFileUpdates.set(TURBO_CONFIG_FILE, turbo);
+  // `bootstrap` fills each app's .env from local defaults: add the new app's, and refresh those
+  // of apps whose .env the wiring changed.
+  const bootstrapScript = existingFiles.get(BOOTSTRAP_FILE);
+  const bootstrap =
+    bootstrapScript === undefined
+      ? undefined
+      : updateBootstrapDefaults(bootstrapScript, [...files, ...projectFileUpdates]);
+  if (bootstrap !== undefined) projectFileUpdates.set(BOOTSTRAP_FILE, bootstrap);
 
   const result: PlanWorkspaceAppResult = {
     files,
