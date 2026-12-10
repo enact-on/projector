@@ -7078,12 +7078,9 @@ export function OrganizationSwitcher() {
 
 /** Organization home: switch, create, manage members and invitations{{#if (hasOrgBilling addons payments)}}, and billing{{/if}}. */
 export function OrganizationSettings() {
-  const { data: session, isPending: sessionPending } = authClient.useSession();
-  const { data: organizations, refetch: refetchOrganizations } = authClient.useListOrganizations();
-  const { data: active, isPending: activePending, refetch } = authClient.useActiveOrganization();
-  const [showCreate, setShowCreate] = useState(false);
+  const { data: session, isPending } = authClient.useSession();
 
-  if (sessionPending || activePending) {
+  if (isPending) {
     return <p className="text-muted-foreground p-6">Loading...</p>;
   }
 
@@ -7096,6 +7093,20 @@ export function OrganizationSettings() {
         </a>
       </div>
     );
+  }
+
+  // Organization data belongs to the signed-in user: query it only once the session is known,
+  // and start over (key) when a different user signs in.
+  return <OrganizationWorkspace key={userId} userId={userId} />;
+}
+
+function OrganizationWorkspace({ userId }: { userId: string }) {
+  const { data: organizations, refetch: refetchOrganizations } = authClient.useListOrganizations();
+  const { data: active, isPending: activePending, refetch } = authClient.useActiveOrganization();
+  const [showCreate, setShowCreate] = useState(false);
+
+  if (activePending) {
+    return <p className="text-muted-foreground p-6">Loading...</p>;
   }
 
   const refresh = () => {
@@ -7122,13 +7133,13 @@ export function OrganizationSettings() {
     );
   }
 
-  const currentMember = active.members.find((member) => member.userId === session.user.id);
+  const currentMember = active.members.find((member) => member.userId === userId);
   const canManage = currentMember ? hasRole(currentMember.role, "owner", "admin") : false;
   const isOwner = currentMember ? hasRole(currentMember.role, "owner") : false;
   // An organization must keep an owner: the last one deletes it instead of leaving.
   const canLeave =
     !isOwner ||
-    active.members.some((member) => member.userId !== session.user.id && hasRole(member.role, "owner"));
+    active.members.some((member) => member.userId !== userId && hasRole(member.role, "owner"));
   const pendingInvitations = active.invitations.filter(
     (invitation) => invitation.status === "pending",
   );
@@ -7166,7 +7177,7 @@ export function OrganizationSettings() {
                 {member.user.name} <span className="text-muted-foreground">{member.user.email}</span>
               </span>
               <span className="flex items-center gap-2">
-                {canManage && member.userId !== session.user.id ? (
+                {canManage && member.userId !== userId ? (
                   <>
                     <select
                       aria-label={\`Role for \${member.user.email}\`}
@@ -13149,19 +13160,14 @@ function DeleteOrganization({
 
 /** Organization home: invitations, switch, create, members{{#if (hasOrgBilling addons payments)}} (billing lives on the web app){{/if}}. */
 export default function OrganizationScreen() {
-  const { data: session, isPending: sessionPending } = authClient.useSession();
-  const { refetch: refetchOrganizations } = authClient.useListOrganizations();
-  const { data: active, isPending: activePending, refetch } = authClient.useActiveOrganization();
-  const [showCreate, setShowCreate] = useState(false);
-  const members = useAction();
-  // Organization calls refetch the active organization; show "Loading..." for the first load
-  // only, so a refetch does not unmount the forms and their input.
-  const [loaded, setLoaded] = useState(false);
+  const { data: session, isPending } = authClient.useSession();
+  // Show "Loading..." for the first load only, so a session refetch does not unmount the forms.
+  const [checked, setChecked] = useState(false);
   useEffect(() => {
-    if (!sessionPending && !activePending) setLoaded(true);
-  }, [sessionPending, activePending]);
+    if (!isPending) setChecked(true);
+  }, [isPending]);
 
-  if (!loaded) {
+  if (!checked) {
     return (
       <Screen title="Organization">
         <Muted>Loading...</Muted>
@@ -13179,13 +13185,50 @@ export default function OrganizationScreen() {
     );
   }
 
+  // Organization data belongs to the signed-in user: query it only once the session is known,
+  // and start over (key) when a different user signs in.
+  return (
+    <OrganizationWorkspace
+      key={userId}
+      userId={userId}
+      emailVerified={emailVerified}
+    />
+  );
+}
+
+function OrganizationWorkspace({
+  userId,
+  emailVerified,
+}: {
+  userId: string;
+  emailVerified: boolean;
+}) {
+  const { refetch: refetchOrganizations } = authClient.useListOrganizations();
+  const { data: active, isPending: activePending, refetch } = authClient.useActiveOrganization();
+  const [showCreate, setShowCreate] = useState(false);
+  const members = useAction();
+  // Organization calls refetch the active organization; show "Loading..." for the first load
+  // only, so a refetch does not unmount the forms and their input.
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (!activePending) setLoaded(true);
+  }, [activePending]);
+
+  if (!loaded) {
+    return (
+      <Screen title="Organization">
+        <Muted>Loading...</Muted>
+      </Screen>
+    );
+  }
+
   const refresh = () => {
     refetch();
     refetchOrganizations();
   };
 
   // Listing invitations needs a verified email.
-  const invitations = session.user.emailVerified ? <MyInvitations onAccepted={refresh} /> : null;
+  const invitations = emailVerified ? <MyInvitations onAccepted={refresh} /> : null;
 
   if (!active) {
     return (
@@ -13198,13 +13241,13 @@ export default function OrganizationScreen() {
     );
   }
 
-  const currentMember = active.members.find((member) => member.userId === session.user.id);
+  const currentMember = active.members.find((member) => member.userId === userId);
   const canManage = currentMember ? hasRole(currentMember.role, "owner", "admin") : false;
   const isOwner = currentMember ? hasRole(currentMember.role, "owner") : false;
   // An organization must keep an owner: the last one deletes it instead of leaving.
   const canLeave =
     !isOwner ||
-    active.members.some((member) => member.userId !== session.user.id && hasRole(member.role, "owner"));
+    active.members.some((member) => member.userId !== userId && hasRole(member.role, "owner"));
   const pendingInvitations = active.invitations.filter((invitation) => invitation.status === "pending");
 
   return (
@@ -13231,7 +13274,7 @@ export default function OrganizationScreen() {
           const locked = hasRole(member.role, "owner") && !isOwner;
           return (
             <Item key={member.id} title={member.user.name} detail={\`\${member.user.email} · \${member.role}\`}>
-              {canManage && member.userId !== session.user.id ? (
+              {canManage && member.userId !== userId ? (
                 <Action
                   label="Remove"
                   variant="outline"
@@ -13253,7 +13296,7 @@ export default function OrganizationScreen() {
         })}
         {canManage
           ? active.members
-              .filter((member) => member.userId !== session.user.id)
+              .filter((member) => member.userId !== userId)
               .map((member) => (
                 <Row key={\`role-\${member.id}\`}>
                   <Body>{member.user.name}:</Body>

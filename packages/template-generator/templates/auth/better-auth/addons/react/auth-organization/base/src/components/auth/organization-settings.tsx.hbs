@@ -163,12 +163,9 @@ export function OrganizationSwitcher() {
 
 /** Organization home: switch, create, manage members and invitations{{#if (hasOrgBilling addons payments)}}, and billing{{/if}}. */
 export function OrganizationSettings() {
-  const { data: session, isPending: sessionPending } = authClient.useSession();
-  const { data: organizations, refetch: refetchOrganizations } = authClient.useListOrganizations();
-  const { data: active, isPending: activePending, refetch } = authClient.useActiveOrganization();
-  const [showCreate, setShowCreate] = useState(false);
+  const { data: session, isPending } = authClient.useSession();
 
-  if (sessionPending || activePending) {
+  if (isPending) {
     return <p className="text-muted-foreground p-6">Loading...</p>;
   }
 
@@ -181,6 +178,20 @@ export function OrganizationSettings() {
         </a>
       </div>
     );
+  }
+
+  // Organization data belongs to the signed-in user: query it only once the session is known,
+  // and start over (key) when a different user signs in.
+  return <OrganizationWorkspace key={userId} userId={userId} />;
+}
+
+function OrganizationWorkspace({ userId }: { userId: string }) {
+  const { data: organizations, refetch: refetchOrganizations } = authClient.useListOrganizations();
+  const { data: active, isPending: activePending, refetch } = authClient.useActiveOrganization();
+  const [showCreate, setShowCreate] = useState(false);
+
+  if (activePending) {
+    return <p className="text-muted-foreground p-6">Loading...</p>;
   }
 
   const refresh = () => {
@@ -207,13 +218,13 @@ export function OrganizationSettings() {
     );
   }
 
-  const currentMember = active.members.find((member) => member.userId === session.user.id);
+  const currentMember = active.members.find((member) => member.userId === userId);
   const canManage = currentMember ? hasRole(currentMember.role, "owner", "admin") : false;
   const isOwner = currentMember ? hasRole(currentMember.role, "owner") : false;
   // An organization must keep an owner: the last one deletes it instead of leaving.
   const canLeave =
     !isOwner ||
-    active.members.some((member) => member.userId !== session.user.id && hasRole(member.role, "owner"));
+    active.members.some((member) => member.userId !== userId && hasRole(member.role, "owner"));
   const pendingInvitations = active.invitations.filter(
     (invitation) => invitation.status === "pending",
   );
@@ -251,7 +262,7 @@ export function OrganizationSettings() {
                 {member.user.name} <span className="text-muted-foreground">{member.user.email}</span>
               </span>
               <span className="flex items-center gap-2">
-                {canManage && member.userId !== session.user.id ? (
+                {canManage && member.userId !== userId ? (
                   <>
                     <select
                       aria-label={`Role for ${member.user.email}`}

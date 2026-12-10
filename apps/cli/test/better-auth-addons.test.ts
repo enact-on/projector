@@ -143,6 +143,34 @@ describe("Better Auth plugin addons", () => {
     expect(files.get("apps/server/.env") ?? "").toContain("STRIPE_PRO_PRICE_ID");
   });
 
+  it("queries organization data only after the session is known", async () => {
+    const files = await generate({
+      frontend: ["tanstack-router", "native-uniwind"],
+      addons: ["auth-organization"],
+    });
+    // The page component only resolves the session; the workspace it renders once signed in
+    // runs the organization queries.
+    const gates = [
+      [
+        "apps/web/src/components/auth/organization-settings.tsx",
+        "export function OrganizationSettings(",
+      ],
+      ["apps/native/app/organization.tsx", "export default function OrganizationScreen("],
+    ] as const;
+    for (const [path, gate] of gates) {
+      const source = files.get(path) ?? "";
+      const start = source.indexOf(gate);
+      expect(start).toBeGreaterThan(-1);
+      const end = source.indexOf("\nfunction ", start);
+      const page = source.slice(start, end === -1 ? undefined : end);
+      expect(page).toContain("authClient.useSession()");
+      expect(page).toContain("<OrganizationWorkspace");
+      expect(page).not.toContain("useActiveOrganization");
+      expect(page).not.toContain("useListOrganizations");
+      expect(source.slice(end)).toContain("authClient.useActiveOrganization()");
+    }
+  });
+
   it("keeps organizations unbilled without Stripe", async () => {
     const files = await generate({ addons: ["auth-organization"] });
 

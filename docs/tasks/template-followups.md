@@ -73,7 +73,8 @@ Everything below that is a plain fix. Each is its own task so it can land in a s
 - [x] F22 [22] `ultracite fix` leaves empty `if (error) {}` blocks in web `payments.ts`.
 - [x] F23 [23] Server `jsxImportSource: hono/jsx` breaks React Email under tsx; add pragmas to email templates.
   - Status: Also fixed packages/auth tsconfig (jsx + .tsx include) for auth-emails + react-email; a full sample now typechecks.
-- [ ] F24 [25] Web pages query org data before the session resolves; add a workspace gate.
+- [x] F24 [25] Web pages query org data before the session resolves; add a workspace gate.
+  - Status: The organization page (web `OrganizationSettings`, native `OrganizationScreen`) now resolves the session first and only then renders an `OrganizationWorkspace`, keyed by user, which runs the organization queries. Signed-out visitors and the first render no longer fire organization requests, and a different user signing in starts from fresh data. Dashboards were already gated by their loaders.
 - [x] F25 [26] `VITE_SERVER_URL` is redundant with a same-origin `/api` (Vite proxy in dev, Vercel services in prod).
   - Status: Covered by the optional add-on A4; the separate server URL stays the default.
 - [x] F26 [28] Timestamps without time zone plus `defaultNow()` shift on non-UTC Postgres; set the database to UTC in setup (guarded for missing privileges) or use `withTimezone`.
