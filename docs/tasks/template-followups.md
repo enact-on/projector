@@ -52,7 +52,7 @@ Everything below that is a plain fix. Each is its own task so it can land in a s
 - [x] F7 [7] Add Ultracite presets for the selected stack (next, vitest, playwright, drizzle).
 - [x] F8 [8] OneSignal native reject handler loses `return undefined` under `ultracite fix`.
 - [x] F9 [9] Clear the ~105 Biome findings in generated code; add a test that a fresh project lints clean.
-  - Status: Fixed: a fresh full-stack sample went from ~196 to 53 Biome findings, and every remaining one now has a template fix. The "lints clean" test is still to add.
+  - Status: Fixed: a fresh full-stack sample (installed, ultracite fixed) went from ~196 Biome findings to 2, and both remaining ones are fixed in the templates; the sample typechecks. A test that a fresh project lints clean is still to add.
 - [x] F10 [10] Server `compile` script uses `bun build --compile` on Node stacks.
 - [x] F11 [11] `auth:generate` uses unpinned `pnpm dlx auth@latest`.
 - [ ] F12 [12] [24] Tests and scripts are never typechecked; add `tsconfig.test.json` and include `scripts/`.
@@ -75,12 +75,14 @@ Everything below that is a plain fix. Each is its own task so it can land in a s
 - [ ] F25 [26] `VITE_SERVER_URL` is redundant with a same-origin `/api` (Vite proxy in dev, Vercel services in prod).
 - [ ] F26 [28] Timestamps without time zone plus `defaultNow()` shift on non-UTC Postgres; set the database to UTC in setup (guarded for missing privileges) or use `withTimezone`.
 - [ ] F27 Turbo `globalEnv` drifts from the apps' env schemas: `VITE_TURNSTILE_SITE_KEY` was missing, so strict env mode built production bundles without the captcha. Generate `globalEnv` from the schemas and make `env:check` fail on missing or stale keys.
-- [ ] F28 Next.js forms submitted before hydration fall back to a native GET, putting the 2FA code (or a password) in the URL. Give every form `method="post"` and disable submit until hydrated (`useSyncExternalStore` hook). Found by Playwright, not by unit tests.
+- [x] F28 Next.js forms submitted before hydration fall back to a native GET, putting the 2FA code (or a password) in the URL. Give every form `method="post"` and disable submit until hydrated (`useSyncExternalStore` hook). Found by Playwright, not by unit tests.
+  - Status: Every web form posts (`method="post"`) and React auth forms disable submit until hydrated (`src/lib/use-hydrated.ts`).
 - [x] F29 Next.js app packages are not `"type": "module"`: tsx scripts with top-level await fail and `import.meta` breaks in Playwright global setup.
 - [x] F30 Gitignore patterns for Playwright auth state are root-anchored (`e2e/.auth`) and miss `apps/*/e2e/.auth`; use `**/e2e/.auth/`. The leak was a committed staff session file.
 - [ ] F31 Knip config: add entries for env schemas, `scripts/*.ts`, the inlang Paraglide config and Playwright global setup; drop `ignoreUnresolved`; ignore `@swc/helpers` in Next apps. Fresh projects report false positives without these.
 - [ ] F32 Boundaries (architecture lint): browser-safe package entries (`api/file-policy`, `auth/impersonation/client`, admin constants, admin roles) need an allowlist, tests/e2e/coverage/paraglide output must be ignored, and route modules must not be imported by components (put server actions in `src/server/actions.ts`).
-- [ ] F33 Form fields with fixed `id`s collide when a page renders two forms (`id="reason"` twice); derive ids with `useId`.
+- [x] F33 Form fields with fixed `id`s collide when a page renders two forms (`id="reason"` twice); derive ids with `useId`.
+  - Status: React auth components derive field ids with `useId`; a test rejects fixed `id`/`htmlFor` values.
 - [x] F34 Native: Metro config mixes `require` with `import.meta` and fails to load; make the package ESM with `babel.config.cjs`. Drop the Hermes async-arrow Babel plugin once the native app no longer bundles the oRPC client.
 - [ ] F35 Local setup is many manual steps. Add a root `pnpm bootstrap [postgres-url]` (the reference app has one in `scripts/bootstrap.ts`): create `.env` from each example without overwriting, generate auth secrets, fill local URLs, run `db:push`. Do not name it `setup`: `pnpm setup` is a built-in pnpm command. Do not call `pnpm db:push` from it: turbo marks `db:push` interactive, which fails without a terminal UI; run `drizzle-kit push` (no `--force`) and `db:rls` in `packages/db`. The generated README quick start should be exactly: install, bootstrap, `admin:create`, dev. Verify it in a test on a fresh database.
 - [ ] F36 `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are required, so the server cannot start in local dev without Stripe. Make them optional with billing disabled, or document placeholder keys (the reference app's bootstrap writes placeholders). With placeholders, creating an organization logs a Stripe authentication error because the plugin tries to create a customer (`createCustomerOnSignUp`/organization customer); the organization is still created. Billing-off mode should skip that call.

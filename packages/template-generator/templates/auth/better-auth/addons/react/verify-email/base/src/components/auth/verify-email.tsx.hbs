@@ -1,12 +1,13 @@
 "use client";
 
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
 import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -23,6 +24,8 @@ const RESEND_COOLDOWN_SECONDS = 60;
  */
 {{/if}}
 export function VerifyEmail() {
+  const hydrated = useHydrated();
+  const formId = useId();
   const { data: session } = authClient.useSession();
   const [email, setEmail] = useState("");
 {{#if (verifiesEmailByCode addons)}}
@@ -99,11 +102,11 @@ export function VerifyEmail() {
       <p className="text-muted-foreground mb-6 text-center text-sm">
         Enter the 6-digit code we emailed you. It expires in 10 minutes.
       </p>
-      <form onSubmit={verify} className="space-y-4">
+      <form method="post" onSubmit={verify} className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="verify-email">Email</Label>
+          <Label htmlFor={`${formId}-verify-email`}>Email</Label>
           <Input
-            id="verify-email"
+            id={`${formId}-verify-email`}
             type="email"
             required
             value={email}
@@ -111,9 +114,9 @@ export function VerifyEmail() {
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="verify-code">Code</Label>
+          <Label htmlFor={`${formId}-verify-code`}>Code</Label>
           <Input
-            id="verify-code"
+            id={`${formId}-verify-code`}
             autoFocus
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -125,7 +128,7 @@ export function VerifyEmail() {
         <Button
           type="submit"
           className="w-full"
-          {{disabledProp @root.shadcn}}={pending || !email || code.length !== 6}
+          {{disabledProp @root.shadcn}}={!hydrated || pending || !email || code.length !== 6}
         >
           {pending ? "Verifying..." : "Verify email"}
         </Button>
@@ -156,9 +159,9 @@ export function VerifyEmail() {
         {verifyNote(linkError, email)}
       </p>
       <div className="space-y-2">
-        <Label htmlFor="verify-email">Email</Label>
+        <Label htmlFor={`${formId}-verify-email`}>Email</Label>
         <Input
-          id="verify-email"
+          id={`${formId}-verify-email`}
           type="email"
           required
           value={email}

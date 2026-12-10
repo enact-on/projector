@@ -143,9 +143,7 @@ export default function Home() {
               <View style={styles.statusContent}>
                 <Text style={styles.statusLabel}>Convex</Text>
                 <Text style={styles.statusDescription}>
-                  {healthCheck === undefined ? "Checking connection..." : null}
-                  {healthCheck === "OK" ? "Connected to API" : null}
-                  {healthCheck === undefined || healthCheck === "OK" ? null : "API Disconnected"}
+                  {(healthCheck === undefined && "Checking connection...") || (healthCheck === "OK" && "Connected to API") || "API Disconnected"}
                 </Text>
               </View>
             </View>
@@ -167,9 +165,7 @@ export default function Home() {
                   {{#if (eq api "trpc")}}TRPC{{/if}}
                 </Text>
                 <Text style={styles.statusDescription}>
-                  {healthCheck.isLoading ? "Checking connection..." : null}
-                  {healthCheck.data ? "Connected to API" : null}
-                  {healthCheck.isLoading || healthCheck.data ? null : "API Disconnected"}
+                  {(healthCheck.status === "pending" && "Checking connection...") || (healthCheck.data && "Connected to API") || "API Disconnected"}
                 </Text>
               </View>
             </View>
@@ -278,9 +274,7 @@ export default function Home() {
               ]}
             />
             <Text style={styles.apiStatusText}>
-              {healthCheck === undefined ? "Checking..." : null}
-              {healthCheck === "OK" ? "Connected to API" : null}
-              {healthCheck === undefined || healthCheck === "OK" ? null : "API Disconnected"}
+              {(healthCheck === undefined && "Checking...") || (healthCheck === "OK" && "Connected to API") || "API Disconnected"}
             </Text>
           </View>
         </View>

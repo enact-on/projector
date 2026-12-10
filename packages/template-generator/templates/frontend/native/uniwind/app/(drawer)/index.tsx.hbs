@@ -120,7 +120,7 @@ const isLoading = healthCheck === undefined;
 {{else}}
 {{#unless (eq api "none")}}
 const isConnected = healthCheck.data === "OK";
-const { isLoading } = healthCheck;
+const isLoading = healthCheck.status === "pending";
 {{/unless}}
 {{/if}}
 {{/unless}}
@@ -161,9 +161,7 @@ return (
             {{/if}}
           </Text>
           <Text className="text-muted text-xs mt-0.5">
-            {isLoading ? "Checking connection..." : null}
-            {isConnected ? "Connected to API" : null}
-            {isLoading || isConnected ? null : "API Disconnected"}
+            {(isLoading && "Checking connection...") || (isConnected && "Connected to API") || "API Disconnected"}
           </Text>
         </View>
         {isLoading && <Spinner size="sm" />}
@@ -276,9 +274,7 @@ return (
     <View className="flex-row items-center gap-2">
       <View className={`w-2 h-2 rounded-full ${healthCheck==="OK" ? "bg-success" : "bg-danger" }`} />
       <Text className="text-muted text-xs">
-        {healthCheck === undefined ? "Checking..." : null}
-        {healthCheck === "OK" ? "Connected to API" : null}
-        {healthCheck === undefined || healthCheck === "OK" ? null : "API Disconnected"}
+        {(healthCheck === undefined && "Checking...") || (healthCheck === "OK" && "Connected to API") || "API Disconnected"}
       </Text>
     </View>
   </Surface>

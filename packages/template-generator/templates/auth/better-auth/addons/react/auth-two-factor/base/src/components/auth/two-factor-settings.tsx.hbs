@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import QRCode from "react-qr-code";
 import { toast } from "sonner";
 
@@ -13,6 +13,7 @@ interface Enrollment { totpURI: string; backupCodes: string[] }
 
 /** Enables TOTP two-factor authentication, shows backup codes, and turns it off again. */
 export function TwoFactorSettings({ enabled }: { enabled: boolean }) {
+  const formId = useId();
   const [password, setPassword] = useState("");
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
   const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
@@ -93,9 +94,9 @@ export function TwoFactorSettings({ enabled }: { enabled: boolean }) {
         </div>
       ) : (
         <div className="space-y-2">
-          <Label htmlFor="two-factor-password">Confirm your password</Label>
+          <Label htmlFor={`${formId}-two-factor-password`}>Confirm your password</Label>
           <Input
-            id="two-factor-password"
+            id={`${formId}-two-factor-password`}
             type="password"
             autoComplete="current-password"
             value={password}

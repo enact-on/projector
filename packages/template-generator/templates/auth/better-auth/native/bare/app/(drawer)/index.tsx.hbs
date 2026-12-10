@@ -30,13 +30,13 @@ const theme = colorScheme === "dark" ? NAV_THEME.dark : NAV_THEME.light;
 const healthCheck = useQuery(orpc.healthCheck.queryOptions());
 const privateData = useQuery(orpc.privateData.queryOptions());
 const isConnected = healthCheck.data === "OK";
-const { isLoading } = healthCheck;
+const isLoading = healthCheck.status === "pending";
 {{/if}}
 {{#if (eq api "trpc")}}
 const healthCheck = useQuery(trpc.healthCheck.queryOptions());
 const privateData = useQuery(trpc.privateData.queryOptions());
 const isConnected = healthCheck.data === "OK";
-const { isLoading } = healthCheck;
+const isLoading = healthCheck.status === "pending";
 {{/if}}
 const { data: session } = authClient.useSession();
 {{#if (eq payments "polar")}}
@@ -167,9 +167,7 @@ return (
                   textStyle=\{{ color: theme.text, fontSize: 12 }}
                   style=\{{ opacity: 0.7 }}
                 >
-                  {isLoading ? "Checking connection..." : null}
-                  {isConnected ? "Connected to API" : null}
-                  {isLoading || isConnected ? null : "API Disconnected"}
+                  {(isLoading && "Checking connection...") || (isConnected && "Connected to API") || "API Disconnected"}
                 </ExpoUIText>
               </Column>
             </Host>

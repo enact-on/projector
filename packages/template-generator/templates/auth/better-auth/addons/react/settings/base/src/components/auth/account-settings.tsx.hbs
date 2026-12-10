@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
@@ -46,6 +46,7 @@ function useLinkedAccounts() {
 }
 
 function ProfileSection({ name: initialName }: { name: string }) {
+  const formId = useId();
   const [name, setName] = useState(initialName);
   const [pending, setPending] = useState(false);
 
@@ -60,9 +61,9 @@ function ProfileSection({ name: initialName }: { name: string }) {
   return (
     <section className="space-y-2 border p-4">
       <h2 className="font-semibold">Profile</h2>
-      <Label htmlFor="profile-name">Name</Label>
+      <Label htmlFor={`${formId}-profile-name`}>Name</Label>
       <div className="flex gap-2">
-        <Input id="profile-name" value={name} onChange={(event) => setName(event.target.value)} />
+        <Input id={`${formId}-profile-name`} value={name} onChange={(event) => setName(event.target.value)} />
         <Button {{disabledProp @root.shadcn}}={pending || name.trim().length < 2} onClick={save}>
           Save
         </Button>
@@ -75,6 +76,7 @@ function ProfileSection({ name: initialName }: { name: string }) {
 {{#if (verifiesEmailByCode addons)}}
 /** Changes the email with a code from the current address, then one from the new address. */
 function EmailSection({ email, onChanged }: { email: string; onChanged: () => void }) {
+  const formId = useId();
   const [step, setStep] = useState<"start" | "current" | "new">("start");
   const [newEmail, setNewEmail] = useState("");
   const [code, setCode] = useState("");
@@ -137,20 +139,20 @@ function EmailSection({ email, onChanged }: { email: string; onChanged: () => vo
         <>
           {step === "current" ? (
             <>
-              <Label htmlFor="new-email">New email</Label>
+              <Label htmlFor={`${formId}-new-email`}>New email</Label>
               <Input
-                id="new-email"
+                id={`${formId}-new-email`}
                 type="email"
                 value={newEmail}
                 onChange={(event) => setNewEmail(event.target.value)}
               />
             </>
           ) : null}
-          <Label htmlFor="email-code">
+          <Label htmlFor={`${formId}-email-code`}>
             {step === "current" ? `Code sent to ${email}` : `Code sent to ${newEmail}`}
           </Label>
           <Input
-            id="email-code"
+            id={`${formId}-email-code`}
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}
@@ -182,6 +184,7 @@ function EmailSection({ email, onChanged }: { email: string; onChanged: () => vo
 {{else}}
 /** Changes the email: the current address approves by link, then the new address verifies. */
 function EmailSection({ email }: { email: string; onChanged: () => void }) {
+  const formId = useId();
   const [newEmail, setNewEmail] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -204,10 +207,10 @@ function EmailSection({ email }: { email: string; onChanged: () => void }) {
       <p className="text-muted-foreground text-sm">
         Signed in as {email}. We ask {email} to approve a change, then verify the new address.
       </p>
-      <Label htmlFor="new-email">New email</Label>
+      <Label htmlFor={`${formId}-new-email`}>New email</Label>
       <div className="flex gap-2">
         <Input
-          id="new-email"
+          id={`${formId}-new-email`}
           type="email"
           value={newEmail}
           onChange={(event) => setNewEmail(event.target.value)}
@@ -223,6 +226,7 @@ function EmailSection({ email }: { email: string; onChanged: () => void }) {
 {{/if}}
 
 function PasswordSection({ hasPassword{{#if (verifiesEmail addons)}}, email{{/if}} }: { hasPassword: boolean{{#if (verifiesEmail addons)}}; email: string{{/if}} }) {
+  const formId = useId();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [pending, setPending] = useState(false);
@@ -281,17 +285,17 @@ function PasswordSection({ hasPassword{{#if (verifiesEmail addons)}}, email{{/if
   return (
     <section className="space-y-2 border p-4">
       <h2 className="font-semibold">Password</h2>
-      <Label htmlFor="current-password">Current password</Label>
+      <Label htmlFor={`${formId}-current-password`}>Current password</Label>
       <Input
-        id="current-password"
+        id={`${formId}-current-password`}
         type="password"
         autoComplete="current-password"
         value={currentPassword}
         onChange={(event) => setCurrentPassword(event.target.value)}
       />
-      <Label htmlFor="new-password">New password</Label>
+      <Label htmlFor={`${formId}-new-password`}>New password</Label>
       <Input
-        id="new-password"
+        id={`${formId}-new-password`}
         type="password"
         autoComplete="new-password"
         value={newPassword}
@@ -405,6 +409,7 @@ function SessionsSection() {
 
 /** Deletes the account after the password (or, without one, a recent sign-in) confirms it. */
 function DeleteAccountSection({ hasPassword }: { hasPassword: boolean }) {
+  const formId = useId();
   const [confirmation, setConfirmation] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
@@ -433,9 +438,9 @@ function DeleteAccountSection({ hasPassword }: { hasPassword: boolean }) {
       </p>
       {hasPassword ? (
         <>
-          <Label htmlFor="delete-password">Password</Label>
+          <Label htmlFor={`${formId}-delete-password`}>Password</Label>
           <Input
-            id="delete-password"
+            id={`${formId}-delete-password`}
             type="password"
             autoComplete="current-password"
             value={password}
@@ -443,9 +448,9 @@ function DeleteAccountSection({ hasPassword }: { hasPassword: boolean }) {
           />
         </>
       ) : null}
-      <Label htmlFor="delete-confirmation">Type DELETE to confirm</Label>
+      <Label htmlFor={`${formId}-delete-confirmation`}>Type DELETE to confirm</Label>
       <Input
-        id="delete-confirmation"
+        id={`${formId}-delete-confirmation`}
         value={confirmation}
         onChange={(event) => setConfirmation(event.target.value)}
       />

@@ -6222,7 +6222,7 @@ export const trpc = createTRPCOptionsProxy<AppRouter>({
   ["auth/better-auth/addons/react/alt-sign-in/base/src/components/auth/alternative-sign-in.tsx.hbs", `"use client";
 
 {{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp") (includes addons "auth-passkey"))}}
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
@@ -6263,6 +6263,7 @@ function PasskeySignIn() {
 
 {{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp"))}}
 function PasswordlessSignIn() {
+  const formId = useId();
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
 {{#if (includes addons "auth-magic-link")}}
@@ -6328,9 +6329,9 @@ function PasswordlessSignIn() {
 
   return (
     <div className="space-y-2">
-      <Label htmlFor="passwordless-email">Sign in without a password</Label>
+      <Label htmlFor={\`\${formId}-passwordless-email\`}>Sign in without a password</Label>
       <Input
-        id="passwordless-email"
+        id={\`\${formId}-passwordless-email\`}
         type="email"
         placeholder="you@example.com"
         value={email}
@@ -6632,16 +6633,19 @@ export const Route = createFileRoute("/admin")({
 `],
   ["auth/better-auth/addons/react/auth-emails/base/src/components/auth/reset-password-form.tsx.hbs", `"use client";
 
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
 import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 
 /** Landing page for the emailed reset link; Better Auth appends \`?token=\` or \`?error=\`. */
 export function ResetPasswordForm() {
+  const hydrated = useHydrated();
+  const formId = useId();
   const [token, setToken] = useState<string | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -6693,11 +6697,11 @@ export function ResetPasswordForm() {
   return (
     <div className="mx-auto mt-10 w-full max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Choose a new password</h1>
-      <form onSubmit={submit} className="space-y-4">
+      <form method="post" onSubmit={submit} className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="password">New password</Label>
+          <Label htmlFor={\`\${formId}-password\`}>New password</Label>
           <Input
-            id="password"
+            id={\`\${formId}-password\`}
             type="password"
             autoComplete="new-password"
             value={password}
@@ -6705,16 +6709,16 @@ export function ResetPasswordForm() {
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="confirm">Confirm password</Label>
+          <Label htmlFor={\`\${formId}-confirm\`}>Confirm password</Label>
           <Input
-            id="confirm"
+            id={\`\${formId}-confirm\`}
             type="password"
             autoComplete="new-password"
             value={confirm}
             onChange={(event) => setConfirm(event.target.value)}
           />
         </div>
-        <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={pending || !token}>
+        <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={!hydrated || pending || !token}>
           {pending ? "Saving..." : "Update password"}
         </Button>
       </form>
@@ -6867,13 +6871,14 @@ export function AcceptInvitation({ invitationId }: { invitationId: string }) {
 `],
   ["auth/better-auth/addons/react/auth-organization/base/src/components/auth/organization-settings.tsx.hbs", `"use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
 import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 {{#if (hasOrgBilling addons payments)}}
 import { OrganizationBilling } from "./organization-billing";
 {{/if}}
@@ -6909,6 +6914,8 @@ async function report(
 }
 
 function CreateOrganization({ onCreated }: { onCreated: () => void }) {
+  const hydrated = useHydrated();
+  const formId = useId();
   const [name, setName] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -6927,17 +6934,17 @@ function CreateOrganization({ onCreated }: { onCreated: () => void }) {
   };
 
   return (
-    <form onSubmit={submit} className="space-y-2 border p-4">
+    <form method="post" onSubmit={submit} className="space-y-2 border p-4">
       <h2 className="font-semibold">Create an organization</h2>
-      <Label htmlFor="organization-name">Name</Label>
+      <Label htmlFor={\`\${formId}-organization-name\`}>Name</Label>
       <div className="flex gap-2">
         <Input
-          id="organization-name"
+          id={\`\${formId}-organization-name\`}
           placeholder="Acme Inc."
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-        <Button type="submit" {{disabledProp @root.shadcn}}={pending || name.trim().length < 2}>
+        <Button type="submit" {{disabledProp @root.shadcn}}={!hydrated || pending || name.trim().length < 2}>
           Create
         </Button>
       </div>
@@ -6946,6 +6953,8 @@ function CreateOrganization({ onCreated }: { onCreated: () => void }) {
 }
 
 function InviteMember({ organizationId, onInvited }: { organizationId: string; onInvited: () => void }) {
+  const hydrated = useHydrated();
+  const formId = useId();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("member");
   const [pending, setPending] = useState(false);
@@ -6965,11 +6974,11 @@ function InviteMember({ organizationId, onInvited }: { organizationId: string; o
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
+    <form method="post" onSubmit={submit} className="flex flex-wrap items-end gap-2">
       <div className="min-w-56 flex-1 space-y-1">
-        <Label htmlFor="invite-email">Invite by email</Label>
+        <Label htmlFor={\`\${formId}-invite-email\`}>Invite by email</Label>
         <Input
-          id="invite-email"
+          id={\`\${formId}-invite-email\`}
           type="email"
           placeholder="teammate@example.com"
           value={email}
@@ -6988,7 +6997,7 @@ function InviteMember({ organizationId, onInvited }: { organizationId: string; o
           </option>
         ))}
       </select>
-      <Button type="submit" {{disabledProp @root.shadcn}}={pending || !email}>
+      <Button type="submit" {{disabledProp @root.shadcn}}={!hydrated || pending || !email}>
         Send invite
       </Button>
     </form>
@@ -7225,6 +7234,7 @@ function DeleteOrganization({
   name: string;
   onDeleted: () => void;
 }) {
+  const formId = useId();
   const [confirmation, setConfirmation] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -7234,10 +7244,10 @@ function DeleteOrganization({
       <p className="text-muted-foreground text-sm">
         This removes {name} with its members and invitations.{{#if (hasOrgBilling addons payments)}} Cancel its plan first.{{/if}}
       </p>
-      <Label htmlFor="delete-organization">Type the organization name to confirm</Label>
+      <Label htmlFor={\`\${formId}-delete-organization\`}>Type the organization name to confirm</Label>
       <div className="flex gap-2">
         <Input
-          id="delete-organization"
+          id={\`\${formId}-delete-organization\`}
           value={confirmation}
           onChange={(event) => setConfirmation(event.target.value)}
         />
@@ -7473,7 +7483,7 @@ export function SocialSignIn() {
 `],
   ["auth/better-auth/addons/react/auth-two-factor/base/src/components/auth/two-factor-settings.tsx.hbs", `"use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import QRCode from "react-qr-code";
 import { toast } from "sonner";
 
@@ -7486,6 +7496,7 @@ interface Enrollment { totpURI: string; backupCodes: string[] }
 
 /** Enables TOTP two-factor authentication, shows backup codes, and turns it off again. */
 export function TwoFactorSettings({ enabled }: { enabled: boolean }) {
+  const formId = useId();
   const [password, setPassword] = useState("");
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
   const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
@@ -7566,9 +7577,9 @@ export function TwoFactorSettings({ enabled }: { enabled: boolean }) {
         </div>
       ) : (
         <div className="space-y-2">
-          <Label htmlFor="two-factor-password">Confirm your password</Label>
+          <Label htmlFor={\`\${formId}-two-factor-password\`}>Confirm your password</Label>
           <Input
-            id="two-factor-password"
+            id={\`\${formId}-two-factor-password\`}
             type="password"
             autoComplete="current-password"
             value={password}
@@ -7611,16 +7622,19 @@ export function TwoFactorSettings({ enabled }: { enabled: boolean }) {
 `],
   ["auth/better-auth/addons/react/auth-two-factor/base/src/components/auth/two-factor-verify.tsx.hbs", `"use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
 import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 
 /** Second sign-in step for accounts with two-factor authentication enabled. */
 export function TwoFactorVerify() {
+  const hydrated = useHydrated();
+  const formId = useId();
   const [code, setCode] = useState("");
   const [useBackupCode, setUseBackupCode] = useState(false);
   const [trustDevice, setTrustDevice] = useState(true);
@@ -7648,11 +7662,11 @@ export function TwoFactorVerify() {
           ? "Enter one of your backup codes. Each code works once."
           : "Enter the 6-digit code from your authenticator app."}
       </p>
-      <form onSubmit={submit} className="space-y-4">
+      <form method="post" onSubmit={submit} className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="code">{useBackupCode ? "Backup code" : "Authentication code"}</Label>
+          <Label htmlFor={\`\${formId}-code\`}>{useBackupCode ? "Backup code" : "Authentication code"}</Label>
           <Input
-            id="code"
+            id={\`\${formId}-code\`}
             autoFocus
             autoComplete="one-time-code"
             inputMode={useBackupCode ? "text" : "numeric"}
@@ -7668,7 +7682,7 @@ export function TwoFactorVerify() {
           />
           Trust this device for 30 days
         </label>
-        <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={pending || !code}>
+        <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={!hydrated || pending || !code}>
           {pending ? "Verifying..." : "Verify"}
         </Button>
       </form>
@@ -7717,13 +7731,14 @@ export const Route = createFileRoute("/two-factor")({
 `],
   ["auth/better-auth/addons/react/forgot-password/base/src/components/auth/forgot-password-form.tsx.hbs", `"use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
 import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 {{#if (includes addons "recaptcha")}}
 import { RecaptchaWidget } from "./recaptcha-widget";
 {{/if}}
@@ -7734,6 +7749,8 @@ import { RecaptchaWidget } from "./recaptcha-widget";
 /** Requests a password reset link, which lands on /reset-password. */
 {{/if}}
 export function ForgotPasswordForm() {
+  const hydrated = useHydrated();
+  const formId = useId();
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
@@ -7807,15 +7824,15 @@ export function ForgotPasswordForm() {
       <h1 className="mb-2 text-center text-3xl font-bold">Forgot password</h1>
       {sent ? (
 {{#if (verifiesEmailByCode addons)}}
-        <form onSubmit={reset} className="space-y-4">
+        <form method="post" onSubmit={reset} className="space-y-4">
           <p className="text-muted-foreground text-center text-sm">
             If an account exists for {email}, we emailed it a 6-digit code. It expires in 10
             minutes.
           </p>
           <div className="space-y-2">
-            <Label htmlFor="reset-code">Code</Label>
+            <Label htmlFor={\`\${formId}-reset-code\`}>Code</Label>
             <Input
-              id="reset-code"
+              id={\`\${formId}-reset-code\`}
               autoFocus
               inputMode="numeric"
               autoComplete="one-time-code"
@@ -7825,9 +7842,9 @@ export function ForgotPasswordForm() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="reset-password">New password</Label>
+            <Label htmlFor={\`\${formId}-reset-password\`}>New password</Label>
             <Input
-              id="reset-password"
+              id={\`\${formId}-reset-password\`}
               type="password"
               autoComplete="new-password"
               value={password}
@@ -7835,9 +7852,9 @@ export function ForgotPasswordForm() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="reset-confirm">Confirm password</Label>
+            <Label htmlFor={\`\${formId}-reset-confirm\`}>Confirm password</Label>
             <Input
-              id="reset-confirm"
+              id={\`\${formId}-reset-confirm\`}
               type="password"
               autoComplete="new-password"
               value={confirm}
@@ -7847,7 +7864,7 @@ export function ForgotPasswordForm() {
           <Button
             type="submit"
             className="w-full"
-            {{disabledProp @root.shadcn}}={pending || code.length !== 6 || !password}
+            {{disabledProp @root.shadcn}}={!hydrated || pending || code.length !== 6 || !password}
           >
             {pending ? "Saving..." : "Update password"}
           </Button>
@@ -7872,14 +7889,14 @@ export function ForgotPasswordForm() {
         </p>
 {{/if}}
       ) : (
-        <form onSubmit={submit} className="space-y-4">
+        <form method="post" onSubmit={submit} className="space-y-4">
           <p className="text-muted-foreground text-center text-sm">
             Enter your email and we will send you a {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}} to choose a new password.
           </p>
           <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
+            <Label htmlFor={\`\${formId}-email\`}>Email</Label>
             <Input
-              id="email"
+              id={\`\${formId}-email\`}
               type="email"
               required
               value={email}
@@ -7898,9 +7915,9 @@ export function ForgotPasswordForm() {
             type="submit"
             className="w-full"
 {{#if (includes addons "recaptcha")}}
-            {{disabledProp @root.shadcn}}={pending || !email || !captchaToken}
+            {{disabledProp @root.shadcn}}={!hydrated || pending || !email || !captchaToken}
 {{else}}
-            {{disabledProp @root.shadcn}}={pending || !email}
+            {{disabledProp @root.shadcn}}={!hydrated || pending || !email}
 {{/if}}
           >
             {pending ? "Sending..." : "Send reset {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}}"}
@@ -8202,7 +8219,7 @@ export function RecaptchaWidget({ siteKey, action, onToken, resetKey }: Recaptch
 `],
   ["auth/better-auth/addons/react/settings/base/src/components/auth/account-settings.tsx.hbs", `"use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
@@ -8248,6 +8265,7 @@ function useLinkedAccounts() {
 }
 
 function ProfileSection({ name: initialName }: { name: string }) {
+  const formId = useId();
   const [name, setName] = useState(initialName);
   const [pending, setPending] = useState(false);
 
@@ -8262,9 +8280,9 @@ function ProfileSection({ name: initialName }: { name: string }) {
   return (
     <section className="space-y-2 border p-4">
       <h2 className="font-semibold">Profile</h2>
-      <Label htmlFor="profile-name">Name</Label>
+      <Label htmlFor={\`\${formId}-profile-name\`}>Name</Label>
       <div className="flex gap-2">
-        <Input id="profile-name" value={name} onChange={(event) => setName(event.target.value)} />
+        <Input id={\`\${formId}-profile-name\`} value={name} onChange={(event) => setName(event.target.value)} />
         <Button {{disabledProp @root.shadcn}}={pending || name.trim().length < 2} onClick={save}>
           Save
         </Button>
@@ -8277,6 +8295,7 @@ function ProfileSection({ name: initialName }: { name: string }) {
 {{#if (verifiesEmailByCode addons)}}
 /** Changes the email with a code from the current address, then one from the new address. */
 function EmailSection({ email, onChanged }: { email: string; onChanged: () => void }) {
+  const formId = useId();
   const [step, setStep] = useState<"start" | "current" | "new">("start");
   const [newEmail, setNewEmail] = useState("");
   const [code, setCode] = useState("");
@@ -8339,20 +8358,20 @@ function EmailSection({ email, onChanged }: { email: string; onChanged: () => vo
         <>
           {step === "current" ? (
             <>
-              <Label htmlFor="new-email">New email</Label>
+              <Label htmlFor={\`\${formId}-new-email\`}>New email</Label>
               <Input
-                id="new-email"
+                id={\`\${formId}-new-email\`}
                 type="email"
                 value={newEmail}
                 onChange={(event) => setNewEmail(event.target.value)}
               />
             </>
           ) : null}
-          <Label htmlFor="email-code">
+          <Label htmlFor={\`\${formId}-email-code\`}>
             {step === "current" ? \`Code sent to \${email}\` : \`Code sent to \${newEmail}\`}
           </Label>
           <Input
-            id="email-code"
+            id={\`\${formId}-email-code\`}
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}
@@ -8384,6 +8403,7 @@ function EmailSection({ email, onChanged }: { email: string; onChanged: () => vo
 {{else}}
 /** Changes the email: the current address approves by link, then the new address verifies. */
 function EmailSection({ email }: { email: string; onChanged: () => void }) {
+  const formId = useId();
   const [newEmail, setNewEmail] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -8406,10 +8426,10 @@ function EmailSection({ email }: { email: string; onChanged: () => void }) {
       <p className="text-muted-foreground text-sm">
         Signed in as {email}. We ask {email} to approve a change, then verify the new address.
       </p>
-      <Label htmlFor="new-email">New email</Label>
+      <Label htmlFor={\`\${formId}-new-email\`}>New email</Label>
       <div className="flex gap-2">
         <Input
-          id="new-email"
+          id={\`\${formId}-new-email\`}
           type="email"
           value={newEmail}
           onChange={(event) => setNewEmail(event.target.value)}
@@ -8425,6 +8445,7 @@ function EmailSection({ email }: { email: string; onChanged: () => void }) {
 {{/if}}
 
 function PasswordSection({ hasPassword{{#if (verifiesEmail addons)}}, email{{/if}} }: { hasPassword: boolean{{#if (verifiesEmail addons)}}; email: string{{/if}} }) {
+  const formId = useId();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [pending, setPending] = useState(false);
@@ -8483,17 +8504,17 @@ function PasswordSection({ hasPassword{{#if (verifiesEmail addons)}}, email{{/if
   return (
     <section className="space-y-2 border p-4">
       <h2 className="font-semibold">Password</h2>
-      <Label htmlFor="current-password">Current password</Label>
+      <Label htmlFor={\`\${formId}-current-password\`}>Current password</Label>
       <Input
-        id="current-password"
+        id={\`\${formId}-current-password\`}
         type="password"
         autoComplete="current-password"
         value={currentPassword}
         onChange={(event) => setCurrentPassword(event.target.value)}
       />
-      <Label htmlFor="new-password">New password</Label>
+      <Label htmlFor={\`\${formId}-new-password\`}>New password</Label>
       <Input
-        id="new-password"
+        id={\`\${formId}-new-password\`}
         type="password"
         autoComplete="new-password"
         value={newPassword}
@@ -8607,6 +8628,7 @@ function SessionsSection() {
 
 /** Deletes the account after the password (or, without one, a recent sign-in) confirms it. */
 function DeleteAccountSection({ hasPassword }: { hasPassword: boolean }) {
+  const formId = useId();
   const [confirmation, setConfirmation] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
@@ -8635,9 +8657,9 @@ function DeleteAccountSection({ hasPassword }: { hasPassword: boolean }) {
       </p>
       {hasPassword ? (
         <>
-          <Label htmlFor="delete-password">Password</Label>
+          <Label htmlFor={\`\${formId}-delete-password\`}>Password</Label>
           <Input
-            id="delete-password"
+            id={\`\${formId}-delete-password\`}
             type="password"
             autoComplete="current-password"
             value={password}
@@ -8645,9 +8667,9 @@ function DeleteAccountSection({ hasPassword }: { hasPassword: boolean }) {
           />
         </>
       ) : null}
-      <Label htmlFor="delete-confirmation">Type DELETE to confirm</Label>
+      <Label htmlFor={\`\${formId}-delete-confirmation\`}>Type DELETE to confirm</Label>
       <Input
-        id="delete-confirmation"
+        id={\`\${formId}-delete-confirmation\`}
         value={confirmation}
         onChange={(event) => setConfirmation(event.target.value)}
       />
@@ -8745,13 +8767,14 @@ export const Route = createFileRoute("/settings")({
 `],
   ["auth/better-auth/addons/react/verify-email/base/src/components/auth/verify-email.tsx.hbs", `"use client";
 
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
 import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -8768,6 +8791,8 @@ const RESEND_COOLDOWN_SECONDS = 60;
  */
 {{/if}}
 export function VerifyEmail() {
+  const hydrated = useHydrated();
+  const formId = useId();
   const { data: session } = authClient.useSession();
   const [email, setEmail] = useState("");
 {{#if (verifiesEmailByCode addons)}}
@@ -8844,11 +8869,11 @@ export function VerifyEmail() {
       <p className="text-muted-foreground mb-6 text-center text-sm">
         Enter the 6-digit code we emailed you. It expires in 10 minutes.
       </p>
-      <form onSubmit={verify} className="space-y-4">
+      <form method="post" onSubmit={verify} className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="verify-email">Email</Label>
+          <Label htmlFor={\`\${formId}-verify-email\`}>Email</Label>
           <Input
-            id="verify-email"
+            id={\`\${formId}-verify-email\`}
             type="email"
             required
             value={email}
@@ -8856,9 +8881,9 @@ export function VerifyEmail() {
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="verify-code">Code</Label>
+          <Label htmlFor={\`\${formId}-verify-code\`}>Code</Label>
           <Input
-            id="verify-code"
+            id={\`\${formId}-verify-code\`}
             autoFocus
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -8870,7 +8895,7 @@ export function VerifyEmail() {
         <Button
           type="submit"
           className="w-full"
-          {{disabledProp @root.shadcn}}={pending || !email || code.length !== 6}
+          {{disabledProp @root.shadcn}}={!hydrated || pending || !email || code.length !== 6}
         >
           {pending ? "Verifying..." : "Verify email"}
         </Button>
@@ -8901,9 +8926,9 @@ export function VerifyEmail() {
         {verifyNote(linkError, email)}
       </p>
       <div className="space-y-2">
-        <Label htmlFor="verify-email">Email</Label>
+        <Label htmlFor={\`\${formId}-verify-email\`}>Email</Label>
         <Input
-          id="verify-email"
+          id={\`\${formId}-verify-email\`}
           type="email"
           required
           value={email}
@@ -10489,6 +10514,23 @@ export function SignUp() {
   );
 }
 `],
+  ["auth/better-auth/convex/web/react/base/src/lib/use-hydrated.ts.hbs", `import { useSyncExternalStore } from "react";
+
+const subscribe = () => () => undefined;
+
+/**
+ * False in the server render and until React hydrates, then true. Forms with
+ * client-side submit handlers keep their button disabled until then: a click
+ * before hydration would submit the form natively, before the handler exists.
+ */
+export function useHydrated(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
+}
+`],
   ["auth/better-auth/convex/web/react/next/src/app/api/auth/[...all]/route.ts.hbs", `import { handler } from "@/lib/auth-server";
 
 export const { GET, POST } = handler;
@@ -10579,6 +10621,7 @@ export default function DashboardPage() {
 }
 `],
   ["auth/better-auth/convex/web/react/next/src/components/sign-in-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { toast } from "sonner";
 import z from "zod";
@@ -10592,6 +10635,7 @@ export default function SignInForm({
 }: {
 	onSwitchToSignUp: () => void;
 }) {
+  const hydrated = useHydrated();
 	const router = useRouter();
 
 	const form = useForm({
@@ -10628,7 +10672,7 @@ export default function SignInForm({
 		<div className="mx-auto w-full mt-10 max-w-md p-6">
 			<h1 className="mb-6 text-center text-3xl font-bold">Welcome Back</h1>
 
-			<form
+			<form method="post"
 				onSubmit={(e) => {
 					e.preventDefault();
 					e.stopPropagation();
@@ -10687,7 +10731,7 @@ export default function SignInForm({
 						<Button
 							type="submit"
 							className="w-full"
-							{{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+							{{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 						>
 							{isSubmitting ? "Submitting..." : "Sign In"}
 						</Button>
@@ -10708,6 +10752,7 @@ export default function SignInForm({
 }
 `],
   ["auth/better-auth/convex/web/react/next/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { toast } from "sonner";
 import z from "zod";
@@ -10721,6 +10766,7 @@ export default function SignUpForm({
 }: {
 	onSwitchToSignIn: () => void;
 }) {
+  const hydrated = useHydrated();
 	const router = useRouter();
 
 	const form = useForm({
@@ -10760,7 +10806,7 @@ export default function SignUpForm({
 		<div className="mx-auto w-full mt-10 max-w-md p-6">
 			<h1 className="mb-6 text-center text-3xl font-bold">Create Account</h1>
 
-			<form
+			<form method="post"
 				onSubmit={(e) => {
 					e.preventDefault();
 					e.stopPropagation();
@@ -10841,7 +10887,7 @@ export default function SignUpForm({
 						<Button
 							type="submit"
 							className="w-full"
-							{{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+							{{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 						>
 							{isSubmitting ? "Submitting..." : "Sign Up"}
 						</Button>
@@ -10976,6 +11022,7 @@ export const {
 });
 `],
   ["auth/better-auth/convex/web/react/react-router/src/components/sign-in-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -10989,6 +11036,7 @@ export default function SignInForm({
 }: {
   onSwitchToSignUp: () => void;
 }) {
+  const hydrated = useHydrated();
   const navigate = useNavigate();
 
   const form = useForm({
@@ -11025,7 +11073,7 @@ export default function SignInForm({
     <div className="mx-auto mt-10 w-full max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Welcome Back</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -11086,7 +11134,7 @@ export default function SignInForm({
           })}
         >
           {({ canSubmit, isSubmitting }) => (
-            <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}>
+            <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}>
               {isSubmitting ? "Submitting..." : "Sign In"}
             </Button>
           )}
@@ -11106,6 +11154,7 @@ export default function SignInForm({
 }
 `],
   ["auth/better-auth/convex/web/react/react-router/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -11119,6 +11168,7 @@ export default function SignUpForm({
 }: {
   onSwitchToSignIn: () => void;
 }) {
+  const hydrated = useHydrated();
   const navigate = useNavigate();
 
   const form = useForm({
@@ -11158,7 +11208,7 @@ export default function SignUpForm({
     <div className="mx-auto mt-10 w-full max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Create Account</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -11241,7 +11291,7 @@ export default function SignUpForm({
           })}
         >
           {({ canSubmit, isSubmitting }) => (
-            <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}>
+            <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}>
               {isSubmitting ? "Submitting..." : "Sign Up"}
             </Button>
           )}
@@ -11449,6 +11499,7 @@ export default function Dashboard() {
 }
 `],
   ["auth/better-auth/convex/web/react/tanstack-router/src/components/sign-in-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -11462,6 +11513,7 @@ export default function SignInForm({
 }: {
     onSwitchToSignUp: () => void;
 }) {
+  const hydrated = useHydrated();
     const navigate = useNavigate({
         from: "/",
     });
@@ -11502,7 +11554,7 @@ export default function SignInForm({
         <div className="mx-auto w-full mt-10 max-w-md p-6">
             <h1 className="mb-6 text-center text-3xl font-bold">Welcome Back</h1>
 
-            <form
+            <form method="post"
                 onSubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -11561,7 +11613,7 @@ export default function SignInForm({
                         <Button
                             type="submit"
                             className="w-full"
-                            {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+                            {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
                         >
                             {isSubmitting ? "Submitting..." : "Sign In"}
                         </Button>
@@ -11582,6 +11634,7 @@ export default function SignInForm({
 }
 `],
   ["auth/better-auth/convex/web/react/tanstack-router/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -11595,6 +11648,7 @@ export default function SignUpForm({
 }: {
     onSwitchToSignIn: () => void;
 }) {
+  const hydrated = useHydrated();
     const navigate = useNavigate({
         from: "/",
     });
@@ -11638,7 +11692,7 @@ export default function SignUpForm({
         <div className="mx-auto w-full mt-10 max-w-md p-6">
             <h1 className="mb-6 text-center text-3xl font-bold">Create Account</h1>
 
-            <form
+            <form method="post"
                 onSubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -11719,7 +11773,7 @@ export default function SignUpForm({
                         <Button
                             type="submit"
                             className="w-full"
-                            {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+                            {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
                         >
                             {isSubmitting ? "Submitting..." : "Sign Up"}
                         </Button>
@@ -11939,6 +11993,7 @@ function AuthLayout() {
 }
 `],
   ["auth/better-auth/convex/web/react/tanstack-start/src/components/sign-in-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -11952,6 +12007,7 @@ export default function SignInForm({
 }: {
     onSwitchToSignUp: () => void;
 }) {
+  const hydrated = useHydrated();
     const navigate = useNavigate({
         from: "/",
     });
@@ -11992,7 +12048,7 @@ export default function SignInForm({
         <div className="mx-auto w-full mt-10 max-w-md p-6">
             <h1 className="mb-6 text-center text-3xl font-bold">Welcome Back</h1>
 
-            <form
+            <form method="post"
                 onSubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -12051,7 +12107,7 @@ export default function SignInForm({
                         <Button
                             type="submit"
                             className="w-full"
-                            {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+                            {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
                         >
                             {isSubmitting ? "Submitting..." : "Sign In"}
                         </Button>
@@ -12072,6 +12128,7 @@ export default function SignInForm({
 }
 `],
   ["auth/better-auth/convex/web/react/tanstack-start/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -12085,6 +12142,7 @@ export default function SignUpForm({
 }: {
     onSwitchToSignIn: () => void;
 }) {
+  const hydrated = useHydrated();
     const navigate = useNavigate({
         from: "/",
     });
@@ -12128,7 +12186,7 @@ export default function SignUpForm({
         <div className="mx-auto w-full mt-10 max-w-md p-6">
             <h1 className="mb-6 text-center text-3xl font-bold">Create Account</h1>
 
-            <form
+            <form method="post"
                 onSubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -12209,7 +12267,7 @@ export default function SignUpForm({
                         <Button
                             type="submit"
                             className="w-full"
-                            {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+                            {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
                         >
                             {isSubmitting ? "Submitting..." : "Sign Up"}
                         </Button>
@@ -15177,13 +15235,13 @@ const theme = colorScheme === "dark" ? NAV_THEME.dark : NAV_THEME.light;
 const healthCheck = useQuery(orpc.healthCheck.queryOptions());
 const privateData = useQuery(orpc.privateData.queryOptions());
 const isConnected = healthCheck.data === "OK";
-const { isLoading } = healthCheck;
+const isLoading = healthCheck.status === "pending";
 {{/if}}
 {{#if (eq api "trpc")}}
 const healthCheck = useQuery(trpc.healthCheck.queryOptions());
 const privateData = useQuery(trpc.privateData.queryOptions());
 const isConnected = healthCheck.data === "OK";
-const { isLoading } = healthCheck;
+const isLoading = healthCheck.status === "pending";
 {{/if}}
 const { data: session } = authClient.useSession();
 {{#if (eq payments "polar")}}
@@ -15314,9 +15372,7 @@ return (
                   textStyle=\\{{ color: theme.text, fontSize: 12 }}
                   style=\\{{ opacity: 0.7 }}
                 >
-                  {isLoading ? "Checking connection..." : null}
-                  {isConnected ? "Connected to API" : null}
-                  {isLoading || isConnected ? null : "API Disconnected"}
+                  {(isLoading && "Checking connection...") || (isConnected && "Connected to API") || "API Disconnected"}
                 </ExpoUIText>
               </Column>
             </Host>
@@ -16104,9 +16160,7 @@ export default function Home() {
                 ]}
               />
               <Text style={styles.mutedText}>
-                {healthCheck.isLoading ? "Checking..." : null}
-                {healthCheck.data ? "Connected to API" : null}
-                {healthCheck.isLoading || healthCheck.data ? null : "API Disconnected"}
+                {(healthCheck.status === "pending" && "Checking...") || (healthCheck.data && "Connected to API") || "API Disconnected"}
               </Text>
             </View>
           </View>
@@ -16738,13 +16792,13 @@ export default function Home() {
 const healthCheck = useQuery(orpc.healthCheck.queryOptions());
 const privateData = useQuery(orpc.privateData.queryOptions());
 const isConnected = healthCheck.data === "OK";
-const { isLoading } = healthCheck;
+const isLoading = healthCheck.status === "pending";
 {{/if}}
 {{#if (eq api "trpc")}}
 const healthCheck = useQuery(trpc.healthCheck.queryOptions());
 const privateData = useQuery(trpc.privateData.queryOptions());
 const isConnected = healthCheck.data === "OK";
-const { isLoading } = healthCheck;
+const isLoading = healthCheck.status === "pending";
 {{/if}}
 const { data: session } = authClient.useSession();
 {{#if (eq payments "polar")}}
@@ -16864,9 +16918,7 @@ return (
             {{#if (eq api "orpc")}}ORPC{{else}}TRPC{{/if}} Backend
           </Text>
           <Card.Description>
-            {isLoading ? "Checking connection..." : null}
-            {isConnected ? "Connected to API" : null}
-            {isLoading || isConnected ? null : "API Disconnected"}
+            {(isLoading && "Checking connection...") || (isConnected && "Connected to API") || "API Disconnected"}
           </Card.Description>
         </View>
         {isLoading && (
@@ -20635,7 +20687,7 @@ import Turnstile from "./Turnstile.astro";
 <div class="mx-auto mt-10 w-full max-w-md p-6">
   <h1 class="mb-6 text-center font-bold text-3xl text-white">Welcome Back</h1>
 
-  <form id="signin-form" class="space-y-4">
+  <form method="post" id="signin-form" class="space-y-4">
     <div class="space-y-1">
       <label for="email" class="block text-sm font-medium text-neutral-300">Email</label>
       <input
@@ -20755,7 +20807,7 @@ import Turnstile from "./Turnstile.astro";
 <div class="mx-auto mt-10 w-full max-w-md p-6">
   <h1 class="mb-6 text-center font-bold text-3xl text-white">Create Account</h1>
 
-  <form id="signup-form" class="space-y-4">
+  <form method="post" id="signup-form" class="space-y-4">
     <div class="space-y-1">
       <label for="name" class="block text-sm font-medium text-neutral-300">Name</label>
       <input
@@ -21753,6 +21805,23 @@ export const authClient = createAuthClient({
 	],
 });
 `],
+  ["auth/better-auth/web/react/base/src/lib/use-hydrated.ts.hbs", `import { useSyncExternalStore } from "react";
+
+const subscribe = () => () => undefined;
+
+/**
+ * False in the server render and until React hydrates, then true. Forms with
+ * client-side submit handlers keep their button disabled until then: a click
+ * before hydration would submit the form natively, before the handler exists.
+ */
+export function useHydrated(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
+}
+`],
   ["auth/better-auth/web/react/next-browser-session/src/lib/use-required-session.ts.hbs", `import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
@@ -21960,6 +22029,7 @@ export default function LoginPage() {
 }
 `],
   ["auth/better-auth/web/react/next/src/components/sign-in-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { toast } from "sonner";
 import z from "zod";
@@ -21985,6 +22055,7 @@ export default function SignInForm({
 }: {
   onSwitchToSignUp: () => void;
 }) {
+  const hydrated = useHydrated();
   const router = useRouter()
   const { isPending } = authClient.useSession();
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
@@ -22060,7 +22131,7 @@ export default function SignInForm({
     <div className="mx-auto w-full mt-10 max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Welcome Back</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -22132,9 +22203,9 @@ export default function SignInForm({
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign In"}
@@ -22166,6 +22237,7 @@ export default function SignInForm({
 }
 `],
   ["auth/better-auth/web/react/next/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { toast } from "sonner";
 import z from "zod";
@@ -22193,6 +22265,7 @@ export default function SignUpForm({
 }: {
   onSwitchToSignIn: () => void;
 }) {
+  const hydrated = useHydrated();
 {{#unless (verifiesEmail addons)}}
   const router = useRouter();
 {{/unless}}
@@ -22261,7 +22334,7 @@ export default function SignUpForm({
     <div className="mx-auto w-full mt-10 max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Create Account</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -22355,9 +22428,9 @@ export default function SignUpForm({
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign Up"}
@@ -22529,6 +22602,7 @@ export default function UserMenu() {
 }
 `],
   ["auth/better-auth/web/react/react-router/src/components/sign-in-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -22554,6 +22628,7 @@ export default function SignInForm({
 }: {
   onSwitchToSignUp: () => void;
 }) {
+  const hydrated = useHydrated();
   const navigate = useNavigate();
   const { isPending, refetch } = authClient.useSession();
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
@@ -22630,7 +22705,7 @@ export default function SignInForm({
     <div className="mx-auto w-full mt-10 max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Welcome Back</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -22702,9 +22777,9 @@ export default function SignInForm({
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign In"}
@@ -22736,6 +22811,7 @@ export default function SignInForm({
 }
 `],
   ["auth/better-auth/web/react/react-router/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 {{#unless (verifiesEmail addons)}}
 import { useNavigate } from "react-router";
@@ -22763,6 +22839,7 @@ export default function SignUpForm({
 }: {
   onSwitchToSignIn: () => void;
 }) {
+  const hydrated = useHydrated();
 {{#unless (verifiesEmail addons)}}
   const navigate = useNavigate();
 {{/unless}}
@@ -22836,7 +22913,7 @@ export default function SignUpForm({
     <div className="mx-auto w-full mt-10 max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Create Account</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -22930,9 +23007,9 @@ export default function SignUpForm({
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign Up"}
@@ -23210,6 +23287,7 @@ export default function Login() {
 }
 `],
   ["auth/better-auth/web/react/tanstack-router/src/components/sign-in-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -23231,6 +23309,7 @@ import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
 
 export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () => void }) {
+  const hydrated = useHydrated();
   const navigate = useNavigate({
     from: "/",
   });
@@ -23310,7 +23389,7 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
     <div className="mx-auto w-full mt-10 max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Welcome Back</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -23382,9 +23461,9 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign In"}
@@ -23416,6 +23495,7 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
 }
 `],
   ["auth/better-auth/web/react/tanstack-router/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 {{#unless (verifiesEmail addons)}}
 import { useNavigate } from "@tanstack/react-router";
@@ -23439,6 +23519,7 @@ import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
 
 export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () => void }) {
+  const hydrated = useHydrated();
 {{#unless (verifiesEmail addons)}}
   const navigate = useNavigate({
     from: "/",
@@ -23511,7 +23592,7 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
     <div className="mx-auto w-full mt-10 max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Create Account</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -23605,9 +23686,9 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign Up"}
@@ -23897,6 +23978,7 @@ function RouteComponent() {
 }
 `],
   ["auth/better-auth/web/react/tanstack-start/src/components/sign-in-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -23918,6 +24000,7 @@ import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
 
 export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () => void }) {
+  const hydrated = useHydrated();
   const navigate = useNavigate({
     from: "/",
   });
@@ -23997,7 +24080,7 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
     <div className="mx-auto w-full mt-10 max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Welcome Back</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -24069,9 +24152,9 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign In"}
@@ -24103,6 +24186,7 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
 }
 `],
   ["auth/better-auth/web/react/tanstack-start/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 {{#unless (verifiesEmail addons)}}
 import { useNavigate } from "@tanstack/react-router";
@@ -24126,6 +24210,7 @@ import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
 
 export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () => void }) {
+  const hydrated = useHydrated();
 {{#unless (verifiesEmail addons)}}
   const navigate = useNavigate({
     from: "/",
@@ -24198,7 +24283,7 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
     <div className="mx-auto w-full mt-10 max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Create Account</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -24292,9 +24377,9 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign Up"}
@@ -32910,9 +32995,7 @@ return (
                   textStyle=\\{{ color: theme.text, fontSize: 12 }}
                   style=\\{{ opacity: 0.7 }}
                 >
-                  {healthCheck === undefined ? "Checking..." : null}
-                  {healthCheck === "OK" ? "Connected to API" : null}
-                  {healthCheck === undefined || healthCheck === "OK" ? null : "API Disconnected"}
+                  {(healthCheck === undefined && "Checking...") || (healthCheck === "OK" && "Connected to API") || "API Disconnected"}
                 </ExpoUIText>
               </Column>
             </Host>
@@ -32921,7 +33004,7 @@ return (
         {{else}}
         {{#unless (eq api "none")}}
         <View style={styles.statusRow}>
-          <View style={[styles.statusIndicator, { backgroundColor: (healthCheck.data && "#10b981") || (healthCheck.isLoading && "#f59e0b") || "#ef4444" }]} />
+          <View style={[styles.statusIndicator, { backgroundColor: (healthCheck.data && "#10b981") || (healthCheck.status === "pending" && "#f59e0b") || "#ef4444" }]} />
           <View style={styles.statusContent}>
             <Host matchContents=\\{{ vertical: true }}>
               <Column spacing={4}>
@@ -32934,9 +33017,7 @@ return (
                   textStyle=\\{{ color: theme.text, fontSize: 12 }}
                   style=\\{{ opacity: 0.7 }}
                 >
-                  {healthCheck.isLoading ? "Checking connection..." : null}
-                  {healthCheck.data ? "All systems operational" : null}
-                  {healthCheck.isLoading || healthCheck.data ? null : "Service unavailable"}
+                  {(healthCheck.status === "pending" && "Checking connection...") || (healthCheck.data && "All systems operational") || "Service unavailable"}
                 </ExpoUIText>
               </Column>
             </Host>
@@ -33045,9 +33126,7 @@ return (
                 textStyle=\\{{ color: theme.text, fontSize: 12 }}
                 style=\\{{ opacity: 0.7 }}
               >
-                {healthCheck === undefined ? "Checking..." : null}
-                {healthCheck === "OK" ? "Connected to API" : null}
-                {healthCheck === undefined || healthCheck === "OK" ? null : "API Disconnected"}
+                {(healthCheck === undefined && "Checking...") || (healthCheck === "OK" && "Connected to API") || "API Disconnected"}
               </ExpoUIText>
             </Host>
           </View>
@@ -34213,9 +34292,7 @@ export default function Home() {
               <View style={styles.statusContent}>
                 <Text style={styles.statusLabel}>Convex</Text>
                 <Text style={styles.statusDescription}>
-                  {healthCheck === undefined ? "Checking connection..." : null}
-                  {healthCheck === "OK" ? "Connected to API" : null}
-                  {healthCheck === undefined || healthCheck === "OK" ? null : "API Disconnected"}
+                  {(healthCheck === undefined && "Checking connection...") || (healthCheck === "OK" && "Connected to API") || "API Disconnected"}
                 </Text>
               </View>
             </View>
@@ -34237,9 +34314,7 @@ export default function Home() {
                   {{#if (eq api "trpc")}}TRPC{{/if}}
                 </Text>
                 <Text style={styles.statusDescription}>
-                  {healthCheck.isLoading ? "Checking connection..." : null}
-                  {healthCheck.data ? "Connected to API" : null}
-                  {healthCheck.isLoading || healthCheck.data ? null : "API Disconnected"}
+                  {(healthCheck.status === "pending" && "Checking connection...") || (healthCheck.data && "Connected to API") || "API Disconnected"}
                 </Text>
               </View>
             </View>
@@ -34348,9 +34423,7 @@ export default function Home() {
               ]}
             />
             <Text style={styles.apiStatusText}>
-              {healthCheck === undefined ? "Checking..." : null}
-              {healthCheck === "OK" ? "Connected to API" : null}
-              {healthCheck === undefined || healthCheck === "OK" ? null : "API Disconnected"}
+              {(healthCheck === undefined && "Checking...") || (healthCheck === "OK" && "Connected to API") || "API Disconnected"}
             </Text>
           </View>
         </View>
@@ -35537,7 +35610,7 @@ const isLoading = healthCheck === undefined;
 {{else}}
 {{#unless (eq api "none")}}
 const isConnected = healthCheck.data === "OK";
-const { isLoading } = healthCheck;
+const isLoading = healthCheck.status === "pending";
 {{/unless}}
 {{/if}}
 {{/unless}}
@@ -35578,9 +35651,7 @@ return (
             {{/if}}
           </Text>
           <Text className="text-muted text-xs mt-0.5">
-            {isLoading ? "Checking connection..." : null}
-            {isConnected ? "Connected to API" : null}
-            {isLoading || isConnected ? null : "API Disconnected"}
+            {(isLoading && "Checking connection...") || (isConnected && "Connected to API") || "API Disconnected"}
           </Text>
         </View>
         {isLoading && <Spinner size="sm" />}
@@ -35693,9 +35764,7 @@ return (
     <View className="flex-row items-center gap-2">
       <View className={\`w-2 h-2 rounded-full \${healthCheck==="OK" ? "bg-success" : "bg-danger" }\`} />
       <Text className="text-muted text-xs">
-        {healthCheck === undefined ? "Checking..." : null}
-        {healthCheck === "OK" ? "Connected to API" : null}
-        {healthCheck === undefined || healthCheck === "OK" ? null : "API Disconnected"}
+        {(healthCheck === undefined && "Checking...") || (healthCheck === "OK" && "Connected to API") || "API Disconnected"}
       </Text>
     </View>
   </Surface>
@@ -57516,4 +57585,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 973;
+export const TEMPLATE_COUNT = 975;

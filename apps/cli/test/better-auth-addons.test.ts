@@ -179,6 +179,42 @@ describe("Better Auth plugin addons", () => {
     expect(files.has("apps/web/src/routes/reset-password.tsx")).toBe(true);
   });
 
+  it("derives form field ids so two forms on one page never collide", async () => {
+    const files = await generate({ addons: [...ALL_AUTH_ADDONS] });
+    const components = [...files].filter(([path]) =>
+      path.startsWith("apps/web/src/components/auth/"),
+    );
+    expect(components.length).toBeGreaterThan(0);
+    for (const [path, source] of components) {
+      expect({ path, fixedIds: source.match(/\b(?:id|htmlFor)="[^"]+"/g) }).toEqual({
+        path,
+        fixedIds: null,
+      });
+    }
+  });
+
+  it("posts forms and waits for hydration before enabling submit", async () => {
+    for (const frontend of ["tanstack-router", "react-router", "tanstack-start", "next"] as const) {
+      const files = await generate({ frontend: [frontend], addons: [...ALL_AUTH_ADDONS] });
+      expect(files.has("apps/web/src/lib/use-hydrated.ts")).toBe(true);
+
+      const forms = [...files].filter(
+        ([path, source]) => path.startsWith("apps/web/src/") && /<form(?=[\s>])/.test(source),
+      );
+      expect(forms.length).toBeGreaterThan(0);
+      for (const [path, source] of forms) {
+        // A submit before hydration falls back to a native submit; GET would put passwords in the URL.
+        expect({ path, unposted: /<form(?![^>]*method="post")(?=[\s>])/.test(source) }).toEqual({
+          path,
+          unposted: false,
+        });
+        if (source.includes('type="submit"')) {
+          expect({ path, gated: source.includes("!hydrated ||") }).toEqual({ path, gated: true });
+        }
+      }
+    }
+  });
+
   it("compiles the React Email templates the auth package sends", async () => {
     for (const api of ["orpc", "trpc"] as const) {
       const files = await generate({ api, addons: ["auth-emails"], emailRenderer: "react-email" });
