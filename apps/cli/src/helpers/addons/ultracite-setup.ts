@@ -6,6 +6,7 @@ import fs from "fs-extra";
 import { applyEdits, modify, parse } from "jsonc-parser";
 import pc from "picocolors";
 
+import { type AvailableDependencies, dependencyVersionMap } from "../../constants";
 import { navigableMultiselect, navigableSelect } from "../../prompts/navigable";
 import { navigableGroup } from "../../prompts/navigable-group";
 import type { ProjectConfig } from "../../types";
@@ -324,6 +325,13 @@ export async function setupUltracite(
     return initResult;
   }
 
+  // Ultracite installs its git hook integration (`lefthook`, `husky`) as "latest"; the project
+  // pins every dependency the CLI knows a version for.
+  await Result.tryPromise({
+    try: () => pinLatestDependencies(projectDir),
+    catch: (e) => e,
+  });
+
   if (linter === "biome") {
     await Result.tryPromise({
       try: () => adaptBiomeConfigToScaffold(projectDir),
@@ -341,6 +349,26 @@ export async function setupUltracite(
 
   s.stop("Ultracite setup successfully!");
   return Result.ok(undefined);
+}
+
+/** Replaces `"latest"` in the root manifest with the version the CLI pins for that package. */
+export async function pinLatestDependencies(projectDir: string): Promise<void> {
+  const packageJsonPath = path.join(projectDir, "package.json");
+  if (!(await fs.pathExists(packageJsonPath))) return;
+  const pkg: Record<string, Record<string, string> | undefined> =
+    await fs.readJson(packageJsonPath);
+  let changed = false;
+  for (const section of ["dependencies", "devDependencies"] as const) {
+    const dependencies = pkg[section];
+    if (!dependencies) continue;
+    for (const [name, version] of Object.entries(dependencies)) {
+      const pinned = dependencyVersionMap[name as AvailableDependencies];
+      if (version !== "latest" || pinned === undefined) continue;
+      dependencies[name] = pinned;
+      changed = true;
+    }
+  }
+  if (changed) await fs.writeJson(packageJsonPath, pkg, { spaces: 2 });
 }
 
 /**

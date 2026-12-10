@@ -19,6 +19,8 @@ import { getDbScriptSupport } from "../utils/db-scripts";
 import { getAllowedDependencyScripts } from "../utils/dependency-scripts";
 import { hasI18n, I18N_SCRIPT_NAMES } from "../utils/i18n";
 
+const VERCEL_CLI = "vercel@68";
+
 type PackageJson = {
   name?: string;
   scripts?: Record<string, string>;
@@ -259,12 +261,13 @@ function updateRootPackageJson(vfs: VirtualFileSystem, config: ProjectConfig): v
     const vercelDeploy = isMixedCloud ? `deploy:${vercelTarget}` : "deploy";
     // Run the CLI without installing it: its pinned jose@5 displaces better-auth's jose@6 peer
     // at the npm root, which nests drizzle-orm away from the hoisted drizzle-kit
+    // Pinned to a major, so a breaking CLI release does not change what the scripts do.
     const vercel =
       config.packageManager === "bun"
-        ? "bunx vercel"
+        ? `bunx ${VERCEL_CLI}`
         : config.packageManager === "pnpm"
-          ? "pnpm dlx vercel"
-          : "npx --yes vercel";
+          ? `pnpm dlx ${VERCEL_CLI}`
+          : `npx --yes ${VERCEL_CLI}`;
     scripts["deploy:setup"] = `${vercel} link`;
     scripts["dev:vercel"] = `${vercel} dev -L`;
     scripts["env:preview"] = "tsx scripts/sync-vercel-env.ts preview";
