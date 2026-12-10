@@ -33194,13 +33194,14 @@ const styles = StyleSheet.create({
   },
 });
 `],
-  ["frontend/native/bare/babel.config.js.hbs", `module.exports = {
+  ["frontend/native/bare/babel.config.cjs.hbs", `// CommonJS: the app package is an ES module, and Metro and Babel load these configs with require().
+module.exports = {
   presets: ["babel-preset-expo"],
   plugins: [
 {{#if (includes addons "varlock")}}
     require("@varlock/expo-integration/babel-plugin"),
 {{/if}}
-    require("./babel-plugins/hermes-async-arrow-rest-params"),
+    require("./babel-plugins/hermes-async-arrow-rest-params.cjs"),
   ],
 };
 `],
@@ -33334,7 +33335,8 @@ export function useColorScheme() {
 }
 
 `],
-  ["frontend/native/bare/metro.config.js.hbs", `{{#if (includes addons "varlock")}}
+  ["frontend/native/bare/metro.config.cjs.hbs", `// CommonJS: the app package is an ES module, and Metro and Babel load these configs with require().
+{{#if (includes addons "varlock")}}
 const { withVarlockMetroConfig } = require("@varlock/expo-integration/metro-config");
 {{/if}}
 // Learn more https://docs.expo.io/guides/customizing-metro
@@ -33357,6 +33359,7 @@ module.exports = {{#if (includes addons "varlock")}}withVarlockMetroConfig(confi
   ["frontend/native/bare/package.json.hbs", `{
   "name": "native",
   "version": "1.0.0",
+  "type": "module",
   "main": "expo-router/entry",
   "scripts": {
     "dev": "expo start --clear",
@@ -33425,7 +33428,7 @@ module.exports = {{#if (includes addons "varlock")}}withVarlockMetroConfig(confi
   ["frontend/native/base/assets/images/react-logo@2x.png", `[Binary file]`],
   ["frontend/native/base/assets/images/react-logo@3x.png", `[Binary file]`],
   ["frontend/native/base/assets/images/splash-icon.png", `[Binary file]`],
-  ["frontend/native/base/babel-plugins/hermes-async-arrow-rest-params.js", `// Hermes 260318099.0.4 (react-native 0.88) cannot compile async arrow functions
+  ["frontend/native/base/babel-plugins/hermes-async-arrow-rest-params.cjs", `// Hermes 260318099.0.4 (react-native 0.88) cannot compile async arrow functions
 // with a rest parameter, such as \`async (...[input, options = {}]) => {}\` in
 // @orpc/client. babel-preset-expo 58.0.18 dropped the transform that rewrote them.
 // Remove this plugin once Hermes compiles the syntax again:
@@ -34590,7 +34593,8 @@ const styles = StyleSheet.create((theme) => ({
   },
 }));
 `],
-  ["frontend/native/unistyles/babel.config.js.hbs", `module.exports = (api) => {
+  ["frontend/native/unistyles/babel.config.cjs.hbs", `// CommonJS: the app package is an ES module, and Metro and Babel load these configs with require().
+module.exports = (api) => {
 	api.cache(true);
 
 	return {
@@ -34599,7 +34603,7 @@ const styles = StyleSheet.create((theme) => ({
 {{#if (includes addons "varlock")}}
       require("@varlock/expo-integration/babel-plugin"),
 {{/if}}
-			require("./babel-plugins/hermes-async-arrow-rest-params"),
+			require("./babel-plugins/hermes-async-arrow-rest-params.cjs"),
 			[
 				"react-native-unistyles/plugin",
 				{
@@ -34694,7 +34698,8 @@ export const TabBarIcon = (props: {
   ["frontend/native/unistyles/index.js.hbs", `import './unistyles';
 import 'expo-router/entry';
 `],
-  ["frontend/native/unistyles/metro.config.js.hbs", `{{#if (includes addons "varlock")}}
+  ["frontend/native/unistyles/metro.config.cjs.hbs", `// CommonJS: the app package is an ES module, and Metro and Babel load these configs with require().
+{{#if (includes addons "varlock")}}
 const { withVarlockMetroConfig } = require("@varlock/expo-integration/metro-config");
 {{/if}}
 const { getDefaultConfig } = require("expo/metro-config");
@@ -34717,6 +34722,7 @@ module.exports = {{#if (includes addons "varlock")}}withVarlockMetroConfig(confi
   "name": "native",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "main": "index.js",
   "scripts": {
     "dev": "expo start --clear",
@@ -35692,13 +35698,14 @@ function Modal() {
 
 export default Modal;
 `],
-  ["frontend/native/uniwind/babel.config.js.hbs", `module.exports = {
+  ["frontend/native/uniwind/babel.config.cjs.hbs", `// CommonJS: the app package is an ES module, and Metro and Babel load these configs with require().
+module.exports = {
   presets: ["babel-preset-expo"],
   plugins: [
 {{#if (includes addons "varlock")}}
     require("@varlock/expo-integration/babel-plugin"),
 {{/if}}
-    require("./babel-plugins/hermes-async-arrow-rest-params"),
+    require("./babel-plugins/hermes-async-arrow-rest-params.cjs"),
   ],
 };
 `],
@@ -35852,7 +35859,8 @@ export function useAppTheme() {
 @import "uniwind";
 @import "heroui-native/styles";
 `],
-  ["frontend/native/uniwind/metro.config.js.hbs", `{{#if (includes addons "varlock")}}
+  ["frontend/native/uniwind/metro.config.cjs.hbs", `// CommonJS: the app package is an ES module, and Metro and Babel load these configs with require().
+{{#if (includes addons "varlock")}}
 const { withVarlockMetroConfig } = require("@varlock/expo-integration/metro-config");
 {{/if}}
 const { getDefaultConfig } = require("expo/metro-config");
@@ -35883,6 +35891,7 @@ module.exports = {{#if (includes addons "varlock")}}withVarlockMetroConfig(uniwi
   "name": "native",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
@@ -36536,6 +36545,7 @@ initOpenNextCloudflareForDev();
   "name": "web",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev{{#unless portless}} --port 3001{{/unless}}",
     "build": "{{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}tsc -b ../../packages/api && {{/if}}next build",

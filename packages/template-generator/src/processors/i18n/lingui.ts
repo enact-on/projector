@@ -397,8 +397,14 @@ function patchAstroConfig(vfs: VirtualFileSystem): void {
   });
 }
 
+/** The native configs are `.cjs` (the app is an ES module); projects from older versions have `.js`. */
+function nativeConfigPath(vfs: VirtualFileSystem, name: "metro" | "babel"): string {
+  const cjs = `apps/native/${name}.config.cjs`;
+  return vfs.exists(cjs) ? cjs : `apps/native/${name}.config.js`;
+}
+
 function patchNativeConfig(vfs: VirtualFileSystem): void {
-  patch(vfs, "apps/native/metro.config.js", (content) => {
+  patch(vfs, nativeConfigPath(vfs, "metro"), (content) => {
     // Mutate `config` right after it is created: some variants pass it through
     // withUniwindConfig/withReanimatedMetroConfig wrappers, which snapshot it.
     const addition = [
@@ -411,7 +417,7 @@ function patchNativeConfig(vfs: VirtualFileSystem): void {
     return insertAfterOnce(content, "const config = getDefaultConfig(__dirname);", `\n${addition}`);
   });
 
-  patch(vfs, "apps/native/babel.config.js", (content) => {
+  patch(vfs, nativeConfigPath(vfs, "babel"), (content) => {
     let next = content;
     if (!next.includes("LINGUI_CONFIG")) {
       const withEnv = insertBeforeOnce(next, "module.exports", `${LINGUI_CONFIG_ENV}\n`);

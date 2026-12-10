@@ -307,7 +307,7 @@ describe("getLinguiDeps on native", () => {
   test("wires the metro transformer, the babel macro plugin and the tab demo", () => {
     const vfs = vfsWith({
       "apps/native/package.json": packageJson("native"),
-      "apps/native/metro.config.js": [
+      "apps/native/metro.config.cjs": [
         'const { withVarlockMetroConfig } = require("@varlock/expo-integration/metro-config");',
         'const { getDefaultConfig } = require("expo/metro-config");',
         'const { withUniwindConfig } = require("uniwind/metro");',
@@ -321,7 +321,7 @@ describe("getLinguiDeps on native", () => {
         "module.exports = withVarlockMetroConfig(uniwindConfig);",
         "",
       ].join("\n"),
-      "apps/native/babel.config.js": [
+      "apps/native/babel.config.cjs": [
         "module.exports = {",
         '  presets: ["babel-preset-expo"],',
         '  plugins: [require("@varlock/expo-integration/babel-plugin")],',
@@ -332,7 +332,7 @@ describe("getLinguiDeps on native", () => {
     });
     getLinguiDeps(vfs, baseConfig({ frontend: ["native-uniwind"] }));
 
-    const metro = vfs.readFile("apps/native/metro.config.js") ?? "";
+    const metro = vfs.readFile("apps/native/metro.config.cjs") ?? "";
     expect(metro).toContain("@lingui/metro-transformer/expo");
     expect(metro).toContain('"po", "pot"');
     // Uniwind/reanimated wrappers snapshot `config`, so the patch must land
@@ -344,7 +344,7 @@ describe("getLinguiDeps on native", () => {
       metro.indexOf("const config = getDefaultConfig(__dirname);"),
     );
 
-    const babel = vfs.readFile("apps/native/babel.config.js") ?? "";
+    const babel = vfs.readFile("apps/native/babel.config.cjs") ?? "";
     expect(babel).toContain('"@lingui/babel-plugin-lingui-macro"');
 
     // Babel/Metro discover the Lingui config by searching up from the app cwd,
