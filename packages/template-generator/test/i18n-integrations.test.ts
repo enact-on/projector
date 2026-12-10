@@ -277,6 +277,53 @@ describe("better-auth-i18n", () => {
     expect(vfs.readFile("packages/db/src/schema/auth.ts")).toContain('locale: text("locale"),');
   });
 
+  test("adds the locale field to the template's own user options instead of a second user key", () => {
+    const withUserOptions = AUTH_SERVER_STUB.replace(
+      "    plugins: [",
+      ["    user: {", "      deleteUser: { enabled: true },", "    },", "    plugins: ["].join(
+        "\n",
+      ),
+    );
+    const vfs = withFiles({ ...files, "packages/auth/src/index.ts": withUserOptions });
+    run(vfs, baseConfig({ auth: "better-auth" }));
+
+    const server = vfs.readFile("packages/auth/src/index.ts") ?? "";
+    expect(server.match(/^ {4}user: \{$/gm)).toHaveLength(1);
+    expect(server).toContain(
+      [
+        "    user: {",
+        "      additionalFields: {",
+        "        // Run `auth:generate` (Better Auth CLI) and migrate after adding this field.",
+        '        locale: { type: "string", required: false },',
+        "      },",
+        "      deleteUser: { enabled: true },",
+        "    },",
+      ].join("\n"),
+    );
+  });
+
+  test("merges the locale field into existing user additionalFields", () => {
+    const withFields = AUTH_SERVER_STUB.replace(
+      "  return betterAuth({",
+      [
+        "  const auth = betterAuth({",
+        "    user: {",
+        "      additionalFields: {",
+        '        userType: { type: "string", required: false },',
+        "      },",
+        "    },",
+      ].join("\n"),
+    );
+    const vfs = withFiles({ ...files, "packages/auth/src/index.ts": withFields });
+    run(vfs, baseConfig({ auth: "better-auth" }));
+
+    const server = vfs.readFile("packages/auth/src/index.ts") ?? "";
+    expect(server.match(/^ {4}user: \{$/gm)).toHaveLength(1);
+    expect(server.match(/additionalFields: \{/g)).toHaveLength(1);
+    expect(server).toContain('locale: { type: "string", required: false },');
+    expect(server).toContain('userType: { type: "string", required: false },');
+  });
+
   test("adds nothing when auth is none", () => {
     const vfs = withFiles(files);
     run(vfs, baseConfig({ auth: "none" }));
