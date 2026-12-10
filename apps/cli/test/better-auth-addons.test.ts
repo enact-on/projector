@@ -48,6 +48,42 @@ async function generateError(overrides: Partial<CreateOptions>) {
 }
 
 describe("Better Auth plugin addons", () => {
+  it("offers only the social providers the server has keys for", async () => {
+    const files = await generate({
+      frontend: ["tanstack-router", "native-uniwind"],
+      addons: ["auth-social"],
+    });
+
+    const auth = files.get("packages/auth/src/index.ts") ?? "";
+    expect(auth).toContain('"/social-providers"');
+    expect(auth).toContain("ctx.context.socialProviders.map((provider) => provider.id)");
+
+    for (const [lib, signIn, settings] of [
+      [
+        "apps/web/src/lib/social-providers.ts",
+        "apps/web/src/components/auth/social-sign-in.tsx",
+        "apps/web/src/components/auth/account-settings.tsx",
+      ],
+      [
+        "apps/native/lib/social-providers.ts",
+        "apps/native/components/auth/social-sign-in.tsx",
+        "apps/native/app/settings.tsx",
+      ],
+    ] as const) {
+      expect(files.get(lib)).toContain('$fetch<SocialProvidersResponse>("/social-providers"');
+      for (const component of [signIn, settings]) {
+        const source = files.get(component) ?? "";
+        expect(source, component).toContain("useSocialProviders()");
+        // The provider list lives in the shared module, not in each screen.
+        expect(source, component).not.toContain('{ id: "google", label: "Google" }');
+      }
+      // Linked providers stay listed so they can still be disconnected.
+      expect(files.get(settings)).toContain(
+        "accounts.some((account) => account.providerId === provider.id)",
+      );
+    }
+  });
+
   it("starts without Stripe keys and keeps billing off until both are set", async () => {
     const files = await generate({
       payments: "stripe",

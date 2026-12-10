@@ -10,6 +10,9 @@ import { TwoFactorSettings } from "@/components/auth/two-factor-settings";
 {{/if}}
 import { Action, {{#if (includes addons "auth-social")}}Item, {{/if}}Field, Muted, Notice, Screen, Section } from "@/components/auth/ui";
 import { authClient } from "@/lib/auth-client";
+{{#if (includes addons "auth-social")}}
+import { SOCIAL_PROVIDERS, useSocialProviders } from "@/lib/social-providers";
+{{/if}}
 
 interface Status { error: string | null; info: string | null }
 interface Result { error: { message?: string; code?: string } | null }
@@ -276,12 +279,10 @@ function PasswordSection({ hasPassword{{#if (verifiesEmail addons)}}, email{{/if
 }
 {{#if (includes addons "auth-social")}}
 
-const SOCIAL_PROVIDERS = [
-  { id: "google", label: "Google" },
-  { id: "github", label: "GitHub" },
-] as const;
-
-/** Connects and disconnects Google and GitHub. The last sign-in method cannot be removed. */
+/**
+ * Connects and disconnects Google and GitHub. Lists the providers the server has keys for, plus
+ * any already linked so they can still be disconnected. The last sign-in method cannot be removed.
+ */
 function LinkedAccountsSection({
   accounts,
   onChanged,
@@ -290,11 +291,18 @@ function LinkedAccountsSection({
   onChanged: () => void;
 }) {
   const { pending, status, run } = useAction();
+  const configured = useSocialProviders();
+  const providers = SOCIAL_PROVIDERS.filter(
+    (provider) =>
+      configured.includes(provider.id) ||
+      accounts.some((account) => account.providerId === provider.id),
+  );
+  if (providers.length === 0) return null;
 
   return (
     <Section title="Connected accounts">
       <StatusNotice status={status} />
-      {SOCIAL_PROVIDERS.map((provider) => {
+      {providers.map((provider) => {
         const linked = accounts.find((account) => account.providerId === provider.id);
         return (
           <Item

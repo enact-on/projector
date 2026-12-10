@@ -7480,19 +7480,15 @@ import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
 import { authClient } from "@/lib/auth-client";
+import { SOCIAL_PROVIDERS, type SocialProvider, useSocialProviders } from "@/lib/social-providers";
 
-const PROVIDERS = [
-  { id: "google", label: "Google" },
-  { id: "github", label: "GitHub" },
-] as const;
-
-type Provider = (typeof PROVIDERS)[number]["id"];
-
-/** Google and GitHub sign-in. A provider stays unavailable until its client ID and secret are set. */
+/** Google and GitHub sign-in, for the providers whose client ID and secret are set. */
 export function SocialSignIn() {
-  const [pending, setPending] = useState<Provider | null>(null);
+  const [pending, setPending] = useState<SocialProvider | null>(null);
+  const configured = useSocialProviders();
+  const providers = SOCIAL_PROVIDERS.filter((provider) => configured.includes(provider.id));
 
-  const signIn = async (provider: Provider) => {
+  const signIn = async (provider: SocialProvider) => {
     setPending(provider);
     const { error } = await authClient.signIn.social({
       provider,
@@ -7505,11 +7501,13 @@ export function SocialSignIn() {
     }
   };
 
+  if (providers.length === 0) return null;
+
   return (
     <div className="mt-6 space-y-2">
       <p className="text-muted-foreground text-center text-xs uppercase">Or continue with</p>
       <div className="grid grid-cols-2 gap-2">
-        {PROVIDERS.map((provider) => (
+        {providers.map((provider) => (
           <Button
             key={provider.id}
             type="button"
@@ -7523,6 +7521,52 @@ export function SocialSignIn() {
       </div>
     </div>
   );
+}
+`],
+  ["auth/better-auth/addons/react/auth-social/base/src/lib/social-providers.ts.hbs", `import { useEffect, useState } from "react";
+
+import { authClient } from "@/lib/auth-client";
+
+export const SOCIAL_PROVIDERS = [
+  { id: "google", label: "Google" },
+  { id: "github", label: "GitHub" },
+] as const;
+
+export type SocialProvider = (typeof SOCIAL_PROVIDERS)[number]["id"];
+
+interface SocialProvidersResponse {
+  providers: string[];
+}
+
+/**
+ * The social providers the server has a client ID and secret for, read from the auth API so
+ * screens never offer one that fails on click. Empty while loading or when none is set.
+ */
+export function useSocialProviders(): readonly SocialProvider[] {
+  const [providers, setProviders] = useState<readonly SocialProvider[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    authClient
+      .$fetch<SocialProvidersResponse>("/social-providers", { method: "GET" })
+      .then(({ data }) => {
+        if (!active) return;
+        const configured = new Set(data?.providers ?? []);
+        setProviders(
+          SOCIAL_PROVIDERS.filter((provider) => configured.has(provider.id)).map(
+            (provider) => provider.id,
+          ),
+        );
+      })
+      .catch(() => {
+        // Without the list, no provider is offered; email sign-in still works.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return providers;
 }
 `],
   ["auth/better-auth/addons/react/auth-two-factor/base/src/components/auth/two-factor-settings.tsx.hbs", `"use client";
@@ -8270,6 +8314,9 @@ import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
 import { authClient } from "@/lib/auth-client";
+{{#if (includes addons "auth-social")}}
+import { SOCIAL_PROVIDERS, useSocialProviders } from "@/lib/social-providers";
+{{/if}}
 {{#if (includes addons "auth-passkey")}}
 import { PasskeySettings } from "./passkey-settings";
 {{/if}}
@@ -8572,12 +8619,10 @@ function PasswordSection({ hasPassword{{#if (verifiesEmail addons)}}, email{{/if
 }
 {{#if (includes addons "auth-social")}}
 
-const SOCIAL_PROVIDERS = [
-  { id: "google", label: "Google" },
-  { id: "github", label: "GitHub" },
-] as const;
-
-/** Connects and disconnects Google and GitHub. The last sign-in method cannot be removed. */
+/**
+ * Connects and disconnects Google and GitHub. Lists the providers the server has keys for, plus
+ * any already linked so they can still be disconnected. The last sign-in method cannot be removed.
+ */
 function LinkedAccountsSection({
   accounts,
   onChanged,
@@ -8586,12 +8631,19 @@ function LinkedAccountsSection({
   onChanged: () => void;
 }) {
   const [pending, setPending] = useState(false);
+  const configured = useSocialProviders();
+  const providers = SOCIAL_PROVIDERS.filter(
+    (provider) =>
+      configured.includes(provider.id) ||
+      accounts.some((account) => account.providerId === provider.id),
+  );
+  if (providers.length === 0) return null;
 
   return (
     <section className="space-y-2 border p-4">
       <h2 className="font-semibold">Connected accounts</h2>
       <ul className="divide-y border">
-        {SOCIAL_PROVIDERS.map((provider) => {
+        {providers.map((provider) => {
           const linked = accounts.find((account) => account.providerId === provider.id);
           return (
             <li key={provider.id} className="flex items-center justify-between p-2 text-sm">
@@ -13276,23 +13328,19 @@ export default function OrganizationScreen() {
 import { afterSignIn, messageOf } from "@/components/auth/helpers";
 import { Action, Muted, Notice, Row } from "@/components/auth/ui";
 import { authClient } from "@/lib/auth-client";
-
-const PROVIDERS = [
-  { id: "google", label: "Google" },
-  { id: "github", label: "GitHub" },
-] as const;
-
-type Provider = (typeof PROVIDERS)[number]["id"];
+import { SOCIAL_PROVIDERS, type SocialProvider, useSocialProviders } from "@/lib/social-providers";
 
 /**
- * Google and GitHub sign-in in the system browser. The Expo auth client brings the session back
- * through the app's deep link. A provider stays unavailable until its client ID and secret are set.
+ * Google and GitHub sign-in in the system browser, for the providers whose client ID and secret
+ * are set. The Expo auth client brings the session back through the app's deep link.
  */
 export function SocialSignIn() {
-  const [pending, setPending] = useState<Provider | null>(null);
+  const [pending, setPending] = useState<SocialProvider | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const configured = useSocialProviders();
+  const providers = SOCIAL_PROVIDERS.filter((provider) => configured.includes(provider.id));
 
-  const signIn = async (provider: Provider) => {
+  const signIn = async (provider: SocialProvider) => {
     setPending(provider);
     setErrorMessage(null);
     const { error } = await authClient.signIn.social({ provider, callbackURL: "/" });
@@ -13304,12 +13352,14 @@ export function SocialSignIn() {
     afterSignIn();
   };
 
+  if (providers.length === 0) return null;
+
   return (
     <>
       <Muted>Or continue with</Muted>
       <Notice message={errorMessage} />
       <Row>
-        {PROVIDERS.map((provider) => (
+        {providers.map((provider) => (
           <Action
             key={provider.id}
             label={provider.label}
@@ -13322,6 +13372,52 @@ export function SocialSignIn() {
       </Row>
     </>
   );
+}
+`],
+  ["auth/better-auth/native-addons/auth-social/lib/social-providers.ts.hbs", `import { useEffect, useState } from "react";
+
+import { authClient } from "@/lib/auth-client";
+
+export const SOCIAL_PROVIDERS = [
+  { id: "google", label: "Google" },
+  { id: "github", label: "GitHub" },
+] as const;
+
+export type SocialProvider = (typeof SOCIAL_PROVIDERS)[number]["id"];
+
+interface SocialProvidersResponse {
+  providers: string[];
+}
+
+/**
+ * The social providers the server has a client ID and secret for, read from the auth API so
+ * screens never offer one that fails on click. Empty while loading or when none is set.
+ */
+export function useSocialProviders(): readonly SocialProvider[] {
+  const [providers, setProviders] = useState<readonly SocialProvider[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    authClient
+      .$fetch<SocialProvidersResponse>("/social-providers", { method: "GET" })
+      .then(({ data }) => {
+        if (!active) return;
+        const configured = new Set(data?.providers ?? []);
+        setProviders(
+          SOCIAL_PROVIDERS.filter((provider) => configured.has(provider.id)).map(
+            (provider) => provider.id,
+          ),
+        );
+      })
+      .catch(() => {
+        // Without the list, no provider is offered; email sign-in still works.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return providers;
 }
 `],
   ["auth/better-auth/native-addons/auth-two-factor/app/two-factor.tsx.hbs", `import { router } from "expo-router";
@@ -13561,6 +13657,9 @@ import { TwoFactorSettings } from "@/components/auth/two-factor-settings";
 {{/if}}
 import { Action, {{#if (includes addons "auth-social")}}Item, {{/if}}Field, Muted, Notice, Screen, Section } from "@/components/auth/ui";
 import { authClient } from "@/lib/auth-client";
+{{#if (includes addons "auth-social")}}
+import { SOCIAL_PROVIDERS, useSocialProviders } from "@/lib/social-providers";
+{{/if}}
 
 interface Status { error: string | null; info: string | null }
 interface Result { error: { message?: string; code?: string } | null }
@@ -13827,12 +13926,10 @@ function PasswordSection({ hasPassword{{#if (verifiesEmail addons)}}, email{{/if
 }
 {{#if (includes addons "auth-social")}}
 
-const SOCIAL_PROVIDERS = [
-  { id: "google", label: "Google" },
-  { id: "github", label: "GitHub" },
-] as const;
-
-/** Connects and disconnects Google and GitHub. The last sign-in method cannot be removed. */
+/**
+ * Connects and disconnects Google and GitHub. Lists the providers the server has keys for, plus
+ * any already linked so they can still be disconnected. The last sign-in method cannot be removed.
+ */
 function LinkedAccountsSection({
   accounts,
   onChanged,
@@ -13841,11 +13938,18 @@ function LinkedAccountsSection({
   onChanged: () => void;
 }) {
   const { pending, status, run } = useAction();
+  const configured = useSocialProviders();
+  const providers = SOCIAL_PROVIDERS.filter(
+    (provider) =>
+      configured.includes(provider.id) ||
+      accounts.some((account) => account.providerId === provider.id),
+  );
+  if (providers.length === 0) return null;
 
   return (
     <Section title="Connected accounts">
       <StatusNotice status={status} />
-      {SOCIAL_PROVIDERS.map((provider) => {
+      {providers.map((provider) => {
         const linked = accounts.find((account) => account.providerId === provider.id);
         return (
           <Item
@@ -17888,8 +17992,18 @@ import { isProduction } from "better-auth";
 {{#if (guardsAccountDeletion addons payments)}}
 import type { AuthContext } from "better-auth";
 {{/if}}
+{{#if (or (guardsEmailSignInWithTwoFactor addons) (guardsAccountDeletion addons payments) (eq payments "stripe") (includes addons "auth-social") (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link"))))}}
+import {
 {{#if (or (guardsEmailSignInWithTwoFactor addons) (guardsAccountDeletion addons payments) (eq payments "stripe") (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link"))))}}
-import { APIError{{#if (or (eq payments "stripe") (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link"))))}}, createAuthMiddleware{{/if}} } from "better-auth/api";
+  APIError,
+{{/if}}
+{{#if (includes addons "auth-social")}}
+  createAuthEndpoint,
+{{/if}}
+{{#if (or (eq payments "stripe") (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link"))))}}
+  createAuthMiddleware,
+{{/if}}
+} from "better-auth/api";
 {{/if}}
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { captcha } from "better-auth/plugins";
@@ -18432,6 +18546,20 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
     },
 {{/if}}
     plugins: [
+{{#if (includes addons "auth-social")}}
+      // Lets sign-in and account screens offer only the providers whose keys are set.
+      {
+        id: "social-providers",
+        endpoints: {
+          getSocialProviders: createAuthEndpoint(
+            "/social-providers",
+            { method: "GET" },
+            async (ctx) =>
+              ctx.json({ providers: ctx.context.socialProviders.map((provider) => provider.id) }),
+          ),
+        },
+      },
+{{/if}}
 {{#if (restrictsAppAccess @root)}}
       appAccess({
         origins: parseAppOrigins(
@@ -57655,4 +57783,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 975;
+export const TEMPLATE_COUNT = 977;

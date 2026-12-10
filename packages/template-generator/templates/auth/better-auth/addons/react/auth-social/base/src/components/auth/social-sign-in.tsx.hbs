@@ -5,19 +5,15 @@ import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
 import { authClient } from "@/lib/auth-client";
+import { SOCIAL_PROVIDERS, type SocialProvider, useSocialProviders } from "@/lib/social-providers";
 
-const PROVIDERS = [
-  { id: "google", label: "Google" },
-  { id: "github", label: "GitHub" },
-] as const;
-
-type Provider = (typeof PROVIDERS)[number]["id"];
-
-/** Google and GitHub sign-in. A provider stays unavailable until its client ID and secret are set. */
+/** Google and GitHub sign-in, for the providers whose client ID and secret are set. */
 export function SocialSignIn() {
-  const [pending, setPending] = useState<Provider | null>(null);
+  const [pending, setPending] = useState<SocialProvider | null>(null);
+  const configured = useSocialProviders();
+  const providers = SOCIAL_PROVIDERS.filter((provider) => configured.includes(provider.id));
 
-  const signIn = async (provider: Provider) => {
+  const signIn = async (provider: SocialProvider) => {
     setPending(provider);
     const { error } = await authClient.signIn.social({
       provider,
@@ -30,11 +26,13 @@ export function SocialSignIn() {
     }
   };
 
+  if (providers.length === 0) return null;
+
   return (
     <div className="mt-6 space-y-2">
       <p className="text-muted-foreground text-center text-xs uppercase">Or continue with</p>
       <div className="grid grid-cols-2 gap-2">
-        {PROVIDERS.map((provider) => (
+        {providers.map((provider) => (
           <Button
             key={provider.id}
             type="button"

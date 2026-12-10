@@ -5,8 +5,18 @@ import { isProduction } from "better-auth";
 {{#if (guardsAccountDeletion addons payments)}}
 import type { AuthContext } from "better-auth";
 {{/if}}
+{{#if (or (guardsEmailSignInWithTwoFactor addons) (guardsAccountDeletion addons payments) (eq payments "stripe") (includes addons "auth-social") (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link"))))}}
+import {
 {{#if (or (guardsEmailSignInWithTwoFactor addons) (guardsAccountDeletion addons payments) (eq payments "stripe") (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link"))))}}
-import { APIError{{#if (or (eq payments "stripe") (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link"))))}}, createAuthMiddleware{{/if}} } from "better-auth/api";
+  APIError,
+{{/if}}
+{{#if (includes addons "auth-social")}}
+  createAuthEndpoint,
+{{/if}}
+{{#if (or (eq payments "stripe") (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link"))))}}
+  createAuthMiddleware,
+{{/if}}
+} from "better-auth/api";
 {{/if}}
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { captcha } from "better-auth/plugins";
@@ -549,6 +559,20 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
     },
 {{/if}}
     plugins: [
+{{#if (includes addons "auth-social")}}
+      // Lets sign-in and account screens offer only the providers whose keys are set.
+      {
+        id: "social-providers",
+        endpoints: {
+          getSocialProviders: createAuthEndpoint(
+            "/social-providers",
+            { method: "GET" },
+            async (ctx) =>
+              ctx.json({ providers: ctx.context.socialProviders.map((provider) => provider.id) }),
+          ),
+        },
+      },
+{{/if}}
 {{#if (restrictsAppAccess @root)}}
       appAccess({
         origins: parseAppOrigins(
