@@ -31,7 +31,10 @@ export function hasBootstrap(vfs: VirtualFileSystem, config: ProjectConfig): boo
 }
 
 /** README lines for the bootstrap step, matched to what the script does for this stack. */
-export function bootstrapReadmeSection(config: ProjectConfig): string {
+export function bootstrapReadmeSection(
+  config: ProjectConfig,
+  scripts: Record<string, string>,
+): string {
   const steps = ["creates each app's `.env` from its `.env.example` with local defaults"];
   if (config.auth === "better-auth") steps[0] += " and a new auth secret";
   if (config.database === "postgres") steps.push("sets the database time zone to UTC");
@@ -43,8 +46,18 @@ export function bootstrapReadmeSection(config: ProjectConfig): string {
     ? " Pass a database URL to use a database other than the default local one."
     : "";
   const argument = config.packageManager === "npm" ? " -- [database-url]" : " [database-url]";
+  const start = ["db:start", "db:local"].find((script) => pushesSchema && scripts[script]);
+  const startStep = start
+    ? `Next, start the local database:
+
+\`\`\`bash
+${config.packageManager} run ${start}
+\`\`\`
+
+`
+    : "";
   return `
-Then prepare the local environment. This ${list}; existing \`.env\` files are kept, so it is safe to rerun.${database}
+${startStep}Then prepare the local environment. This ${list}; existing \`.env\` files are kept, so it is safe to rerun.${database}
 
 \`\`\`bash
 ${config.packageManager} run bootstrap${database ? argument : ""}

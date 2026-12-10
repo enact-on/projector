@@ -23,6 +23,11 @@ import { bootstrapReadmeSection, hasBootstrap } from "./bootstrap";
 import { hasBundleAnalyzeScript } from "./bundle-analysis";
 import { sharedRegistrableParent } from "./i18n/routing";
 import { getPortlessNames } from "./portless";
+import {
+  generateGoLiveSection,
+  generateOptionalSettingsSection,
+  generateQualityGatesSection,
+} from "./readme-sections";
 
 function getDesktopStaticBuildNote(frontend: ProjectConfig["frontend"]): string {
   const staticBuildFrontends = new Map([
@@ -165,19 +170,48 @@ function hasWebFrontend(frontend: ProjectConfig["frontend"]): boolean {
 }
 
 export function processReadme(vfs: VirtualFileSystem, config: ProjectConfig): void {
-  let content = generateReadmeContent(
-    config,
-    hasBootstrap(vfs, config) ? bootstrapReadmeSection(config) : "",
-  );
-  if (
-    vfs.readJson<{ scripts?: Record<string, string> }>("package.json")?.scripts?.["auth:generate"]
-  ) {
+  const scripts = vfs.readJson<{ scripts?: Record<string, string> }>("package.json")?.scripts ?? {};
+  const bootstrap = hasBootstrap(vfs, config);
+  let content = generateReadmeContent(config, {
+    bootstrap,
+    bootstrapSection: bootstrap ? bootstrapReadmeSection(config, scripts) : "",
+    optionalSettings: generateOptionalSettingsSection(vfs),
+    reference: [
+      generateQualityGatesSection(config, scripts),
+      generateGoLiveSection(vfs, config, scripts),
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  });
+  if (scripts["auth:generate"]) {
     content += `\n## Better Auth Schema Generation\n\nAfter changing auth plugins or schema options, run \`${config.packageManager} run auth:generate\` from the project root. The script runs the Better Auth CLI from the owning app directory, loading the auth instance from \`src/services.ts\`. Review the schema changes, then use your ORM's migration workflow to apply them.\n`;
   }
-  vfs.writeFile("README.md", content);
+  vfs.writeFile("README.md", normalizeMarkdown(content));
 }
 
-function generateReadmeContent(options: ProjectConfig, bootstrapSection = ""): string {
+/** One blank line between blocks and before each heading, outside code fences. */
+function normalizeMarkdown(markdown: string): string {
+  const out: string[] = [];
+  let fenced = false;
+  for (const line of markdown.split("\n")) {
+    const blank = line.trim() === "";
+    if (!fenced && blank && (out.length === 0 || out.at(-1) === "")) continue;
+    if (!fenced && line.startsWith("#") && out.length > 0 && out.at(-1) !== "") out.push("");
+    if (line.startsWith("```")) fenced = !fenced;
+    out.push(blank && !fenced ? "" : line);
+  }
+  while (out.at(-1) === "") out.pop();
+  return `${out.join("\n")}\n`;
+}
+
+interface ReadmeExtras {
+  bootstrap: boolean;
+  bootstrapSection: string;
+  optionalSettings: string;
+  reference: string;
+}
+
+function generateReadmeContent(options: ProjectConfig, extras: ReadmeExtras): string {
   const {
     projectName,
     packageManager,
@@ -225,7 +259,7 @@ First, install the dependencies:
 \`\`\`bash
 ${packageManager} install
 \`\`\`
-${bootstrapSection}${
+${extras.bootstrapSection}${
     isConvex
       ? `
 ## Convex Setup
@@ -248,7 +282,7 @@ ${
 ${getClerkSetupLines(frontend, backend, api, true).join("\n")}`
     : ""
 }`
-      : generateDatabaseSetup(options, packageManagerRunCmd)
+      : generateDatabaseSetup(options, packageManagerRunCmd, extras.bootstrap)
   }
 ${
   !isConvex && auth === "clerk"
@@ -268,7 +302,6 @@ ${packageManagerRunCmd} dev
 
 ${generateRunningInstructions(frontend, backend, webPort, hasNative, isConvex)}
 ${generatePortlessSection(options)}
-${generateReactUiSection(hasReactWeb, projectName)}
 ${generateReactUiSection(hasReactWeb, projectName)}${generateI18nSection(options, packageManagerRunCmd)}
 ## Environment Configuration
 
@@ -287,6 +320,8 @@ Run standalone Node/Bun tools that use Varlock from the owning app directory so 
 }
 ${generateEnvCheckSection(addons, packageManagerRunCmd)}
 
+${extras.optionalSettings}
+
 ${
   addons.includes("pwa") && hasReactRouter
     ? "\n## PWA Support with React Router\n\nVerify PWA behavior with a production build on HTTPS or localhost. Offline navigation shows a precached fallback page; server-rendered pages require a connection. Authenticated HTML and API responses are not runtime-cached.\n"
@@ -295,7 +330,7 @@ ${
 ${generateTelemetrySection(options)}
 ${generateOneSignalSection(options)}
 ${generateAiAgentSection(options, packageManagerRunCmd)}
-${generateBetterAuthAddonsSection(options)}
+${generateBetterAuthAddonsSection(options, extras.bootstrap)}
 ${generateDeploymentCommands(
   packageManagerRunCmd,
   webDeploy,
@@ -310,6 +345,7 @@ ${generateDeploymentCommands(
 )}
 ${generateGitHooksSection(packageManagerRunCmd, addons)}${generateArchitectureSection(packageManagerRunCmd, addons, hasBundleAnalyzeScript(options))}
 
+${extras.reference}
 ## Project Structure
 
 \`\`\`
@@ -956,7 +992,11 @@ function generateAiAgentSection(config: ProjectConfig, runCmd: string): string {
   return lines.join("\n");
 }
 
-function generateDatabaseSetup(config: ProjectConfig, packageManagerRunCmd: string): string {
+function generateDatabaseSetup(
+  config: ProjectConfig,
+  packageManagerRunCmd: string,
+  bootstrap: boolean,
+): string {
   const { database, orm, dbSetup, backend } = config;
   if (database === "none") return "";
 
@@ -1045,6 +1085,20 @@ Alchemy provisions the D1 database and applies migrations during \`deploy\`.
 
 ${steps.join("\n\n")}
 `;
+  }
+
+  if (bootstrap) {
+    const names = { sqlite: "SQLite", postgres: "PostgreSQL", mysql: "MySQL", mongodb: "MongoDB" };
+    const name = hasOwnKey(names, database) ? names[database] : database;
+    const push = dbSupport.hasDbPush
+      ? ` After changing the schema, apply it again:
+
+\`\`\`bash
+${packageManagerRunCmd} db:push
+\`\`\`
+`
+      : "\n";
+    return `${setup}This project uses ${name}${ormDesc}. \`bootstrap\` connects to the database \`DATABASE_URL\` names in \`${envPath}\`${dbSupport.hasDbPush ? " and applies the schema" : ""}.${push}`;
   }
 
   const sqliteEnvStep = `Update your \`.env\` file in the \`${isBackendSelf ? "apps/web" : "apps/server"}\` directory with the appropriate connection details if needed.`;
@@ -1607,7 +1661,7 @@ Run it in CI. Edit the policies in the config to fit your architecture. Only Typ
 }
 
 /** Setup notes for the Better Auth plugin addons (auth-*, recaptcha). */
-function generateBetterAuthAddonsSection(config: ProjectConfig): string {
+function generateBetterAuthAddonsSection(config: ProjectConfig, bootstrap: boolean): string {
   const { addons, payments } = config;
   if (config.auth !== "better-auth") return "";
   const has = (addon: ProjectConfig["addons"][number]) => addons.includes(addon);
@@ -1619,7 +1673,7 @@ function generateBetterAuthAddonsSection(config: ProjectConfig): string {
 
   const lines = ["## Authentication", ""];
   lines.push(
-    "Better Auth rate-limits auth endpoints in production and stores counters in the `rateLimit` table. Run your database migration after generating the project so the auth tables exist.",
+    `Better Auth rate-limits auth endpoints in production and stores counters in the \`rateLimit\` table. ${bootstrap ? "`bootstrap` creates the auth tables with the rest of the schema." : "Apply the database schema after generating the project so the auth tables exist."}`,
     "",
   );
   if (sendsEmail) {
