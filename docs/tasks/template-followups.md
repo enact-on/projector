@@ -1,0 +1,104 @@
+# Follow-up tasks from a reference app build
+
+Source: building a private reference app (a multi-tenant SaaS) with this CLI (December 2026; last updated 2026-12-10). Each task stands alone; take them in any order. Status: `[ ]` open, `[x]` done.
+Evidence for each gap is in the reference app's history and in private build notes kept outside this repo (numbers in brackets).
+
+---
+
+## Feature tasks
+
+### T1 [ ] Prompt: "Do you have an admin app?" (Next.js only for now)
+
+Requested by the user. After the apps are chosen, if at least one Next.js app (full-stack) is in the setup, ask:
+
+1. "Is one of these apps an admin app?" (yes / no; default no).
+2. If yes: "Which one?", listing only the Next.js apps picked in this run. TanStack Start is out of scope for now; design the check so another full-stack frontend can be added to the allowed list later.
+
+Wire it through every entry point: interactive prompts, `--apps` JSON (an `admin: true` flag on one app), and config validation (at most one admin app, and it must be Next.js). Add it to `packages/types` schemas and to the reproducible-command output. Tests: prompt flow, JSON validation errors, generated output differs only for the chosen app.
+
+### T2 [ ] Generate the admin app as a staff console, not a copy of the customer app
+
+Depends on T1. When an app is marked admin, generate what the reference app's admin app now has (its staff console), instead of the customer scaffold [29]:
+
+- A separate Better Auth instance for staff: `admin_*` tables, its own secret (`ADMIN_AUTH_SECRET`) and cookie prefix, no sign-up, mounted at `/api/admin-auth` in the admin app; a browser-safe constants module.
+- Admin roles and permissions (`super_admin`, `admin`, `support`) with an access-control statement for users, workspaces, credits, billing, staff and audit.
+- Login, TOTP or backup-code challenge, mandatory 2FA enrolment, password reset.
+- `requireStaff(permissions)` guard used by every page and server action.
+- Operations module: each operation re-checks permission and writes the audit log in the same transaction. Users (search, suspend/lift, impersonate), workspaces (members, credit history, adjustments), staff (create, role change, disable; protect the last super admin), audit log.
+- Impersonation: single-use one-minute grant, exchange endpoint on the customer auth, banner and stop on the web app, endpoints blocked while impersonating, `pathMethods` for stop [27], read-only subscription list allowed [31].
+- `admin:create` bootstrap script (the admin package is `"type": "module"` so tsx allows top-level await) [32]; `check-types` runs `next typegen` first [30].
+- Forms post with `method="post"` and stay disabled until hydrated (F28); field ids from `useId` (F33).
+- Staff role changes lock the super-admin rows (`FOR UPDATE`) so two concurrent demotions cannot remove the last super admin.
+- Playwright E2E against `next build && next start` (dev compiles time out), with a global setup that creates a staff account and enrols TOTP through the API.
+- English-only by default (no Paraglide in the admin app); no oRPC client or customer billing UI.
+- Tests: operations and server actions against a real test database, guard with mocks, nav by role; coverage scope `src/server`, `src/lib`.
+
+Only offer this when Better Auth with organizations is selected; otherwise explain why the admin option is unavailable.
+
+### T3 [ ] Port the remaining reference-app learnings into the central templates
+
+Everything below that is a plain fix. Each is its own task so it can land in a small PR with a test.
+
+---
+
+## Fix tasks (one per gap)
+
+- [ ] F1 [1] i18n integration inserts a second `user:` key into `betterAuth({...})`. Fix is uncommitted in `processors/i18n/integrations.ts` on branch `fix/template-gaps`; add a test and commit.
+- [ ] F2 [2] Put React and react-dom in the pnpm catalog so every app resolves one version.
+- [ ] F3 [3] i18n package scripts call `bun`/`bunx` on pnpm and npm stacks.
+- [ ] F4 [4] `rls-setup.ts` imports dotenv from `src`; move it to `scripts/`.
+- [ ] F5 [5] Pin lefthook instead of `latest`.
+- [ ] F6 [6] Generate `.gitattributes` (LF) so Windows checkouts pass Biome.
+- [ ] F7 [7] Add Ultracite presets for the selected stack (next, vitest, playwright, drizzle).
+- [ ] F8 [8] OneSignal native reject handler loses `return undefined` under `ultracite fix`.
+- [ ] F9 [9] Clear the ~105 Biome findings in generated code; add a test that a fresh project lints clean.
+- [ ] F10 [10] Server `compile` script uses `bun build --compile` on Node stacks.
+- [ ] F11 [11] `auth:generate` uses unpinned `pnpm dlx auth@latest`.
+- [ ] F12 [12] [24] Tests and scripts are never typechecked; add `tsconfig.test.json` and include `scripts/`.
+- [ ] F13 [13] Conditional spread of the captcha plugin erases inferred Session fields.
+- [ ] F14 [14] Non-source locale catalogs are generated nearly empty.
+- [ ] F15 [15] Email `expiresIn` defaults to the English "10 minutes"; pass localized link lifetimes.
+- [ ] F16 [16] `getServerUrl` duplicated with dead code in web auth client and oRPC util.
+- [ ] F17 [17] `packages/auth/src/email.tsx` generated but unreachable.
+- [ ] F18 [18] Native `package.json` has no `"type"`, so env-check warns.
+- [ ] F19 [19] Hono `serve` has no graceful shutdown; unknown errors can leak messages.
+- [ ] F20 [20] lefthook never installed: add a root `prepare: lefthook install`.
+- [ ] F21 [21] Turbo strict env hides `TEST_DATABASE_URL`, so DB tests silently skip; give each package its own test database.
+- [ ] F22 [22] `ultracite fix` leaves empty `if (error) {}` blocks in web `payments.ts`.
+- [ ] F23 [23] Server `jsxImportSource: hono/jsx` breaks React Email under tsx; add pragmas to email templates.
+- [ ] F24 [25] Web pages query org data before the session resolves; add a workspace gate.
+- [ ] F25 [26] `VITE_SERVER_URL` is redundant with a same-origin `/api` (Vite proxy in dev, Vercel services in prod).
+- [ ] F26 [28] Timestamps without time zone plus `defaultNow()` shift on non-UTC Postgres; set the database to UTC in setup (guarded for missing privileges) or use `withTimezone`.
+- [ ] F27 Turbo `globalEnv` drifts from the apps' env schemas: `VITE_TURNSTILE_SITE_KEY` was missing, so strict env mode built production bundles without the captcha. Generate `globalEnv` from the schemas and make `env:check` fail on missing or stale keys.
+- [ ] F28 Next.js forms submitted before hydration fall back to a native GET, putting the 2FA code (or a password) in the URL. Give every form `method="post"` and disable submit until hydrated (`useSyncExternalStore` hook). Found by Playwright, not by unit tests.
+- [ ] F29 Next.js app packages are not `"type": "module"`: tsx scripts with top-level await fail and `import.meta` breaks in Playwright global setup.
+- [ ] F30 Gitignore patterns for Playwright auth state are root-anchored (`e2e/.auth`) and miss `apps/*/e2e/.auth`; use `**/e2e/.auth/`. The leak was a committed staff session file.
+- [ ] F31 Knip config: add entries for env schemas, `scripts/*.ts`, the inlang Paraglide config and Playwright global setup; drop `ignoreUnresolved`; ignore `@swc/helpers` in Next apps. Fresh projects report false positives without these.
+- [ ] F32 Boundaries (architecture lint): browser-safe package entries (`api/file-policy`, `auth/impersonation/client`, admin constants, admin roles) need an allowlist, tests/e2e/coverage/paraglide output must be ignored, and route modules must not be imported by components (put server actions in `src/server/actions.ts`).
+- [ ] F33 Form fields with fixed `id`s collide when a page renders two forms (`id="reason"` twice); derive ids with `useId`.
+- [ ] F34 Native: Metro config mixes `require` with `import.meta` and fails to load; make the package ESM with `babel.config.cjs`. Drop the Hermes async-arrow Babel plugin once the native app no longer bundles the oRPC client.
+- [ ] F35 Local setup is many manual steps. Add a root `pnpm bootstrap [postgres-url]` (the reference app has one in `scripts/bootstrap.ts`): create `.env` from each example without overwriting, generate auth secrets, fill local URLs, run `db:push`. Do not name it `setup`: `pnpm setup` is a built-in pnpm command. Do not call `pnpm db:push` from it: turbo marks `db:push` interactive, which fails without a terminal UI; run `drizzle-kit push` (no `--force`) and `db:rls` in `packages/db`. The generated README quick start should be exactly: install, bootstrap, `admin:create`, dev. Verify it in a test on a fresh database.
+- [ ] F36 `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are required, so the server cannot start in local dev without Stripe. Make them optional with billing disabled, or document placeholder keys (the reference app's bootstrap writes placeholders). With placeholders, creating an organization logs a Stripe authentication error because the plugin tries to create a customer (`createCustomerOnSignUp`/organization customer); the organization is still created. Billing-off mode should skip that call.
+- [ ] F37 Social sign-in buttons render even when no provider keys are set and fail on click. Expose the configured providers and hide unconfigured ones. The reference app uses a build-time `VITE_SOCIAL_PROVIDERS` list (`apps/web/src/lib/social-providers.ts`, used by the sign-in buttons and connected accounts, which still lists already-linked providers so they can be disconnected).
+- [ ] F38 README is the generic Better-T-Stack one (mentions Gemini, Resend, a "Studio", `auth:generate`). Generate it from the selected options: quick start, layout, optional keys and what happens without them, quality gates, go-live checklist.
+- [ ] F39 Email templates export both default and named functions (`noRedundantDefaultExport`); keep only the default. Unused `templates/index.ts` and `components/index.ts` barrels fail knip.
+
+---
+
+## Feature ideas from the reference app (optional add-ons)
+
+Each is a separate, larger task; not started.
+
+- [ ] A1 ZeptoMail email provider with React Email.
+- [ ] A2 Cloudflare Turnstile and R2 uploads outside Cloudflare deployments.
+- [ ] A3 Mastra on OpenRouter with a workspace credit ledger (append-only, idempotent charges).
+- [ ] A4 Same-origin `/api` for the web app (Vite proxy plus Vercel services).
+- [ ] A5 Expo WebView shell as an alternative native template. The reference app's `apps/native/lib/*` has a tested version:
+  - Navigation rules (unit tested): the web app origin, Stripe Checkout/portal and Turnstile stay in the WebView; iframes (`isTopFrame: false`) always load; other sites open in the in-app browser; mail/phone go to the system; unknown schemes are blocked.
+  - `<scheme>://path` (the app's scheme from app.json) and web-app links via Expo Router `+native-intent`; push taps open `additionalData.path`.
+  - OneSignal login/logout from a bridge message the web app posts (zod-validated on both sides).
+  - Android back walks page history, offline/error screen with retry, splash held until first load, reload on WebView process death.
+  - The web app hides social sign-in, account linking and passkeys inside the app (Google blocks OAuth in embedded WebViews).
+  - Typing gotcha: react-native-webview 14 types props as `WebViewProps & P` with `P = undefined`, which is `never`; use `WebView<unknown>`.
+  - The offline screen overlays the WebView (unmounting it would make retry a no-op); launch links only open same-origin pages.
+  - Verify with `expo export --platform android` in CI; screens themselves need a device.
