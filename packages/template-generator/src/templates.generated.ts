@@ -28544,6 +28544,24 @@ export default defineHandler((event) =>
   }),
 );
 `],
+  ["base/_gitattributes", `# Check out text files with LF on every platform: the formatter and the git hooks expect LF,
+# and Windows' default (CRLF) would fail them.
+* text=auto eol=lf
+
+# Binary files are never normalized.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.avif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.pdf binary
+`],
   ["base/_gitignore", `# Dependencies
 node_modules
 .pnp
@@ -57179,4 +57197,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 974;
+export const TEMPLATE_COUNT = 975;
