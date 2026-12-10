@@ -116,10 +116,17 @@ describe("paraglide shared package", () => {
     const config = vfs.readFile("packages/i18n/project.inlang/paraglide.config.mjs");
     expect(config).toContain('cookieName: "locale"');
 
-    for (const locale of ["en", "es", "fr"]) {
+    // Only the source catalog ships messages; the others start empty for the
+    // translate skill, and Paraglide falls back to the source locale meanwhile.
+    for (const locale of ["es", "fr"]) {
+      expect(
+        Object.keys(readJson<Record<string, string>>(vfs, `packages/i18n/messages/${locale}.json`)),
+      ).toEqual(["$schema"]);
+    }
+    {
       const catalog = readJson<Record<string, string | PluralMatch[]>>(
         vfs,
-        `packages/i18n/messages/${locale}.json`,
+        "packages/i18n/messages/en.json",
       );
       expect(catalog.i18n_demo_heading).toBeString();
       // The plural is an inlang complex message (message-format has no ICU

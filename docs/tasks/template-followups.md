@@ -59,8 +59,8 @@ Everything below that is a plain fix. Each is its own task so it can land in a s
   - Status: Packages built with `tsc -b` get a `tsconfig.test.json` (tests, scripts, root configs) that `check-types` runs; workspaces that do not emit (i18n, SvelteKit) have their own include widened. Lingui's `bun-preload.ts` is only generated with a Bun host, since its imports are only installed then.
 - [x] F13 [13] Conditional spread of the captcha plugin erases inferred Session fields.
   - Status: Not applicable to projector: the captcha plugin is always listed (no conditional spread) and dev uses Cloudflare test keys.
-- [ ] F14 [14] Non-source locale catalogs are generated nearly empty.
-  - Status: Open, needs a decision: ship machine-written demo translations for common locales, or keep empty catalogs filled by the translate skill. Paraglide ships es/fr, i18next copies English, lingui is header-only.
+- [x] F14 [14] Non-source locale catalogs are generated nearly empty.
+  - Status: Decided to keep them empty and let the translate skill fill them, the same for every library: the source catalog holds the messages, every other locale starts empty, and the runtimes fall back to the source locale. Paraglide no longer ships the es/fr demo text for non-source locales (the templates stay for es/fr source locales), and i18next writes `{}` instead of English copies. Lingui and Wuchale already started empty. `i18n:check` reports the empty catalogs as missing until they are translated; the README's Quality Gates says so.
 - [x] F15 [15] Email `expiresIn` defaults to the English "10 minutes"; pass localized link lifetimes.
 - [x] F16 [16] `getServerUrl` duplicated with dead code in web auth client and oRPC util.
 - [x] F17 [17] `packages/auth/src/email.tsx` generated but unreachable.

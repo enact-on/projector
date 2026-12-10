@@ -142,7 +142,7 @@ describe("getI18nextDeps", () => {
     expect(readPackage(vfs, WEB).dependencies?.["react-i18next"]).toBeUndefined();
   });
 
-  test("seeds one catalog per configured locale from the source catalog", () => {
+  test("writes the source catalog and an empty catalog per other locale", () => {
     const vfs = vfsWithPackages([I18N_PACKAGE, WEB]);
     vfs.writeFile(
       "packages/i18n/locales/en/common.json",
@@ -163,9 +163,9 @@ describe("getI18nextDeps", () => {
 
     expect(vfs.exists("packages/i18n/locales/fr/common.json")).toBe(true);
     expect(vfs.exists("packages/i18n/locales/es/common.json")).toBe(false);
-    expect(vfs.readFile("packages/i18n/locales/fr/common.json")).toBe(
-      vfs.readFile("packages/i18n/locales/en/common.json"),
-    );
+    // Nothing machine-written ships; i18next falls back to the source locale.
+    expect(vfs.readFile("packages/i18n/locales/fr/common.json")).toBe("{}\n");
+    expect(vfs.readFile("packages/i18n/locales/en/common.json")).toContain("i18n demo");
   });
 });
 

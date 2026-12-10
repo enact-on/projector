@@ -128,7 +128,10 @@ const GATES: [script: string, description: string][] = [
   ["lint:architecture", "Import rules between apps, packages and layers"],
   ["lint:deps", "Dependency rules"],
   ["env:check:examples", "`.env.example` files against each app's env spec"],
-  ["i18n:check", "Missing or invalid translations"],
+  [
+    "i18n:check",
+    "Missing or invalid translations. Only the source locale ships translated, so run the translate skill first",
+  ],
   ["build", "Production builds"],
   ["test:e2e", "Browser end-to-end tests"],
 ];

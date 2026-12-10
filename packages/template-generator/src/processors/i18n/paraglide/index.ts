@@ -74,11 +74,10 @@ const EMPTY_CATALOG = `${JSON.stringify(
 )}\n`;
 
 /**
- * The shipped catalog templates cover `en`, `es` and `fr`. Every other
- * configured locale gets an empty catalog that `i18n:extract` and the
- * translate skills fill. A source locale without a shipped template is seeded
- * with the English demo catalog so the demo keeps compiling until it is
- * translated.
+ * The source locale's catalog holds every message: its shipped template (en, es, fr), or the
+ * English demo catalog when none is shipped. Every other configured locale
+ * starts empty, so nothing machine-written ships; the translate skill fills
+ * them, and Paraglide falls back to the source locale until it does.
  */
 function ensureConfiguredCatalogs(vfs: VirtualFileSystem, config: ProjectConfig): void {
   const locales = config.i18nOptions?.locales ?? I18N_DEFAULT_LOCALES;
@@ -95,11 +94,8 @@ function ensureConfiguredCatalogs(vfs: VirtualFileSystem, config: ProjectConfig)
 
   for (const locale of locales) {
     const path = `${messagesPrefix}${locale}.json`;
-    if (vfs.exists(path)) continue;
-    vfs.writeFile(
-      path,
-      locale === sourceLocale && englishCatalog !== undefined ? englishCatalog : EMPTY_CATALOG,
-    );
+    if (locale !== sourceLocale) vfs.writeFile(path, EMPTY_CATALOG);
+    else if (!vfs.exists(path)) vfs.writeFile(path, englishCatalog ?? EMPTY_CATALOG);
   }
 }
 
