@@ -221,8 +221,9 @@ describe("getLinguiDeps on Vite React surfaces", () => {
 
     const config = vfs.readFile("apps/web/vite.config.ts") ?? "";
     expect(config).toContain('import { lingui } from "@lingui/vite-plugin";');
+    expect(config).toContain('import { fileURLToPath } from "node:url";');
     expect(config).toContain(
-      'lingui({ macroTransform: true, configPath: "../../packages/i18n/lingui.config.ts" })',
+      'lingui({ macroTransform: true, configPath: fileURLToPath(new URL("../../packages/i18n/lingui.config.ts", import.meta.url)) })',
     );
     const web = readPackage(vfs, "apps/web/package.json");
     expect(web.devDependencies?.["@lingui/vite-plugin"]).toBeDefined();
@@ -273,7 +274,9 @@ describe("getLinguiDeps on Vite React surfaces", () => {
 
     const config = vfs.readFile("apps/web/vite.config.ts") ?? "";
     expect(config).toContain('plugins: ["@lingui/babel-plugin-lingui-macro"]');
-    expect(config).toContain('lingui({ configPath: "../../packages/i18n/lingui.config.ts" })');
+    expect(config).toContain(
+      'lingui({ configPath: fileURLToPath(new URL("../../packages/i18n/lingui.config.ts", import.meta.url)) })',
+    );
     expect(config).not.toContain("macroTransform");
 
     const app = vfs.readFile("apps/web/src/App.tsx") ?? "";
@@ -464,7 +467,7 @@ describe("getLinguiDeps on Nuxt and Astro", () => {
     expect(nuxt).toContain('import { lingui } from "@lingui/vite-plugin";');
     expect(nuxt).toContain("vite: {");
     expect(nuxt).toContain(
-      'lingui({ macroTransform: true, configPath: "../../packages/i18n/lingui.config.ts" })',
+      'lingui({ macroTransform: true, configPath: fileURLToPath(new URL("../../packages/i18n/lingui.config.ts", import.meta.url)) })',
     );
 
     const page = vfs.readFile("apps/web/app/pages/index.vue") ?? "";
@@ -503,7 +506,7 @@ describe("getLinguiDeps on Nuxt and Astro", () => {
 
     const config = vfs.readFile("apps/web/astro.config.mjs") ?? "";
     expect(config).toContain(
-      'lingui({ macroTransform: true, configPath: "../../packages/i18n/lingui.config.ts" })',
+      'lingui({ macroTransform: true, configPath: fileURLToPath(new URL("../../packages/i18n/lingui.config.ts", import.meta.url)) })',
     );
 
     const page = vfs.readFile("apps/web/src/pages/index.astro") ?? "";

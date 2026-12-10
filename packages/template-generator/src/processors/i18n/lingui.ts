@@ -295,8 +295,16 @@ function writeLinguiCatalogs(vfs: VirtualFileSystem, config: ProjectConfig): voi
 // --- config patches ---------------------------------------------------------
 
 const LINGUI_CONFIG_FROM_WEB = "../../packages/i18n/lingui.config.ts";
-const VITE_MACRO_TRANSFORM = `{ macroTransform: true, configPath: "${LINGUI_CONFIG_FROM_WEB}" }`;
-const VITE_BABEL_TRANSFORM = `{ configPath: "${LINGUI_CONFIG_FROM_WEB}" }`;
+// Resolved from the config file, not the cwd: knip loads `apps/web` configs from the root.
+const VITE_CONFIG_PATH = `fileURLToPath(new URL("${LINGUI_CONFIG_FROM_WEB}", import.meta.url))`;
+const VITE_MACRO_TRANSFORM = `{ macroTransform: true, configPath: ${VITE_CONFIG_PATH} }`;
+const VITE_BABEL_TRANSFORM = `{ configPath: ${VITE_CONFIG_PATH} }`;
+const FILE_URL_IMPORT = 'import { fileURLToPath } from "node:url";';
+
+function withFileUrlImport(content: string | undefined): string | undefined {
+  if (content === undefined || content.includes(FILE_URL_IMPORT)) return content;
+  return `${FILE_URL_IMPORT}\n${content}`;
+}
 
 // The Lingui CLI, Babel macro plugin and Metro transformer discover the config
 // by searching up from the app cwd, which never reaches `packages/i18n`. The
@@ -341,13 +349,17 @@ function patchViteConfig(
         `\n    lingui(${VITE_BABEL_TRANSFORM}),`,
       );
       if (!withPlugin) return undefined;
-      return insertAfterOnce(
-        withPlugin,
-        "solid({",
-        '\n      babel: {\n        plugins: ["@lingui/babel-plugin-lingui-macro"],\n      },',
+      return withFileUrlImport(
+        insertAfterOnce(
+          withPlugin,
+          "solid({",
+          '\n      babel: {\n        plugins: ["@lingui/babel-plugin-lingui-macro"],\n      },',
+        ),
       );
     }
-    return insertAfterOnce(next, "plugins: [", `\n    lingui(${VITE_MACRO_TRANSFORM}),`);
+    return withFileUrlImport(
+      insertAfterOnce(next, "plugins: [", `\n    lingui(${VITE_MACRO_TRANSFORM}),`),
+    );
   });
 }
 
@@ -370,16 +382,20 @@ function patchNuxtConfig(vfs: VirtualFileSystem): void {
     );
     if (!withImport) return undefined;
     if (withImport.includes("  vite: {")) {
-      return insertAfterOnce(
-        withImport,
-        "  vite: {",
-        `\n    plugins: [lingui(${VITE_MACRO_TRANSFORM})],`,
+      return withFileUrlImport(
+        insertAfterOnce(
+          withImport,
+          "  vite: {",
+          `\n    plugins: [lingui(${VITE_MACRO_TRANSFORM})],`,
+        ),
       );
     }
-    return insertAfterOnce(
-      withImport,
-      "export default defineNuxtConfig({",
-      `\n  vite: {\n    plugins: [lingui(${VITE_MACRO_TRANSFORM})],\n  },`,
+    return withFileUrlImport(
+      insertAfterOnce(
+        withImport,
+        "export default defineNuxtConfig({",
+        `\n  vite: {\n    plugins: [lingui(${VITE_MACRO_TRANSFORM})],\n  },`,
+      ),
     );
   });
 }
@@ -392,10 +408,12 @@ function patchAstroConfig(vfs: VirtualFileSystem): void {
       '\nimport { lingui } from "@lingui/vite-plugin";',
     );
     if (!withImport) return undefined;
-    return replaceOnce(
-      withImport,
-      "plugins: [tailwindcss()],",
-      `plugins: [lingui(${VITE_MACRO_TRANSFORM}), tailwindcss()],`,
+    return withFileUrlImport(
+      replaceOnce(
+        withImport,
+        "plugins: [tailwindcss()],",
+        `plugins: [lingui(${VITE_MACRO_TRANSFORM}), tailwindcss()],`,
+      ),
     );
   });
 }

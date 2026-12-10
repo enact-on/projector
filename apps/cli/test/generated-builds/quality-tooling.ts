@@ -12,7 +12,6 @@ import {
   pinLatestDependencies,
   readArchitectureLintPackages,
   restoreArchitectureLintPackages,
-  runUltraciteFix,
 } from "../../src/helpers/addons/ultracite-setup";
 import { formatOutput, runCommand } from "./harness";
 import type { SelectedBuildSample } from "./samples";
@@ -168,16 +167,23 @@ export async function setupUltraciteForSample(sample: SelectedBuildSample, proje
   await adaptBiomeConfigToScaffold(projectDir);
 }
 
-/** After install: `ultracite fix` as `create` runs it, then `ultracite check` must pass. */
+/**
+ * After install: `ultracite fix` as `create` runs it, then `ultracite check` must pass.
+ * Samples skip the CLI's external commands, so this runs `fix` itself. `fix` exits
+ * non-zero while findings it cannot fix remain; `check` reports those.
+ */
 export async function validateLintClean(sample: SelectedBuildSample, projectDir: string) {
   if (!sample.checks.includes("lint-clean")) return;
-  const fixed = await runUltraciteFix(projectDir, sample.packageManager);
-  expect(fixed.isOk()).toBe(true);
-  const exec =
+  const [bin, ...prefix] =
     sample.packageManager === "pnpm"
       ? ["pnpm", "exec"]
       : sample.packageManager === "bun"
         ? ["bunx"]
         : ["npx"];
-  await runCommand(sample.name, projectDir, exec[0]!, [...exec.slice(1), "ultracite", "check"]);
+  await execa(bin!, [...prefix, "ultracite", "fix"], {
+    cwd: projectDir,
+    reject: false,
+    env: { ...process.env, CI: "true" },
+  });
+  await runCommand(sample.name, projectDir, bin!, [...prefix, "ultracite", "check"]);
 }
