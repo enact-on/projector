@@ -107,6 +107,28 @@ function getFrameworksFromFrontend(frontend: string[]): string[] {
   return Array.from(frameworks);
 }
 
+/** Ultracite presets for tools the project uses besides its frontends. */
+const TOOL_PRESETS: ReadonlyArray<readonly [(config: UltraciteStack) => boolean, string]> = [
+  [(config) => config.addons.includes("vitest"), "vitest"],
+  [(config) => config.addons.includes("playwright"), "playwright"],
+  [(config) => config.orm === "drizzle", "drizzle"],
+];
+
+type UltraciteStack = Pick<ProjectConfig, "frontend" | "addons" | "orm" | "extraApps">;
+
+/**
+ * Ultracite presets for the whole project: every app's frontend (extra apps, such as a Next.js
+ * admin app, included), the test runners and the ORM.
+ */
+export function getUltraciteFrameworks(config: UltraciteStack): string[] {
+  const frontends = [
+    ...config.frontend,
+    ...(config.extraApps ?? []).flatMap((app) => (app.kind === "backend" ? [] : [app.frontend])),
+  ];
+  const tools = TOOL_PRESETS.filter(([uses]) => uses(config)).map(([, preset]) => preset);
+  return [...new Set([...getFrameworksFromFrontend(frontends), ...tools])];
+}
+
 export function buildUltraciteInitArgs({
   packageManager,
   linter,
@@ -205,7 +227,7 @@ export async function setupUltracite(
     return Result.ok(undefined);
   }
 
-  const { packageManager, projectDir, frontend } = config;
+  const { packageManager, projectDir } = config;
 
   cliLog.info("Setting up Ultracite...");
 
@@ -290,7 +312,7 @@ export async function setupUltracite(
     }
   }
 
-  const frameworks = getFrameworksFromFrontend(frontend);
+  const frameworks = getUltraciteFrameworks(config);
   const args = buildUltraciteInitArgs({
     packageManager,
     linter,
