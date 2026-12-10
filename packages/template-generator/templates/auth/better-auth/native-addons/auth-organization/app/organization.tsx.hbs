@@ -299,9 +299,9 @@ export default function OrganizationScreen() {
   // and start over (key) when a different user signs in.
   return (
     <OrganizationWorkspace
-      key={userId}
-      userId={userId}
-      emailVerified={emailVerified}
+      key={session.user.id}
+      userId={session.user.id}
+      emailVerified={session.user.emailVerified}
     />
   );
 }

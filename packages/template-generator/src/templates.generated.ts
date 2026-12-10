@@ -7097,7 +7097,7 @@ export function OrganizationSettings() {
 
   // Organization data belongs to the signed-in user: query it only once the session is known,
   // and start over (key) when a different user signs in.
-  return <OrganizationWorkspace key={userId} userId={userId} />;
+  return <OrganizationWorkspace key={session.user.id} userId={session.user.id} />;
 }
 
 function OrganizationWorkspace({ userId }: { userId: string }) {
@@ -13189,9 +13189,9 @@ export default function OrganizationScreen() {
   // and start over (key) when a different user signs in.
   return (
     <OrganizationWorkspace
-      key={userId}
-      userId={userId}
-      emailVerified={emailVerified}
+      key={session.user.id}
+      userId={session.user.id}
+      emailVerified={session.user.emailVerified}
     />
   );
 }

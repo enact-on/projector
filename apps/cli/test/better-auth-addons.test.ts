@@ -165,6 +165,8 @@ describe("Better Auth plugin addons", () => {
       const page = source.slice(start, end === -1 ? undefined : end);
       expect(page).toContain("authClient.useSession()");
       expect(page).toContain("<OrganizationWorkspace");
+      expect(page).toContain("key={session.user.id}");
+      expect(page).toContain("userId={session.user.id}");
       expect(page).not.toContain("useActiveOrganization");
       expect(page).not.toContain("useListOrganizations");
       expect(source.slice(end)).toContain("authClient.useActiveOrganization()");

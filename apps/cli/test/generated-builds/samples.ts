@@ -28,6 +28,11 @@ export type SampleCheck =
    * examples, the database switched to UTC, the schema pushed. Needs BTS_POSTGRES_URL.
    */
   | "bootstrap"
+  /**
+   * Run `ultracite init` as `create` does on a real install (biome), then `ultracite fix`, and
+   * require `ultracite check` to pass: a fresh project lints clean.
+   */
+  | "lint-clean"
   /** Boot Nuxt and check server-rendered sessions and private oRPC calls. */
   | "nuxt-auth-runtime"
   /** Boot the built Astro site and check its pages and assets. */
@@ -540,6 +545,37 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "none",
       addons: ["turborepo"],
+    },
+  },
+  {
+    name: "ultracite-lint-clean",
+    packageManagers: ["pnpm"],
+    checks: ["lint-clean"],
+    config: {
+      ...baseConfig,
+      frontend: ["tanstack-router"],
+      backend: "hono",
+      runtime: "node",
+      database: "postgres",
+      orm: "drizzle",
+      api: "orpc",
+      auth: "better-auth",
+      payments: "stripe",
+      i18n: "lingui",
+      i18nOptions: { sourceLocale: "en", locales: ["en", "fr"], translateSkill: false },
+      addons: [
+        "turborepo",
+        "ultracite",
+        "auth-organization",
+        "auth-social",
+        "auth-emails",
+        "auth-two-factor",
+        "vitest",
+        "playwright",
+        "knip",
+        "env-check",
+        "boundaries",
+      ],
     },
   },
   {
