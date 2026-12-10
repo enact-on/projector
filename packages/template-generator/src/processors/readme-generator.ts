@@ -1657,6 +1657,12 @@ function generateBetterAuthAddonsSection(config: ProjectConfig): string {
       );
     }
   }
+  if (payments === "stripe") {
+    lines.push(
+      "Billing stays off until `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set in the server's `.env`, so the app runs without a Stripe account; until then billing requests answer that billing is not set up.",
+      "",
+    );
+  }
   if (has("auth-passkey")) {
     lines.push(
       "Passkeys are bound to the web app's hostname, so register them again after changing domains.",

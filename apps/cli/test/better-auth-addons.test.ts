@@ -48,6 +48,34 @@ async function generateError(overrides: Partial<CreateOptions>) {
 }
 
 describe("Better Auth plugin addons", () => {
+  it("starts without Stripe keys and keeps billing off until both are set", async () => {
+    const files = await generate({
+      payments: "stripe",
+      addons: ["auth-organization", "env-check"],
+    });
+
+    const auth = files.get("packages/auth/src/index.ts") ?? "";
+    expect(auth).toContain("STRIPE_SECRET_KEY?: string;");
+    expect(auth).toContain(
+      "const billingEnabled = Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);",
+    );
+    // No customer is created while billing is off, and billing endpoints refuse.
+    expect(auth).toContain("createCustomerOnSignUp: billingEnabled,");
+    expect(auth).toContain('id: "billing-disabled"');
+    expect(auth).toMatch(
+      /!billingEnabled &&\s+\(context\.path\?\.startsWith\("\/subscription\/"\)/,
+    );
+
+    const runtime = files.get("apps/server/src/env.runtime.ts") ?? "";
+    expect(runtime).toContain("get STRIPE_SECRET_KEY() { return process.env.STRIPE_SECRET_KEY; }");
+    expect(runtime).toContain(
+      "get STRIPE_WEBHOOK_SECRET() { return process.env.STRIPE_WEBHOOK_SECRET; }",
+    );
+    const schema = files.get("apps/server/src/env.schema.ts") ?? "";
+    expect(schema).toContain("STRIPE_SECRET_KEY: z.string().min(1).optional()");
+    expect(schema).toContain("STRIPE_WEBHOOK_SECRET: z.string().min(1).optional()");
+  });
+
   it("wires organizations to Stripe plans when both are selected", async () => {
     const files = await generate({
       payments: "stripe",
