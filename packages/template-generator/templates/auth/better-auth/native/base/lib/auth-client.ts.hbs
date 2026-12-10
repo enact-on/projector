@@ -1,5 +1,11 @@
 import { expoClient } from "@better-auth/expo/client";
 import { createAuthClient } from "better-auth/react";
+{{#if (or (includes addons "auth-two-factor") (includes addons "auth-email-otp") (includes addons "auth-organization"))}}
+import { {{#if (includes addons "auth-email-otp")}}emailOTPClient, {{/if}}{{#if (includes addons "auth-organization")}}organizationClient, {{/if}}{{#if (includes addons "auth-two-factor")}}twoFactorClient{{/if}} } from "better-auth/client/plugins";
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+import { router } from "expo-router";
+{{/if}}
 {{#if (eq payments "polar")}}
 import type { BetterAuthClientPlugin } from "better-auth/client";
 import type { polar } from "@polar-sh/better-auth";
@@ -17,6 +23,20 @@ export const authClient = createAuthClient({
             id: "polar-client",
             $InferServerPlugin: {} as ReturnType<typeof polar>,
         } satisfies BetterAuthClientPlugin,
+{{/if}}
+{{#if (includes addons "auth-organization")}}
+		organizationClient(),
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+		emailOTPClient(),
+{{/if}}
+{{#if (includes addons "auth-two-factor")}}
+		twoFactorClient({
+			// Password sign-in for a two-factor account needs a second step.
+			onTwoFactorRedirect() {
+				router.push("/two-factor");
+			},
+		}),
 {{/if}}
 		expoClient({
 			scheme: Constants.expoConfig?.scheme as string,

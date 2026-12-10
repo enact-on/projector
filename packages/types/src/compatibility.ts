@@ -88,6 +88,21 @@ export const BETTER_AUTH_PLUGIN_FRONTENDS = [
   "react-router",
 ] as const satisfies readonly Frontend[];
 
+/** Expo frontends. Their generated screens cover the plugin addons that work without a browser. */
+export const BETTER_AUTH_NATIVE_FRONTENDS = [
+  "native-bare",
+  "native-uniwind",
+  "native-unistyles",
+] as const satisfies readonly Frontend[];
+/**
+ * Frontends that can carry each plugin addon. Passkeys need browser WebAuthn, magic links would
+ * hand a session to the app through an emailed deep link, and the admin screen is web-only.
+ */
+const BETTER_AUTH_NATIVE_CAPABLE_FRONTENDS = [
+  ...BETTER_AUTH_PLUGIN_FRONTENDS,
+  ...BETTER_AUTH_NATIVE_FRONTENDS,
+] as const satisfies readonly Frontend[];
+
 export function isBetterAuthPluginAddon(addon: Addons): addon is BetterAuthPluginAddon {
   return BETTER_AUTH_PLUGIN_ADDONS.some((value) => value === addon);
 }
@@ -295,14 +310,14 @@ export const ADDON_COMPATIBILITY = {
   copilotkit: [],
   turnstile: [],
   recaptcha: BETTER_AUTH_PLUGIN_FRONTENDS,
-  "auth-organization": BETTER_AUTH_PLUGIN_FRONTENDS,
+  "auth-organization": BETTER_AUTH_NATIVE_CAPABLE_FRONTENDS,
   "auth-admin": BETTER_AUTH_PLUGIN_FRONTENDS,
-  "auth-two-factor": BETTER_AUTH_PLUGIN_FRONTENDS,
+  "auth-two-factor": BETTER_AUTH_NATIVE_CAPABLE_FRONTENDS,
   "auth-passkey": BETTER_AUTH_PLUGIN_FRONTENDS,
   "auth-magic-link": BETTER_AUTH_PLUGIN_FRONTENDS,
-  "auth-email-otp": BETTER_AUTH_PLUGIN_FRONTENDS,
-  "auth-social": BETTER_AUTH_PLUGIN_FRONTENDS,
-  "auth-emails": BETTER_AUTH_PLUGIN_FRONTENDS,
+  "auth-email-otp": BETTER_AUTH_NATIVE_CAPABLE_FRONTENDS,
+  "auth-social": BETTER_AUTH_NATIVE_CAPABLE_FRONTENDS,
+  "auth-emails": BETTER_AUTH_NATIVE_CAPABLE_FRONTENDS,
   "cloudflare-durable-objects": [],
   "cloudflare-containers": [],
   "cloudflare-sandboxes": [],
@@ -522,6 +537,17 @@ export function validateAddonCompatibility(
           "The turnstile addon supports web frontends only; native frontends cannot render Turnstile.",
       };
     }
+  }
+
+  if (
+    addon === "recaptcha" &&
+    frontend.some((value) => BETTER_AUTH_NATIVE_FRONTENDS.some((native) => native === value))
+  ) {
+    return {
+      isCompatible: false,
+      reason:
+        "The recaptcha addon supports web frontends only; the server would refuse sign-ups and sign-ins from the native app, which cannot render reCAPTCHA.",
+    };
   }
 
   if (addon === "recaptcha" || isBetterAuthPluginAddon(addon)) {

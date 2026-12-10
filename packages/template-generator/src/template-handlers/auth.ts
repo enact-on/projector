@@ -355,7 +355,44 @@ export async function processAuthTemplates(
         "apps/native",
         config,
       );
+      if (authProvider === "better-auth") {
+        processBetterAuthNativeAddons(vfs, templates, config, nativeFramework);
+      }
     }
+  }
+}
+
+/**
+ * Copies the Expo screens for the Better Auth addons. They are written once against the small
+ * kit in `ui/<framework>` (Screen, Section, Field, Action, ...), so each styling framework only
+ * supplies that kit. The kit-based sign-in and sign-up replace the framework's default forms.
+ * Passkeys and magic links stay web-only: Better Auth's passkey client needs browser WebAuthn,
+ * and the Expo client only accepts a session from its own browser flow, not from an emailed link.
+ */
+function processBetterAuthNativeAddons(
+  vfs: VirtualFileSystem,
+  templates: TemplateData,
+  config: ProjectConfig,
+  nativeFramework: string,
+): void {
+  const { addons } = config;
+  if (!addons.some((addon) => (BETTER_AUTH_PLUGIN_ADDONS as readonly string[]).includes(addon))) {
+    return;
+  }
+  const verifiesEmail = addons.includes("auth-emails") || addons.includes("auth-email-otp");
+  const prefix = "auth/better-auth/native-addons";
+  const features = [
+    `ui/${nativeFramework}`,
+    "base",
+    ...(addons.includes("auth-social") ? ["auth-social"] : []),
+    ...(verifiesEmail ? ["verify-email", "forgot-password"] : []),
+    // The /reset-password screen opened by emailed reset links.
+    ...(addons.includes("auth-emails") ? ["auth-emails"] : []),
+    ...(addons.includes("auth-two-factor") ? ["auth-two-factor"] : []),
+    ...(addons.includes("auth-organization") ? ["auth-organization"] : []),
+  ];
+  for (const feature of features) {
+    processTemplatesFromPrefix(vfs, templates, `${prefix}/${feature}`, "apps/native", config);
   }
 }
 

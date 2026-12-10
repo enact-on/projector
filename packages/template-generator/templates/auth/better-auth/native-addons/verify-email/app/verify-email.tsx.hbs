@@ -1,0 +1,116 @@
+import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useState } from "react";
+
+import { {{#if (verifiesEmailByCode addons)}}afterSignIn, digits, {{/if}}messageOf } from "@/components/auth/helpers";
+import { Action, {{#if (verifiesEmailByCode addons)}}Field, {{/if}}Muted, Notice, Screen, Section } from "@/components/auth/ui";
+import { authClient } from "@/lib/auth-client";
+
+const RESEND_COOLDOWN_SECONDS = 60;
+
+{{#if (verifiesEmailByCode addons)}}
+/** Confirms a new account's email with the code the server sent to it. */
+{{else}}
+/**
+ * Waits for a new account's emailed verification link. The link opens in the browser, so the
+ * app does not sign in from it: after verifying, the user signs in here.
+ */
+{{/if}}
+export default function VerifyEmailScreen() {
+  const params = useLocalSearchParams<{ email?: string }>();
+  const email = typeof params.email === "string" ? params.email : "";
+  const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_SECONDS);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+{{#if (verifiesEmailByCode addons)}}
+  const [code, setCode] = useState("");
+{{/if}}
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  const resend = async () => {
+    setPending(true);
+    setError(null);
+{{#if (verifiesEmailByCode addons)}}
+    const { error } = await authClient.emailOtp.sendVerificationOtp({
+      email,
+      type: "email-verification",
+    });
+{{else}}
+    const { error } = await authClient.sendVerificationEmail({ email });
+{{/if}}
+    setPending(false);
+    if (error) {
+      setError(messageOf(error));
+      return;
+    }
+    setInfo(`We sent a new {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}} to ${email}.`);
+    setCooldown(RESEND_COOLDOWN_SECONDS);
+  };
+{{#if (verifiesEmailByCode addons)}}
+
+  const verify = async () => {
+    setPending(true);
+    setError(null);
+    const { error } = await authClient.emailOtp.verifyEmail({ email, otp: code });
+    setPending(false);
+    if (error) {
+      setError(messageOf(error, "Invalid code"));
+      return;
+    }
+    afterSignIn();
+    router.replace("/");
+  };
+{{/if}}
+
+  if (!email) {
+    return (
+      <Screen title="Verify email">
+        <Section description="Sign in or create an account to verify your email.">
+          <Action label="Back to sign in" onPress={() => router.replace("/")} />
+        </Section>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen title="Verify email">
+      <Section
+        title="Check your email"
+{{#if (verifiesEmailByCode addons)}}
+        description={`Enter the 6-digit code we sent to ${email}.`}
+{{else}}
+        description={`We sent a verification link to ${email}. Open it, then come back and sign in.`}
+{{/if}}
+      >
+        <Notice message={error} />
+        <Notice tone="success" message={info} />
+{{#if (verifiesEmailByCode addons)}}
+        <Field
+          label="Verification code"
+          value={code}
+          onChangeText={(value) => setCode(digits(value))}
+          keyboardType="number-pad"
+          autoComplete="one-time-code"
+          textContentType="oneTimeCode"
+          onSubmitEditing={verify}
+        />
+        <Action label="Verify" onPress={verify} loading={pending} disabled={code.length !== 6} />
+{{else}}
+        <Action label="I verified, sign in" onPress={() => router.replace("/")} />
+{{/if}}
+        <Action
+          label={cooldown > 0 ? `Resend in ${cooldown}s` : "Resend"}
+          variant="outline"
+          onPress={resend}
+          disabled={pending || cooldown > 0}
+        />
+        <Muted>Wrong address? Go back and sign up again.</Muted>
+      </Section>
+    </Screen>
+  );
+}

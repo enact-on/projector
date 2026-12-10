@@ -1,0 +1,157 @@
+import * as Linking from "expo-linking";
+import { useState } from "react";
+
+import { digits, messageOf } from "@/components/auth/helpers";
+import { Action, Body, Code, Field, Muted, Notice, Row, Section } from "@/components/auth/ui";
+import { authClient } from "@/lib/auth-client";
+
+type Enrollment = { totpURI: string; backupCodes: string[] };
+
+/** The base32 secret in an otpauth:// URI, for typing into an authenticator by hand. */
+function secretOf(totpURI: string): string {
+  const match = /[?&]secret=([^&]+)/.exec(totpURI);
+  return match ? decodeURIComponent(match[1]) : "";
+}
+
+/** Enables TOTP two-factor authentication, shows backup codes, and turns it off again. */
+export function TwoFactorSettings({ enabled, onChanged }: { enabled: boolean; onChanged: () => void }) {
+  const [password, setPassword] = useState("");
+  const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
+  const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
+  const [code, setCode] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+
+  const run = async (action: () => Promise<{ error: { message?: string; code?: string } | null }>) => {
+    setPending(true);
+    setError(null);
+    setInfo(null);
+    const { error } = await action();
+    setPending(false);
+    setError(messageOf(error));
+    return !error;
+  };
+
+  const startEnrollment = () =>
+    run(async () => {
+      const { data, error } = await authClient.twoFactor.enable({ password });
+      if (data && "totpURI" in data) setEnrollment(data);
+      return { error };
+    });
+
+  const confirmEnrollment = () =>
+    run(async () => {
+      const { error } = await authClient.twoFactor.verifyTotp({ code });
+      if (!error) {
+        setEnrollment(null);
+        setPassword("");
+        setCode("");
+        setInfo("Two-factor authentication is on.");
+        onChanged();
+      }
+      return { error };
+    });
+
+  const disable = () =>
+    run(async () => {
+      const { error } = await authClient.twoFactor.disable({ password });
+      if (!error) {
+        setPassword("");
+        setBackupCodes(null);
+        setInfo("Two-factor authentication is off.");
+        onChanged();
+      }
+      return { error };
+    });
+
+  const regenerateBackupCodes = () =>
+    run(async () => {
+      const { data, error } = await authClient.twoFactor.generateBackupCodes({ password });
+      if (data) setBackupCodes(data.backupCodes);
+      return { error };
+    });
+
+  const codes = enrollment?.backupCodes ?? backupCodes;
+
+  return (
+    <Section
+      title="Two-factor authentication"
+      description={
+        enabled
+          ? "Sign-in asks for a code from your authenticator app."
+          : "Protect your account with an authenticator app such as 1Password or Google Authenticator."
+      }
+    >
+      <Notice message={error} />
+      <Notice tone="success" message={info} />
+      {enrollment ? (
+        <>
+          <Body>Add this account to your authenticator app, then enter the code it shows.</Body>
+          <Action
+            label="Open authenticator app"
+            variant="outline"
+            onPress={() => {
+              Linking.openURL(enrollment.totpURI).catch(() =>
+                setError("No authenticator app found. Enter the setup key by hand."),
+              );
+            }}
+          />
+          <Muted>Or enter this setup key:</Muted>
+          <Code>{secretOf(enrollment.totpURI)}</Code>
+          <Field
+            label="6-digit code"
+            value={code}
+            onChangeText={(value) => setCode(digits(value))}
+            keyboardType="number-pad"
+            autoComplete="one-time-code"
+            textContentType="oneTimeCode"
+          />
+          <Action
+            label="Confirm and turn on"
+            onPress={confirmEnrollment}
+            loading={pending}
+            disabled={code.length !== 6}
+          />
+        </>
+      ) : (
+        <>
+          <Field
+            label="Confirm your password"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoComplete="current-password"
+            textContentType="password"
+          />
+          <Row>
+            {enabled ? (
+              <>
+                <Action
+                  label="New backup codes"
+                  variant="outline"
+                  onPress={regenerateBackupCodes}
+                  disabled={pending || !password}
+                />
+                <Action label="Turn off" variant="danger" onPress={disable} disabled={pending || !password} />
+              </>
+            ) : (
+              <Action
+                label="Set up two-factor"
+                onPress={startEnrollment}
+                loading={pending}
+                disabled={!password}
+              />
+            )}
+          </Row>
+        </>
+      )}
+      {codes ? (
+        <>
+          <Body>Backup codes. Store them somewhere safe; each one works once if you lose your device.</Body>
+          <Code>{codes.join("\n")}</Code>
+        </>
+      ) : null}
+    </Section>
+  );
+}

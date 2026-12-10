@@ -1,0 +1,52 @@
+import { useState } from "react";
+
+import { afterSignIn, messageOf } from "@/components/auth/helpers";
+import { Action, Muted, Notice, Row } from "@/components/auth/ui";
+import { authClient } from "@/lib/auth-client";
+
+const PROVIDERS = [
+  { id: "google", label: "Google" },
+  { id: "github", label: "GitHub" },
+] as const;
+
+type Provider = (typeof PROVIDERS)[number]["id"];
+
+/**
+ * Google and GitHub sign-in in the system browser. The Expo auth client brings the session back
+ * through the app's deep link. A provider stays unavailable until its client ID and secret are set.
+ */
+export function SocialSignIn() {
+  const [pending, setPending] = useState<Provider | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const signIn = async (provider: Provider) => {
+    setPending(provider);
+    setError(null);
+    const { error } = await authClient.signIn.social({ provider, callbackURL: "/" });
+    setPending(null);
+    if (error) {
+      setError(messageOf(error, `${provider} sign-in is not configured`));
+      return;
+    }
+    afterSignIn();
+  };
+
+  return (
+    <>
+      <Muted>Or continue with</Muted>
+      <Notice message={error} />
+      <Row>
+        {PROVIDERS.map((provider) => (
+          <Action
+            key={provider.id}
+            label={provider.label}
+            variant="outline"
+            loading={pending === provider.id}
+            disabled={pending !== null}
+            onPress={() => signIn(provider.id)}
+          />
+        ))}
+      </Row>
+    </>
+  );
+}

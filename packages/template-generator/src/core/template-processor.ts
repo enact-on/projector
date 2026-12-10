@@ -72,6 +72,17 @@ Handlebars.registerHelper(
     addons.includes("auth-two-factor") &&
     (addons.includes("auth-email-otp") || addons.includes("auth-magic-link")),
 );
+/**
+ * True when account deletion must first check for organizations the user alone owns or a live
+ * Stripe subscription. Usage: `{{#if (guardsAccountDeletion addons payments)}}`.
+ */
+Handlebars.registerHelper(
+  "guardsAccountDeletion",
+  (addons, payments) =>
+    Array.isArray(addons) &&
+    addons.some((addon) => BETTER_AUTH_PLUGIN_ADDONS.includes(addon)) &&
+    (addons.includes("auth-organization") || payments === "stripe"),
+);
 /** Usage: `{{#if (hasProfileTables @root)}}`: some user type asked for a profile table. */
 Handlebars.registerHelper(
   "hasProfileTables",

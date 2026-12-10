@@ -1,0 +1,64 @@
+import { router } from "expo-router";
+import { useState } from "react";
+
+import { afterSignIn, messageOf } from "@/components/auth/helpers";
+import { Action, Field, Notice, Screen, Section, Toggle } from "@/components/auth/ui";
+import { authClient } from "@/lib/auth-client";
+
+/** Second sign-in step for accounts with two-factor authentication enabled. */
+export default function TwoFactorScreen() {
+  const [code, setCode] = useState("");
+  const [useBackupCode, setUseBackupCode] = useState(false);
+  const [trustDevice, setTrustDevice] = useState(true);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const verify = async () => {
+    setPending(true);
+    setError(null);
+    const { error } = useBackupCode
+      ? await authClient.twoFactor.verifyBackupCode({ code: code.trim(), trustDevice })
+      : await authClient.twoFactor.verifyTotp({ code: code.trim(), trustDevice });
+    setPending(false);
+    if (error) {
+      setError(messageOf(error, "Invalid code"));
+      return;
+    }
+    afterSignIn();
+    router.replace("/");
+  };
+
+  return (
+    <Screen title="Two-factor authentication">
+      <Section
+        title="Verify it's you"
+        description={
+          useBackupCode
+            ? "Enter one of your backup codes. Each code works once."
+            : "Enter the 6-digit code from your authenticator app."
+        }
+      >
+        <Notice message={error} />
+        <Field
+          label={useBackupCode ? "Backup code" : "Authentication code"}
+          value={code}
+          onChangeText={setCode}
+          keyboardType={useBackupCode ? "default" : "number-pad"}
+          autoComplete="one-time-code"
+          textContentType="oneTimeCode"
+          onSubmitEditing={verify}
+        />
+        <Toggle label="Trust this device for 30 days" value={trustDevice} onValueChange={setTrustDevice} />
+        <Action label="Verify" onPress={verify} loading={pending} disabled={!code.trim()} />
+        <Action
+          label={useBackupCode ? "Use your authenticator app" : "Use a backup code"}
+          variant="link"
+          onPress={() => {
+            setUseBackupCode((value) => !value);
+            setCode("");
+          }}
+        />
+      </Section>
+    </Screen>
+  );
+}

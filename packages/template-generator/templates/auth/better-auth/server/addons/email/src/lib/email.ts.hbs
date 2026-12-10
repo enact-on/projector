@@ -29,6 +29,7 @@ export type AuthEmail =
   | { kind: "verify-email"; to: string; name: string; url: string }
   | { kind: "reset-password"; to: string; name: string; url: string }
   | { kind: "magic-link"; to: string; url: string }
+  | { kind: "change-email"; to: string; newEmail: string; url: string }
   | {
       kind: "otp";
       to: string;
@@ -38,7 +39,8 @@ export type AuthEmail =
   | {
       kind: "invitation";
       to: string;
-      url: string;
+      /** The web app's accept page. Without one, the email asks the user to open the app. */
+      url?: string;
       organizationName: string;
       inviterName: string;
     };
@@ -104,6 +106,15 @@ async function compose(email: AuthEmail): Promise<ComposedEmail> {
         text: `${body}\n\n${email.url}`,
       };
     }
+    case "change-email": {
+      const subject = "Approve your email change";
+      const body = `Someone asked to change your account email to ${email.newEmail}. If it was you, approve the change; we will then send a link to the new address.`;
+      return {
+        subject,
+        html: layout(subject, body, { label: "Approve change", url: email.url }),
+        text: `${body}\n\n${email.url}`,
+      };
+    }
     case "otp": {
       const subject = OTP_SUBJECTS[email.purpose];
       const body = `Your code is ${email.otp}. It expires in 10 minutes.`;
@@ -111,11 +122,15 @@ async function compose(email: AuthEmail): Promise<ComposedEmail> {
     }
     case "invitation": {
       const subject = `Join ${email.organizationName}`;
-      const body = `${email.inviterName} invited you to join ${email.organizationName}.`;
+      const invited = `${email.inviterName} invited you to join ${email.organizationName}.`;
+      if (!email.url) {
+        const body = `${invited} Open the app and go to Organization to accept.`;
+        return { subject, html: layout(subject, body), text: body };
+      }
       return {
         subject,
-        html: layout(subject, body, { label: "Accept invitation", url: email.url }),
-        text: `${body}\n\n${email.url}`,
+        html: layout(subject, invited, { label: "Accept invitation", url: email.url }),
+        text: `${invited}\n\n${email.url}`,
       };
     }
   }
@@ -158,8 +173,8 @@ async function sendWithResend(
 }
 
 /**
- * Sends Better Auth email: verification, password reset, magic links, one-time codes, and
- * organization invitations.
+ * Sends Better Auth email: verification, password reset, email changes, magic links, one-time
+ * codes, and organization invitations.
 {{#if (eq emailDeploy "ses")}}
  * Amazon SES sends when `EMAIL_FROM` is set, then Resend when `RESEND_API_KEY` is set.
 {{else if (eq emailDeploy "cloudflare")}}

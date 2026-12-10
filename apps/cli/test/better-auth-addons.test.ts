@@ -58,7 +58,7 @@ describe("Better Auth plugin addons", () => {
     expect(auth).toContain("organization({");
     expect(auth).toContain("organization: { enabled: true }");
     expect(auth).toContain("authorizeReference");
-    expect(auth).toContain("getActivePlan(await billingAdapter, organization.id)");
+    expect(auth).toContain("getActivePlan(await authAdapter, organization.id)");
     expect(auth).toContain("/accept-invitation/");
     expect(files.has("packages/auth/src/plans.ts")).toBe(true);
     expect(files.has("packages/auth/src/lib/email.ts")).toBe(true);
@@ -284,6 +284,99 @@ describe("Better Auth plugin addons", () => {
     expect(files.get(path) ?? "").toContain(marker);
   });
 
+  it("adds account settings for email changes, linked accounts and deletion", async () => {
+    const files = await generate({
+      payments: "stripe",
+      addons: ["auth-emails", "auth-social", "auth-organization"],
+    });
+
+    const auth = files.get("packages/auth/src/index.ts") ?? "";
+    expect(auth).toContain("changeEmail: {");
+    expect(auth).toContain('kind: "change-email"');
+    expect(auth).toContain("deleteUser: {");
+    expect(auth).toContain("beforeDelete");
+    expect(auth).toContain("isOwnerRole");
+    expect(auth).toContain("Cancel your subscription before deleting your account.");
+
+    const settings = files.get("apps/web/src/components/auth/account-settings.tsx") ?? "";
+    expect(settings).toContain("authClient.changeEmail(");
+    expect(settings).toContain("authClient.linkSocial(");
+    expect(settings).toContain("authClient.unlinkAccount({ accountId");
+    expect(settings).toContain("authClient.deleteUser(");
+    expect(files.get("apps/web/src/components/auth/organization-settings.tsx") ?? "").toContain(
+      "authClient.organization.delete(",
+    );
+  });
+
+  it("changes the email by code with auth-email-otp alone", async () => {
+    const files = await generate({ addons: ["auth-email-otp"] });
+    const auth = files.get("packages/auth/src/index.ts") ?? "";
+    expect(auth).toContain("changeEmail: { enabled: true, verifyCurrentEmail: true }");
+    expect(auth).not.toContain("beforeDelete: async");
+    expect(files.get("apps/web/src/components/auth/account-settings.tsx") ?? "").toContain(
+      "authClient.emailOtp.requestEmailChange(",
+    );
+  });
+
+  it("generates the Expo auth screens for a native-only project", async () => {
+    const files = await generate({
+      frontend: ["native-uniwind"],
+      addons: ["auth-emails", "auth-social", "auth-two-factor", "auth-organization"],
+    });
+
+    for (const path of [
+      "apps/native/components/auth/ui.tsx",
+      "apps/native/components/auth/social-sign-in.tsx",
+      "apps/native/components/auth/two-factor-settings.tsx",
+      "apps/native/app/verify-email.tsx",
+      "apps/native/app/forgot-password.tsx",
+      "apps/native/app/reset-password.tsx",
+      "apps/native/app/two-factor.tsx",
+      "apps/native/app/settings.tsx",
+      "apps/native/app/organization.tsx",
+    ]) {
+      expect(files.has(path)).toBe(true);
+    }
+    expect(files.get("apps/native/components/auth/ui.tsx") ?? "").toContain("heroui-native");
+    expect(files.get("apps/native/components/sign-in.tsx") ?? "").toContain("/forgot-password");
+
+    const client = files.get("apps/native/lib/auth-client.ts") ?? "";
+    expect(client).toContain("organizationClient()");
+    expect(client).toContain('router.push("/two-factor")');
+    expect(client).not.toContain("passkeyClient");
+
+    // No web app: invitation emails point to the mobile app, without a link mail clients drop.
+    const server = files.get("packages/auth/src/index.ts") ?? "";
+    expect(server).toContain("sendInvitationEmail: async ({ email, organization, inviter })");
+    expect(server).not.toContain("/accept-invitation/");
+    // Expo Go origins are trusted outside production only, and emailed links refuse app schemes.
+    expect(server).toContain('...(isProduction ? [] : ["exp://", "http://localhost:8081"])');
+    expect(server).toContain('"/send-verification-email"');
+    expect(server).toContain("emailed links cannot open the app");
+    expect([...files.keys()].some((path) => path.startsWith("apps/web/"))).toBe(false);
+  });
+
+  it.each([
+    ["native-bare", "NAV_THEME"],
+    ["native-unistyles", "react-native-unistyles"],
+  ] as const)("uses the %s styling in the Expo auth kit", async (frontend, marker) => {
+    const files = await generate({ frontend: [frontend], addons: ["auth-email-otp"] });
+    expect(files.get("apps/native/components/auth/ui.tsx") ?? "").toContain(marker);
+    expect(files.get("apps/native/app/verify-email.tsx") ?? "").toContain(
+      "authClient.emailOtp.verifyEmail(",
+    );
+    expect(files.has("apps/native/app/reset-password.tsx")).toBe(false);
+    expect(files.has("apps/native/app/organization.tsx")).toBe(false);
+  });
+
+  it("leaves the Expo app's default forms without plugin addons", async () => {
+    const files = await generate({ frontend: ["tanstack-router", "native-bare"] });
+    expect(files.has("apps/native/components/auth/ui.tsx")).toBe(false);
+    expect(files.get("apps/native/components/sign-in.tsx") ?? "").not.toContain(
+      "@/components/auth/ui",
+    );
+  });
+
   it("rejects unsupported combinations", async () => {
     expect(await generateError({ addons: ["turnstile", "recaptcha"] })).toBeDefined();
     expect(await generateError({ auth: "none", addons: ["auth-organization"] })).toBeDefined();
@@ -293,6 +386,15 @@ describe("Better Auth plugin addons", () => {
     expect(
       await generateError({ frontend: ["svelte"], api: "orpc", addons: ["auth-two-factor"] }),
     ).toBeDefined();
+    expect(
+      await generateError({ frontend: ["native-bare"], addons: ["auth-passkey"] }),
+    ).toBeDefined();
+    expect(
+      await generateError({ frontend: ["native-bare"], addons: ["auth-magic-link"] }),
+    ).toBeDefined();
+    expect(
+      await generateError({ frontend: ["tanstack-router", "native-bare"], addons: ["recaptcha"] }),
+    ).toContain("recaptcha");
   });
 });
 

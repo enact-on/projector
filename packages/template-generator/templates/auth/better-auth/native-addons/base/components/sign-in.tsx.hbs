@@ -1,0 +1,189 @@
+import { router } from "expo-router";
+import { useState } from "react";
+
+import { afterSignIn, {{#if (includes addons "auth-email-otp")}}digits, {{/if}}messageOf } from "@/components/auth/helpers";
+{{#if (includes addons "auth-social")}}
+import { SocialSignIn } from "@/components/auth/social-sign-in";
+{{/if}}
+import { Action, Field, Notice, Section } from "@/components/auth/ui";
+import { authClient } from "@/lib/auth-client";
+
+function SignIn() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+{{#if (includes addons "auth-email-otp")}}
+  const [useCode, setUseCode] = useState(false);
+  const [codeSent, setCodeSent] = useState(false);
+  const [code, setCode] = useState("");
+{{/if}}
+
+  const signInWithPassword = async () => {
+    setPending(true);
+    setError(null);
+    const { data, error } = await authClient.signIn.email({ email: email.trim(), password });
+    setPending(false);
+    if (error) {
+{{#if (verifiesEmail addons)}}
+      if (error.code === "EMAIL_NOT_VERIFIED") {
+{{#if (verifiesEmailByCode addons)}}
+        // The server emailed a fresh verification code with this response.
+{{else}}
+        await authClient.sendVerificationEmail({ email: email.trim() });
+{{/if}}
+        router.push({ pathname: "/verify-email", params: { email: email.trim() } });
+        return;
+      }
+{{/if}}
+      setError(messageOf(error, "Failed to sign in"));
+      return;
+    }
+    setPassword("");
+{{#if (includes addons "auth-two-factor")}}
+    // Two-factor accounts are sent to /two-factor by the auth client plugin.
+    if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) return;
+{{else}}
+    void data;
+{{/if}}
+    afterSignIn();
+  };
+{{#if (includes addons "auth-email-otp")}}
+
+  const sendCode = async () => {
+    setPending(true);
+    setError(null);
+    const { error } = await authClient.emailOtp.sendVerificationOtp({
+      email: email.trim(),
+      type: "sign-in",
+    });
+    setPending(false);
+    if (error) {
+      setError(messageOf(error, "Could not send a code"));
+      return;
+    }
+    setCodeSent(true);
+  };
+
+  const signInWithCode = async () => {
+    setPending(true);
+    setError(null);
+    const { error } = await authClient.signIn.emailOtp({ email: email.trim(), otp: code });
+    setPending(false);
+    if (error) {
+      setError(messageOf(error, "Invalid code"));
+      return;
+    }
+    setCode("");
+    setCodeSent(false);
+    afterSignIn();
+  };
+
+  if (useCode) {
+    return (
+      <Section title="Sign in with a code">
+        <Notice message={error} />
+        <Field
+          label="Email"
+          value={email}
+          onChangeText={setEmail}
+          editable={!codeSent}
+          keyboardType="email-address"
+          autoComplete="email"
+          placeholder="email@example.com"
+        />
+        {codeSent ? (
+          <>
+            <Field
+              label={`Code sent to ${email.trim()}`}
+              value={code}
+              onChangeText={(value) => setCode(digits(value))}
+              keyboardType="number-pad"
+              autoComplete="one-time-code"
+              textContentType="oneTimeCode"
+            />
+            <Action
+              label="Sign in"
+              onPress={signInWithCode}
+              loading={pending}
+              disabled={code.length !== 6}
+            />
+            <Action
+              label="Use a different email"
+              variant="link"
+              onPress={() => {
+                setCodeSent(false);
+                setCode("");
+              }}
+            />
+          </>
+        ) : (
+          <Action label="Email me a code" onPress={sendCode} loading={pending} disabled={!email.trim()} />
+        )}
+        <Action
+          label="Sign in with a password"
+          variant="link"
+          onPress={() => {
+            setUseCode(false);
+            setError(null);
+          }}
+        />
+      </Section>
+    );
+  }
+{{/if}}
+
+  return (
+    <Section title="Sign In">
+      <Notice message={error} />
+      <Field
+        label="Email"
+        value={email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+        autoComplete="email"
+        textContentType="emailAddress"
+        placeholder="email@example.com"
+      />
+      <Field
+        label="Password"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry
+        autoComplete="password"
+        textContentType="password"
+        onSubmitEditing={signInWithPassword}
+      />
+      <Action
+        label="Sign In"
+        onPress={signInWithPassword}
+        loading={pending}
+        disabled={!email.trim() || !password}
+      />
+{{#if (verifiesEmail addons)}}
+      <Action
+        label="Forgot password?"
+        variant="link"
+        onPress={() =>
+          router.push({ pathname: "/forgot-password", params: { email: email.trim() } })
+        }
+      />
+{{/if}}
+{{#if (includes addons "auth-email-otp")}}
+      <Action
+        label="Sign in with an emailed code"
+        variant="link"
+        onPress={() => {
+          setUseCode(true);
+          setError(null);
+        }}
+      />
+{{/if}}
+{{#if (includes addons "auth-social")}}
+      <SocialSignIn />
+{{/if}}
+    </Section>
+  );
+}
+
+export { SignIn };
