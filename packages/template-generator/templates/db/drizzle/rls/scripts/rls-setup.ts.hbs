@@ -1,8 +1,8 @@
 {{> databaseEnvLoader}}
 import { sql } from "drizzle-orm";
 
-import { createDb } from "./index";
-import { TENANT_ROLE } from "./tenant";
+import { createDb } from "../src/index";
+import { TENANT_ROLE } from "../src/tenant";
 
 /*
  * Creates the role that tenant transactions switch to and grants it what it

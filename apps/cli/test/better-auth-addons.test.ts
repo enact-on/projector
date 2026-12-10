@@ -583,15 +583,22 @@ describe("User types, app access and row-level security", () => {
     });
 
     expect(files.get("packages/db/src/tenant.ts") ?? "").toContain("export function tenantTable");
-    expect(files.get("packages/db/src/rls-setup.ts") ?? "").toContain("SET LOCAL ROLE");
+    expect(files.get("packages/db/scripts/rls-setup.ts") ?? "").toContain("SET LOCAL ROLE");
+    // Scripts and app entries load .env files; package sources (exported through `./*`) must not.
+    const sourcesLoadingEnv = [...files]
+      .filter(
+        ([path, content]) => /^packages\/[^/]+\/src\//.test(path) && /from "dotenv"/.test(content),
+      )
+      .map(([path]) => path);
+    expect(sourcesLoadingEnv).toEqual([]);
     expect(files.get("packages/api/src/index.ts") ?? "").toContain(
       "withTenant(ctx.db, organizationId",
     );
 
     const db = JSON.parse(files.get("packages/db/package.json") ?? "{}");
-    expect(db.scripts["db:rls"]).toBe("tsx src/rls-setup.ts");
-    expect(db.scripts["db:push"]).toEndWith("&& tsx src/rls-setup.ts");
-    expect(db.scripts["db:migrate"]).toEndWith("&& tsx src/rls-setup.ts");
+    expect(db.scripts["db:rls"]).toBe("tsx scripts/rls-setup.ts");
+    expect(db.scripts["db:push"]).toEndWith("&& tsx scripts/rls-setup.ts");
+    expect(db.scripts["db:migrate"]).toEndWith("&& tsx scripts/rls-setup.ts");
     expect(Object.keys(db.devDependencies)).toContain("tsx");
   });
 

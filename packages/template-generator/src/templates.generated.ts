@@ -29309,11 +29309,11 @@ export type Database = ReturnType<typeof createDb>;
 `],
   ["db/drizzle/postgres/src/migrations/.gitkeep", `
 `],
-  ["db/drizzle/rls/src/rls-setup.ts.hbs", `{{> databaseEnvLoader}}
+  ["db/drizzle/rls/scripts/rls-setup.ts.hbs", `{{> databaseEnvLoader}}
 import { sql } from "drizzle-orm";
 
-import { createDb } from "./index";
-import { TENANT_ROLE } from "./tenant";
+import { createDb } from "../src/index";
+import { TENANT_ROLE } from "../src/tenant";
 
 /*
  * Creates the role that tenant transactions switch to and grants it what it
@@ -29380,7 +29380,7 @@ import { type AnyPgColumnBuilder, pgPolicy, pgTable, text } from "drizzle-orm/pg
 import type { Database } from "./index";
 import { organization } from "./schema/auth";
 
-/** Role tenant transactions switch to. src/rls-setup.ts creates it after db:push and db:migrate. */
+/** Role tenant transactions switch to. scripts/rls-setup.ts creates it after db:push and db:migrate. */
 export const TENANT_ROLE = "app_tenant";
 
 /** The active organization's id, which \`withTenant\` sets for each transaction. */

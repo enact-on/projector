@@ -653,7 +653,7 @@ function updateDbPackageJson(vfs: VirtualFileSystem, config: ProjectConfig): voi
       }
       if (config.rls && database === "postgres") {
         // Row-level security needs its role and grants after every schema change.
-        const setup = "tsx src/rls-setup.ts";
+        const setup = "tsx scripts/rls-setup.ts";
         scripts["db:rls"] = setup;
         for (const name of ["db:push", "db:migrate", "db:migrate:deploy"]) {
           const command = scripts[name];
