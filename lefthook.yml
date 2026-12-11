@@ -2,3 +2,11 @@ pre-commit:
   commands:
     lint-staged:
       run: bunx lint-staged
+
+pre-push:
+  commands:
+    build-samples:
+      # Installs and builds generated samples when templates or generator code change.
+      # Needs BTS_POSTGRES_URL in the root .env (see .env.example).
+      run: bun scripts/pre-push-samples.ts
+      use_stdin: true

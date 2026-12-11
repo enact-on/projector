@@ -2,7 +2,11 @@ import { afterAll, beforeAll } from "bun:test";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-export const SMOKE_DIR = join(import.meta.dir, "..", ".smoke", String(process.pid));
+// BTS_SMOKE_DIR moves generated projects off the repo's drive (for example to a larger disk).
+export const SMOKE_DIR = join(
+  process.env.BTS_SMOKE_DIR || join(import.meta.dir, "..", ".smoke"),
+  String(process.pid),
+);
 const SMOKE_HOOK_TIMEOUT_MS = process.env.BTS_BUILD_SAMPLES === "1" ? 180_000 : 30_000;
 
 export async function ensureSmokeDirectory() {

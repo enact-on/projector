@@ -1255,9 +1255,16 @@ export function getSelectedBuildSamples() {
         },
       })),
   ];
-  let selected = sampleFilter
-    ? samples.filter((sample) => sample.name.includes(sampleFilter))
-    : samples;
+  // A comma-separated list selects every sample whose name contains one of the parts.
+  const filters =
+    sampleFilter
+      ?.split(",")
+      .map((part) => part.trim())
+      .filter(Boolean) ?? [];
+  let selected =
+    filters.length > 0
+      ? samples.filter((sample) => filters.some((part) => sample.name.includes(part)))
+      : samples;
   if (selected.length === 0) {
     throw new Error(`No generated build samples matched BTS_BUILD_SAMPLE_FILTER=${sampleFilter}`);
   }

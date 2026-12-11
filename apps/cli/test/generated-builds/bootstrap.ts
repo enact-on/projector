@@ -12,12 +12,17 @@ import type { SelectedBuildSample } from "./samples";
  * Runs `bootstrap` the way a fresh clone does: no `.env` files, an empty database whose time
  * zone is not UTC. Checks that every app gets its `.env`, the database is switched to UTC, the
  * schema is pushed, and a rerun keeps the `.env` files.
- * Needs BTS_POSTGRES_URL, a connection that may create databases; skipped without it.
+ * Needs BTS_POSTGRES_URL, a connection that may create databases; skipped without it unless
+ * BTS_REQUIRE_POSTGRES=1.
  */
 export async function bootAndValidateBootstrap(sample: SelectedBuildSample, projectDir: string) {
   if (!sample.checks.includes("bootstrap")) return;
   const adminUrl = process.env.BTS_POSTGRES_URL;
   if (!adminUrl) {
+    // The pre-push hook sets BTS_REQUIRE_POSTGRES: there, a missing database fails the run.
+    if (process.env.BTS_REQUIRE_POSTGRES === "1") {
+      throw new Error(`[${sample.name}] bootstrap needs BTS_POSTGRES_URL`);
+    }
     console.warn(`[${sample.name}] bootstrap skipped: set BTS_POSTGRES_URL to run it`);
     return;
   }
