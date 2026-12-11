@@ -29,8 +29,8 @@ const AUTH_INCLUDE_ANCHOR = '"include": ["src/**/*.ts"],';
 
 /** Matches the `packages/email` pins; both packages render React email components. */
 const AUTH_REACT_VERSIONS = {
-  react: "^19.2.8",
-  "@types/react": "^19.2.18",
+  react: "^19.3.1",
+  "@types/react": "^19.3.0",
 } as const;
 
 /** Library packages the email templates import directly (paraglide and wuchale re-export). */
@@ -128,7 +128,8 @@ function addEmailWorkspaceDependencies(vfs: VirtualFileSystem, config: ProjectCo
     });
   }
 
-  if (!vfs.exists(AUTH_PACKAGE)) return;
+  // With auth-emails, packages/auth has no JSX module of its own to need these.
+  if (!vfs.exists(AUTH_PACKAGE) || config.addons.includes("auth-emails")) return;
   addPackageDependency({
     vfs,
     packagePath: AUTH_PACKAGE,
@@ -147,7 +148,8 @@ export function processEmailLocaleTemplates(
   templates: TemplateData,
   config: ProjectConfig,
 ): void {
-  if (!vfs.exists(AUTH_PACKAGE)) return;
+  // The auth-emails addon's sender renders these templates in the user's locale itself.
+  if (!vfs.exists(AUTH_PACKAGE) || config.addons.includes("auth-emails")) return;
   processSingleTemplate(
     vfs,
     templates,
@@ -161,6 +163,7 @@ export function processEmailLocaleTemplates(
 export function processEmailLocale(vfs: VirtualFileSystem, config: ProjectConfig): void {
   addEmailWorkspaceDependencies(vfs, config);
   // The auth-emails addon wires verification and reset callbacks through its own sender.
-  if (!config.addons.includes("auth-emails")) patchAuthServer(vfs);
+  if (config.addons.includes("auth-emails")) return;
+  patchAuthServer(vfs);
   patchAuthTsconfig(vfs);
 }

@@ -2,16 +2,22 @@
   "extends": "@{{projectName}}/config/tsconfig.base.json",
   {{#if (eq api "orpc")}}
   "compilerOptions": {
+{{#if (and (includes addons "auth-emails") (eq emailRenderer "react-email"))}}
+    "jsx": "react-jsx",
+{{/if}}
     "composite": true,
     "declaration": true,
     "declarationMap": true,
     "emitDeclarationOnly": true,
     "outDir": "dist"
   },
-  "include": ["src/**/*.ts"],
+  "include": ["src/**/*.ts"{{#if (and (includes addons "auth-emails") (eq emailRenderer "react-email"))}}, "src/**/*.tsx"{{/if}}],
   "references": [{{#if (ne database "none")}}{ "path": "../db" }{{/if}}]
   {{else}}
   "compilerOptions": {
+{{#if (and (includes addons "auth-emails") (eq emailRenderer "react-email"))}}
+    "jsx": "react-jsx",
+{{/if}}
     "noEmit": true
   }
   {{/if}}

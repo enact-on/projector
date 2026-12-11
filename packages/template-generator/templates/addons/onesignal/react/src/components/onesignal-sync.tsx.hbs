@@ -50,7 +50,7 @@ function initOneSignal(id: string) {
 // can target them by external_id, and unlinks it on sign-out.
 async function syncOneSignalUser(id: string, userId: string | null) {
   if (!(await initOneSignal(id))) return;
-  const externalId = OneSignal.User.externalId;
+  const { externalId } = OneSignal.User;
   if (userId && externalId !== userId) await OneSignal.login(userId);
   else if (!userId && externalId) await OneSignal.logout();
 }

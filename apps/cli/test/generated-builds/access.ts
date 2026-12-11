@@ -112,7 +112,8 @@ export async function writeAccessFixture(sample: SelectedBuildSample, projectDir
  * row-level security: a type kept out of an app cannot sign in there and its session reads as
  * signed out there, custom roles work with the admin plugin, organization permissions separate
  * owners from members, and `ctx.withTenant` only returns the active organization's rows.
- * Needs BTS_POSTGRES_URL, a connection that may create databases; skipped without it.
+ * Needs BTS_POSTGRES_URL, a connection that may create databases; skipped without it unless
+ * BTS_REQUIRE_POSTGRES=1.
  */
 export async function bootAndValidateAccessRuntime(
   sample: SelectedBuildSample,
@@ -121,6 +122,10 @@ export async function bootAndValidateAccessRuntime(
   if (!sample.checks.includes("access-runtime")) return;
   const adminUrl = process.env.BTS_POSTGRES_URL;
   if (!adminUrl) {
+    // The pre-push hook sets BTS_REQUIRE_POSTGRES: there, a missing database fails the run.
+    if (process.env.BTS_REQUIRE_POSTGRES === "1") {
+      throw new Error(`[${sample.name}] access-runtime needs BTS_POSTGRES_URL`);
+    }
     console.warn(`[${sample.name}] access-runtime skipped: set BTS_POSTGRES_URL to run it`);
     return;
   }

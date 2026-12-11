@@ -4,7 +4,10 @@ import path from "node:path";
 
 import { parse } from "jsonc-parser";
 
-import { adaptBiomeConfigToScaffold } from "../src/helpers/addons/ultracite-setup";
+import {
+  adaptBiomeConfigToScaffold,
+  pinLatestDependencies,
+} from "../src/helpers/addons/ultracite-setup";
 
 const dir = path.join(import.meta.dir, "..", ".smoke", "ultracite-biome-config");
 
@@ -33,6 +36,8 @@ describe("adaptBiomeConfigToScaffold", () => {
     expect(config.overrides.map((o: { includes: string[] }) => o.includes)).toEqual([
       ["scripts/**"],
       ["packages/ui/src/components/**"],
+      ["**/public/OneSignalSDK*.js"],
+      ["**/test/**", "**/*.test.ts", "**/*.test.tsx", "**/e2e/**"],
     ]);
   });
 
@@ -40,5 +45,25 @@ describe("adaptBiomeConfigToScaffold", () => {
     await mkdir(dir, { recursive: true });
     await adaptBiomeConfigToScaffold(dir);
     expect(await Bun.file(path.join(dir, "biome.jsonc")).exists()).toBe(false);
+  });
+});
+
+describe("pinLatestDependencies", () => {
+  it("replaces the git hook integration's latest with the pinned version", async () => {
+    await mkdir(dir, { recursive: true });
+    await writeFile(
+      path.join(dir, "package.json"),
+      JSON.stringify({
+        devDependencies: { lefthook: "latest", ultracite: "8.3.2", "not-a-known-tool": "latest" },
+      }),
+    );
+
+    await pinLatestDependencies(dir);
+
+    const pkg = JSON.parse(await readFile(path.join(dir, "package.json"), "utf8"));
+    expect(pkg.devDependencies.lefthook).not.toBe("latest");
+    expect(pkg.devDependencies.lefthook).toMatch(/^\^?\d/);
+    expect(pkg.devDependencies.ultracite).toBe("8.3.2");
+    expect(pkg.devDependencies["not-a-known-tool"]).toBe("latest");
   });
 });

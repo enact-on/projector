@@ -100,9 +100,9 @@ function withEmailMessages(catalog: string): string {
 }
 
 /**
- * Seeds one catalog per configured locale from the English source catalog.
- * Non-source catalogs start as copies of the source text: that is the standard
- * i18next fallback, and `i18n:pending` reports those entries as pending.
+ * Writes the source catalog and an empty catalog per other configured locale.
+ * Nothing machine-written ships: the translate skill fills the others, and
+ * i18next falls back to the source locale (`fallbackLng`) until it does.
  */
 function writeCatalogs(vfs: VirtualFileSystem, config: ProjectConfig): void {
   const templateCatalog = vfs.readFile(SOURCE_CATALOG_PATH);
@@ -111,8 +111,12 @@ function writeCatalogs(vfs: VirtualFileSystem, config: ProjectConfig): void {
     ? withEmailMessages(templateCatalog)
     : templateCatalog;
   const locales = config.i18nOptions?.locales ?? [...I18N_DEFAULT_LOCALES];
+  const sourceLocale = config.i18nOptions?.sourceLocale ?? "en";
   for (const locale of locales) {
-    vfs.writeFile(`${LOCALES_DIR}/${locale}/common.json`, sourceCatalog);
+    vfs.writeFile(
+      `${LOCALES_DIR}/${locale}/common.json`,
+      locale === sourceLocale ? sourceCatalog : "{}\n",
+    );
   }
 }
 

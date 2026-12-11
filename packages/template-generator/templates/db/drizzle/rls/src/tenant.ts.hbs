@@ -4,7 +4,7 @@ import { type AnyPgColumnBuilder, pgPolicy, pgTable, text } from "drizzle-orm/pg
 import type { Database } from "./index";
 import { organization } from "./schema/auth";
 
-/** Role tenant transactions switch to. src/rls-setup.ts creates it after db:push and db:migrate. */
+/** Role tenant transactions switch to. scripts/rls-setup.ts creates it after db:push and db:migrate. */
 export const TENANT_ROLE = "app_tenant";
 
 /** The active organization's id, which `withTenant` sets for each transaction. */
@@ -53,7 +53,7 @@ export type TenantTransaction = Parameters<Parameters<Database["transaction"]>[0
  * security limits every `tenantTable` to that organization's rows. API
  * procedures get it as `withTenant` on the organization procedure's context.
  */
-export async function withTenant<T>(
+export function withTenant<T>(
   db: Database,
   organizationId: string,
   run: (tx: TenantTransaction) => Promise<T>,

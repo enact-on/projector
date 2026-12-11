@@ -1,14 +1,14 @@
 import { ENV } from "../env.server";
 
-type QueueMessage = {
+interface QueueMessage {
   body: unknown;
   ack(): void;
   retry(): void;
-};
+}
 
-type QueueBatch = {
+interface QueueBatch {
   messages: QueueMessage[];
-};
+}
 
 export function enqueueJob(job: string) {
   return ENV.JOB_QUEUE.send(job);

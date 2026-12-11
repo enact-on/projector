@@ -2,6 +2,9 @@
 //
 //   env:check            .env.example sync, dotenv formatting, and the values in .env/.env.local
 //   env:check:examples   only .env.example sync and formatting (git hooks and CI, where .env is absent)
+//
+// Both also check that turbo.json lists every declared variable: Turborepo's strict env mode
+// hides unlisted variables from tasks, so a build silently runs without them.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -31,13 +34,23 @@ const APPS = existsSync(join(root, "apps"))
       .map((entry) => `apps/${entry.name}`)
       .sort()
   : [];
-const KEY_PATTERN = /^[A-Z][A-Z0-9_]*$/;
-const LINE_BREAK = /\r?\n/;
-const TRAILING_SPACE = /\s$/;
-const LEADING_SPACE = /^\s/;
-const EXPORT_PREFIX = /^export\s+/;
-const INLINE_COMMENT = /\s+#.*$/;
-const WHITESPACE = /\s/;
+const KEY_PATTERN = /^[A-Z][A-Z0-9_]*$/u;
+const LINE_BREAK = /\r?\n/u;
+const TRAILING_SPACE = /\s$/u;
+const LEADING_SPACE = /^\s/u;
+const EXPORT_PREFIX = /^export\s+/u;
+const INLINE_COMMENT = /\s+#.*$/u;
+const WHITESPACE = /\s/u;
+
+// Variables turbo.json may list that no app spec declares: set by Node, CI and Vercel.
+const PLATFORM_KEYS = new Set([
+  "CI",
+  "NODE_ENV",
+  "VERCEL",
+  "VERCEL_ENV",
+  "VERCEL_PROJECT_PRODUCTION_URL",
+  "VERCEL_URL",
+]);
 
 const examplesOnly = process.argv.includes("--examples");
 const issues: Issue[] = [];
@@ -152,15 +165,46 @@ function checkValues(app: string, specFile: string, spec: EnvSpec) {
   }
 }
 
-async function checkApp(app: string) {
+interface TurboConfig {
+  envMode?: string;
+  globalEnv?: string[];
+  tasks?: Record<string, { env?: string[] }>;
+}
+
+/** turbo.json lists every declared variable, and no variable that nothing declares. */
+function checkTurbo(declared: Map<string, string>) {
+  const turboFile = "turbo.json";
+  if (!existsSync(join(root, turboFile))) return;
+  const turbo = JSON.parse(readFileSync(join(root, turboFile), "utf8")) as TurboConfig;
+  // Loose mode passes every variable through, so nothing can go missing.
+  if (turbo.envMode === "loose") return;
+  const globalEnv = turbo.globalEnv ?? [];
+  const listed = [...globalEnv, ...Object.values(turbo.tasks ?? {}).flatMap((t) => t.env ?? [])];
+  const covers = (entry: string, key: string) =>
+    entry.endsWith("*") ? key.startsWith(entry.slice(0, -1)) : entry === key;
+  for (const [key, specFile] of declared) {
+    if (!listed.some((entry) => covers(entry, key))) {
+      report(turboFile, `Add ${key} to globalEnv (it is declared in ${specFile}).`);
+    }
+  }
+  for (const entry of globalEnv) {
+    if (entry.startsWith("!") || PLATFORM_KEYS.has(entry)) continue;
+    if (![...declared.keys()].some((key) => covers(entry, key))) {
+      report(turboFile, `${entry} is in globalEnv but no app's env.schema.ts declares it.`);
+    }
+  }
+}
+
+async function checkApp(app: string): Promise<[string, string][]> {
   const specFile = `${app}/src/env.schema.ts`;
-  if (!existsSync(join(root, specFile))) return;
+  if (!existsSync(join(root, specFile))) return [];
   const spec = (await import(pathToFileURL(join(root, specFile)).href)) as EnvSpec;
   checkExample(app, specFile, spec);
   if (!examplesOnly) checkValues(app, specFile, spec);
+  return spec.envKeys.map((key) => [key, specFile]);
 }
 
-await Promise.all(APPS.map(checkApp));
+checkTurbo(new Map((await Promise.all(APPS.map(checkApp))).flat()));
 
 if (issues.length > 0) {
   // Apps are checked concurrently. Sorting by file keeps the output stable, and the sort is

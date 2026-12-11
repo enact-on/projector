@@ -645,12 +645,16 @@ function processPlaywright(vfs: VirtualFileSystem, config: ProjectConfig): void 
 
   vfs.writeFile(`${WEB_DIR}/playwright.config.ts`, generatePlaywrightConfig(config));
   vfs.writeFile(`${WEB_DIR}/e2e/home.spec.ts`, PLAYWRIGHT_HOME_SPEC);
+  // Playwright runs inside each app, so the paths are not anchored to the repository root.
   appendGitignoreEntries(vfs, ".gitignore", [
     "# Playwright",
     "test-results",
     "playwright-report",
     "blob-report",
-    "playwright/.cache",
+    "**/playwright/.cache/",
+    "# Saved sign-in state from e2e setup (session cookies and tokens)",
+    "**/playwright/.auth/",
+    "**/e2e/.auth/",
   ]);
 }
 

@@ -1,4 +1,5 @@
 import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -12,6 +13,7 @@ export default function SignUpForm({
 }: {
   onSwitchToSignIn: () => void;
 }) {
+  const hydrated = useHydrated();
   const navigate = useNavigate();
 
   const form = useForm({
@@ -51,7 +53,7 @@ export default function SignUpForm({
     <div className="mx-auto mt-10 w-full max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Create Account</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -134,7 +136,7 @@ export default function SignUpForm({
           })}
         >
           {({ canSubmit, isSubmitting }) => (
-            <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}>
+            <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}>
               {isSubmitting ? "Submitting..." : "Sign Up"}
             </Button>
           )}

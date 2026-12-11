@@ -18,17 +18,21 @@ import {
 } from "./config";
 import type { Locale } from "./config";
 
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/iu;
+const QUERY_OR_HASH = /[?#]/u;
+const TRAILING_SLASH = /\/$/u;
+
 export interface HreflangLink {
   readonly hreflang: string;
   readonly href: string;
 }
 
 function isExternalHref(href: string): boolean {
-  return /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//");
+  return URL_SCHEME.test(href) || href.startsWith("//");
 }
 
 function splitHref(href: string): { path: string; suffix: string } {
-  const index = href.search(/[?#]/);
+  const index = href.search(QUERY_OR_HASH);
   if (index === -1) return { path: href, suffix: "" };
   return { path: href.slice(0, index), suffix: href.slice(index) };
 }
@@ -151,7 +155,7 @@ export function hreflangLinks(pathname = "/", origin?: string): HreflangLink[] {
   if (routingStrategy === "cookie") return [];
 
   const bare = stripLocalePrefix(pathname);
-  const trimmedOrigin = origin?.replace(/\/$/, "");
+  const trimmedOrigin = origin?.replace(TRAILING_SLASH, "");
   const links: HreflangLink[] = [];
 
   for (const locale of locales) {

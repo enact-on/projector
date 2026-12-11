@@ -561,6 +561,46 @@ describe("planWorkspaceApp", () => {
     expect(result.files.has("package.json")).toBe(false);
   });
 
+  it("lists the new app's env variables in turbo.json globalEnv", async () => {
+    const existingFiles = existingProjectFiles();
+    existingFiles.set(
+      "turbo.json",
+      `${JSON.stringify({ tasks: {}, globalEnv: ["NODE_ENV", "VITE_SERVER_URL"] }, null, "\t")}\n`,
+    );
+    const result = await planWorkspaceApp({
+      ...sharedInput,
+      kind: "frontend",
+      name: "admin",
+      frontend: "next",
+      existingFiles,
+    });
+
+    const turbo = result.projectFileUpdates.get("turbo.json");
+    if (turbo === undefined) throw new Error("turbo.json was not updated");
+    const globalEnv = (JSON.parse(turbo) as { globalEnv: string[] }).globalEnv;
+    const appKeys = [
+      ...(result.files.get("apps/admin/.env") ?? "").matchAll(/^([A-Z][A-Z0-9_]*)=/gm),
+    ].map((match) => match[1]);
+    expect(appKeys.length).toBeGreaterThan(0);
+    for (const key of appKeys) expect(globalEnv).toContain(key);
+    expect(globalEnv).toContain("VITE_SERVER_URL");
+    expect(new Set(globalEnv).size).toBe(globalEnv.length);
+    expect(turbo.startsWith('{\n\t"')).toBe(true);
+  });
+
+  it("leaves a turbo.json without globalEnv alone", async () => {
+    const existingFiles = existingProjectFiles();
+    existingFiles.set("turbo.json", JSON.stringify({ tasks: {} }));
+    const result = await planWorkspaceApp({
+      ...sharedInput,
+      kind: "frontend",
+      name: "admin",
+      frontend: "next",
+      existingFiles,
+    });
+    expect(result.projectFileUpdates.has("turbo.json")).toBe(false);
+  });
+
   it("plans a better-auth frontend app when the server app is absent", async () => {
     const existingFiles = new Map([
       ["packages/config/package.json", JSON.stringify({ name: "@acme/config" })],

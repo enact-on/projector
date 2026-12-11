@@ -71,9 +71,15 @@ export function getAuthAddonServerEnv(config: AuthEnvConfig): AuthAddonEnvVar[] 
 
 /** Keys the generated server env exposes as optional (`process.env.KEY`, varlock `@required=false`). */
 export function getOptionalAuthEnvKeys(config: AuthEnvConfig): Set<string> {
-  return new Set(
+  const keys = new Set(
     getAuthAddonServerEnv(config)
       .filter((entry) => entry.optional)
       .map((entry) => entry.key),
   );
+  if (config.auth === "better-auth" && config.payments === "stripe") {
+    // Billing stays off until both are set, so local development needs no Stripe account.
+    keys.add("STRIPE_SECRET_KEY");
+    keys.add("STRIPE_WEBHOOK_SECRET");
+  }
+  return keys;
 }

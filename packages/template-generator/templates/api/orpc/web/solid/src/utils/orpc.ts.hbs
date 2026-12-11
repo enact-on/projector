@@ -14,6 +14,7 @@ import { localeInit } from "@{{projectName}}/i18n/client";
 {{/if}}
 {{#unless (eq backend "self")}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{> getServerUrlImport from="~/lib/server-url"}}
 {{/unless}}
 
 {{#if (eq backend "self")}}
@@ -53,13 +54,11 @@ const link = new RPCLink({
 {{/if}}
 });
 {{else}}
-{{> getServerUrl}}
-
 const link = new RPCLink({
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 	url: `${getServerUrl(ENV.VITE_SERVER_URL)}/rpc`,
 {{else}}
-	url: `${ENV.VITE_SERVER_URL.replace(/\/$/, "")}/rpc`,
+	url: `${ENV.VITE_SERVER_URL.replace(/\/$/u, "")}/rpc`,
 {{/if}}
 	headers: () => getRequestEvent()?.request.headers ?? {},
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}

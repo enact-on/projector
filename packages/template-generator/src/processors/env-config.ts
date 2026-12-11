@@ -3,7 +3,7 @@ import { dirname, relative } from "pathe";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { processSingleTemplate, type TemplateData } from "../template-handlers/utils";
-import { addPackageDependency } from "../utils/add-deps";
+import { addPackageDependency, dependencyVersionMap } from "../utils/add-deps";
 import { getOptionalAuthEnvKeys } from "./auth-env";
 import {
   isOptionalTelemetryEnvKey,
@@ -379,10 +379,12 @@ export function processEnvironment(
           ? "pnpm dlx"
           : "npx --yes";
     const output = config.orm === "prisma" ? "prisma/schema/auth.prisma" : "src/schema/auth.ts";
+    // The Better Auth CLI (`auth`) is released in step with `better-auth`: generating the schema
+    // with the installed library's version keeps the generated tables in step with it.
     const app = vfs.readJson<Package>(`${server}/package.json`)!;
     app.scripts ??= {};
     app.scripts["auth:generate"] =
-      `${hasVarlock ? "varlock run -- " : ""}${execute} auth@latest generate --config src/services.ts --output ../../packages/db/${output} --yes`;
+      `${hasVarlock ? "varlock run -- " : ""}${execute} auth@${dependencyVersionMap["better-auth"]} generate --config src/services.ts --output ../../packages/db/${output} --yes`;
     vfs.writeJson(`${server}/package.json`, app);
     root.scripts["auth:generate"] = `cd ${server} && ${config.packageManager} run auth:generate`;
   }

@@ -33,8 +33,12 @@ const SHARED_PACKAGE_PATHS = [
   "apps/desktop/package.json",
 ] as const;
 
+/**
+ * Every package that runs the compile has `@inlang/paraglide-js` as a dev dependency, so its
+ * `paraglide-js` bin is on the script PATH with any package manager (no `bunx`).
+ */
 function paraglideCompileCommand(project: string, outdir: string): string {
-  return `bunx ${PARAGLIDE_PACKAGE} compile --project ${project} --outdir ${outdir}`;
+  return `paraglide-js compile --project ${project} --outdir ${outdir}`;
 }
 
 function addWorkspaceDependency(

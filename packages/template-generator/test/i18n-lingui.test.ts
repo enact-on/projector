@@ -221,8 +221,9 @@ describe("getLinguiDeps on Vite React surfaces", () => {
 
     const config = vfs.readFile("apps/web/vite.config.ts") ?? "";
     expect(config).toContain('import { lingui } from "@lingui/vite-plugin";');
+    expect(config).toContain('import { fileURLToPath } from "node:url";');
     expect(config).toContain(
-      'lingui({ macroTransform: true, configPath: "../../packages/i18n/lingui.config.ts" })',
+      'lingui({ macroTransform: true, configPath: fileURLToPath(new URL("../../packages/i18n/lingui.config.ts", import.meta.url)) })',
     );
     const web = readPackage(vfs, "apps/web/package.json");
     expect(web.devDependencies?.["@lingui/vite-plugin"]).toBeDefined();
@@ -273,7 +274,9 @@ describe("getLinguiDeps on Vite React surfaces", () => {
 
     const config = vfs.readFile("apps/web/vite.config.ts") ?? "";
     expect(config).toContain('plugins: ["@lingui/babel-plugin-lingui-macro"]');
-    expect(config).toContain('lingui({ configPath: "../../packages/i18n/lingui.config.ts" })');
+    expect(config).toContain(
+      'lingui({ configPath: fileURLToPath(new URL("../../packages/i18n/lingui.config.ts", import.meta.url)) })',
+    );
     expect(config).not.toContain("macroTransform");
 
     const app = vfs.readFile("apps/web/src/App.tsx") ?? "";
@@ -307,7 +310,7 @@ describe("getLinguiDeps on native", () => {
   test("wires the metro transformer, the babel macro plugin and the tab demo", () => {
     const vfs = vfsWith({
       "apps/native/package.json": packageJson("native"),
-      "apps/native/metro.config.js": [
+      "apps/native/metro.config.cjs": [
         'const { withVarlockMetroConfig } = require("@varlock/expo-integration/metro-config");',
         'const { getDefaultConfig } = require("expo/metro-config");',
         'const { withUniwindConfig } = require("uniwind/metro");',
@@ -321,7 +324,7 @@ describe("getLinguiDeps on native", () => {
         "module.exports = withVarlockMetroConfig(uniwindConfig);",
         "",
       ].join("\n"),
-      "apps/native/babel.config.js": [
+      "apps/native/babel.config.cjs": [
         "module.exports = {",
         '  presets: ["babel-preset-expo"],',
         '  plugins: [require("@varlock/expo-integration/babel-plugin")],',
@@ -332,7 +335,7 @@ describe("getLinguiDeps on native", () => {
     });
     getLinguiDeps(vfs, baseConfig({ frontend: ["native-uniwind"] }));
 
-    const metro = vfs.readFile("apps/native/metro.config.js") ?? "";
+    const metro = vfs.readFile("apps/native/metro.config.cjs") ?? "";
     expect(metro).toContain("@lingui/metro-transformer/expo");
     expect(metro).toContain('"po", "pot"');
     // Uniwind/reanimated wrappers snapshot `config`, so the patch must land
@@ -344,7 +347,7 @@ describe("getLinguiDeps on native", () => {
       metro.indexOf("const config = getDefaultConfig(__dirname);"),
     );
 
-    const babel = vfs.readFile("apps/native/babel.config.js") ?? "";
+    const babel = vfs.readFile("apps/native/babel.config.cjs") ?? "";
     expect(babel).toContain('"@lingui/babel-plugin-lingui-macro"');
 
     // Babel/Metro discover the Lingui config by searching up from the app cwd,
@@ -400,6 +403,25 @@ describe("getLinguiDeps on server surfaces", () => {
     expect(bunfig).toContain("packages/i18n/bun-preload.ts");
   });
 
+  test("drops the Bun preload when no app runs on Bun", () => {
+    const vfs = vfsWith({
+      "apps/server/package.json": packageJson("server"),
+      "apps/server/src/index.ts": HONO_INDEX,
+      "packages/i18n/package.json": packageJson("@app/i18n"),
+      "packages/i18n/bun-preload.ts": "export {};\n",
+    });
+    getLinguiDeps(
+      vfs,
+      baseConfig({ frontend: ["tanstack-router"], backend: "hono", runtime: "node" }),
+    );
+
+    expect(vfs.exists("packages/i18n/bun-preload.ts")).toBe(false);
+    expect(vfs.readFile("apps/server/bunfig.toml")).toBeUndefined();
+    expect(readPackage(vfs, "packages/i18n/package.json").devDependencies?.["@babel/core"]).toBe(
+      undefined,
+    );
+  });
+
   test("writes the Nitro route file", () => {
     const vfs = vfsWith({
       "apps/server/package.json": packageJson("server"),
@@ -445,7 +467,7 @@ describe("getLinguiDeps on Nuxt and Astro", () => {
     expect(nuxt).toContain('import { lingui } from "@lingui/vite-plugin";');
     expect(nuxt).toContain("vite: {");
     expect(nuxt).toContain(
-      'lingui({ macroTransform: true, configPath: "../../packages/i18n/lingui.config.ts" })',
+      'lingui({ macroTransform: true, configPath: fileURLToPath(new URL("../../packages/i18n/lingui.config.ts", import.meta.url)) })',
     );
 
     const page = vfs.readFile("apps/web/app/pages/index.vue") ?? "";
@@ -484,7 +506,7 @@ describe("getLinguiDeps on Nuxt and Astro", () => {
 
     const config = vfs.readFile("apps/web/astro.config.mjs") ?? "";
     expect(config).toContain(
-      'lingui({ macroTransform: true, configPath: "../../packages/i18n/lingui.config.ts" })',
+      'lingui({ macroTransform: true, configPath: fileURLToPath(new URL("../../packages/i18n/lingui.config.ts", import.meta.url)) })',
     );
 
     const page = vfs.readFile("apps/web/src/pages/index.astro") ?? "";

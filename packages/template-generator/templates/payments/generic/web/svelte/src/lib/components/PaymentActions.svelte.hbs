@@ -8,17 +8,29 @@
 	}
 
 	let { isActive, planLabel, pending, onCheckout, onPortal }: Props = $props();
+	let error = $state<string>();
+
+	// Checkout and the billing portal reject with the server's message; show it instead of dropping it.
+	function run(action: () => Promise<void>) {
+		error = undefined;
+		action().catch((cause: unknown) => {
+			error = cause instanceof Error ? cause.message : "Something went wrong. Please try again.";
+		});
+	}
 </script>
 
 <div>
 	<p>Plan: {planLabel}</p>
 	{#if isActive}
-		<button disabled={pending} onclick={() => void onPortal()}>
+		<button disabled={pending} onclick={() => run(onPortal)}>
 			Manage Subscription
 		</button>
 	{:else}
-		<button disabled={pending} onclick={() => void onCheckout()}>
+		<button disabled={pending} onclick={() => run(onCheckout)}>
 			Upgrade to Pro
 		</button>
+	{/if}
+	{#if error}
+		<p class="text-sm text-red-500" role="alert">{error}</p>
 	{/if}
 </div>

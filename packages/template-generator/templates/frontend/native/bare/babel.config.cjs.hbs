@@ -1,9 +1,10 @@
+// CommonJS: the app package is an ES module, and Metro and Babel load these configs with require().
 module.exports = {
   presets: ["babel-preset-expo"],
   plugins: [
 {{#if (includes addons "varlock")}}
     require("@varlock/expo-integration/babel-plugin"),
 {{/if}}
-    require("./babel-plugins/hermes-async-arrow-rest-params"),
+    require("./babel-plugins/hermes-async-arrow-rest-params.cjs"),
   ],
 };

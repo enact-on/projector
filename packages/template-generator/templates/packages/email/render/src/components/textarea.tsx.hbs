@@ -1,12 +1,14 @@
+/** @jsxRuntime automatic */
+/** @jsxImportSource react */
 import { Section, Text } from "react-email";
 import type { CSSProperties } from "react";
 
-export type TextareaProps = {
+export interface TextareaProps {
   value?: string;
   placeholder?: string;
   rows?: number;
   style?: CSSProperties;
-};
+}
 
 export function Textarea({ value, placeholder, rows = 4, style }: TextareaProps) {
   const textareaStyle = {

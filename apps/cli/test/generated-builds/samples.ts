@@ -23,6 +23,16 @@ export type SampleCheck =
    * access, custom roles, organization permissions and `ctx.withTenant`. Needs BTS_POSTGRES_URL.
    */
   | "access-runtime"
+  /**
+   * Run `bootstrap` on a fresh clone and an empty non-UTC database: `.env` files from their
+   * examples, the database switched to UTC, the schema pushed. Needs BTS_POSTGRES_URL.
+   */
+  | "bootstrap"
+  /**
+   * Run `ultracite init` as `create` does on a real install (biome), then `ultracite fix`, and
+   * require `ultracite check` to pass: a fresh project lints clean.
+   */
+  | "lint-clean"
   /** Boot Nuxt and check server-rendered sessions and private oRPC calls. */
   | "nuxt-auth-runtime"
   /** Boot the built Astro site and check its pages and assets. */
@@ -359,7 +369,7 @@ const buildSamples: BuildSample[] = [
   ),
   {
     name: "hono-trpc-access-pg",
-    checks: ["access-runtime"],
+    checks: ["bootstrap", "access-runtime"],
     config: {
       ...baseConfig,
       apps: [
@@ -535,6 +545,37 @@ const buildSamples: BuildSample[] = [
       auth: "better-auth",
       payments: "none",
       addons: ["turborepo"],
+    },
+  },
+  {
+    name: "ultracite-lint-clean",
+    packageManagers: ["pnpm"],
+    checks: ["lint-clean"],
+    config: {
+      ...baseConfig,
+      frontend: ["tanstack-router"],
+      backend: "hono",
+      runtime: "node",
+      database: "postgres",
+      orm: "drizzle",
+      api: "orpc",
+      auth: "better-auth",
+      payments: "stripe",
+      i18n: "lingui",
+      i18nOptions: { sourceLocale: "en", locales: ["en", "fr"], translateSkill: false },
+      addons: [
+        "turborepo",
+        "ultracite",
+        "auth-organization",
+        "auth-social",
+        "auth-emails",
+        "auth-two-factor",
+        "vitest",
+        "playwright",
+        "knip",
+        "env-check",
+        "boundaries",
+      ],
     },
   },
   {
@@ -1214,9 +1255,16 @@ export function getSelectedBuildSamples() {
         },
       })),
   ];
-  let selected = sampleFilter
-    ? samples.filter((sample) => sample.name.includes(sampleFilter))
-    : samples;
+  // A comma-separated list selects every sample whose name contains one of the parts.
+  const filters =
+    sampleFilter
+      ?.split(",")
+      .map((part) => part.trim())
+      .filter(Boolean) ?? [];
+  let selected =
+    filters.length > 0
+      ? samples.filter((sample) => filters.some((part) => sample.name.includes(part)))
+      : samples;
   if (selected.length === 0) {
     throw new Error(`No generated build samples matched BTS_BUILD_SAMPLE_FILTER=${sampleFilter}`);
   }

@@ -91,16 +91,16 @@ export function unescapePo(value: string): string {
 
 export function escapePo(value: string): string {
   return value
-    .replace(/\\/g, "\\\\")
-    .replace(/"/g, '\\"')
-    .replace(/\n/g, "\\n")
-    .replace(/\t/g, "\\t")
-    .replace(/\r/g, "\\r");
+    .replaceAll("\\", "\\\\")
+    .replaceAll('"', '\\"')
+    .replaceAll("\n", "\\n")
+    .replaceAll("\t", "\\t")
+    .replaceAll("\r", "\\r");
 }
 
 function quotedValue(line: string): string | undefined {
-  const match = /^"((?:[^"\\]|\\.)*)"$/.exec(line);
-  return match ? unescapePo(match[1] ?? "") : undefined;
+  const value = QUOTED.exec(line)?.groups?.value;
+  return value === undefined ? undefined : unescapePo(value);
 }
 
 function emptyEntry(): PoEntry {
@@ -119,6 +119,76 @@ interface ParserState {
   field?: "msgid" | "msgctxt" | "msgstr";
 }
 
+const QUOTED = /^"(?<value>(?:[^"\\]|\\.)*)"$/u;
+const LINE_BREAK = /\r?\n/u;
+const OBSOLETE_PREFIX = /^#~\s?/u;
+const WHITESPACE = /\s+/u;
+const KEYWORD = /^(?<field>msgid|msgctxt|msgstr)(?:\s+(?<value>.*))?$/u;
+
+/** Comment lines by prefix: extracted comments, references, flags and previous msgid. */
+const COMMENT_HANDLERS: [prefix: string, apply: (entry: PoEntry, text: string) => void][] = [
+  ["#.", (entry, text) => entry.comments.push(text.trim())],
+  ["#:", (entry, text) => entry.references.push(...text.trim().split(WHITESPACE))],
+  [
+    "#,",
+    (entry, text) =>
+      entry.flags.push(
+        ...text
+          .split(",")
+          .map((flag) => flag.trim())
+          .filter(Boolean),
+      ),
+  ],
+  [
+    "#|",
+    (entry, text) => {
+      const value = quotedValue(text.trim());
+      if (value !== undefined) entry.previous = value;
+    },
+  ],
+];
+
+/** Reads the `Key: value` lines of the header entry's msgstr. */
+function readHeaders(msgstr: string, headers: Record<string, string>): void {
+  for (const line of msgstr.split("\n")) {
+    const separator = line.indexOf(":");
+    if (separator > 0) headers[line.slice(0, separator).trim()] = line.slice(separator + 1).trim();
+  }
+}
+
+/** Applies one non-blank line to the entry being read, starting one when needed. */
+function parseLine(
+  current: ParserState | undefined,
+  trimmed: string,
+  isObsolete: boolean,
+): ParserState | undefined {
+  if (trimmed.startsWith("#")) {
+    const state = current ?? { entry: emptyEntry() };
+    const handler = COMMENT_HANDLERS.find(([prefix]) => trimmed.startsWith(prefix));
+    handler?.[1](state.entry, trimmed.slice(2));
+    return state;
+  }
+
+  const continuation = quotedValue(trimmed);
+  if (continuation !== undefined) {
+    if (current?.field) {
+      current.entry[current.field] = (current.entry[current.field] ?? "") + continuation;
+    }
+    return current;
+  }
+
+  const keyword = KEYWORD.exec(trimmed)?.groups;
+  if (!(keyword || isObsolete)) return current;
+  const state = current ?? { entry: emptyEntry() };
+  if (isObsolete) state.entry.obsolete = true;
+  if (keyword) {
+    const field = keyword.field as ParserState["field"];
+    state.field = field;
+    if (field) state.entry[field] = quotedValue(keyword.value ?? '""') ?? "";
+  }
+  return state;
+}
+
 /** Parses one PO file. Header entries (`msgid ""`) feed `headers`. */
 export function parsePoFile(content: string): PoCatalog {
   const headers: Record<string, string> = {};
@@ -127,85 +197,20 @@ export function parsePoFile(content: string): PoCatalog {
 
   const pushEntry = (): void => {
     if (!state) return;
-    const entry = state.entry;
+    const { entry } = state;
     if (entry.msgid === "" && entry.msgctxt === undefined && !entry.obsolete) {
-      for (const line of entry.msgstr.split("\n")) {
-        const separator = line.indexOf(":");
-        if (separator > 0) {
-          headers[line.slice(0, separator).trim()] = line.slice(separator + 1).trim();
-        }
-      }
+      readHeaders(entry.msgstr, headers);
     } else if (entry.msgid !== "" || entry.msgctxt !== undefined) {
       entries.push(entry);
     }
     state = undefined;
   };
 
-  for (const rawLine of content.split(/\r?\n/)) {
+  for (const rawLine of content.split(LINE_BREAK)) {
     const isObsolete = rawLine.startsWith("#~");
-    const line = isObsolete ? rawLine.replace(/^#~\s?/, "") : rawLine;
-    const trimmed = line.trim();
-
-    if (trimmed === "") {
-      pushEntry();
-      continue;
-    }
-
-    if (trimmed.startsWith("#.")) {
-      state ??= { entry: emptyEntry() };
-      state.entry.comments.push(trimmed.slice(2).trim());
-      continue;
-    }
-    if (trimmed.startsWith("#:")) {
-      state ??= { entry: emptyEntry() };
-      state.entry.references.push(...trimmed.slice(2).trim().split(/\s+/));
-      continue;
-    }
-    if (trimmed.startsWith("#,")) {
-      state ??= { entry: emptyEntry() };
-      state.entry.flags.push(
-        ...trimmed
-          .slice(2)
-          .split(",")
-          .map((flag) => flag.trim())
-          .filter(Boolean),
-      );
-      continue;
-    }
-    if (trimmed.startsWith("#|")) {
-      state ??= { entry: emptyEntry() };
-      const value = quotedValue(trimmed.slice(2).trim());
-      if (value !== undefined) state.entry.previous = value;
-      continue;
-    }
-    if (trimmed.startsWith("#")) {
-      state ??= { entry: emptyEntry() };
-      continue;
-    }
-
-    const continuation = quotedValue(trimmed);
-    if (continuation !== undefined) {
-      if (state?.field) {
-        state.entry[state.field] = (state.entry[state.field] ?? "") + continuation;
-      }
-      continue;
-    }
-
-    const keyword = /^(msgid|msgctxt|msgstr)(?:\s+(.*))?$/.exec(trimmed);
-    if (keyword) {
-      const field = keyword[1] as ParserState["field"];
-      const value = quotedValue(keyword[2] ?? '""') ?? "";
-      state ??= { entry: emptyEntry() };
-      state.field = field;
-      if (field) state.entry[field] = value;
-      if (isObsolete) state.entry.obsolete = true;
-      continue;
-    }
-
-    if (isObsolete) {
-      state ??= { entry: emptyEntry() };
-      state.entry.obsolete = true;
-    }
+    const trimmed = (isObsolete ? rawLine.replace(OBSOLETE_PREFIX, "") : rawLine).trim();
+    if (trimmed === "") pushEntry();
+    else state = parseLine(state, trimmed, isObsolete);
   }
 
   pushEntry();

@@ -12,15 +12,15 @@ function SignUp() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const submit = async () => {
     if (password.length < 8) {
-      setError("Use at least 8 characters for your password");
+      setErrorMessage("Use at least 8 characters for your password");
       return;
     }
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { data, error } = await authClient.signUp.email({
       name: name.trim(),
       email: email.trim(),
@@ -28,7 +28,7 @@ function SignUp() {
     });
     setPending(false);
     if (error) {
-      setError(messageOf(error, "Failed to sign up"));
+      setErrorMessage(messageOf(error, "Failed to sign up"));
       return;
     }
     setPassword("");
@@ -46,7 +46,7 @@ function SignUp() {
 
   return (
     <Section title="Create Account">
-      <Notice message={error} />
+      <Notice message={errorMessage} />
       <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" autoComplete="name" />
       <Field
         label="Email"

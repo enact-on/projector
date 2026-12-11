@@ -9,29 +9,22 @@
  * the output produced here from `@{{projectName}}/i18n`.
  */
 
-import { spawnSync } from "node:child_process";
-
 import { resolveFromScript } from "../src/catalogs";
+import { isMainScript, runPackageBin } from "./runtime";
 
 const packageRoot = resolveFromScript(import.meta.url);
 
 export function runCompile(): number {
-  // `bun x` through the running Bun binary: no shim lookup (`bunx` ships as
-  // `bunx.exe` on Windows, not `bunx.cmd`).
-  const result = spawnSync(
-    process.execPath,
-    ["x", "@inlang/paraglide-js", "compile", "--project", "./project.inlang"],
-    { cwd: packageRoot, stdio: "inherit" },
-  );
-
-  if (result.error) {
-    console.error(`i18n:compile failed to start the Paraglide CLI: ${result.error.message}`);
-    return 1;
-  }
-
-  return result.status ?? 1;
+  // The locally installed Paraglide CLI, run with the current runtime: no
+  // package-manager shim, so it behaves the same with bun, pnpm or npm.
+  return runPackageBin({
+    cwd: packageRoot,
+    packageName: "@inlang/paraglide-js",
+    binName: "paraglide-js",
+    args: ["compile", "--project", "./project.inlang"],
+  });
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   process.exitCode = runCompile();
 }

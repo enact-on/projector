@@ -42,13 +42,13 @@ translation provider. Translate with the `i18n-translate` skill through
 - **Vite frontends** (TanStack Start/Router, React Router, Solid, SvelteKit):
   the `wuchale/vite` plugin is **not wired** — it races `buildStart` and crashes
   under Vite 8 (wuchale#484, no released fix). `i18n:extract` / `i18n:compile`
-  still work; transform sources with `bunx wuchale --modify web` on a clean
+  still work; transform sources with `{{pmExec packageManager}} wuchale --modify web` on a clean
   working tree before `dev` / `build`.
 - **Astro:** the `@wuchale/astro/integration` is wired into
   `apps/web/astro.config.mjs`.
 - **Next.js, server, Electrobun, OpenTUI and WXT** have no bundler plugin.
   Extraction works through `i18n:extract`; to transform sources for a build,
-  run `bunx wuchale --modify <adapter>` on a clean working tree (the command
+  run `{{pmExec packageManager}} wuchale --modify <adapter>` on a clean working tree (the command
   overwrites source files in place).
 - **Unsupported surfaces:** Nuxt and WXT Vue have no wuchale adapter, and Expo
   (native) has no wuchale counterpart — the compatibility matrix blocks those

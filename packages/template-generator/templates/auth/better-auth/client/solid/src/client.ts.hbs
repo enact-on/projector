@@ -18,7 +18,7 @@ import { chargebeeClient } from "@chargebee/better-auth/client";
 import { commetClient } from "@commet/better-auth/client";
 {{/if}}
 
-type ClientOptions = {
+interface ClientOptions {
   baseURL?: string;
 {{#if (eq payments "polar")}}
   plugins: ReturnType<typeof polarClient>[];
@@ -38,7 +38,7 @@ type ClientOptions = {
 {{#if (eq payments "commet")}}
   plugins: ReturnType<typeof commetClient>[];
 {{/if}}
-};
+}
 
 export function createClient(baseURL?: string): ReturnType<typeof createAuthClient<ClientOptions>> {
   return createAuthClient({

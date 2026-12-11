@@ -15,11 +15,32 @@ function addRootScripts(vfs: VirtualFileSystem, scripts: Record<string, string>)
 }
 
 /**
- * Dependencies and scripts for the code-quality addons (commitlint, JS Boundaries,
+ * Installs the git hooks on every install. Lefthook's own postinstall does not run when pnpm
+ * restores it from the side-effects cache or when Bun blocks lifecycle scripts, so a fresh clone
+ * never got hooks. `lefthook install` fails outside a git repository (a project created without
+ * git), which must not fail the install; `|| exit 0` works in sh, cmd and Bun's shell.
+ */
+const LEFTHOOK_INSTALL = "lefthook install || exit 0";
+
+function addPrepareStep(vfs: VirtualFileSystem, step: string): void {
+  const pkg = vfs.readJson<RootPackageJson>("package.json");
+  if (!pkg) return;
+  const current = pkg.scripts?.prepare;
+  if (current?.includes(step)) return;
+  addRootScripts(vfs, { prepare: current ? `${current} && ${step}` : step });
+}
+
+/**
+ * Dependencies and scripts for the code-quality addons (lefthook, commitlint, JS Boundaries,
  * dependency-cruiser, knip, bundle analysis). Runs on project creation and on `add`,
  * where `config.addons` holds only the addons being added.
  */
 export function processQualityToolingDeps(vfs: VirtualFileSystem, config: ProjectConfig): void {
+  if (config.addons.includes("lefthook")) {
+    addPackageDependency({ vfs, packagePath: "package.json", devDependencies: ["lefthook"] });
+    addPrepareStep(vfs, LEFTHOOK_INSTALL);
+  }
+
   if (config.addons.includes("commitlint")) {
     addPackageDependency({
       vfs,

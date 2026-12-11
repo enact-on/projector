@@ -7,15 +7,12 @@
  */
 
 import { packageRoot } from "./lib/catalogs";
+import { runPackageBin } from "./runtime";
 
-const root = packageRoot();
-const forwarded = process.argv.slice(2);
-
-const extractor = Bun.spawn(["bunx", "i18next-cli", "extract", ...forwarded], {
-  cwd: root,
-  stdout: "inherit",
-  stderr: "inherit",
+const exitCode = runPackageBin({
+  cwd: packageRoot(),
+  packageName: "i18next-cli",
+  binName: "i18next-cli",
+  args: ["extract", ...process.argv.slice(2)],
 });
-
-const exitCode = await extractor.exited;
 if (exitCode !== 0) process.exit(exitCode);

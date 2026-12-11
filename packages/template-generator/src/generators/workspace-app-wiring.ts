@@ -70,12 +70,22 @@ export const SERVER_ENV_SCHEMA_FILE = "apps/server/.env.schema";
 
 const EXTRA_ORIGINS_KEY = "ADDITIONAL_CORS_ORIGINS";
 
+/** Turborepo config; its `globalEnv` lists the variables tasks may read in strict env mode. */
+export const TURBO_CONFIG_FILE = "turbo.json";
+
+const DOTENV_KEY = /^\s*#?\s*([A-Z][A-Z0-9_]*)=/gm;
+
 type PackageJson = {
   name?: string;
   scripts?: Record<string, string>;
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
 };
+
+/** Expo apps keep the SDK's own pins; everything else shares the workspace ranges. */
+function manifestKind(pkg: PackageJson | undefined): "expo" | "other" {
+  return pkg?.dependencies?.expo === undefined ? "other" : "expo";
+}
 
 function parseJson(raw: string | undefined): PackageJson | undefined {
   if (raw === undefined) return undefined;
@@ -221,7 +231,10 @@ export function alignWithProjectVersions(
   packageDirs: readonly string[],
   existingFiles: Map<string, string>,
 ): void {
-  const pinned = new Map<string, string>();
+  // Expo apps pin React, React Native and TypeScript to the versions their SDK was built
+  // with (`19.3.0`, `~6.0.3`). Those pins must not leak into web apps and packages, and the
+  // web ranges must not replace an Expo app's pins, so each side aligns with its own kind.
+  const pinned = { expo: new Map<string, string>(), other: new Map<string, string>() };
   const isPlainRange = (version: string) =>
     !version.startsWith("workspace:") && !version.startsWith("catalog:");
   const manifests = [...existingFiles.keys()]
@@ -229,11 +242,14 @@ export function alignWithProjectVersions(
     .sort((a, b) => (a === "package.json" ? -1 : b === "package.json" ? 1 : a.localeCompare(b)));
   for (const path of manifests) {
     const pkg = parseJson(existingFiles.get(path));
+    // The root manifest only holds workspace tooling, which both kinds share.
+    const kinds = path === "package.json" ? (["expo", "other"] as const) : [manifestKind(pkg)];
     for (const [dep, version] of Object.entries({
       ...pkg?.dependencies,
       ...pkg?.devDependencies,
     })) {
-      if (isPlainRange(version) && !pinned.has(dep)) pinned.set(dep, version);
+      if (!isPlainRange(version)) continue;
+      for (const kind of kinds) if (!pinned[kind].has(dep)) pinned[kind].set(dep, version);
     }
   }
 
@@ -241,11 +257,12 @@ export function alignWithProjectVersions(
     const path = `${dir}/package.json`;
     const pkg = parseJson(readJson(path));
     if (!pkg) continue;
+    const kindPins = pinned[manifestKind(pkg)];
     let changed = false;
     for (const section of [pkg.dependencies, pkg.devDependencies]) {
       if (!section) continue;
       for (const [dep, version] of Object.entries(section)) {
-        const existing = pinned.get(dep);
+        const existing = kindPins.get(dep);
         if (existing !== undefined && isPlainRange(version) && existing !== version) {
           section[dep] = existing;
           changed = true;
@@ -588,4 +605,38 @@ export function detachFromInfraDev(files: Map<string, string>, appDir: string): 
   pkg.scripts = { dev: bare, ...scripts };
   files.set(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
   return true;
+}
+
+/**
+ * Adds the variables declared in the given dotenv files to `turbo.json`'s `globalEnv`.
+ * Turborepo's strict env mode hides every variable it does not list from tasks, so a key
+ * missing there builds without its value (a production bundle without its captcha key).
+ * Returns the updated file, or undefined when nothing changes or the file has no globalEnv.
+ */
+export function addTurboGlobalEnv(
+  turboRaw: string | undefined,
+  envFiles: Iterable<string>,
+): string | undefined {
+  if (turboRaw === undefined) return undefined;
+  let turbo: { globalEnv?: string[] };
+  try {
+    turbo = JSON.parse(turboRaw) as { globalEnv?: string[] };
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(turbo.globalEnv)) return undefined;
+  const listed = new Set(turbo.globalEnv);
+  const covered = (key: string) =>
+    listed.has(key) ||
+    [...listed].some((entry) => entry.endsWith("*") && key.startsWith(entry.slice(0, -1)));
+  const added = new Set<string>();
+  for (const content of envFiles) {
+    for (const match of content.matchAll(DOTENV_KEY)) {
+      if (!covered(match[1]!)) added.add(match[1]!);
+    }
+  }
+  if (added.size === 0) return undefined;
+  turbo.globalEnv = [...turbo.globalEnv, ...added].sort();
+  const indent = /^[ \t]+(?=")/m.exec(turboRaw)?.[0] ?? "\t";
+  return `${JSON.stringify(turbo, null, indent)}${turboRaw.endsWith("\n") ? "\n" : ""}`;
 }

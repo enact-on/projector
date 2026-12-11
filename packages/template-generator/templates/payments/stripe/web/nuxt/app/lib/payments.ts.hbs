@@ -12,6 +12,7 @@ export function usePayment(): {
   portal: () => Promise<void>;
 } {
   const { $authClient } = useNuxtApp();
+  const toast = useToast();
   const isActive = ref(false);
   const isLoading = ref(true);
 
@@ -31,14 +32,21 @@ export function usePayment(): {
       successUrl: "/success",
       cancelUrl: "/dashboard",
     });
-    if (error) return;
+    if (error) {
+      toast.add({ title: "Could not start checkout", description: error.message || "Please try again." });
+    }
   };
 
   const portal = async () => {
     const { error } = await $authClient.subscription.billingPortal({
       returnUrl: "/dashboard",
     });
-    if (error) return;
+    if (error) {
+      toast.add({
+        title: "Could not open the billing portal",
+        description: error.message || "Please try again.",
+      });
+    }
   };
 
   const state = computed<PaymentState>(() => ({

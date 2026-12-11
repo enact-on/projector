@@ -1,6 +1,7 @@
 import type { Backend, Frontend, ProjectConfig, Runtime } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
+import { BOOTSTRAP_FILE } from "../utils/bootstrap-defaults";
 import {
   planWorkspaceApp,
   type PlanWorkspaceAppResult,
@@ -14,6 +15,7 @@ import {
   SERVER_ENV_FILES,
   SERVER_ENV_RUNTIME_FILE,
   SERVER_ENV_SCHEMA_FILE,
+  TURBO_CONFIG_FILE,
 } from "./workspace-app-wiring";
 import { WORKSPACE_PACKAGE_DIRS } from "./workspace-paths";
 
@@ -44,6 +46,8 @@ export function appPlanningFilePaths(
     ...SERVER_ENV_FILES,
     SERVER_ENV_SCHEMA_FILE,
     ALCHEMY_RUN_FILE,
+    TURBO_CONFIG_FILE,
+    BOOTSTRAP_FILE,
   ]) {
     paths.add(file);
   }

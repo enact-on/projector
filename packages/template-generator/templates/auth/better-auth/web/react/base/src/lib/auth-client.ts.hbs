@@ -46,8 +46,7 @@ import { passkeyClient } from "@better-auth/passkey/client";
 {{#unless (includes frontend "next")}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/unless}}
-
-{{> getServerUrl}}
+{{> getServerUrlImport from="@/lib/server-url"}}
 {{/unless}}
 
 export const authClient = createAuthClient({

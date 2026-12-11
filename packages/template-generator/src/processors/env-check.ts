@@ -40,7 +40,7 @@ function zodTypeFor(key: string, config: ProjectConfig): string {
     config.webDeploy === "vercel" &&
     config.serverDeploy === "vercel"
   ) {
-    type = 'z.string().regex(/^(https?:\\/\\/|\\/(?!\\/))/, "Use an absolute URL or a /path.")';
+    type = 'z.string().regex(/^(?:https?:\\/\\/|\\/(?!\\/))/u, "Use an absolute URL or a /path.")';
   } else if ((key.endsWith("URL") && key !== "DATABASE_URL") || key === "CORS_ORIGIN") {
     type = "z.url()";
   }

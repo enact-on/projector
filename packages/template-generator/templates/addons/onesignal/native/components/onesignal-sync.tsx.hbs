@@ -20,21 +20,24 @@ const isSupported =
 let ready: Promise<OneSignalApi | undefined> | undefined;
 
 // Loaded on demand: importing react-native-onesignal throws where the native module is missing.
+async function importOneSignal(id: string): Promise<OneSignalApi | undefined> {
+  let OneSignal: OneSignalApi;
+  try {
+    ({ OneSignal } = await import("react-native-onesignal"));
+  } catch (error) {
+    console.error("OneSignal failed to load", error);
+    return;
+  }
+  OneSignal.initialize(id);
+  // Shows the system prompt once; later calls resolve with the saved choice.
+  OneSignal.Notifications.requestPermission(true).catch((error: unknown) => {
+    console.error("OneSignal could not request notification permission", error);
+  });
+  return OneSignal;
+}
+
 function loadOneSignal(id: string) {
-  ready ??= import("react-native-onesignal").then(
-    ({ OneSignal }) => {
-      OneSignal.initialize(id);
-      // Shows the system prompt once; later calls resolve with the saved choice.
-      OneSignal.Notifications.requestPermission(true).catch((error: unknown) => {
-        console.error("OneSignal could not request notification permission", error);
-      });
-      return OneSignal;
-    },
-    (error: unknown) => {
-      console.error("OneSignal failed to load", error);
-      return undefined;
-    },
-  );
+  ready ??= importOneSignal(id);
   return ready;
 }
 {{#if (ne auth "none")}}

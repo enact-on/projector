@@ -11,6 +11,7 @@ import { icuPlaceholders } from "./icu";
  */
 import type { PoEntry } from "./po";
 import { catalogId, sourceTextOf } from "./po";
+import { isMainScript } from "./runtime";
 
 export type PendingStatus = "missing" | "fuzzy";
 
@@ -116,7 +117,7 @@ export function parsePendingArgs(argv: readonly string[]): PendingOptions {
   return { locales: locales.filter((locale) => locale !== sourceLocale), limit };
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   const options = parsePendingArgs(process.argv.slice(2));
   if (options.error) {
     console.error(options.error);

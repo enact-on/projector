@@ -1,12 +1,13 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
 import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 {{#if (hasOrgBilling addons payments)}}
 import { OrganizationBilling } from "./organization-billing";
 {{/if}}
@@ -18,8 +19,8 @@ function slugify(name: string): string {
   const base = name
     .toLowerCase()
     .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/[^a-z0-9]+/gu, "-")
+    .replace(/^-+|-+$/gu, "")
     .slice(0, 40);
   return `${base || "org"}-${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -42,6 +43,8 @@ async function report(
 }
 
 function CreateOrganization({ onCreated }: { onCreated: () => void }) {
+  const hydrated = useHydrated();
+  const formId = useId();
   const [name, setName] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -60,17 +63,17 @@ function CreateOrganization({ onCreated }: { onCreated: () => void }) {
   };
 
   return (
-    <form onSubmit={submit} className="space-y-2 border p-4">
+    <form method="post" onSubmit={submit} className="space-y-2 border p-4">
       <h2 className="font-semibold">Create an organization</h2>
-      <Label htmlFor="organization-name">Name</Label>
+      <Label htmlFor={`${formId}-organization-name`}>Name</Label>
       <div className="flex gap-2">
         <Input
-          id="organization-name"
+          id={`${formId}-organization-name`}
           placeholder="Acme Inc."
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-        <Button type="submit" {{disabledProp @root.shadcn}}={pending || name.trim().length < 2}>
+        <Button type="submit" {{disabledProp @root.shadcn}}={!hydrated || pending || name.trim().length < 2}>
           Create
         </Button>
       </div>
@@ -79,6 +82,8 @@ function CreateOrganization({ onCreated }: { onCreated: () => void }) {
 }
 
 function InviteMember({ organizationId, onInvited }: { organizationId: string; onInvited: () => void }) {
+  const hydrated = useHydrated();
+  const formId = useId();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("member");
   const [pending, setPending] = useState(false);
@@ -98,11 +103,11 @@ function InviteMember({ organizationId, onInvited }: { organizationId: string; o
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
+    <form method="post" onSubmit={submit} className="flex flex-wrap items-end gap-2">
       <div className="min-w-56 flex-1 space-y-1">
-        <Label htmlFor="invite-email">Invite by email</Label>
+        <Label htmlFor={`${formId}-invite-email`}>Invite by email</Label>
         <Input
-          id="invite-email"
+          id={`${formId}-invite-email`}
           type="email"
           placeholder="teammate@example.com"
           value={email}
@@ -121,7 +126,7 @@ function InviteMember({ organizationId, onInvited }: { organizationId: string; o
           </option>
         ))}
       </select>
-      <Button type="submit" {{disabledProp @root.shadcn}}={pending || !email}>
+      <Button type="submit" {{disabledProp @root.shadcn}}={!hydrated || pending || !email}>
         Send invite
       </Button>
     </form>
@@ -158,12 +163,9 @@ export function OrganizationSwitcher() {
 
 /** Organization home: switch, create, manage members and invitations{{#if (hasOrgBilling addons payments)}}, and billing{{/if}}. */
 export function OrganizationSettings() {
-  const { data: session, isPending: sessionPending } = authClient.useSession();
-  const { data: organizations, refetch: refetchOrganizations } = authClient.useListOrganizations();
-  const { data: active, isPending: activePending, refetch } = authClient.useActiveOrganization();
-  const [showCreate, setShowCreate] = useState(false);
+  const { data: session, isPending } = authClient.useSession();
 
-  if (sessionPending || activePending) {
+  if (isPending) {
     return <p className="text-muted-foreground p-6">Loading...</p>;
   }
 
@@ -176,6 +178,20 @@ export function OrganizationSettings() {
         </a>
       </div>
     );
+  }
+
+  // Organization data belongs to the signed-in user: query it only once the session is known,
+  // and start over (key) when a different user signs in.
+  return <OrganizationWorkspace key={session.user.id} userId={session.user.id} />;
+}
+
+function OrganizationWorkspace({ userId }: { userId: string }) {
+  const { data: organizations, refetch: refetchOrganizations } = authClient.useListOrganizations();
+  const { data: active, isPending: activePending, refetch } = authClient.useActiveOrganization();
+  const [showCreate, setShowCreate] = useState(false);
+
+  if (activePending) {
+    return <p className="text-muted-foreground p-6">Loading...</p>;
   }
 
   const refresh = () => {
@@ -202,13 +218,13 @@ export function OrganizationSettings() {
     );
   }
 
-  const currentMember = active.members.find((member) => member.userId === session.user.id);
+  const currentMember = active.members.find((member) => member.userId === userId);
   const canManage = currentMember ? hasRole(currentMember.role, "owner", "admin") : false;
   const isOwner = currentMember ? hasRole(currentMember.role, "owner") : false;
   // An organization must keep an owner: the last one deletes it instead of leaving.
   const canLeave =
     !isOwner ||
-    active.members.some((member) => member.userId !== session.user.id && hasRole(member.role, "owner"));
+    active.members.some((member) => member.userId !== userId && hasRole(member.role, "owner"));
   const pendingInvitations = active.invitations.filter(
     (invitation) => invitation.status === "pending",
   );
@@ -246,7 +262,7 @@ export function OrganizationSettings() {
                 {member.user.name} <span className="text-muted-foreground">{member.user.email}</span>
               </span>
               <span className="flex items-center gap-2">
-                {canManage && member.userId !== session.user.id ? (
+                {canManage && member.userId !== userId ? (
                   <>
                     <select
                       aria-label={`Role for ${member.user.email}`}
@@ -358,6 +374,7 @@ function DeleteOrganization({
   name: string;
   onDeleted: () => void;
 }) {
+  const formId = useId();
   const [confirmation, setConfirmation] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -367,10 +384,10 @@ function DeleteOrganization({
       <p className="text-muted-foreground text-sm">
         This removes {name} with its members and invitations.{{#if (hasOrgBilling addons payments)}} Cancel its plan first.{{/if}}
       </p>
-      <Label htmlFor="delete-organization">Type the organization name to confirm</Label>
+      <Label htmlFor={`${formId}-delete-organization`}>Type the organization name to confirm</Label>
       <div className="flex gap-2">
         <Input
-          id="delete-organization"
+          id={`${formId}-delete-organization`}
           value={confirmation}
           onChange={(event) => setConfirmation(event.target.value)}
         />

@@ -25,10 +25,13 @@ import {
   processEnvVariables,
   processPortlessMode,
 } from "./processors";
+import { processBootstrap } from "./processors/bootstrap";
 import { processDesignSystem } from "./processors/design-md-generator";
 import { processEnvironment } from "./processors/env-config";
 import { processOneSignalWiring } from "./processors/onesignal";
+import { processServerUrlModules } from "./processors/server-url";
 import { processTelemetryWiring } from "./processors/telemetry";
+import { processTestTypecheck } from "./processors/test-typecheck";
 import { createHttpShadcnRegistryClient, resolveShadcnTheme } from "./shadcn";
 import type { GenerationContext } from "./shadcn/context";
 import type { ResolvedShadcnTheme } from "./shadcn/resolve";
@@ -89,6 +92,7 @@ export async function runProjectPipeline(
   await processAddonTemplates(vfs, templates, config);
   await processExtrasTemplates(vfs, templates, config);
   await processDeployTemplates(vfs, templates, config);
+  processServerUrlModules(vfs, config);
   processTelemetryWiring(vfs, config);
   processOneSignalWiring(vfs, config);
 
@@ -101,6 +105,7 @@ export async function runProjectPipeline(
   processAlchemyPlugins(vfs, config);
   processPwaPlugins(vfs, config);
   processEnvironment(vfs, templates, config);
+  processTestTypecheck(vfs);
 }
 
 /**
@@ -224,6 +229,9 @@ export async function generate(
           );
         }
       }
+
+      // After the extra apps, so their local defaults are in the script too.
+      processBootstrap(vfs, templates, config);
 
       // Write bts.jsonc config file
       if (options.version) {

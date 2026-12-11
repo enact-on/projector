@@ -1,3 +1,5 @@
+/** @jsxRuntime automatic */
+/** @jsxImportSource react */
 import { Button as EmailButton } from "react-email";
 import type { CSSProperties, ReactNode } from "react";
 
@@ -41,13 +43,13 @@ const sizeStyles = {
   },
 } satisfies Record<ButtonSize, CSSProperties>;
 
-export type ButtonProps = {
+export interface ButtonProps {
   children: ReactNode;
   href?: string;
   variant?: ButtonVariant;
   size?: ButtonSize;
   style?: CSSProperties;
-};
+}
 
 export function Button({
   children,

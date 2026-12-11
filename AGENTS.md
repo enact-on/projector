@@ -52,6 +52,7 @@ This repo is a Bun + Turborepo monorepo.
 - **HARD RULE (local machine): test apps and experiments go on the `D:` drive only.** Generate scaffolded test projects, run installs and builds, and write large temp output under a `D:` path (for example `D:\AI Coditor\projector-tests\`), never on `C:`, which has no free space. Override any tool that defaults to `C:` (OS temp dirs, agent scratchpads, `/tmp`).
 
 - Framework: `bun:test`.
+- Pre-push hook (lefthook, `scripts/pre-push-samples.ts`): when a push changes templates or generator code, it installs and builds three generated samples, including Postgres checks. Copy `.env.example` to `.env` and set `BTS_POSTGRES_URL` (a user that may create databases); the push fails without it. Set `BTS_SMOKE_DIR` there to generate samples on a drive with space. Run it by hand with `bun run test:samples`; skip once with `git push --no-verify`.
 - Test files use `*.test.ts` naming (see `apps/cli/test` and `packages/template-generator/test`).
 - Add or update tests with behavior changes, especially prompt flows, template output, and config validation.
 - Keep tests deterministic; reuse shared setup utilities in `apps/cli/test/setup.ts`.

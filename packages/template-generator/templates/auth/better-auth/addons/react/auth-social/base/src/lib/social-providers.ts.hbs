@@ -1,0 +1,45 @@
+import { useEffect, useState } from "react";
+
+import { authClient } from "@/lib/auth-client";
+
+export const SOCIAL_PROVIDERS = [
+  { id: "google", label: "Google" },
+  { id: "github", label: "GitHub" },
+] as const;
+
+export type SocialProvider = (typeof SOCIAL_PROVIDERS)[number]["id"];
+
+interface SocialProvidersResponse {
+  providers: string[];
+}
+
+/**
+ * The social providers the server has a client ID and secret for, read from the auth API so
+ * screens never offer one that fails on click. Empty while loading or when none is set.
+ */
+export function useSocialProviders(): readonly SocialProvider[] {
+  const [providers, setProviders] = useState<readonly SocialProvider[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    authClient
+      .$fetch<SocialProvidersResponse>("/social-providers", { method: "GET" })
+      .then(({ data }) => {
+        if (!active) return;
+        const configured = new Set(data?.providers ?? []);
+        setProviders(
+          SOCIAL_PROVIDERS.filter((provider) => configured.has(provider.id)).map(
+            (provider) => provider.id,
+          ),
+        );
+      })
+      .catch(() => {
+        // Without the list, no provider is offered; email sign-in still works.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return providers;
+}

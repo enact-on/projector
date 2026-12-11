@@ -5,12 +5,14 @@ import { digits, messageOf } from "@/components/auth/helpers";
 import { Action, Body, Code, Field, Muted, Notice, Row, Section } from "@/components/auth/ui";
 import { authClient } from "@/lib/auth-client";
 
-type Enrollment = { totpURI: string; backupCodes: string[] };
+interface Enrollment { totpURI: string; backupCodes: string[] }
+
+const TOTP_SECRET = /[?&]secret=(?<secret>[^&]+)/u;
 
 /** The base32 secret in an otpauth:// URI, for typing into an authenticator by hand. */
 function secretOf(totpURI: string): string {
-  const match = /[?&]secret=([^&]+)/.exec(totpURI);
-  return match ? decodeURIComponent(match[1]) : "";
+  const secret = TOTP_SECRET.exec(totpURI)?.groups?.secret;
+  return secret ? decodeURIComponent(secret) : "";
 }
 
 /** Enables TOTP two-factor authentication, shows backup codes, and turns it off again. */
@@ -20,16 +22,16 @@ export function TwoFactorSettings({ enabled, onChanged }: { enabled: boolean; on
   const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
   const run = async (action: () => Promise<{ error: { message?: string; code?: string } | null }>) => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     setInfo(null);
     const { error } = await action();
     setPending(false);
-    setError(messageOf(error));
+    setErrorMessage(messageOf(error));
     return !error;
   };
 
@@ -83,7 +85,7 @@ export function TwoFactorSettings({ enabled, onChanged }: { enabled: boolean; on
           : "Protect your account with an authenticator app such as 1Password or Google Authenticator."
       }
     >
-      <Notice message={error} />
+      <Notice message={errorMessage} />
       <Notice tone="success" message={info} />
       {enrollment ? (
         <>
@@ -93,7 +95,7 @@ export function TwoFactorSettings({ enabled, onChanged }: { enabled: boolean; on
             variant="outline"
             onPress={() => {
               Linking.openURL(enrollment.totpURI).catch(() =>
-                setError("No authenticator app found. Enter the setup key by hand."),
+                setErrorMessage("No authenticator app found. Enter the setup key by hand."),
               );
             }}
           />

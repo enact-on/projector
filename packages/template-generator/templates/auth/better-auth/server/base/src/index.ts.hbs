@@ -5,8 +5,18 @@ import { isProduction } from "better-auth";
 {{#if (guardsAccountDeletion addons payments)}}
 import type { AuthContext } from "better-auth";
 {{/if}}
-{{#if (or (guardsEmailSignInWithTwoFactor addons) (guardsAccountDeletion addons payments) (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link"))))}}
-import { APIError{{#if (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link")))}}, createAuthMiddleware{{/if}} } from "better-auth/api";
+{{#if (or (guardsEmailSignInWithTwoFactor addons) (guardsAccountDeletion addons payments) (eq payments "stripe") (includes addons "auth-social") (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link"))))}}
+import {
+{{#if (or (guardsEmailSignInWithTwoFactor addons) (guardsAccountDeletion addons payments) (eq payments "stripe") (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link"))))}}
+  APIError,
+{{/if}}
+{{#if (includes addons "auth-social")}}
+  createAuthEndpoint,
+{{/if}}
+{{#if (or (eq payments "stripe") (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link"))))}}
+  createAuthMiddleware,
+{{/if}}
+} from "better-auth/api";
 {{/if}}
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { captcha } from "better-auth/plugins";
@@ -102,8 +112,9 @@ export interface AuthConfig{{#if (hasAuthEmail addons)}} extends AuthEmailConfig
   POLAR_SERVER?: string;
 {{/if}}
 {{#if (eq payments "stripe")}}
-  STRIPE_SECRET_KEY: string;
-  STRIPE_WEBHOOK_SECRET: string;
+  /** Billing stays off until both Stripe keys are set. */
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
 {{/if}}
 {{#if (eq payments "autumn")}}
   AUTUMN_SECRET_KEY: string;
@@ -171,6 +182,15 @@ const EMAIL_LINK_PATHS = new Set([
 {{/if}}
 ]);
 const CALLBACK_FIELDS = ["callbackURL", "newUserCallbackURL", "errorCallbackURL"] as const;
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/iu;
+const WEB_SCHEME = /^https?:/iu;
+
+{{/if}}
+{{#if (and (includes addons "auth-emails") (localizesEmails @root))}}
+/** The locale the user saved (the i18n integration's `user.locale` field), if any. */
+function savedLocale(user: object): string | undefined {
+  return "locale" in user && typeof user.locale === "string" ? user.locale : undefined;
+}
 
 {{/if}}
 {{#if (guardsEmailSignInWithTwoFactor addons)}}
@@ -199,7 +219,11 @@ function isOwnerRole(role: string): boolean {
 {{/if}}
 export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database: Database{{/if}}{{#if (ne backend "self")}}, desktopOrigins: readonly string[] = []{{/if}}) {
 {{#if (eq payments "stripe")}}
-  const stripeClient = new Stripe(env.STRIPE_SECRET_KEY, {
+  // Billing is off until both Stripe keys are set, so the server starts without a Stripe
+  // account. While it is off, no request reaches Stripe: customers are not created and the
+  // billing endpoints refuse (see "billing-disabled" below), so the placeholder key is unused.
+  const billingEnabled = Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);
+  const stripeClient = new Stripe(env.STRIPE_SECRET_KEY || "sk_test_billing_disabled", {
     apiVersion: "2026-08-26.dahlia",
   });
 {{/if}}
@@ -274,6 +298,9 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
           to: user.email,
           name: user.name,
           url,
+{{#if (localizesEmails @root)}}
+          locale: savedLocale(user),
+{{/if}}
         });
       },
     },
@@ -312,6 +339,9 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
           to: user.email,
           name: user.name,
           url,
+{{#if (localizesEmails @root)}}
+          locale: savedLocale(user),
+{{/if}}
         });
       },
     },
@@ -369,8 +399,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
             model: "member",
             where: [{ field: "userId", value: user.id }],
           });
-          for (const membership of memberships) {
-            if (!isOwnerRole(membership.role)) continue;
+          for (const membership of memberships.filter((entry) => isOwnerRole(entry.role))) {
+            // biome-ignore lint/performance/noAwaitInLoops: a user owns few organizations; checked one by one.
             const members = await adapter.findMany<{ userId: string; role: string }>({
               model: "member",
               where: [{ field: "organizationId", value: membership.organizationId }],
@@ -451,17 +481,19 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
 {{#if (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link")))}}
     hooks: {
-      before: createAuthMiddleware(async (ctx) => {
-        if (!EMAIL_LINK_PATHS.has(ctx.path)) return;
+      // Validates synchronously; Better Auth expects the hook to return a promise.
+      before: createAuthMiddleware((ctx) => {
+        if (!EMAIL_LINK_PATHS.has(ctx.path)) return Promise.resolve();
         const body = (ctx.body ?? {}) as Record<string, unknown>;
         for (const field of CALLBACK_FIELDS) {
           const value = body[field];
-          if (typeof value === "string" && /^[a-z][a-z0-9+.-]*:/i.test(value) && !/^https?:/i.test(value)) {
+          if (typeof value === "string" && URL_SCHEME.test(value) && !WEB_SCHEME.test(value)) {
             throw new APIError("BAD_REQUEST", {
               message: `${field} must be a web URL; emailed links cannot open the app.`,
             });
           }
         }
+        return Promise.resolve();
       }),
     },
 {{/if}}
@@ -527,6 +559,20 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
     },
 {{/if}}
     plugins: [
+{{#if (includes addons "auth-social")}}
+      // Lets sign-in and account screens offer only the providers whose keys are set.
+      {
+        id: "social-providers",
+        endpoints: {
+          getSocialProviders: createAuthEndpoint(
+            "/social-providers",
+            { method: "GET" },
+            async (ctx) =>
+              ctx.json({ providers: ctx.context.socialProviders.map((provider) => provider.id) }),
+          ),
+        },
+      },
+{{/if}}
 {{#if (restrictsAppAccess @root)}}
       appAccess({
         origins: parseAppOrigins(
@@ -629,16 +675,16 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         cancelPendingInvitationsOnReInvite: true,
         requireEmailVerificationOnInvitation: {{#if (or (includes addons "auth-emails") (includes addons "auth-email-otp"))}}true{{else}}false{{/if}},
 {{#if (hasOrgBilling addons payments)}}
-        membershipLimit: async (_user, organization) => {
+        membershipLimit: async (_user, { id: organizationId }) => {
           if (!authAdapter) return PLANS.free.limits.members;
-          const plan = await getActivePlan(await authAdapter, organization.id);
+          const plan = await getActivePlan(await authAdapter, organizationId);
           return plan.limits.members;
         },
 {{else}}
         membershipLimit: 100,
 {{/if}}
 {{#if (or (includes frontend "next") (includes frontend "tanstack-router") (includes frontend "tanstack-start") (includes frontend "react-router"))}}
-        sendInvitationEmail: async ({ id, email, organization, inviter }) => {
+        sendInvitationEmail: async ({ id, email, organization: invitedTo, inviter }) => {
           await sendAuthEmail(env, {
             kind: "invitation",
             to: email,
@@ -646,12 +692,12 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{else}}
         // No web app: the email sends the user to the mobile app, which lists their invitations.
         // (Mail clients drop links to custom app schemes, so it carries no button.)
-        sendInvitationEmail: async ({ email, organization, inviter }) => {
+        sendInvitationEmail: async ({ email, organization: invitedTo, inviter }) => {
           await sendAuthEmail(env, {
             kind: "invitation",
             to: email,
 {{/if}}
-            organizationName: organization.name,
+            organizationName: invitedTo.name,
             inviterName: inviter.user.name,
           });
         },
@@ -674,8 +720,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{#if (eq payments "stripe")}}
       stripe({
         stripeClient,
-        stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET,
-        createCustomerOnSignUp: true,
+        stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET ?? "",
+        createCustomerOnSignUp: billingEnabled,
 {{#if (hasOrgBilling addons payments)}}
         // Organizations own their Stripe customer, so a plan covers everyone in the workspace.
         organization: { enabled: true },
@@ -720,6 +766,27 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         },
 {{/if}}
       }),
+      // Registered whether or not billing is on: leaving a plugin out conditionally drops
+      // its endpoints from the inferred API types.
+      {
+        id: "billing-disabled",
+        hooks: {
+          before: [
+            {
+              matcher: (context) =>
+                !billingEnabled &&
+                (context.path?.startsWith("/subscription/") === true ||
+                  context.path === "/stripe/webhook"),
+              handler: createAuthMiddleware(() => {
+                throw new APIError("SERVICE_UNAVAILABLE", {
+                  message:
+                    "Billing is not set up: set STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET on the server.",
+                });
+              }),
+            },
+          ],
+        },
+      },
 {{/if}}
 {{#if (eq payments "autumn")}}
       autumn(),

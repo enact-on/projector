@@ -31,7 +31,18 @@ type PackageInfo = {
   path: string;
   dependencies: Record<string, string>;
   devDependencies: Record<string, string>;
+  /** Expo app: its exact and `~` pins come from the Expo SDK and stay out of the catalog. */
+  expo: boolean;
 };
+
+/**
+ * Expo pins React, React Native and TypeScript to the versions its SDK was built with
+ * (`19.3.0`, `~6.0.3`). Those stay explicit in the Expo app, so the web apps and packages
+ * can still share one catalog version of React.
+ */
+function isExpoSdkPin(pkg: Pick<PackageInfo, "expo">, version: string): boolean {
+  return pkg.expo && !version.startsWith("^") && !version.startsWith("catalog:");
+}
 
 type PnpmWorkspaceYaml = {
   catalog?: Record<string, string>;
@@ -71,6 +82,7 @@ export function processCatalogs(
         path: pkgPath,
         dependencies: (pkgJson.dependencies || {}) as Record<string, string>,
         devDependencies: (pkgJson.devDependencies || {}) as Record<string, string>,
+        expo: pkgJson.dependencies?.expo !== undefined,
       });
     }
   }
@@ -144,6 +156,7 @@ function findDuplicateDependencies(
       // Named catalog refs (`catalog:foo`) resolve through their own catalog,
       // so they must never be folded into the default catalog.
       if (version.startsWith("catalog:") && version !== "catalog:") continue;
+      if (isExpoSdkPin(pkg, version)) continue;
 
       const resolvedVersion = version === "catalog:" ? existingCatalog[depName] : version;
       if (resolvedVersion === undefined) continue;
@@ -191,6 +204,7 @@ function findReuseCatalog(
       if (depName.startsWith(projectScope)) continue;
       if (version.startsWith("workspace:")) continue;
       if (version.startsWith("catalog:") && version !== "catalog:") continue;
+      if (isExpoSdkPin(pkg, version)) continue;
 
       const resolvedVersion = version === "catalog:" ? existingCatalog[depName] : version;
       if (resolvedVersion === undefined) continue;
@@ -287,12 +301,12 @@ function updatePackageJsonsWithCatalogs(
     const pkgJson = vfs.readJson<PackageJson>(jsonPath);
     if (!pkgJson) continue;
 
-    const adoptCatalog = adoptedPackagePaths.has(pkg.path);
+    const adoptCatalog = adoptedPackagePaths.has(pkg.path) && !pkg.expo;
     const dependenciesUpdated = pkgJson.dependencies
-      ? setMatchingCatalogReferences(pkgJson.dependencies, catalog, adoptCatalog)
+      ? setMatchingCatalogReferences(pkgJson.dependencies, catalog, adoptCatalog, pkg.expo)
       : false;
     const devDependenciesUpdated = pkgJson.devDependencies
-      ? setMatchingCatalogReferences(pkgJson.devDependencies, catalog, adoptCatalog)
+      ? setMatchingCatalogReferences(pkgJson.devDependencies, catalog, adoptCatalog, pkg.expo)
       : false;
 
     if (dependenciesUpdated || devDependenciesUpdated) {
@@ -305,6 +319,7 @@ function setMatchingCatalogReferences(
   dependencies: Record<string, string>,
   catalog: Record<string, string>,
   adoptCatalog: boolean,
+  expo: boolean,
 ): boolean {
   let updated = false;
 
@@ -312,6 +327,7 @@ function setMatchingCatalogReferences(
     if (version === "catalog:") continue;
     if (version.startsWith("workspace:")) continue;
     if (version.startsWith("catalog:") && version !== "catalog:") continue;
+    if (expo && !version.startsWith("^")) continue;
 
     const catalogVersion = catalog[depName];
     if (catalogVersion === undefined) continue;

@@ -5,6 +5,7 @@ import fs from "fs-extra";
 
 import { create } from "../src";
 import { bootAndValidateAccessRuntime, writeAccessFixture } from "./generated-builds/access";
+import { bootAndValidateBootstrap } from "./generated-builds/bootstrap";
 import {
   getPackageManagerCommand,
   runCommand,
@@ -35,10 +36,12 @@ import {
   writeSyntheticBuildConfig,
 } from "./generated-builds/probes";
 import {
+  setupUltraciteForSample,
   validateArchitectureLint,
   validateBundleAnalyzer,
   validateDependencyCruiser,
   validateKnip,
+  validateLintClean,
 } from "./generated-builds/quality-tooling";
 import { getSelectedBuildSamples } from "./generated-builds/samples";
 import { bootAndValidateTenancyRuntime } from "./generated-builds/tenancy";
@@ -71,8 +74,11 @@ describe.skipIf(!shouldRunBuildSamples)("Generated project install/build samples
           await writeStartCsrfProbe(sample, projectDir);
           await writeAccessFixture(sample, projectDir);
 
+          await setupUltraciteForSample(sample, projectDir);
+
           const install = getPackageManagerCommand(sample.packageManager, "install");
           await runInstall(sample.name, projectDir, install.command, install.args);
+          await validateLintClean(sample, projectDir);
           await validateBiomeConfig(sample, projectDir);
           await validateVercelServerEnv(sample, projectDir);
           if (await fs.pathExists(path.join(projectDir, "packages/infra/alchemy.run.ts"))) {
@@ -129,6 +135,7 @@ describe.skipIf(!shouldRunBuildSamples)("Generated project install/build samples
           await bootAndValidateAxiomRuntime(sample, projectDir);
           await bootAndValidateStartAuthRuntime(sample, projectDir);
           await bootAndValidateTenancyRuntime(sample, projectDir);
+          await bootAndValidateBootstrap(sample, projectDir);
           await bootAndValidateAccessRuntime(sample, projectDir);
           await bootAndValidateStartCsrf(sample, projectDir);
           await bootAndValidateNuxtAuthRuntime(sample, projectDir);

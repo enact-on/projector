@@ -1,10 +1,12 @@
+/** @jsxRuntime automatic */
+/** @jsxImportSource react */
 import { Text } from "react-email";
 import type { CSSProperties, ReactNode } from "react";
 
-export type LabelProps = {
+export interface LabelProps {
   children: ReactNode;
   style?: CSSProperties;
-};
+}
 
 export function Label({ children, style }: LabelProps) {
   const labelStyle = {

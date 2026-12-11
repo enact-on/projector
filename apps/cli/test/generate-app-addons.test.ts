@@ -47,6 +47,10 @@ const SHARED_EDITABLE = new Set([
   "bts.jsonc",
   "package.json",
   "pnpm-workspace.yaml",
+  // Lists the new app's env variables in globalEnv.
+  "turbo.json",
+  // Adds the new app's local env defaults.
+  "scripts/bootstrap.ts",
   "apps/server/.env",
   "apps/server/.env.example",
   "apps/server/.env.schema",

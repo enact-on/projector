@@ -1,3 +1,5 @@
+import { Show, createSignal } from "solid-js";
+
 export interface PaymentActionsProps {
   isActive: boolean;
   planLabel: string;
@@ -7,18 +9,34 @@ export interface PaymentActionsProps {
 }
 
 export function PaymentActions(props: PaymentActionsProps) {
+  const [error, setError] = createSignal<string>();
+  // Checkout and the billing portal reject with the server's message; show it instead of dropping it.
+  const run = (action: () => Promise<void>) => {
+    setError(undefined);
+    action().catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : "Something went wrong. Please try again.");
+    });
+  };
+
   return (
     <div>
       <p>Plan: {props.planLabel}</p>
       {props.isActive ? (
-        <button disabled={props.pending} onClick={() => void props.onPortal()}>
+        <button disabled={props.pending} onClick={() => run(props.onPortal)}>
           Manage Subscription
         </button>
       ) : (
-        <button disabled={props.pending} onClick={() => void props.onCheckout()}>
+        <button disabled={props.pending} onClick={() => run(props.onCheckout)}>
           Upgrade to Pro
         </button>
       )}
+      <Show when={error()}>
+        {(message) => (
+          <p class="text-sm text-red-600" role="alert">
+            {message()}
+          </p>
+        )}
+      </Show>
     </div>
   );
 }

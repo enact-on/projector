@@ -106,6 +106,8 @@ describe("OneSignal addon on React web frontends", () => {
       const root = file(files, mount);
       expect(root).toContain("<OneSignalSync />");
       expect(root).toContain('import { OneSignalSync } from "@/components/onesignal-sync"');
+      // A JSX child becomes a sibling; no fragment that Biome flags as useless.
+      expect(root).not.toContain("<><OneSignalSync /><Outlet /></>");
       expect(file(files, "apps/web/.env")).toContain(`${PUBLIC_PREFIX[frontend]}ONESIGNAL_APP_ID=`);
     });
   }
@@ -244,6 +246,7 @@ describe("OneSignal addon on native frontends", () => {
 
       const layout = file(files, "apps/native/app/_layout.tsx");
       expect(layout).toContain("<OneSignalSync />");
+      expect(layout).not.toContain("<><OneSignalSync />");
       expect(file(files, "apps/native/components/onesignal-sync.tsx")).toContain(
         "authClient.useSession()",
       );

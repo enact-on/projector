@@ -6,6 +6,7 @@ import fs from "fs-extra";
 import { applyEdits, modify, parse } from "jsonc-parser";
 import pc from "picocolors";
 
+import { type AvailableDependencies, dependencyVersionMap } from "../../constants";
 import { navigableMultiselect, navigableSelect } from "../../prompts/navigable";
 import { navigableGroup } from "../../prompts/navigable-group";
 import type { ProjectConfig } from "../../types";
@@ -106,6 +107,28 @@ function getFrameworksFromFrontend(frontend: string[]): string[] {
   return Array.from(frameworks);
 }
 
+/** Ultracite presets for tools the project uses besides its frontends. */
+const TOOL_PRESETS: ReadonlyArray<readonly [(config: UltraciteStack) => boolean, string]> = [
+  [(config) => config.addons.includes("vitest"), "vitest"],
+  [(config) => config.addons.includes("playwright"), "playwright"],
+  [(config) => config.orm === "drizzle", "drizzle"],
+];
+
+type UltraciteStack = Pick<ProjectConfig, "frontend" | "addons" | "orm" | "extraApps">;
+
+/**
+ * Ultracite presets for the whole project: every app's frontend (extra apps, such as a Next.js
+ * admin app, included), the test runners and the ORM.
+ */
+export function getUltraciteFrameworks(config: UltraciteStack): string[] {
+  const frontends = [
+    ...config.frontend,
+    ...(config.extraApps ?? []).flatMap((app) => (app.kind === "backend" ? [] : [app.frontend])),
+  ];
+  const tools = TOOL_PRESETS.filter(([uses]) => uses(config)).map(([, preset]) => preset);
+  return [...new Set([...getFrameworksFromFrontend(frontends), ...tools])];
+}
+
 export function buildUltraciteInitArgs({
   packageManager,
   linter,
@@ -204,7 +227,7 @@ export async function setupUltracite(
     return Result.ok(undefined);
   }
 
-  const { packageManager, projectDir, frontend } = config;
+  const { packageManager, projectDir } = config;
 
   cliLog.info("Setting up Ultracite...");
 
@@ -289,7 +312,7 @@ export async function setupUltracite(
     }
   }
 
-  const frameworks = getFrameworksFromFrontend(frontend);
+  const frameworks = getUltraciteFrameworks(config);
   const args = buildUltraciteInitArgs({
     packageManager,
     linter,
@@ -324,6 +347,13 @@ export async function setupUltracite(
     return initResult;
   }
 
+  // Ultracite installs its git hook integration (`lefthook`, `husky`) as "latest"; the project
+  // pins every dependency the CLI knows a version for.
+  await Result.tryPromise({
+    try: () => pinLatestDependencies(projectDir),
+    catch: (e) => e,
+  });
+
   if (linter === "biome") {
     await Result.tryPromise({
       try: () => adaptBiomeConfigToScaffold(projectDir),
@@ -343,25 +373,64 @@ export async function setupUltracite(
   return Result.ok(undefined);
 }
 
+/** Replaces `"latest"` in the root manifest with the version the CLI pins for that package. */
+export async function pinLatestDependencies(projectDir: string): Promise<void> {
+  const packageJsonPath = path.join(projectDir, "package.json");
+  if (!(await fs.pathExists(packageJsonPath))) return;
+  const pkg: Record<string, Record<string, string> | undefined> =
+    await fs.readJson(packageJsonPath);
+  let changed = false;
+  for (const section of ["dependencies", "devDependencies"] as const) {
+    const dependencies = pkg[section];
+    if (!dependencies) continue;
+    for (const [name, version] of Object.entries(dependencies)) {
+      const pinned = dependencyVersionMap[name as AvailableDependencies];
+      if (version !== "latest" || pinned === undefined) continue;
+      dependencies[name] = pinned;
+      changed = true;
+    }
+  }
+  if (changed) await fs.writeJson(packageJsonPath, pkg, { spaces: 2 });
+}
+
 /**
  * Biome settings for code this CLI scaffolds, on top of Ultracite's presets:
+ * - TanStack Form render props and the oRPC/Drizzle module layout need inline JSX
+ *   callbacks, namespace imports and re-export modules, which these rules ban;
  * - shadcn components in packages/ui come from the shadcn registry and are kept
  *   as published, so they are not linted;
- * - TanStack Form render props and the oRPC/Drizzle module layout need inline JSX
- *   callbacks, namespace imports and re-export modules, which these rules ban.
+ * - OneSignal loads its service workers by these exact file names;
+ * - test regexes run once, and async mocks implement async interfaces without awaiting.
  */
 export const SCAFFOLD_BIOME_SETTINGS = {
   rules: {
     performance: { noJsxPropsBind: "off", noBarrelFile: "off", noNamespaceImport: "off" },
   },
-  vendoredUi: ["packages/ui/src/components/**"],
+  overrides: [
+    {
+      includes: ["packages/ui/src/components/**"],
+      linter: { enabled: false },
+      assist: { enabled: false },
+    },
+    {
+      includes: ["**/public/OneSignalSDK*.js"],
+      linter: { rules: { style: { useFilenamingConvention: "off" } } },
+    },
+    {
+      includes: ["**/test/**", "**/*.test.ts", "**/*.test.tsx", "**/e2e/**"],
+      linter: {
+        rules: { performance: { useTopLevelRegex: "off" }, suspicious: { useAwait: "off" } },
+      },
+    },
+  ],
 } as const;
+
+type BiomeOverride = { includes?: readonly string[]; linter?: object; assist?: object };
 
 export async function adaptBiomeConfigToScaffold(projectDir: string): Promise<void> {
   const configPath = path.join(projectDir, "biome.jsonc");
   if (!(await fs.pathExists(configPath))) return;
   let content = await fs.readFile(configPath, "utf8");
-  type BiomeOverride = { includes?: string[]; linter?: object; assist?: object };
   type BiomeEdit = typeof SCAFFOLD_BIOME_SETTINGS.rules | BiomeOverride[];
   const current: { overrides?: BiomeOverride[] } = parse(content) ?? {};
   const edit = (jsonPath: string[], value: BiomeEdit) => {
@@ -371,17 +440,7 @@ export async function adaptBiomeConfigToScaffold(projectDir: string): Promise<vo
     );
   };
   edit(["linter", "rules"], SCAFFOLD_BIOME_SETTINGS.rules);
-  edit(
-    ["overrides"],
-    [
-      ...(current.overrides ?? []),
-      {
-        includes: [...SCAFFOLD_BIOME_SETTINGS.vendoredUi],
-        linter: { enabled: false },
-        assist: { enabled: false },
-      },
-    ],
-  );
+  edit(["overrides"], [...(current.overrides ?? []), ...SCAFFOLD_BIOME_SETTINGS.overrides]);
   await fs.writeFile(configPath, content, "utf8");
 }
 

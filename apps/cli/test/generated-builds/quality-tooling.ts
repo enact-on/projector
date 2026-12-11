@@ -5,6 +5,14 @@ import path from "node:path";
 import { execa } from "execa";
 import fs from "fs-extra";
 
+import {
+  adaptBiomeConfigToScaffold,
+  buildUltraciteInitArgs,
+  getUltraciteFrameworks,
+  pinLatestDependencies,
+  readArchitectureLintPackages,
+  restoreArchitectureLintPackages,
+} from "../../src/helpers/addons/ultracite-setup";
 import { formatOutput, runCommand } from "./harness";
 import type { SelectedBuildSample } from "./samples";
 
@@ -30,9 +38,26 @@ async function runScriptExpectingFailure(
 export async function validateArchitectureLint(sample: SelectedBuildSample, projectDir: string) {
   if (!sample.config.addons?.includes("boundaries")) return;
 
-  await runCommand(sample.name, projectDir, sample.packageManager, ["run", "lint:architecture"]);
-
   const scope = `@${path.basename(projectDir)}`;
+  // Tests and e2e fixtures may reach across layers to set up state; the rules skip them.
+  const fixtures = (await fs.pathExists(path.join(projectDir, "packages/db/package.json")))
+    ? [
+        path.join(projectDir, "apps/web/e2e/architecture-fixture.ts"),
+        path.join(projectDir, "apps/web/src/architecture-fixture.test.ts"),
+      ]
+    : [];
+  for (const fixture of fixtures) {
+    await fs.outputFile(
+      fixture,
+      `import * as database from "${scope}/db";\nexport const fixture = database;\n`,
+    );
+  }
+  try {
+    await runCommand(sample.name, projectDir, sample.packageManager, ["run", "lint:architecture"]);
+  } finally {
+    for (const fixture of fixtures) await fs.remove(fixture);
+  }
+
   const probe = path.join(projectDir, "packages/db/src/architecture-probe.ts");
   await fs.outputFile(probe, `import { auth } from "${scope}/auth";\nexport const probe = auth;\n`);
   try {
@@ -114,4 +139,51 @@ export async function validateBundleAnalyzer(sample: SelectedBuildSample, projec
     await fs.writeFile(entry, original);
     await fs.remove(probe);
   }
+}
+
+/**
+ * Before install: `ultracite init` with the arguments `create` uses (biome, the stack's
+ * presets), then the CLI's own adjustments to the config it writes.
+ */
+export async function setupUltraciteForSample(sample: SelectedBuildSample, projectDir: string) {
+  if (!sample.checks.includes("lint-clean")) return;
+  const args = buildUltraciteInitArgs({
+    packageManager: sample.packageManager,
+    linter: "biome",
+    frameworks: getUltraciteFrameworks({
+      frontend: sample.config.frontend ?? [],
+      addons: sample.config.addons ?? [],
+      orm: sample.config.orm ?? "none",
+    }),
+    editors: [],
+    agents: [],
+    hooks: [],
+    gitHooks: [],
+  });
+  const architectureLint = await readArchitectureLintPackages(projectDir);
+  await runCommand(sample.name, projectDir, args[0]!, args.slice(1));
+  await restoreArchitectureLintPackages(projectDir, architectureLint);
+  await pinLatestDependencies(projectDir);
+  await adaptBiomeConfigToScaffold(projectDir);
+}
+
+/**
+ * After install: `ultracite fix` as `create` runs it, then `ultracite check` must pass.
+ * Samples skip the CLI's external commands, so this runs `fix` itself. `fix` exits
+ * non-zero while findings it cannot fix remain; `check` reports those.
+ */
+export async function validateLintClean(sample: SelectedBuildSample, projectDir: string) {
+  if (!sample.checks.includes("lint-clean")) return;
+  const [bin, ...prefix] =
+    sample.packageManager === "pnpm"
+      ? ["pnpm", "exec"]
+      : sample.packageManager === "bun"
+        ? ["bunx"]
+        : ["npx"];
+  await execa(bin!, [...prefix, "ultracite", "fix"], {
+    cwd: projectDir,
+    reject: false,
+    env: { ...process.env, CI: "true" },
+  });
+  await runCommand(sample.name, projectDir, bin!, [...prefix, "ultracite", "check"]);
 }

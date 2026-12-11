@@ -137,20 +137,27 @@ import PaymentActions from "../components/PaymentActions.astro";
         const planLabel = document.getElementById("payment-plan-label");
         const checkoutButton = document.getElementById("payment-checkout");
         const portalButton = document.getElementById("payment-portal");
+        const paymentError = document.getElementById("payment-error");
+        // Checkout and the billing portal reject with the server's message; show it instead of dropping it.
+        const run = (action: () => Promise<void>) => {
+          if (paymentError) paymentError.hidden = true;
+          action().catch((cause: unknown) => {
+            if (!paymentError) return;
+            paymentError.textContent =
+              cause instanceof Error ? cause.message : "Something went wrong. Please try again.";
+            paymentError.hidden = false;
+          });
+        };
         if (planLabel) {
           planLabel.textContent = `Plan: ${paymentState.planLabel}`;
         }
         if (checkoutButton) {
           checkoutButton.hidden = paymentState.isActive;
-          checkoutButton.addEventListener("click", () => {
-            void checkout();
-          });
+          checkoutButton.addEventListener("click", () => run(checkout));
         }
         if (portalButton) {
           portalButton.hidden = !paymentState.isActive;
-          portalButton.addEventListener("click", () => {
-            void portal();
-          });
+          portalButton.addEventListener("click", () => run(portal));
         }
       } catch (e) {
         console.error("Failed to load payment info", e);

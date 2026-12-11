@@ -31,7 +31,7 @@ export function usePayment(): {
   });
 
   const checkout = async () => {
-    const response = await fetch(`${serverUrl.replace(/\/$/, "")}/api/payments/commet/checkout`, {
+    const response = await fetch(`${serverUrl.replace(/\/$/u, "")}/api/payments/commet/checkout`, {
       method: "POST",
 {{#if (ne backend "self")}}
       // The server runs on another origin: send the session cookie with the request.

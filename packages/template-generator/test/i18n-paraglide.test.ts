@@ -116,10 +116,17 @@ describe("paraglide shared package", () => {
     const config = vfs.readFile("packages/i18n/project.inlang/paraglide.config.mjs");
     expect(config).toContain('cookieName: "locale"');
 
-    for (const locale of ["en", "es", "fr"]) {
+    // Only the source catalog ships messages; the others start empty for the
+    // translate skill, and Paraglide falls back to the source locale meanwhile.
+    for (const locale of ["es", "fr"]) {
+      expect(
+        Object.keys(readJson<Record<string, string>>(vfs, `packages/i18n/messages/${locale}.json`)),
+      ).toEqual(["$schema"]);
+    }
+    {
       const catalog = readJson<Record<string, string | PluralMatch[]>>(
         vfs,
-        `packages/i18n/messages/${locale}.json`,
+        "packages/i18n/messages/en.json",
       );
       expect(catalog.i18n_demo_heading).toBeString();
       // The plural is an inlang complex message (message-format has no ICU
@@ -366,12 +373,36 @@ describe("paraglide ignore patterns and scripts", () => {
       "packages/i18n/package.json",
     );
     expect(i18nPkg.scripts["check-types"]).toContain(
-      "bunx @inlang/paraglide-js compile --project ./project.inlang",
+      "paraglide-js compile --project ./project.inlang",
     );
 
     const webPkg = readJson<{ scripts: Record<string, string> }>(vfs, "apps/web/package.json");
     expect(webPkg.scripts["check-types"]).toContain("--outdir ./src/paraglide");
   });
+
+  test.each(["pnpm", "npm"] as const)(
+    "runs the i18n scripts without Bun on %s",
+    async (packageManager) => {
+      const vfs = await generateVfs(baseConfig({ packageManager, runtime: "node" }));
+      const scripts = Object.entries(
+        readJson<{ scripts: Record<string, string> }>(vfs, "packages/i18n/package.json").scripts,
+      );
+      for (const path of ["apps/web/package.json", "apps/server/package.json"]) {
+        const app = vfs.readJson<{ scripts?: Record<string, string> }>(path);
+        scripts.push(...Object.entries(app?.scripts ?? {}));
+      }
+      expect(scripts.filter(([, script]) => /\bbunx?\b/.test(script))).toEqual([]);
+      const i18nPkg = readJson<{
+        scripts: Record<string, string>;
+        devDependencies: Record<string, string>;
+      }>(vfs, "packages/i18n/package.json");
+      expect(i18nPkg.scripts["i18n:compile"]).toBe("tsx scripts/compile.ts");
+      expect(i18nPkg.scripts.test).toBe("vitest run");
+      expect(i18nPkg.devDependencies.tsx).toBeDefined();
+      expect(i18nPkg.devDependencies.vitest).toBeDefined();
+      expect(vfs.readFile("packages/i18n/test/format.test.ts")).toContain('from "vitest"');
+    },
+  );
 
   test("does nothing when another library is selected", async () => {
     const vfs = await generateVfs(baseConfig({ i18n: "none" }));

@@ -1,7 +1,7 @@
 "use client";
 
 {{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp") (includes addons "auth-passkey"))}}
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
@@ -42,6 +42,7 @@ function PasskeySignIn() {
 
 {{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp"))}}
 function PasswordlessSignIn() {
+  const formId = useId();
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
 {{#if (includes addons "auth-magic-link")}}
@@ -107,9 +108,9 @@ function PasswordlessSignIn() {
 
   return (
     <div className="space-y-2">
-      <Label htmlFor="passwordless-email">Sign in without a password</Label>
+      <Label htmlFor={`${formId}-passwordless-email`}>Sign in without a password</Label>
       <Input
-        id="passwordless-email"
+        id={`${formId}-passwordless-email`}
         type="email"
         placeholder="you@example.com"
         value={email}

@@ -5,7 +5,8 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
   exportCatalogEntries,
@@ -72,7 +73,7 @@ export interface CheckResult {
 
 /** Root of the generated `@<project>/i18n` package (this file lives in `scripts/lib`). */
 export function packageRoot(): string {
-  return dirname(dirname(import.meta.dir));
+  return resolve(fileURLToPath(new URL("../..", import.meta.url)));
 }
 
 export function catalogPath(root: string, locale: string, namespace = DEFAULT_NAMESPACE): string {

@@ -4,6 +4,7 @@ import {
   AUTH_EMAIL_ADDONS,
   BETTER_AUTH_PLUGIN_ADDONS,
   getClientApps,
+  getI18nIntegrations,
   type ProjectConfig,
   restrictsAppAccess,
   usesAlchemyManagedDatabase,
@@ -22,6 +23,10 @@ Handlebars.registerHelper("and", (...args) => args.slice(0, -1).every(Boolean));
 Handlebars.registerHelper("or", (...args) => args.slice(0, -1).some(Boolean));
 Handlebars.registerHelper("not", (a) => !a);
 Handlebars.registerHelper("includes", (arr, val) => Array.isArray(arr) && arr.includes(val));
+/** Runs an installed package's bin with the project's package manager (`{{pmExec packageManager}} tool`). */
+Handlebars.registerHelper("pmExec", (packageManager: string) =>
+  packageManager === "pnpm" ? "pnpm exec" : packageManager === "npm" ? "npx" : "bunx",
+);
 /** True when an auth addon sends email through the generated `sendAuthEmail` helper. */
 Handlebars.registerHelper(
   "hasAuthEmail",
@@ -98,6 +103,14 @@ Handlebars.registerHelper("hasClientApp", (config: ProjectConfig, app: string) =
 );
 /** Usage: `{{#if (usesPermissions @root)}}`: packages/auth/src/permissions.ts exists. */
 Handlebars.registerHelper("usesPermissions", (config: ProjectConfig) => usesPermissions(config));
+/** Usage: `{{#if (localizesEmails @root)}}`: the email templates render in the recipient's locale. */
+Handlebars.registerHelper(
+  "localizesEmails",
+  (config: ProjectConfig) =>
+    config.i18n !== "none" &&
+    config.emailRenderer === "react-email" &&
+    getI18nIntegrations(config, config.i18n).some(({ id }) => id === "react-email-locale"),
+);
 /** Organizations with Stripe bill per organization through `packages/auth/src/plans.ts`. */
 Handlebars.registerHelper(
   "hasOrgBilling",
@@ -328,6 +341,8 @@ export function transformFilename(filename: string): string {
 
   const basename = result.split("/").pop() || result;
   if (basename === "_gitignore") result = result.replace(/_gitignore$/, ".gitignore");
+  else if (basename === "_gitattributes")
+    result = result.replace(/_gitattributes$/, ".gitattributes");
   else if (basename === "_npmrc") result = result.replace(/_npmrc$/, ".npmrc");
   else if (basename === "_dockerignore") result = result.replace(/_dockerignore$/, ".dockerignore");
   else if (basename === "_vercelignore") result = result.replace(/_vercelignore$/, ".vercelignore");

@@ -23,7 +23,7 @@ export function hasRole(role: string | null | undefined, allowed: readonly strin
 /** Roles that can manage an organization's members, settings and billing. */
 export const ORGANIZATION_MANAGER_ROLES = ["owner", "admin"] as const;
 
-export type Membership = { role: string };
+export interface Membership { role: string }
 
 {{#if (eq orm "mongoose")}}
 /** Better Auth's MongoDB adapter stores ids and references to them as ObjectIds. */

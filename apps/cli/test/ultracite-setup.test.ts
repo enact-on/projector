@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import {
+  getUltraciteFrameworks,
   readArchitectureLintPackages,
   restoreArchitectureLintPackages,
 } from "../src/helpers/addons/ultracite-setup";
@@ -78,5 +79,28 @@ describe("architecture lint packages around ultracite init", () => {
     await restoreArchitectureLintPackages(dir, before);
 
     expect(await devDependencies(dir)).toEqual({ ultracite: "^7.0.0" });
+  });
+});
+
+describe("getUltraciteFrameworks", () => {
+  it("covers extra apps, the test runners and the ORM", () => {
+    const frameworks = getUltraciteFrameworks({
+      frontend: ["tanstack-router", "native-bare"],
+      extraApps: [
+        { kind: "frontend", name: "admin", frontend: "next" },
+        { kind: "backend", name: "worker", backend: "hono" },
+      ],
+      addons: ["vitest", "playwright", "turborepo"],
+      orm: "drizzle",
+    });
+    expect(frameworks.toSorted()).toEqual(
+      ["drizzle", "next", "playwright", "react", "tanstack", "vitest"].toSorted(),
+    );
+  });
+
+  it("adds no tool presets the project does not use", () => {
+    expect(
+      getUltraciteFrameworks({ frontend: ["svelte"], addons: [], orm: "prisma" }).toSorted(),
+    ).toEqual(["svelte"]);
   });
 });

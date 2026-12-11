@@ -37,14 +37,14 @@ async function checkout(): Promise<void> {
     successUrl: "/success",
     cancelUrl: "/dashboard",
   });
-  if (error) return;
+  if (error) throw new Error(error.message || "Could not start checkout. Please try again.");
 }
 
 async function portal(): Promise<void> {
   const { error } = await authClient.subscription.billingPortal({
     returnUrl: "/dashboard",
   });
-  if (error) return;
+  if (error) throw new Error(error.message || "Could not open the billing portal. Please try again.");
 }
 
 export function usePayment(): {

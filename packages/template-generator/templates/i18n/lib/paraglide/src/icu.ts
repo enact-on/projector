@@ -22,9 +22,10 @@ export type IcuParseResult =
 
 export type IcuComparison = { readonly ok: true } | { readonly ok: false; readonly error: string };
 
-const ARGUMENT_NAME = /^[A-Za-z0-9_]+$/;
+const ARGUMENT_NAME = /^[A-Za-z0-9_]+$/u;
 const PLURAL_CATEGORIES = new Set(["zero", "one", "two", "few", "many", "other"]);
-const EXACT_SELECTOR = /^=[0-9]+$/;
+const EXACT_SELECTOR = /^=[0-9]+$/u;
+const WHITESPACE_CHAR = /\s/u;
 
 class IcuError extends Error {}
 
@@ -79,19 +80,20 @@ function record(state: ParseState, argument: IcuArgument): void {
   state.arguments.set(argument.name, argument);
 }
 
+function skipWhitespace(state: ParseState): void {
+  while (
+    state.index < state.message.length &&
+    WHITESPACE_CHAR.test(state.message.charAt(state.index))
+  ) {
+    state.index += 1;
+  }
+}
+
 function parseSelectors(state: ParseState, argumentName: string, type: IcuArgumentType): string[] {
   const options: string[] = [];
 
-  while (true) {
-    while (state.index < state.message.length && /\s/.test(state.message.charAt(state.index))) {
-      state.index += 1;
-    }
-
-    if (state.message.charAt(state.index) === "}") {
-      state.index += 1;
-      break;
-    }
-
+  skipWhitespace(state);
+  while (state.message.charAt(state.index) !== "}") {
     const key = readUntil(state, ["{", "}"]).trim();
     if (state.message.charAt(state.index) !== "{" || key.length === 0) {
       throw new IcuError(`selector "${key}" in {${argumentName}, ${type}} has no message body`);
@@ -104,7 +106,10 @@ function parseSelectors(state: ParseState, argumentName: string, type: IcuArgume
     }
     state.index += 1;
     options.push(key);
+    skipWhitespace(state);
   }
+  // Consume the closing brace of the selector list.
+  state.index += 1;
 
   if (options.length === 0) {
     throw new IcuError(`{${argumentName}, ${type}} has no selectors`);
@@ -120,7 +125,7 @@ function validateSelectors(
   if (type === "select") return;
 
   for (const option of options) {
-    if (!PLURAL_CATEGORIES.has(option) && !EXACT_SELECTOR.test(option)) {
+    if (!(PLURAL_CATEGORIES.has(option) || EXACT_SELECTOR.test(option))) {
       throw new IcuError(`"${option}" is not a plural category for {${argumentName}, ${type}}`);
     }
   }

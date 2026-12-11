@@ -88,21 +88,37 @@ function mountBefore(vfs: VirtualFileSystem, path: string, marker: string): void
 
 /**
  * Renders `<OneSignalSync />` next to the routed content. A root route may render
- * `<Outlet />` as an expression (for example in a ternary), so both sit in a fragment.
+ * `<Outlet />` as an expression (for example in a ternary); only there do both
+ * need a fragment.
  */
 function mountAroundOutlet(vfs: VirtualFileSystem, path: string): void {
   const content = vfs.readFile(path);
-  if (
-    content === undefined ||
-    !content.includes("<Outlet />") ||
-    content.includes("<OneSignalSync")
-  ) {
-    return;
+  if (content === undefined || content.includes("<OneSignalSync")) return;
+
+  const project = new Project({ useInMemoryFileSystem: true });
+  const source = project.createSourceFile(path, content);
+  const outlets = source
+    .getDescendantsOfKind(SyntaxKind.JsxSelfClosingElement)
+    .filter((node) => node.getTagNameNode().getText() === "Outlet");
+  if (outlets.length === 0) return;
+
+  insertSyncBefore(outlets);
+  vfs.writeFile(path, addImport(path, source.getFullText()));
+}
+
+/**
+ * Puts `<OneSignalSync />` before each node: as a sibling where the node is a JSX
+ * child, otherwise (a returned or conditional expression) inside a fragment.
+ */
+function insertSyncBefore(nodes: readonly Node[]): void {
+  // Replace from the end so earlier nodes keep their positions.
+  for (const node of [...nodes].reverse()) {
+    const parent = node.getParent();
+    const isChild = Node.isJsxElement(parent) || Node.isJsxFragment(parent);
+    node.replaceWithText(
+      isChild ? `<OneSignalSync />\n${node.getText()}` : `<><OneSignalSync />${node.getText()}</>`,
+    );
   }
-  vfs.writeFile(
-    path,
-    addImport(path, content.split("<Outlet />").join("<><OneSignalSync /><Outlet /></>")),
-  );
 }
 
 /**
@@ -125,10 +141,7 @@ function mountAroundNavigator(vfs: VirtualFileSystem, path: string): void {
   const navigators: Node[] = stackLayouts.length > 0 ? stackLayouts : stacks;
   if (navigators.length === 0) return;
 
-  // Replace from the end so earlier nodes keep their positions.
-  for (const node of navigators.reverse()) {
-    node.replaceWithText(`<><OneSignalSync />${node.getText()}</>`);
-  }
+  insertSyncBefore(navigators);
   vfs.writeFile(path, addImport(path, source.getFullText()));
 }
 

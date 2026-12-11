@@ -13,19 +13,15 @@
 
 import { access } from "node:fs/promises";
 
-import {
-  catalogPath,
-  loadSettings,
-  readCatalog,
-  resolveFromScript,
-  type Catalog,
-} from "../src/catalogs";
+import type { Catalog } from "../src/catalogs";
+import { catalogPath, loadSettings, readCatalog, resolveFromScript } from "../src/catalogs";
 import { compareCatalogMessages, parseCatalogMessage } from "../src/complex";
+import { isMainScript } from "./runtime";
 
 interface Problem {
-  readonly locale: string;
   readonly id: string;
   readonly kind: "catalog" | "missing" | "invalid" | "unknown";
+  readonly locale: string;
   readonly reason: string;
 }
 
@@ -38,77 +34,139 @@ async function exists(filePath: string): Promise<boolean> {
   }
 }
 
+type LocaleLoad =
+  | { readonly locale: string; readonly catalog: Catalog }
+  | { readonly locale: string; readonly problem: Problem };
+
+async function loadLocale(packageRoot: string, locale: string): Promise<LocaleLoad> {
+  const filePath = catalogPath(packageRoot, locale);
+  if (!(await exists(filePath))) {
+    return {
+      locale,
+      problem: {
+        locale,
+        id: "*",
+        kind: "catalog",
+        reason: `messages/${locale}.json is missing; run \`i18n:extract\``,
+      },
+    };
+  }
+  try {
+    return { locale, catalog: await readCatalog(filePath) };
+  } catch (error) {
+    return {
+      locale,
+      problem: {
+        locale,
+        id: "*",
+        kind: "catalog",
+        reason: error instanceof Error ? error.message : String(error),
+      },
+    };
+  }
+}
+
+// Loads every locale in parallel; results keep the configured locale order.
+async function loadLocaleCatalogs(
+  packageRoot: string,
+  locales: readonly string[],
+  problems: Problem[],
+): Promise<Map<string, Catalog>> {
+  const loads = await Promise.all(locales.map((locale) => loadLocale(packageRoot, locale)));
+  const catalogs = new Map<string, Catalog>();
+  for (const load of loads) {
+    if ("catalog" in load) {
+      catalogs.set(load.locale, load.catalog);
+    } else {
+      problems.push(load.problem);
+    }
+  }
+  return catalogs;
+}
+
+function checkSourceMessages(baseLocale: string, source: Catalog, problems: Problem[]): void {
+  for (const [id, message] of Object.entries(source)) {
+    const parsed = parseCatalogMessage(message);
+    if (!parsed.ok) {
+      problems.push({
+        locale: baseLocale,
+        id,
+        kind: "invalid",
+        reason: parsed.error,
+      });
+    }
+  }
+}
+
+function checkTranslations(
+  locale: string,
+  source: Catalog,
+  catalog: Catalog,
+  problems: Problem[],
+): void {
+  for (const [id, sourceMessage] of Object.entries(source)) {
+    const translation = catalog[id];
+    if (translation === undefined || translation === "") {
+      problems.push({
+        locale,
+        id,
+        kind: "missing",
+        reason: translation === undefined ? "no translation yet" : "translation is empty",
+      });
+      continue;
+    }
+
+    const comparison = compareCatalogMessages(sourceMessage, translation);
+    if (!comparison.ok) {
+      problems.push({
+        locale,
+        id,
+        kind: "invalid",
+        reason: comparison.error,
+      });
+    }
+  }
+}
+
+function checkUnknownIds(
+  locale: string,
+  source: Catalog,
+  catalog: Catalog,
+  problems: Problem[],
+): void {
+  for (const id of Object.keys(catalog)) {
+    if (source[id] === undefined) {
+      problems.push({
+        locale,
+        id,
+        kind: "unknown",
+        reason: "the message ID is not in the source catalog",
+      });
+    }
+  }
+}
+
 export async function runCheck(): Promise<number> {
   const packageRoot = resolveFromScript(import.meta.url);
   const allowMissing = process.env.I18N_CHECK_ALLOW_MISSING === "1";
   const settings = await loadSettings(packageRoot);
   const problems: Problem[] = [];
 
-  const catalogs = new Map<string, Catalog>();
-  for (const locale of settings.locales) {
-    const filePath = catalogPath(packageRoot, locale);
-    if (!(await exists(filePath))) {
-      problems.push({
-        locale,
-        id: "*",
-        kind: "catalog",
-        reason: `messages/${locale}.json is missing; run \`i18n:extract\``,
-      });
-      continue;
-    }
-    try {
-      catalogs.set(locale, await readCatalog(filePath));
-    } catch (error) {
-      problems.push({
-        locale,
-        id: "*",
-        kind: "catalog",
-        reason: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
+  const catalogs = await loadLocaleCatalogs(packageRoot, settings.locales, problems);
 
   const source = catalogs.get(settings.baseLocale) ?? {};
-  for (const [id, message] of Object.entries(source)) {
-    const parsed = parseCatalogMessage(message);
-    if (!parsed.ok) {
-      problems.push({ locale: settings.baseLocale, id, kind: "invalid", reason: parsed.error });
-    }
-  }
+  checkSourceMessages(settings.baseLocale, source, problems);
 
   for (const locale of settings.locales) {
-    if (locale === settings.baseLocale) continue;
+    if (locale === settings.baseLocale) {
+      continue;
+    }
     const catalog = catalogs.get(locale);
-    if (!catalog) continue;
-
-    for (const [id, sourceMessage] of Object.entries(source)) {
-      const translation = catalog[id];
-      if (translation === undefined || translation === "") {
-        problems.push({
-          locale,
-          id,
-          kind: "missing",
-          reason: translation === undefined ? "no translation yet" : "translation is empty",
-        });
-        continue;
-      }
-
-      const comparison = compareCatalogMessages(sourceMessage, translation);
-      if (!comparison.ok) {
-        problems.push({ locale, id, kind: "invalid", reason: comparison.error });
-      }
+    if (!catalog) {
+      continue;
     }
-
-    for (const id of Object.keys(catalog)) {
-      if (source[id] === undefined) {
-        problems.push({
-          locale,
-          id,
-          kind: "unknown",
-          reason: "the message ID is not in the source catalog",
-        });
-      }
-    }
+    checkTranslations(locale, source, catalog, problems);
+    checkUnknownIds(locale, source, catalog, problems);
   }
 
   const blocking = problems.filter((problem) => problem.kind !== "missing" || !allowMissing);
@@ -129,7 +187,7 @@ export async function runCheck(): Promise<number> {
   return blocking.length === 0 ? 0 : 1;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   try {
     process.exitCode = await runCheck();
   } catch (error) {

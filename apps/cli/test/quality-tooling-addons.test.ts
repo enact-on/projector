@@ -96,6 +96,41 @@ describe("commitlint addon", () => {
     expect(files.has(".husky/commit-msg")).toBe(false);
   });
 
+  it("pins Lefthook and installs the hooks on every install", async () => {
+    const files = await generate({ addons: ["turborepo", "lefthook"] });
+    const root = JSON.parse(file(files, "package.json"));
+    expect(root.devDependencies.lefthook).toMatch(/^\^?\d/);
+    // A project created without git must still install.
+    expect(root.scripts.prepare).toBe("lefthook install || exit 0");
+  });
+
+  it.each(["bun", "pnpm", "npm"] as const)(
+    "pins every tool the generated %s scripts download",
+    async (packageManager) => {
+      const files = await generate({
+        packageManager,
+        runtime: "node",
+        database: "postgres",
+        webDeploy: "vercel",
+        serverDeploy: "vercel",
+        addons: ["turborepo", "lefthook"],
+      });
+      const unpinned: string[] = [];
+      for (const [path, content] of files) {
+        if (!path.endsWith("package.json")) continue;
+        const scripts = (JSON.parse(content) as { scripts?: Record<string, string> }).scripts;
+        for (const [name, script] of Object.entries(scripts ?? {})) {
+          // `pnpm dlx tool`, `npx --yes tool` and `bunx tool` download whatever is newest.
+          const runs = script.matchAll(/(?:dlx|bunx|bun x|npx --yes) (@?[\w./-]+(?:@[^\s]+)?)/g);
+          for (const [, tool] of runs) {
+            if (tool && !/.@\d/.test(tool)) unpinned.push(`${path} ${name}: ${tool}`);
+          }
+        }
+      }
+      expect(unpinned).toEqual([]);
+    },
+  );
+
   it("requires Husky or Lefthook", async () => {
     const result = await createVirtual({
       ...baseConfig,
@@ -279,9 +314,24 @@ describe("knip addon", () => {
     const config = await knipConfig({ frontend: ["next"] });
     expect(config.ignoreUnresolved).toBeUndefined();
     expect(config.workspaces?.["apps/web"]?.entry).toEqual(["src/env.ts"]);
+    // SWC's compiled output imports @swc/helpers; no source file does.
+    expect(config.workspaces?.["apps/web"]?.ignoreDependencies).toEqual(["@swc/helpers"]);
 
     const reactRouter = await knipConfig({ frontend: ["react-router"] });
     expect(reactRouter.ignoreUnresolved).toEqual([String.raw`(^|/)\+types/`]);
+  });
+
+  it("treats the i18n translation scripts as entries", async () => {
+    const lingui = await knipConfig({ frontend: ["tanstack-router"], i18n: "lingui" });
+    expect(lingui.workspaces?.["packages/i18n"]?.entry).toEqual(["scripts/*.ts"]);
+    // Paraglide discovers its config file in the inlang project; nothing imports it.
+    const paraglide = await knipConfig({ frontend: ["tanstack-router"], i18n: "paraglide" });
+    expect(paraglide.workspaces?.["packages/i18n"]?.entry).toEqual([
+      "scripts/*.ts",
+      "project.inlang/paraglide.config.mjs",
+    ]);
+    const none = await knipConfig({ frontend: ["tanstack-router"], i18n: "none" });
+    expect(none.workspaces?.["packages/i18n"]).toBeUndefined();
   });
 
   it("covers SvelteKit's empty #lib barrel, Expo updates and prisma.config.ts", async () => {

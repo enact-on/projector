@@ -9,14 +9,14 @@ import { authClient } from "@/lib/auth-client";
 
 const PAGE_SIZE = 20;
 
-type AdminUser = {
+interface AdminUser {
   id: string;
   name: string;
   email: string;
   role?: string | null;
   banned?: boolean | null;
   banReason?: string | null;
-};
+}
 
 async function report(
   promise: Promise<{ error: { message?: string } | null }>,

@@ -3,40 +3,38 @@ import { useState } from "react";
 import { afterSignIn, messageOf } from "@/components/auth/helpers";
 import { Action, Muted, Notice, Row } from "@/components/auth/ui";
 import { authClient } from "@/lib/auth-client";
-
-const PROVIDERS = [
-  { id: "google", label: "Google" },
-  { id: "github", label: "GitHub" },
-] as const;
-
-type Provider = (typeof PROVIDERS)[number]["id"];
+import { SOCIAL_PROVIDERS, type SocialProvider, useSocialProviders } from "@/lib/social-providers";
 
 /**
- * Google and GitHub sign-in in the system browser. The Expo auth client brings the session back
- * through the app's deep link. A provider stays unavailable until its client ID and secret are set.
+ * Google and GitHub sign-in in the system browser, for the providers whose client ID and secret
+ * are set. The Expo auth client brings the session back through the app's deep link.
  */
 export function SocialSignIn() {
-  const [pending, setPending] = useState<Provider | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<SocialProvider | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const configured = useSocialProviders();
+  const providers = SOCIAL_PROVIDERS.filter((provider) => configured.includes(provider.id));
 
-  const signIn = async (provider: Provider) => {
+  const signIn = async (provider: SocialProvider) => {
     setPending(provider);
-    setError(null);
+    setErrorMessage(null);
     const { error } = await authClient.signIn.social({ provider, callbackURL: "/" });
     setPending(null);
     if (error) {
-      setError(messageOf(error, `${provider} sign-in is not configured`));
+      setErrorMessage(messageOf(error, `${provider} sign-in is not configured`));
       return;
     }
     afterSignIn();
   };
 
+  if (providers.length === 0) return null;
+
   return (
     <>
       <Muted>Or continue with</Muted>
-      <Notice message={error} />
+      <Notice message={errorMessage} />
       <Row>
-        {PROVIDERS.map((provider) => (
+        {providers.map((provider) => (
           <Action
             key={provider.id}
             label={provider.label}

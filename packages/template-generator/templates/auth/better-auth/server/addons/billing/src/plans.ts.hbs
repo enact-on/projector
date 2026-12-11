@@ -7,18 +7,18 @@ import type { AuthContext } from "better-auth";
  */
 export type PlanName = "free" | "pro" | "team";
 
-export type PlanLimits = {
+export interface PlanLimits {
   /** Members, including pending invitations, an organization can hold. */
   members: number;
   /** Example app-level quota; enforce it in your API with `getActivePlan`. */
   projects: number;
-};
+}
 
-export type Plan = {
+export interface Plan {
   name: PlanName;
   label: string;
   limits: PlanLimits;
-};
+}
 
 export const PLANS = {
   free: { name: "free", label: "Free", limits: { members: 3, projects: 3 } },

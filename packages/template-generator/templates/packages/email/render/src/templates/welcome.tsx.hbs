@@ -1,3 +1,5 @@
+/** @jsxRuntime automatic */
+/** @jsxImportSource react */
 import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
 
 import { Button } from "../components/button";
@@ -10,13 +12,13 @@ import {
   CardTitle,
 } from "../components/card";
 
-export type WelcomeEmailProps = {
+export interface WelcomeEmailProps {
   name: string;
   url: string;
   productName?: string;
-};
+}
 
-export function WelcomeEmail({ name, url, productName = "Better T Stack" }: WelcomeEmailProps) {
+function WelcomeEmail({ name, url, productName = "Better T Stack" }: WelcomeEmailProps) {
   return (
     <Html>
       <Head />

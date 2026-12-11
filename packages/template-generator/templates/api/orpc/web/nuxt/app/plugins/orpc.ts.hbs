@@ -9,15 +9,14 @@ import { localeHeader } from "@{{projectName}}/i18n/client";
 {{#if (and i18n (ne i18n "none") (eq auth "better-auth"))}}
 import { localeInit } from "@{{projectName}}/i18n/client";
 {{/if}}
-
-{{> getServerUrlSpaces}}
+{{> getServerUrlImport from="~/lib/server-url"}}
 
 export default defineNuxtPlugin(() => {
   const requestURL = useRequestURL();
   const config = useRuntimeConfig();
   const serverUrl =
     (import.meta.server && config.serverUrl) || config.public.serverUrl;
-  const resolvedServerUrl = {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}getServerUrl(serverUrl){{else}}serverUrl.replace(/\/$/, ""){{/if}};
+  const resolvedServerUrl = {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}getServerUrl(serverUrl){{else}}serverUrl.replace(/\/$/u, ""){{/if}};
   const rpcUrl = new URL(`${resolvedServerUrl}/rpc`, requestURL.origin).href;
 
   const rpcLink = new RPCLink({

@@ -7,12 +7,12 @@ import { Button } from "@{{projectName}}/ui/components/button";
 import { authClient } from "@/lib/auth-client";
 import { PLANS, type PlanName } from "@/lib/plans";
 
-type ActiveSubscription = {
+interface ActiveSubscription {
   plan: string;
   status: string;
   periodEnd?: Date | string | null;
   cancelAtPeriodEnd?: boolean | null;
-};
+}
 
 const ACTIVE_STATUSES = ["active", "trialing"];
 
@@ -80,11 +80,7 @@ export function OrganizationBilling({
         <div>
           <h2 className="font-semibold">Plan</h2>
           <p className="text-muted-foreground text-sm">
-            {loading
-              ? "Loading plan..."
-              : subscription?.cancelAtPeriodEnd && subscription.periodEnd
-                ? `Cancels on ${new Date(subscription.periodEnd).toLocaleDateString()}`
-                : "Plans apply to everyone in this organization."}
+            {planNote(loading, subscription)}
           </p>
         </div>
         {canManage && subscription ? (
@@ -119,4 +115,12 @@ export function OrganizationBilling({
       ) : null}
     </section>
   );
+}
+
+function planNote(loading: boolean, subscription: ActiveSubscription | null): string {
+  if (loading) return "Loading plan...";
+  if (subscription?.cancelAtPeriodEnd && subscription.periodEnd) {
+    return `Cancels on ${new Date(subscription.periodEnd).toLocaleDateString()}`;
+  }
+  return "Plans apply to everyone in this organization.";
 }

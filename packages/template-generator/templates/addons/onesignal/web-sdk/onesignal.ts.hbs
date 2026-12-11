@@ -1,12 +1,12 @@
 // Loads the OneSignal v16 web SDK and links push subscriptions to the signed-in user.
 // https://documentation.onesignal.com/docs/en/web-push-custom-code-setup
 
-type OneSignalSdk = {
+interface OneSignalSdk {
   init(options: { appId: string; allowLocalhostAsSecureOrigin?: boolean }): Promise<void>;
   login(externalId: string): Promise<void>;
   logout(): Promise<void>;
   User: { externalId?: string | null };
-};
+}
 
 declare global {
   interface Window {
@@ -48,13 +48,13 @@ export function syncOneSignalUser(userId: string | null) {
 }
 {{#if (includes addons "posthog")}}
 
-type PostHogClient = {
+interface PostHogClient {
   __loaded?: boolean;
   get_distinct_id(): string;
   get_property(name: string): unknown;
   identify(distinctId: string): void;
   reset(): void;
-};
+}
 
 /** Identifies the signed-in user in PostHog and resets it on sign-out. */
 export function syncPostHogUser(posthog: PostHogClient | undefined, userId: string | null) {

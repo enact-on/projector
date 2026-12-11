@@ -112,14 +112,12 @@ export function Action({
 }) {
   const { theme } = useUnistyles();
   const inactive = disabled || loading;
-  const color =
-    variant === "primary"
-      ? theme.colors.primaryForeground
-      : variant === "danger"
-        ? theme.colors.destructiveForeground
-        : variant === "link"
-          ? theme.colors.primary
-          : theme.colors.foreground;
+  const color = {
+    primary: theme.colors.primaryForeground,
+    danger: theme.colors.destructiveForeground,
+    link: theme.colors.primary,
+    outline: theme.colors.foreground,
+  }[variant];
   return (
     <TouchableOpacity
       accessibilityRole="button"
@@ -152,12 +150,11 @@ export function Notice({
 }) {
   const { theme } = useUnistyles();
   if (!message) return null;
-  const color =
-    tone === "error"
-      ? theme.colors.destructive
-      : tone === "success"
-        ? theme.colors.success
-        : theme.colors.foreground;
+  const color = {
+    error: theme.colors.destructive,
+    success: theme.colors.success,
+    info: theme.colors.foreground,
+  }[tone];
   return (
     <View style={[styles.notice, { borderColor: color }]}>
       <Text style={[styles.body, { color }]}>{message}</Text>

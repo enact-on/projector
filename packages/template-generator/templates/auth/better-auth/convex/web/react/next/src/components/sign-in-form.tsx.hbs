@@ -1,4 +1,5 @@
 import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { toast } from "sonner";
 import z from "zod";
@@ -12,6 +13,7 @@ export default function SignInForm({
 }: {
 	onSwitchToSignUp: () => void;
 }) {
+  const hydrated = useHydrated();
 	const router = useRouter();
 
 	const form = useForm({
@@ -48,7 +50,7 @@ export default function SignInForm({
 		<div className="mx-auto w-full mt-10 max-w-md p-6">
 			<h1 className="mb-6 text-center text-3xl font-bold">Welcome Back</h1>
 
-			<form
+			<form method="post"
 				onSubmit={(e) => {
 					e.preventDefault();
 					e.stopPropagation();
@@ -107,7 +109,7 @@ export default function SignInForm({
 						<Button
 							type="submit"
 							className="w-full"
-							{{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+							{{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 						>
 							{isSubmitting ? "Submitting..." : "Sign In"}
 						</Button>

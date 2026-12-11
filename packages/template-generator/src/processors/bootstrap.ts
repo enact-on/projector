@@ -1,0 +1,95 @@
+import type { ProjectConfig } from "@better-t-stack/types";
+
+import type { VirtualFileSystem } from "../core/virtual-fs";
+import { processSingleTemplate, type TemplateData } from "../template-handlers/utils";
+import {
+  appOfEnvFile,
+  BOOTSTRAP_DEFAULTS_MARKER,
+  BOOTSTRAP_FILE,
+  type BootstrapDefaults,
+  localEnvValues,
+  serializeBootstrapDefaults,
+} from "../utils/bootstrap-defaults";
+
+type Package = { scripts?: Record<string, string> };
+
+/** Local values of each app's generated `.env`, for apps that have an `.env.example`. */
+function localDefaults(vfs: VirtualFileSystem): BootstrapDefaults {
+  const defaults: BootstrapDefaults = new Map();
+  for (const file of vfs.getAllFiles()) {
+    const app = appOfEnvFile(file);
+    if (!app || !vfs.exists(`${app}/.env.example`)) continue;
+    defaults.set(app, localEnvValues(vfs.readFile(file) ?? ""));
+  }
+  return defaults;
+}
+
+/** Whether the project gets a `bootstrap` script: some app has an example and local `.env`. */
+export function hasBootstrap(vfs: VirtualFileSystem, config: ProjectConfig): boolean {
+  if (config.addons.includes("varlock") || config.backend === "convex") return false;
+  return localDefaults(vfs).size > 0;
+}
+
+/** README lines for the bootstrap step, matched to what the script does for this stack. */
+export function bootstrapReadmeSection(
+  config: ProjectConfig,
+  scripts: Record<string, string>,
+): string {
+  const steps = ["creates each app's `.env` from its `.env.example` with local defaults"];
+  if (config.auth === "better-auth") steps[0] += " and a new auth secret";
+  if (config.database === "postgres") steps.push("sets the database time zone to UTC");
+  const pushesSchema =
+    (config.orm === "drizzle" || config.orm === "prisma") && config.dbSetup !== "d1";
+  if (pushesSchema) steps.push("pushes the schema");
+  const list = steps.length > 1 ? `${steps.slice(0, -1).join(", ")} and ${steps.at(-1)}` : steps[0];
+  const database = pushesSchema
+    ? " Pass a database URL to use a database other than the default local one."
+    : "";
+  const argument = config.packageManager === "npm" ? " -- [database-url]" : " [database-url]";
+  const start = ["db:start", "db:local"].find((script) => pushesSchema && scripts[script]);
+  const startStep = start
+    ? `Next, start the local database:
+
+\`\`\`bash
+${config.packageManager} run ${start}
+\`\`\`
+
+`
+    : "";
+  return `
+${startStep}Then prepare the local environment. This ${list}; existing \`.env\` files are kept, so it is safe to rerun.${database}
+
+\`\`\`bash
+${config.packageManager} run bootstrap${database ? argument : ""}
+\`\`\`
+`;
+}
+
+/**
+ * Root `bootstrap` script: `.env` files from their examples, a UTC Postgres database and the
+ * schema pushed, so a fresh clone runs with install, bootstrap, dev. Varlock projects load
+ * their own schema, and Convex owns its environment, so neither gets one.
+ */
+export function processBootstrap(
+  vfs: VirtualFileSystem,
+  templates: TemplateData,
+  config: ProjectConfig,
+): void {
+  if (!hasBootstrap(vfs, config)) return;
+  const defaults = localDefaults(vfs);
+  const root = vfs.readJson<Package>("package.json");
+  if (!root) return;
+
+  processSingleTemplate(vfs, templates, "env/bootstrap.ts", BOOTSTRAP_FILE, config);
+  const script = vfs.readFile(BOOTSTRAP_FILE);
+  if (!script) return;
+  vfs.writeFile(
+    BOOTSTRAP_FILE,
+    script.replace(BOOTSTRAP_DEFAULTS_MARKER, serializeBootstrapDefaults(defaults)),
+  );
+
+  // Node 22.18+ runs TypeScript files directly; Bun always has.
+  const runner = config.packageManager === "bun" ? "bun" : "node";
+  root.scripts = { ...root.scripts, bootstrap: `${runner} ${BOOTSTRAP_FILE}` };
+  vfs.writeJson("package.json", root);
+}

@@ -16,6 +16,7 @@ import { Result } from "better-result";
 import { VirtualFileSystem } from "../core/virtual-fs";
 import { runProjectPipeline } from "../generator";
 import { processCatalogs } from "../post-process/catalogs";
+import { BOOTSTRAP_FILE, updateBootstrapDefaults } from "../utils/bootstrap-defaults";
 import { extractAndRenameSubtree } from "./extract-subtree";
 import { ALCHEMY_RUN_FILE, planAstroAlchemyApp } from "./workspace-app-alchemy";
 import {
@@ -27,9 +28,11 @@ import {
   applyBackendPort,
   applyWebPort,
   collectUsedPorts,
+  addTurboGlobalEnv,
   detachFromInfraDev,
   findMissingWorkspacePackages,
   pickFreePort,
+  TURBO_CONFIG_FILE,
 } from "./workspace-app-wiring";
 import type { RootPackageJson } from "./workspace-package";
 import { CATALOG_PACKAGE_PATHS } from "./workspace-paths";
@@ -499,6 +502,23 @@ export async function planWorkspaceApp(
       `Added shared package${addedPackages.length > 1 ? "s" : ""} ${addedPackages.join(", ")} for ${appDir}.`,
     );
   }
+
+  // Strict env mode hides unlisted variables from tasks: list the new app's keys, and any the
+  // wiring above added to existing env files, in turbo.json.
+  const isEnvFile = (path: string) => /(^|\/)\.env(\.example)?$/.test(path);
+  const turbo = addTurboGlobalEnv(existingFiles.get(TURBO_CONFIG_FILE), [
+    ...[...files].filter(([path]) => isEnvFile(path)).map(([, content]) => content),
+    ...[...projectFileUpdates].filter(([path]) => isEnvFile(path)).map(([, content]) => content),
+  ]);
+  if (turbo !== undefined) projectFileUpdates.set(TURBO_CONFIG_FILE, turbo);
+  // `bootstrap` fills each app's .env from local defaults: add the new app's, and refresh those
+  // of apps whose .env the wiring changed.
+  const bootstrapScript = existingFiles.get(BOOTSTRAP_FILE);
+  const bootstrap =
+    bootstrapScript === undefined
+      ? undefined
+      : updateBootstrapDefaults(bootstrapScript, [...files, ...projectFileUpdates]);
+  if (bootstrap !== undefined) projectFileUpdates.set(BOOTSTRAP_FILE, bootstrap);
 
   const result: PlanWorkspaceAppResult = {
     files,

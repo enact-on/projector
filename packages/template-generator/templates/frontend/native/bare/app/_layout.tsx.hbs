@@ -91,7 +91,6 @@ export default function RootLayout() {
   const { isDarkColorScheme } = useColorScheme();
 
   return (
-    <>
       {{#if (eq backend "convex")}}
         {{#if (eq auth "clerk")}}
           <ClerkProvider tokenCache={tokenCache} publishableKey={ENV.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY}>
@@ -189,6 +188,5 @@ export default function RootLayout() {
           {{/unless}}
         {{/if}}
       {{/if}}
-    </>
   );
 }

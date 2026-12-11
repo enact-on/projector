@@ -13,33 +13,33 @@ export type DateTimeValue = Date | number;
 
 export interface Formatters {
   readonly locale: Locale;
-  date(value: DateTimeValue, options?: Intl.DateTimeFormatOptions): string;
-  time(value: DateTimeValue, options?: Intl.DateTimeFormatOptions): string;
-  dateTime(value: DateTimeValue, options?: Intl.DateTimeFormatOptions): string;
-  dateRange(
+  date: (value: DateTimeValue, options?: Intl.DateTimeFormatOptions) => string;
+  time: (value: DateTimeValue, options?: Intl.DateTimeFormatOptions) => string;
+  dateTime: (value: DateTimeValue, options?: Intl.DateTimeFormatOptions) => string;
+  dateRange: (
     start: DateTimeValue,
     end: DateTimeValue,
     options?: Intl.DateTimeFormatOptions,
-  ): string;
-  relative(
+  ) => string;
+  relative: (
     value: number,
     unit: Intl.RelativeTimeFormatUnit,
     options?: Intl.RelativeTimeFormatOptions,
-  ): string;
+  ) => string;
   /** Formats a date relative to now (or `base`) in the best-fitting unit. */
-  relativeFrom(value: DateTimeValue, base?: DateTimeValue): string;
-  number(value: number, options?: Intl.NumberFormatOptions): string;
-  currency(
+  relativeFrom: (value: DateTimeValue, base?: DateTimeValue) => string;
+  number: (value: number, options?: Intl.NumberFormatOptions) => string;
+  currency: (
     value: number,
     currencyCode: string,
     options?: Intl.NumberFormatOptions,
-  ): string;
-  percent(value: number, options?: Intl.NumberFormatOptions): string;
-  unit(value: number, unitCode: string, options?: Intl.NumberFormatOptions): string;
-  compact(value: number, options?: Intl.NumberFormatOptions): string;
-  list(items: readonly string[], options?: Intl.ListFormatOptions): string;
-  plural(value: number, options?: Intl.PluralRulesOptions): Intl.LDMLPluralRule;
-  displayName(code: string, type?: Intl.DisplayNamesType): string | undefined;
+  ) => string;
+  percent: (value: number, options?: Intl.NumberFormatOptions) => string;
+  unit: (value: number, unitCode: string, options?: Intl.NumberFormatOptions) => string;
+  compact: (value: number, options?: Intl.NumberFormatOptions) => string;
+  list: (items: readonly string[], options?: Intl.ListFormatOptions) => string;
+  plural: (value: number, options?: Intl.PluralRulesOptions) => Intl.LDMLPluralRule;
+  displayName: (code: string, type?: Intl.DisplayNamesType) => string | undefined;
 }
 
 const DATE_STYLE: Intl.DateTimeFormatOptions = { dateStyle: "medium" };

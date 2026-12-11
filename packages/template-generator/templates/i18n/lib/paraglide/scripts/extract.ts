@@ -14,6 +14,7 @@
 import { access, writeFile } from "node:fs/promises";
 
 import { catalogPath, loadSettings, resolveFromScript } from "../src/catalogs";
+import { isMainScript } from "./runtime";
 
 async function exists(filePath: string): Promise<boolean> {
   try {
@@ -24,26 +25,37 @@ async function exists(filePath: string): Promise<boolean> {
   }
 }
 
+/** Creates an empty catalog when none exists. Returns true when it wrote one. */
+async function ensureCatalog(filePath: string): Promise<boolean> {
+  if (await exists(filePath)) return false;
+  await writeFile(
+    filePath,
+    `${JSON.stringify({ $schema: "https://inlang.com/schema/inlang-message-format" }, null, 2)}\n`,
+    "utf8",
+  );
+  return true;
+}
+
 export async function runExtract(): Promise<number> {
   const packageRoot = resolveFromScript(import.meta.url);
   const settings = await loadSettings(packageRoot);
 
+  // Each locale has its own file, so they can be handled in parallel.
+  const results = await Promise.allSettled(
+    settings.locales.map((locale) => ensureCatalog(catalogPath(packageRoot, locale))),
+  );
+
   const created: string[] = [];
   const existing: string[] = [];
-
-  for (const locale of settings.locales) {
-    const filePath = catalogPath(packageRoot, locale);
-    if (await exists(filePath)) {
+  for (const [index, result] of results.entries()) {
+    // Report the first failure in locale order so the error is deterministic.
+    if (result.status === "rejected") throw result.reason;
+    const locale = settings.locales[index] as string;
+    if (result.value) {
+      created.push(locale);
+    } else {
       existing.push(locale);
-      continue;
     }
-
-    await writeFile(
-      filePath,
-      `${JSON.stringify({ $schema: "https://inlang.com/schema/inlang-message-format" }, null, 2)}\n`,
-      "utf8",
-    );
-    created.push(locale);
   }
 
   console.log(
@@ -63,7 +75,7 @@ export async function runExtract(): Promise<number> {
   return 0;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   try {
     process.exitCode = await runExtract();
   } catch (error) {

@@ -354,10 +354,8 @@ export function buildNormalizedCatalog(
 }
 
 /**
- * Resolves `wuchale/dist/cli/index.js` from this package's dependencies. The
- * published bin has a Node shebang, and Node cannot import a `.ts` config
- * without a loader — the scripts always run the CLI with the Bun binary that
- * is already running them.
+ * Resolves `wuchale/dist/cli/index.js` from this package's dependencies and runs it with the
+ * current runtime (Bun or Node), so no package-manager shim is involved.
  */
 function resolveWuchaleCli(): string | null {
   try {

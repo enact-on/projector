@@ -51,7 +51,10 @@ function instanceOptions(locale: Locale): InitOptions {
 
 interface BrowserGlobals {
   document?: { cookie: string; documentElement: { lang: string } };
-  localStorage?: { getItem(key: string): string | null; setItem(key: string, value: string): void };
+  localStorage?: {
+    getItem: (key: string) => string | null;
+    setItem: (key: string, value: string) => void;
+  };
 }
 
 const browser = globalThis as BrowserGlobals;

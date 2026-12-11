@@ -1,3 +1,5 @@
+/** @jsxRuntime automatic */
+/** @jsxImportSource react */
 import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
 
 import { Button } from "../components/button";
@@ -11,14 +13,14 @@ import {
 } from "../components/card";
 import { createEmailI18n, resolveEmailLocale } from "../i18n";
 
-export type VerifyEmailProps = {
+export interface VerifyEmailProps {
   name: string;
   url: string;
   otp?: string;
   expiresIn?: string;
   /** Recipient locale from the Better Auth callback (user → request → source). */
   locale?: string;
-};
+}
 
 /** Localized subject line, rendered from the same catalog as the body. */
 export async function verifyEmailSubject(locale?: string): Promise<string> {
@@ -28,11 +30,11 @@ export async function verifyEmailSubject(locale?: string): Promise<string> {
   );
 }
 
-export async function VerifyEmail({
+async function VerifyEmail({
   name,
   url,
   otp,
-  expiresIn = "10 minutes",
+  expiresIn = "24 hours",
   locale,
 }: VerifyEmailProps) {
   const i18n = await createEmailI18n(locale);

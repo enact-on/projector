@@ -48,6 +48,70 @@ async function generateError(overrides: Partial<CreateOptions>) {
 }
 
 describe("Better Auth plugin addons", () => {
+  it("offers only the social providers the server has keys for", async () => {
+    const files = await generate({
+      frontend: ["tanstack-router", "native-uniwind"],
+      addons: ["auth-social"],
+    });
+
+    const auth = files.get("packages/auth/src/index.ts") ?? "";
+    expect(auth).toContain('"/social-providers"');
+    expect(auth).toContain("ctx.context.socialProviders.map((provider) => provider.id)");
+
+    for (const [lib, signIn, settings] of [
+      [
+        "apps/web/src/lib/social-providers.ts",
+        "apps/web/src/components/auth/social-sign-in.tsx",
+        "apps/web/src/components/auth/account-settings.tsx",
+      ],
+      [
+        "apps/native/lib/social-providers.ts",
+        "apps/native/components/auth/social-sign-in.tsx",
+        "apps/native/app/settings.tsx",
+      ],
+    ] as const) {
+      expect(files.get(lib)).toContain('$fetch<SocialProvidersResponse>("/social-providers"');
+      for (const component of [signIn, settings]) {
+        const source = files.get(component) ?? "";
+        expect(source, component).toContain("useSocialProviders()");
+        // The provider list lives in the shared module, not in each screen.
+        expect(source, component).not.toContain('{ id: "google", label: "Google" }');
+      }
+      // Linked providers stay listed so they can still be disconnected.
+      expect(files.get(settings)).toContain(
+        "accounts.some((account) => account.providerId === provider.id)",
+      );
+    }
+  });
+
+  it("starts without Stripe keys and keeps billing off until both are set", async () => {
+    const files = await generate({
+      payments: "stripe",
+      addons: ["auth-organization", "env-check"],
+    });
+
+    const auth = files.get("packages/auth/src/index.ts") ?? "";
+    expect(auth).toContain("STRIPE_SECRET_KEY?: string;");
+    expect(auth).toContain(
+      "const billingEnabled = Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);",
+    );
+    // No customer is created while billing is off, and billing endpoints refuse.
+    expect(auth).toContain("createCustomerOnSignUp: billingEnabled,");
+    expect(auth).toContain('id: "billing-disabled"');
+    expect(auth).toMatch(
+      /!billingEnabled &&\s+\(context\.path\?\.startsWith\("\/subscription\/"\)/,
+    );
+
+    const runtime = files.get("apps/server/src/env.runtime.ts") ?? "";
+    expect(runtime).toContain("get STRIPE_SECRET_KEY() { return process.env.STRIPE_SECRET_KEY; }");
+    expect(runtime).toContain(
+      "get STRIPE_WEBHOOK_SECRET() { return process.env.STRIPE_WEBHOOK_SECRET; }",
+    );
+    const schema = files.get("apps/server/src/env.schema.ts") ?? "";
+    expect(schema).toContain("STRIPE_SECRET_KEY: z.string().min(1).optional()");
+    expect(schema).toContain("STRIPE_WEBHOOK_SECRET: z.string().min(1).optional()");
+  });
+
   it("wires organizations to Stripe plans when both are selected", async () => {
     const files = await generate({
       payments: "stripe",
@@ -58,7 +122,7 @@ describe("Better Auth plugin addons", () => {
     expect(auth).toContain("organization({");
     expect(auth).toContain("organization: { enabled: true }");
     expect(auth).toContain("authorizeReference");
-    expect(auth).toContain("getActivePlan(await authAdapter, organization.id)");
+    expect(auth).toContain("getActivePlan(await authAdapter, organizationId)");
     expect(auth).toContain("/accept-invitation/");
     expect(files.has("packages/auth/src/plans.ts")).toBe(true);
     expect(files.has("packages/auth/src/lib/email.ts")).toBe(true);
@@ -77,6 +141,36 @@ describe("Better Auth plugin addons", () => {
     expect(files.has("apps/web/src/routes/organization.tsx")).toBe(true);
     expect(files.has("apps/web/src/routes/accept-invitation.$id.tsx")).toBe(true);
     expect(files.get("apps/server/.env") ?? "").toContain("STRIPE_PRO_PRICE_ID");
+  });
+
+  it("queries organization data only after the session is known", async () => {
+    const files = await generate({
+      frontend: ["tanstack-router", "native-uniwind"],
+      addons: ["auth-organization"],
+    });
+    // The page component only resolves the session; the workspace it renders once signed in
+    // runs the organization queries.
+    const gates = [
+      [
+        "apps/web/src/components/auth/organization-settings.tsx",
+        "export function OrganizationSettings(",
+      ],
+      ["apps/native/app/organization.tsx", "export default function OrganizationScreen("],
+    ] as const;
+    for (const [path, gate] of gates) {
+      const source = files.get(path) ?? "";
+      const start = source.indexOf(gate);
+      expect(start).toBeGreaterThan(-1);
+      const end = source.indexOf("\nfunction ", start);
+      const page = source.slice(start, end === -1 ? undefined : end);
+      expect(page).toContain("authClient.useSession()");
+      expect(page).toContain("<OrganizationWorkspace");
+      expect(page).toContain("key={session.user.id}");
+      expect(page).toContain("userId={session.user.id}");
+      expect(page).not.toContain("useActiveOrganization");
+      expect(page).not.toContain("useListOrganizations");
+      expect(source.slice(end)).toContain("authClient.useActiveOrganization()");
+    }
   });
 
   it("keeps organizations unbilled without Stripe", async () => {
@@ -177,6 +271,61 @@ describe("Better Auth plugin addons", () => {
     expect(forgot).toContain("authClient.requestPasswordReset");
     expect(forgot).toContain("/reset-password");
     expect(files.has("apps/web/src/routes/reset-password.tsx")).toBe(true);
+  });
+
+  it("derives form field ids so two forms on one page never collide", async () => {
+    const files = await generate({ addons: [...ALL_AUTH_ADDONS] });
+    const components = [...files].filter(([path]) =>
+      path.startsWith("apps/web/src/components/auth/"),
+    );
+    expect(components.length).toBeGreaterThan(0);
+    for (const [path, source] of components) {
+      expect({ path, fixedIds: source.match(/\b(?:id|htmlFor)="[^"]+"/g) }).toEqual({
+        path,
+        fixedIds: null,
+      });
+    }
+  });
+
+  it("posts forms and waits for hydration before enabling submit", async () => {
+    for (const frontend of ["tanstack-router", "react-router", "tanstack-start", "next"] as const) {
+      const files = await generate({ frontend: [frontend], addons: [...ALL_AUTH_ADDONS] });
+      expect(files.has("apps/web/src/lib/use-hydrated.ts")).toBe(true);
+
+      const forms = [...files].filter(
+        ([path, source]) => path.startsWith("apps/web/src/") && /<form(?=[\s>])/.test(source),
+      );
+      expect(forms.length).toBeGreaterThan(0);
+      for (const [path, source] of forms) {
+        // A submit before hydration falls back to a native submit; GET would put passwords in the URL.
+        expect({ path, unposted: /<form(?![^>]*method="post")(?=[\s>])/.test(source) }).toEqual({
+          path,
+          unposted: false,
+        });
+        if (source.includes('type="submit"')) {
+          expect({ path, gated: source.includes("!hydrated ||") }).toEqual({ path, gated: true });
+        }
+      }
+    }
+  });
+
+  it("compiles the React Email templates the auth package sends", async () => {
+    for (const api of ["orpc", "trpc"] as const) {
+      const files = await generate({ api, addons: ["auth-emails"], emailRenderer: "react-email" });
+
+      // packages/auth imports the email renderers, which are .tsx modules.
+      const tsconfig = JSON.parse(files.get("packages/auth/tsconfig.json") ?? "{}");
+      expect(tsconfig.compilerOptions.jsx).toBe("react-jsx");
+      if (api === "orpc") expect(tsconfig.include).toContain("src/**/*.tsx");
+
+      // The server may compile them with `jsxImportSource: hono/jsx`; the pragma keeps React.
+      for (const template of ["verify-email", "reset-password", "welcome"]) {
+        const source = files.get(`packages/email/src/templates/${template}.tsx`) ?? "";
+        expect(
+          source.startsWith("/** @jsxRuntime automatic */\n/** @jsxImportSource react */"),
+        ).toBe(true);
+      }
+    }
   });
 
   it("verifies email and resets passwords by code with auth-email-otp alone", async () => {
@@ -347,7 +496,9 @@ describe("Better Auth plugin addons", () => {
 
     // No web app: invitation emails point to the mobile app, without a link mail clients drop.
     const server = files.get("packages/auth/src/index.ts") ?? "";
-    expect(server).toContain("sendInvitationEmail: async ({ email, organization, inviter })");
+    expect(server).toContain(
+      "sendInvitationEmail: async ({ email, organization: invitedTo, inviter })",
+    );
     expect(server).not.toContain("/accept-invitation/");
     // Expo Go origins are trusted outside production only, and emailed links refuse app schemes.
     expect(server).toContain('...(isProduction ? [] : ["exp://", "http://localhost:8081"])');
@@ -583,15 +734,22 @@ describe("User types, app access and row-level security", () => {
     });
 
     expect(files.get("packages/db/src/tenant.ts") ?? "").toContain("export function tenantTable");
-    expect(files.get("packages/db/src/rls-setup.ts") ?? "").toContain("SET LOCAL ROLE");
+    expect(files.get("packages/db/scripts/rls-setup.ts") ?? "").toContain("SET LOCAL ROLE");
+    // Scripts and app entries load .env files; package sources (exported through `./*`) must not.
+    const sourcesLoadingEnv = [...files]
+      .filter(
+        ([path, content]) => /^packages\/[^/]+\/src\//.test(path) && /from "dotenv"/.test(content),
+      )
+      .map(([path]) => path);
+    expect(sourcesLoadingEnv).toEqual([]);
     expect(files.get("packages/api/src/index.ts") ?? "").toContain(
       "withTenant(ctx.db, organizationId",
     );
 
     const db = JSON.parse(files.get("packages/db/package.json") ?? "{}");
-    expect(db.scripts["db:rls"]).toBe("tsx src/rls-setup.ts");
-    expect(db.scripts["db:push"]).toEndWith("&& tsx src/rls-setup.ts");
-    expect(db.scripts["db:migrate"]).toEndWith("&& tsx src/rls-setup.ts");
+    expect(db.scripts["db:rls"]).toBe("tsx scripts/rls-setup.ts");
+    expect(db.scripts["db:push"]).toEndWith("&& tsx scripts/rls-setup.ts");
+    expect(db.scripts["db:migrate"]).toEndWith("&& tsx scripts/rls-setup.ts");
     expect(Object.keys(db.devDependencies)).toContain("tsx");
   });
 

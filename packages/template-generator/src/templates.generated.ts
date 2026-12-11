@@ -696,15 +696,15 @@ export function sendEvent(event: string) {
 `],
   ["addons/cloudflare-queues/apps/server/src/cloudflare/queue.ts", `import { ENV } from "../env.server";
 
-type QueueMessage = {
+interface QueueMessage {
   body: unknown;
   ack(): void;
   retry(): void;
-};
+}
 
-type QueueBatch = {
+interface QueueBatch {
   messages: QueueMessage[];
-};
+}
 
 export function enqueueJob(job: string) {
   return ENV.JOB_QUEUE.send(job);
@@ -1266,6 +1266,9 @@ console.log("Electrobun desktop shell started.");
 //
 //   env:check            .env.example sync, dotenv formatting, and the values in .env/.env.local
 //   env:check:examples   only .env.example sync and formatting (git hooks and CI, where .env is absent)
+//
+// Both also check that turbo.json lists every declared variable: Turborepo's strict env mode
+// hides unlisted variables from tasks, so a build silently runs without them.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -1295,13 +1298,23 @@ const APPS = existsSync(join(root, "apps"))
       .map((entry) => \`apps/\${entry.name}\`)
       .sort()
   : [];
-const KEY_PATTERN = /^[A-Z][A-Z0-9_]*$/;
-const LINE_BREAK = /\\r?\\n/;
-const TRAILING_SPACE = /\\s$/;
-const LEADING_SPACE = /^\\s/;
-const EXPORT_PREFIX = /^export\\s+/;
-const INLINE_COMMENT = /\\s+#.*$/;
-const WHITESPACE = /\\s/;
+const KEY_PATTERN = /^[A-Z][A-Z0-9_]*$/u;
+const LINE_BREAK = /\\r?\\n/u;
+const TRAILING_SPACE = /\\s$/u;
+const LEADING_SPACE = /^\\s/u;
+const EXPORT_PREFIX = /^export\\s+/u;
+const INLINE_COMMENT = /\\s+#.*$/u;
+const WHITESPACE = /\\s/u;
+
+// Variables turbo.json may list that no app spec declares: set by Node, CI and Vercel.
+const PLATFORM_KEYS = new Set([
+  "CI",
+  "NODE_ENV",
+  "VERCEL",
+  "VERCEL_ENV",
+  "VERCEL_PROJECT_PRODUCTION_URL",
+  "VERCEL_URL",
+]);
 
 const examplesOnly = process.argv.includes("--examples");
 const issues: Issue[] = [];
@@ -1416,15 +1429,46 @@ function checkValues(app: string, specFile: string, spec: EnvSpec) {
   }
 }
 
-async function checkApp(app: string) {
+interface TurboConfig {
+  envMode?: string;
+  globalEnv?: string[];
+  tasks?: Record<string, { env?: string[] }>;
+}
+
+/** turbo.json lists every declared variable, and no variable that nothing declares. */
+function checkTurbo(declared: Map<string, string>) {
+  const turboFile = "turbo.json";
+  if (!existsSync(join(root, turboFile))) return;
+  const turbo = JSON.parse(readFileSync(join(root, turboFile), "utf8")) as TurboConfig;
+  // Loose mode passes every variable through, so nothing can go missing.
+  if (turbo.envMode === "loose") return;
+  const globalEnv = turbo.globalEnv ?? [];
+  const listed = [...globalEnv, ...Object.values(turbo.tasks ?? {}).flatMap((t) => t.env ?? [])];
+  const covers = (entry: string, key: string) =>
+    entry.endsWith("*") ? key.startsWith(entry.slice(0, -1)) : entry === key;
+  for (const [key, specFile] of declared) {
+    if (!listed.some((entry) => covers(entry, key))) {
+      report(turboFile, \`Add \${key} to globalEnv (it is declared in \${specFile}).\`);
+    }
+  }
+  for (const entry of globalEnv) {
+    if (entry.startsWith("!") || PLATFORM_KEYS.has(entry)) continue;
+    if (![...declared.keys()].some((key) => covers(entry, key))) {
+      report(turboFile, \`\${entry} is in globalEnv but no app's env.schema.ts declares it.\`);
+    }
+  }
+}
+
+async function checkApp(app: string): Promise<[string, string][]> {
   const specFile = \`\${app}/src/env.schema.ts\`;
-  if (!existsSync(join(root, specFile))) return;
+  if (!existsSync(join(root, specFile))) return [];
   const spec = (await import(pathToFileURL(join(root, specFile)).href)) as EnvSpec;
   checkExample(app, specFile, spec);
   if (!examplesOnly) checkValues(app, specFile, spec);
+  return spec.envKeys.map((key) => [key, specFile]);
 }
 
-await Promise.all(APPS.map(checkApp));
+checkTurbo(new Map((await Promise.all(APPS.map(checkApp))).flat()));
 
 if (issues.length > 0) {
   // Apps are checked concurrently. Sorting by file keeps the output stable, and the sort is
@@ -1708,21 +1752,24 @@ const isSupported =
 let ready: Promise<OneSignalApi | undefined> | undefined;
 
 // Loaded on demand: importing react-native-onesignal throws where the native module is missing.
+async function importOneSignal(id: string): Promise<OneSignalApi | undefined> {
+  let OneSignal: OneSignalApi;
+  try {
+    ({ OneSignal } = await import("react-native-onesignal"));
+  } catch (error) {
+    console.error("OneSignal failed to load", error);
+    return;
+  }
+  OneSignal.initialize(id);
+  // Shows the system prompt once; later calls resolve with the saved choice.
+  OneSignal.Notifications.requestPermission(true).catch((error: unknown) => {
+    console.error("OneSignal could not request notification permission", error);
+  });
+  return OneSignal;
+}
+
 function loadOneSignal(id: string) {
-  ready ??= import("react-native-onesignal").then(
-    ({ OneSignal }) => {
-      OneSignal.initialize(id);
-      // Shows the system prompt once; later calls resolve with the saved choice.
-      OneSignal.Notifications.requestPermission(true).catch((error: unknown) => {
-        console.error("OneSignal could not request notification permission", error);
-      });
-      return OneSignal;
-    },
-    (error: unknown) => {
-      console.error("OneSignal failed to load", error);
-      return undefined;
-    },
-  );
+  ready ??= importOneSignal(id);
   return ready;
 }
 {{#if (ne auth "none")}}
@@ -1843,7 +1890,7 @@ function initOneSignal(id: string) {
 // can target them by external_id, and unlinks it on sign-out.
 async function syncOneSignalUser(id: string, userId: string | null) {
   if (!(await initOneSignal(id))) return;
-  const externalId = OneSignal.User.externalId;
+  const { externalId } = OneSignal.User;
   if (userId && externalId !== userId) await OneSignal.login(userId);
   else if (!userId && externalId) await OneSignal.logout();
 }
@@ -1953,12 +2000,12 @@ authClient.useSession().subscribe(({ data, isPending }) => {
   ["addons/onesignal/web-sdk/onesignal.ts.hbs", `// Loads the OneSignal v16 web SDK and links push subscriptions to the signed-in user.
 // https://documentation.onesignal.com/docs/en/web-push-custom-code-setup
 
-type OneSignalSdk = {
+interface OneSignalSdk {
   init(options: { appId: string; allowLocalhostAsSecureOrigin?: boolean }): Promise<void>;
   login(externalId: string): Promise<void>;
   logout(): Promise<void>;
   User: { externalId?: string | null };
-};
+}
 
 declare global {
   interface Window {
@@ -2000,13 +2047,13 @@ export function syncOneSignalUser(userId: string | null) {
 }
 {{#if (includes addons "posthog")}}
 
-type PostHogClient = {
+interface PostHogClient {
   __loaded?: boolean;
   get_distinct_id(): string;
   get_property(name: string): unknown;
   identify(distinctId: string): void;
   reset(): void;
-};
+}
 
 /** Identifies the signed-in user in PostHog and resets it on sign-out. */
 export function syncPostHogUser(posthog: PostHogClient | undefined, userId: string | null) {
@@ -3128,7 +3175,7 @@ import { LOCALE_COOKIE, negotiateLocale } from "@{{projectName}}/i18n/config";
 import { getTurnstileLanguage } from "@{{projectName}}/i18n/integrations/turnstile";
 {{/if}}
 
-type TurnstileWidgetOptions = {
+interface TurnstileWidgetOptions {
   sitekey: string;
   action?: string;
 {{#if (and i18n (ne i18n "none"))}}
@@ -3137,13 +3184,13 @@ type TurnstileWidgetOptions = {
   callback?: (token: string) => void;
   "expired-callback"?: () => void;
   "error-callback"?: () => void;
-};
+}
 
-type TurnstileApi = {
+interface TurnstileApi {
   render: (container: HTMLElement, options: TurnstileWidgetOptions) => string;
   reset: (widgetId?: string) => void;
   remove: (widgetId?: string) => void;
-};
+}
 
 declare global {
   interface Window {
@@ -4713,14 +4760,13 @@ export const link = new RPCLink({
 });
 {{else}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
-
-{{> getServerUrlSpaces}}
+{{> getServerUrlImport from="./server-url"}}
 
 export const link = new RPCLink({
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
   url: \`\${getServerUrl(ENV.PUBLIC_SERVER_URL)}/rpc\`,
 {{else}}
-  url: \`\${ENV.PUBLIC_SERVER_URL.replace(/\\/$/, "")}/rpc\`,
+  url: \`\${ENV.PUBLIC_SERVER_URL.replace(/\\/$/u, "")}/rpc\`,
 {{/if}}
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
   fetch: localeFetch,
@@ -4756,15 +4802,14 @@ import { localeHeader } from "@{{projectName}}/i18n/client";
 {{#if (and i18n (ne i18n "none") (eq auth "better-auth"))}}
 import { localeInit } from "@{{projectName}}/i18n/client";
 {{/if}}
-
-{{> getServerUrlSpaces}}
+{{> getServerUrlImport from="~/lib/server-url"}}
 
 export default defineNuxtPlugin(() => {
   const requestURL = useRequestURL();
   const config = useRuntimeConfig();
   const serverUrl =
     (import.meta.server && config.serverUrl) || config.public.serverUrl;
-  const resolvedServerUrl = {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}getServerUrl(serverUrl){{else}}serverUrl.replace(/\\/$/, ""){{/if}};
+  const resolvedServerUrl = {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}getServerUrl(serverUrl){{else}}serverUrl.replace(/\\/$/u, ""){{/if}};
   const rpcUrl = new URL(\`\${resolvedServerUrl}/rpc\`, requestURL.origin).href;
 
   const rpcLink = new RPCLink({
@@ -4889,6 +4934,9 @@ import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 import { getClerkAuthToken } from "@/utils/clerk-auth";
 {{/if}}
 {{/if}}
+{{#unless (eq backend "self")}}
+{{> getServerUrlImport from="@/lib/server-url"}}
+{{/unless}}
 
 export function createQueryClient() {
 	return new QueryClient({
@@ -4925,10 +4973,6 @@ export function getQueryClient() {
 export const queryClient = createQueryClient();
 {{/if}}
 
-{{#unless (eq backend "self")}}
-{{> getServerUrl}}
-
-{{/unless}}
 {{#if (and (includes frontend "tanstack-start") (eq backend "self"))}}
 const getORPCClient = createIsomorphicFn()
 	.server(() =>
@@ -4970,7 +5014,7 @@ const link = new RPCLink({
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 	url: \`\${getServerUrl(ENV.VITE_SERVER_URL)}/rpc\`,
 {{else}}
-	url: \`\${ENV.VITE_SERVER_URL.replace(/\\/$/, "")}/rpc\`,
+	url: \`\${ENV.VITE_SERVER_URL.replace(/\\/$/u, "")}/rpc\`,
 {{/if}}
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
 	fetch: localeFetch,
@@ -5007,13 +5051,13 @@ export const link = new RPCLink({
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 	url: \`\${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL)}/rpc\`,
 {{else}}
-	url: \`\${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\\/$/, "")}/rpc\`,
+	url: \`\${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\\/$/u, "")}/rpc\`,
 {{/if}}
 {{else}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 	url: \`\${getServerUrl(ENV.VITE_SERVER_URL)}/rpc\`,
 {{else}}
-	url: \`\${ENV.VITE_SERVER_URL.replace(/\\/$/, "")}/rpc\`,
+	url: \`\${ENV.VITE_SERVER_URL.replace(/\\/$/u, "")}/rpc\`,
 {{/if}}
 {{/if}}
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
@@ -5086,6 +5130,7 @@ import { localeInit } from "@{{projectName}}/i18n/client";
 {{/if}}
 {{#unless (eq backend "self")}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{> getServerUrlImport from="~/lib/server-url"}}
 {{/unless}}
 
 {{#if (eq backend "self")}}
@@ -5125,13 +5170,11 @@ const link = new RPCLink({
 {{/if}}
 });
 {{else}}
-{{> getServerUrl}}
-
 const link = new RPCLink({
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 	url: \`\${getServerUrl(ENV.VITE_SERVER_URL)}/rpc\`,
 {{else}}
-	url: \`\${ENV.VITE_SERVER_URL.replace(/\\/$/, "")}/rpc\`,
+	url: \`\${ENV.VITE_SERVER_URL.replace(/\\/$/u, "")}/rpc\`,
 {{/if}}
 	headers: () => getRequestEvent()?.request.headers ?? {},
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
@@ -5171,6 +5214,7 @@ export function createQueryClient() {
 `],
   ["api/orpc/web/svelte/src/lib/orpc.ts.hbs", `{{#unless (eq backend "self")}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{else}}.generated{{/if}}";
+{{> getServerUrlImport from="$lib/server-url"}}
 {{/unless}}
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
@@ -5196,10 +5240,6 @@ export function createQueryClient() {
 	});
 }
 
-{{#unless (eq backend "self")}}
-{{> getServerUrl}}
-
-{{/unless}}
 export const link = new RPCLink({
 	{{#if (eq backend "self")}}
 	url: () => {
@@ -5213,7 +5253,7 @@ export const link = new RPCLink({
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 	url: \`\${getServerUrl(ENV.PUBLIC_SERVER_URL)}/rpc\`,
 {{else}}
-	url: \`\${ENV.PUBLIC_SERVER_URL.replace(/\\/$/, "")}/rpc\`,
+	url: \`\${ENV.PUBLIC_SERVER_URL.replace(/\\/$/u, "")}/rpc\`,
 {{/if}}
 	{{/if}}
 	{{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
@@ -5269,7 +5309,7 @@ export function hasRole(role: string | null | undefined, allowed: readonly strin
 /** Roles that can manage an organization's members, settings and billing. */
 export const ORGANIZATION_MANAGER_ROLES = ["owner", "admin"] as const;
 
-export type Membership = { role: string };
+export interface Membership { role: string }
 
 {{#if (eq orm "mongoose")}}
 /** Better Auth's MongoDB adapter stores ids and references to them as ObjectIds. */
@@ -6054,8 +6094,7 @@ import { localeFetch } from "@{{projectName}}/i18n/client";
 import { localeInit } from "@{{projectName}}/i18n/client";
 {{/if}}
 {{#unless (eq backend "self")}}
-
-{{> getServerUrl}}
+{{> getServerUrlImport from="@/lib/server-url"}}
 {{/unless}}
 {{#if (eq auth "clerk")}}
 import { getClerkAuthToken } from "@/utils/clerk-auth";
@@ -6102,7 +6141,7 @@ export function makeTRPCClient() {
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 				url: \`\${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL)}/trpc\`,
 {{else}}
-				url: \`\${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\\/$/, "")}/trpc\`,
+				url: \`\${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\\/$/u, "")}/trpc\`,
 {{/if}}
 {{/if}}
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
@@ -6165,8 +6204,7 @@ import { localeInit } from "@{{projectName}}/i18n/client";
 {{#if (eq auth "clerk")}}
 import { getClerkAuthToken } from "@/utils/clerk-auth";
 {{/if}}
-
-{{> getServerUrl}}
+{{> getServerUrlImport from="@/lib/server-url"}}
 
 export const queryClient = new QueryClient({
 	queryCache: new QueryCache({
@@ -6189,7 +6227,7 @@ export const trpcClient = createTRPCClient<AppRouter>({
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 			url: \`\${getServerUrl(ENV.VITE_SERVER_URL)}/trpc\`,
 {{else}}
-			url: \`\${ENV.VITE_SERVER_URL.replace(/\\/$/, "")}/trpc\`,
+			url: \`\${ENV.VITE_SERVER_URL.replace(/\\/$/u, "")}/trpc\`,
 {{/if}}
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
 			fetch: localeFetch,
@@ -6228,7 +6266,7 @@ export const trpc = createTRPCOptionsProxy<AppRouter>({
   ["auth/better-auth/addons/react/alt-sign-in/base/src/components/auth/alternative-sign-in.tsx.hbs", `"use client";
 
 {{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp") (includes addons "auth-passkey"))}}
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
@@ -6269,6 +6307,7 @@ function PasskeySignIn() {
 
 {{#if (or (includes addons "auth-magic-link") (includes addons "auth-email-otp"))}}
 function PasswordlessSignIn() {
+  const formId = useId();
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
 {{#if (includes addons "auth-magic-link")}}
@@ -6334,9 +6373,9 @@ function PasswordlessSignIn() {
 
   return (
     <div className="space-y-2">
-      <Label htmlFor="passwordless-email">Sign in without a password</Label>
+      <Label htmlFor={\`\${formId}-passwordless-email\`}>Sign in without a password</Label>
       <Input
-        id="passwordless-email"
+        id={\`\${formId}-passwordless-email\`}
         type="email"
         placeholder="you@example.com"
         value={email}
@@ -6424,14 +6463,14 @@ import { authClient } from "@/lib/auth-client";
 
 const PAGE_SIZE = 20;
 
-type AdminUser = {
+interface AdminUser {
   id: string;
   name: string;
   email: string;
   role?: string | null;
   banned?: boolean | null;
   banReason?: string | null;
-};
+}
 
 async function report(
   promise: Promise<{ error: { message?: string } | null }>,
@@ -6638,16 +6677,19 @@ export const Route = createFileRoute("/admin")({
 `],
   ["auth/better-auth/addons/react/auth-emails/base/src/components/auth/reset-password-form.tsx.hbs", `"use client";
 
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
 import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 
 /** Landing page for the emailed reset link; Better Auth appends \`?token=\` or \`?error=\`. */
 export function ResetPasswordForm() {
+  const hydrated = useHydrated();
+  const formId = useId();
   const [token, setToken] = useState<string | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -6699,11 +6741,11 @@ export function ResetPasswordForm() {
   return (
     <div className="mx-auto mt-10 w-full max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Choose a new password</h1>
-      <form onSubmit={submit} className="space-y-4">
+      <form method="post" onSubmit={submit} className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="password">New password</Label>
+          <Label htmlFor={\`\${formId}-password\`}>New password</Label>
           <Input
-            id="password"
+            id={\`\${formId}-password\`}
             type="password"
             autoComplete="new-password"
             value={password}
@@ -6711,16 +6753,16 @@ export function ResetPasswordForm() {
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="confirm">Confirm password</Label>
+          <Label htmlFor={\`\${formId}-confirm\`}>Confirm password</Label>
           <Input
-            id="confirm"
+            id={\`\${formId}-confirm\`}
             type="password"
             autoComplete="new-password"
             value={confirm}
             onChange={(event) => setConfirm(event.target.value)}
           />
         </div>
-        <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={pending || !token}>
+        <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={!hydrated || pending || !token}>
           {pending ? "Saving..." : "Update password"}
         </Button>
       </form>
@@ -6767,14 +6809,14 @@ import { toast } from "sonner";
 import { Button } from "@{{projectName}}/ui/components/button";
 import { authClient } from "@/lib/auth-client";
 
-type InvitationDetails = {
+interface InvitationDetails {
   id: string;
   email: string;
   role: string;
   status: string;
   organizationName: string;
   inviterEmail: string;
-};
+}
 
 /** Landing page for the emailed invitation link. */
 export function AcceptInvitation({ invitationId }: { invitationId: string }) {
@@ -6873,13 +6915,14 @@ export function AcceptInvitation({ invitationId }: { invitationId: string }) {
 `],
   ["auth/better-auth/addons/react/auth-organization/base/src/components/auth/organization-settings.tsx.hbs", `"use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
 import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 {{#if (hasOrgBilling addons payments)}}
 import { OrganizationBilling } from "./organization-billing";
 {{/if}}
@@ -6891,8 +6934,8 @@ function slugify(name: string): string {
   const base = name
     .toLowerCase()
     .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/[^a-z0-9]+/gu, "-")
+    .replace(/^-+|-+$/gu, "")
     .slice(0, 40);
   return \`\${base || "org"}-\${Math.random().toString(36).slice(2, 6)}\`;
 }
@@ -6915,6 +6958,8 @@ async function report(
 }
 
 function CreateOrganization({ onCreated }: { onCreated: () => void }) {
+  const hydrated = useHydrated();
+  const formId = useId();
   const [name, setName] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -6933,17 +6978,17 @@ function CreateOrganization({ onCreated }: { onCreated: () => void }) {
   };
 
   return (
-    <form onSubmit={submit} className="space-y-2 border p-4">
+    <form method="post" onSubmit={submit} className="space-y-2 border p-4">
       <h2 className="font-semibold">Create an organization</h2>
-      <Label htmlFor="organization-name">Name</Label>
+      <Label htmlFor={\`\${formId}-organization-name\`}>Name</Label>
       <div className="flex gap-2">
         <Input
-          id="organization-name"
+          id={\`\${formId}-organization-name\`}
           placeholder="Acme Inc."
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-        <Button type="submit" {{disabledProp @root.shadcn}}={pending || name.trim().length < 2}>
+        <Button type="submit" {{disabledProp @root.shadcn}}={!hydrated || pending || name.trim().length < 2}>
           Create
         </Button>
       </div>
@@ -6952,6 +6997,8 @@ function CreateOrganization({ onCreated }: { onCreated: () => void }) {
 }
 
 function InviteMember({ organizationId, onInvited }: { organizationId: string; onInvited: () => void }) {
+  const hydrated = useHydrated();
+  const formId = useId();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("member");
   const [pending, setPending] = useState(false);
@@ -6971,11 +7018,11 @@ function InviteMember({ organizationId, onInvited }: { organizationId: string; o
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
+    <form method="post" onSubmit={submit} className="flex flex-wrap items-end gap-2">
       <div className="min-w-56 flex-1 space-y-1">
-        <Label htmlFor="invite-email">Invite by email</Label>
+        <Label htmlFor={\`\${formId}-invite-email\`}>Invite by email</Label>
         <Input
-          id="invite-email"
+          id={\`\${formId}-invite-email\`}
           type="email"
           placeholder="teammate@example.com"
           value={email}
@@ -6994,7 +7041,7 @@ function InviteMember({ organizationId, onInvited }: { organizationId: string; o
           </option>
         ))}
       </select>
-      <Button type="submit" {{disabledProp @root.shadcn}}={pending || !email}>
+      <Button type="submit" {{disabledProp @root.shadcn}}={!hydrated || pending || !email}>
         Send invite
       </Button>
     </form>
@@ -7031,12 +7078,9 @@ export function OrganizationSwitcher() {
 
 /** Organization home: switch, create, manage members and invitations{{#if (hasOrgBilling addons payments)}}, and billing{{/if}}. */
 export function OrganizationSettings() {
-  const { data: session, isPending: sessionPending } = authClient.useSession();
-  const { data: organizations, refetch: refetchOrganizations } = authClient.useListOrganizations();
-  const { data: active, isPending: activePending, refetch } = authClient.useActiveOrganization();
-  const [showCreate, setShowCreate] = useState(false);
+  const { data: session, isPending } = authClient.useSession();
 
-  if (sessionPending || activePending) {
+  if (isPending) {
     return <p className="text-muted-foreground p-6">Loading...</p>;
   }
 
@@ -7049,6 +7093,20 @@ export function OrganizationSettings() {
         </a>
       </div>
     );
+  }
+
+  // Organization data belongs to the signed-in user: query it only once the session is known,
+  // and start over (key) when a different user signs in.
+  return <OrganizationWorkspace key={session.user.id} userId={session.user.id} />;
+}
+
+function OrganizationWorkspace({ userId }: { userId: string }) {
+  const { data: organizations, refetch: refetchOrganizations } = authClient.useListOrganizations();
+  const { data: active, isPending: activePending, refetch } = authClient.useActiveOrganization();
+  const [showCreate, setShowCreate] = useState(false);
+
+  if (activePending) {
+    return <p className="text-muted-foreground p-6">Loading...</p>;
   }
 
   const refresh = () => {
@@ -7075,13 +7133,13 @@ export function OrganizationSettings() {
     );
   }
 
-  const currentMember = active.members.find((member) => member.userId === session.user.id);
+  const currentMember = active.members.find((member) => member.userId === userId);
   const canManage = currentMember ? hasRole(currentMember.role, "owner", "admin") : false;
   const isOwner = currentMember ? hasRole(currentMember.role, "owner") : false;
   // An organization must keep an owner: the last one deletes it instead of leaving.
   const canLeave =
     !isOwner ||
-    active.members.some((member) => member.userId !== session.user.id && hasRole(member.role, "owner"));
+    active.members.some((member) => member.userId !== userId && hasRole(member.role, "owner"));
   const pendingInvitations = active.invitations.filter(
     (invitation) => invitation.status === "pending",
   );
@@ -7119,7 +7177,7 @@ export function OrganizationSettings() {
                 {member.user.name} <span className="text-muted-foreground">{member.user.email}</span>
               </span>
               <span className="flex items-center gap-2">
-                {canManage && member.userId !== session.user.id ? (
+                {canManage && member.userId !== userId ? (
                   <>
                     <select
                       aria-label={\`Role for \${member.user.email}\`}
@@ -7231,6 +7289,7 @@ function DeleteOrganization({
   name: string;
   onDeleted: () => void;
 }) {
+  const formId = useId();
   const [confirmation, setConfirmation] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -7240,10 +7299,10 @@ function DeleteOrganization({
       <p className="text-muted-foreground text-sm">
         This removes {name} with its members and invitations.{{#if (hasOrgBilling addons payments)}} Cancel its plan first.{{/if}}
       </p>
-      <Label htmlFor="delete-organization">Type the organization name to confirm</Label>
+      <Label htmlFor={\`\${formId}-delete-organization\`}>Type the organization name to confirm</Label>
       <div className="flex gap-2">
         <Input
-          id="delete-organization"
+          id={\`\${formId}-delete-organization\`}
           value={confirmation}
           onChange={(event) => setConfirmation(event.target.value)}
         />
@@ -7387,9 +7446,8 @@ export function PasskeySettings() {
           Sign in with your fingerprint, face, or device PIN instead of a password.
         </p>
       </div>
-      {isPending ? (
-        <p className="text-muted-foreground text-sm">Loading passkeys...</p>
-      ) : passkeys && passkeys.length > 0 ? (
+      {isPending ? <p className="text-muted-foreground text-sm">Loading passkeys...</p> : null}
+      {!isPending && passkeys && passkeys.length > 0 ? (
         <ul className="divide-y border">
           {passkeys.map((passkey) => (
             <li key={passkey.id} className="flex items-center justify-between gap-2 p-2 text-sm">
@@ -7408,7 +7466,8 @@ export function PasskeySettings() {
             </li>
           ))}
         </ul>
-      ) : (
+      ) : null}
+      {isPending || (passkeys && passkeys.length > 0) ? null : (
         <p className="text-muted-foreground text-sm">No passkeys yet.</p>
       )}
       <div className="flex gap-2">
@@ -7432,19 +7491,15 @@ import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
 import { authClient } from "@/lib/auth-client";
+import { SOCIAL_PROVIDERS, type SocialProvider, useSocialProviders } from "@/lib/social-providers";
 
-const PROVIDERS = [
-  { id: "google", label: "Google" },
-  { id: "github", label: "GitHub" },
-] as const;
-
-type Provider = (typeof PROVIDERS)[number]["id"];
-
-/** Google and GitHub sign-in. A provider stays unavailable until its client ID and secret are set. */
+/** Google and GitHub sign-in, for the providers whose client ID and secret are set. */
 export function SocialSignIn() {
-  const [pending, setPending] = useState<Provider | null>(null);
+  const [pending, setPending] = useState<SocialProvider | null>(null);
+  const configured = useSocialProviders();
+  const providers = SOCIAL_PROVIDERS.filter((provider) => configured.includes(provider.id));
 
-  const signIn = async (provider: Provider) => {
+  const signIn = async (provider: SocialProvider) => {
     setPending(provider);
     const { error } = await authClient.signIn.social({
       provider,
@@ -7457,11 +7512,13 @@ export function SocialSignIn() {
     }
   };
 
+  if (providers.length === 0) return null;
+
   return (
     <div className="mt-6 space-y-2">
       <p className="text-muted-foreground text-center text-xs uppercase">Or continue with</p>
       <div className="grid grid-cols-2 gap-2">
-        {PROVIDERS.map((provider) => (
+        {providers.map((provider) => (
           <Button
             key={provider.id}
             type="button"
@@ -7477,9 +7534,55 @@ export function SocialSignIn() {
   );
 }
 `],
+  ["auth/better-auth/addons/react/auth-social/base/src/lib/social-providers.ts.hbs", `import { useEffect, useState } from "react";
+
+import { authClient } from "@/lib/auth-client";
+
+export const SOCIAL_PROVIDERS = [
+  { id: "google", label: "Google" },
+  { id: "github", label: "GitHub" },
+] as const;
+
+export type SocialProvider = (typeof SOCIAL_PROVIDERS)[number]["id"];
+
+interface SocialProvidersResponse {
+  providers: string[];
+}
+
+/**
+ * The social providers the server has a client ID and secret for, read from the auth API so
+ * screens never offer one that fails on click. Empty while loading or when none is set.
+ */
+export function useSocialProviders(): readonly SocialProvider[] {
+  const [providers, setProviders] = useState<readonly SocialProvider[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    authClient
+      .$fetch<SocialProvidersResponse>("/social-providers", { method: "GET" })
+      .then(({ data }) => {
+        if (!active) return;
+        const configured = new Set(data?.providers ?? []);
+        setProviders(
+          SOCIAL_PROVIDERS.filter((provider) => configured.has(provider.id)).map(
+            (provider) => provider.id,
+          ),
+        );
+      })
+      .catch(() => {
+        // Without the list, no provider is offered; email sign-in still works.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return providers;
+}
+`],
   ["auth/better-auth/addons/react/auth-two-factor/base/src/components/auth/two-factor-settings.tsx.hbs", `"use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import QRCode from "react-qr-code";
 import { toast } from "sonner";
 
@@ -7488,10 +7591,11 @@ import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
 import { authClient } from "@/lib/auth-client";
 
-type Enrollment = { totpURI: string; backupCodes: string[] };
+interface Enrollment { totpURI: string; backupCodes: string[] }
 
 /** Enables TOTP two-factor authentication, shows backup codes, and turns it off again. */
 export function TwoFactorSettings({ enabled }: { enabled: boolean }) {
+  const formId = useId();
   const [password, setPassword] = useState("");
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
   const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
@@ -7572,9 +7676,9 @@ export function TwoFactorSettings({ enabled }: { enabled: boolean }) {
         </div>
       ) : (
         <div className="space-y-2">
-          <Label htmlFor="two-factor-password">Confirm your password</Label>
+          <Label htmlFor={\`\${formId}-two-factor-password\`}>Confirm your password</Label>
           <Input
-            id="two-factor-password"
+            id={\`\${formId}-two-factor-password\`}
             type="password"
             autoComplete="current-password"
             value={password}
@@ -7617,16 +7721,19 @@ export function TwoFactorSettings({ enabled }: { enabled: boolean }) {
 `],
   ["auth/better-auth/addons/react/auth-two-factor/base/src/components/auth/two-factor-verify.tsx.hbs", `"use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
 import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 
 /** Second sign-in step for accounts with two-factor authentication enabled. */
 export function TwoFactorVerify() {
+  const hydrated = useHydrated();
+  const formId = useId();
   const [code, setCode] = useState("");
   const [useBackupCode, setUseBackupCode] = useState(false);
   const [trustDevice, setTrustDevice] = useState(true);
@@ -7654,11 +7761,11 @@ export function TwoFactorVerify() {
           ? "Enter one of your backup codes. Each code works once."
           : "Enter the 6-digit code from your authenticator app."}
       </p>
-      <form onSubmit={submit} className="space-y-4">
+      <form method="post" onSubmit={submit} className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="code">{useBackupCode ? "Backup code" : "Authentication code"}</Label>
+          <Label htmlFor={\`\${formId}-code\`}>{useBackupCode ? "Backup code" : "Authentication code"}</Label>
           <Input
-            id="code"
+            id={\`\${formId}-code\`}
             autoFocus
             autoComplete="one-time-code"
             inputMode={useBackupCode ? "text" : "numeric"}
@@ -7674,7 +7781,7 @@ export function TwoFactorVerify() {
           />
           Trust this device for 30 days
         </label>
-        <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={pending || !code}>
+        <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={!hydrated || pending || !code}>
           {pending ? "Verifying..." : "Verify"}
         </Button>
       </form>
@@ -7723,13 +7830,14 @@ export const Route = createFileRoute("/two-factor")({
 `],
   ["auth/better-auth/addons/react/forgot-password/base/src/components/auth/forgot-password-form.tsx.hbs", `"use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
 import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 {{#if (includes addons "recaptcha")}}
 import { RecaptchaWidget } from "./recaptcha-widget";
 {{/if}}
@@ -7740,6 +7848,8 @@ import { RecaptchaWidget } from "./recaptcha-widget";
 /** Requests a password reset link, which lands on /reset-password. */
 {{/if}}
 export function ForgotPasswordForm() {
+  const hydrated = useHydrated();
+  const formId = useId();
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
@@ -7813,15 +7923,15 @@ export function ForgotPasswordForm() {
       <h1 className="mb-2 text-center text-3xl font-bold">Forgot password</h1>
       {sent ? (
 {{#if (verifiesEmailByCode addons)}}
-        <form onSubmit={reset} className="space-y-4">
+        <form method="post" onSubmit={reset} className="space-y-4">
           <p className="text-muted-foreground text-center text-sm">
             If an account exists for {email}, we emailed it a 6-digit code. It expires in 10
             minutes.
           </p>
           <div className="space-y-2">
-            <Label htmlFor="reset-code">Code</Label>
+            <Label htmlFor={\`\${formId}-reset-code\`}>Code</Label>
             <Input
-              id="reset-code"
+              id={\`\${formId}-reset-code\`}
               autoFocus
               inputMode="numeric"
               autoComplete="one-time-code"
@@ -7831,9 +7941,9 @@ export function ForgotPasswordForm() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="reset-password">New password</Label>
+            <Label htmlFor={\`\${formId}-reset-password\`}>New password</Label>
             <Input
-              id="reset-password"
+              id={\`\${formId}-reset-password\`}
               type="password"
               autoComplete="new-password"
               value={password}
@@ -7841,9 +7951,9 @@ export function ForgotPasswordForm() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="reset-confirm">Confirm password</Label>
+            <Label htmlFor={\`\${formId}-reset-confirm\`}>Confirm password</Label>
             <Input
-              id="reset-confirm"
+              id={\`\${formId}-reset-confirm\`}
               type="password"
               autoComplete="new-password"
               value={confirm}
@@ -7853,7 +7963,7 @@ export function ForgotPasswordForm() {
           <Button
             type="submit"
             className="w-full"
-            {{disabledProp @root.shadcn}}={pending || code.length !== 6 || !password}
+            {{disabledProp @root.shadcn}}={!hydrated || pending || code.length !== 6 || !password}
           >
             {pending ? "Saving..." : "Update password"}
           </Button>
@@ -7878,14 +7988,14 @@ export function ForgotPasswordForm() {
         </p>
 {{/if}}
       ) : (
-        <form onSubmit={submit} className="space-y-4">
+        <form method="post" onSubmit={submit} className="space-y-4">
           <p className="text-muted-foreground text-center text-sm">
             Enter your email and we will send you a {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}} to choose a new password.
           </p>
           <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
+            <Label htmlFor={\`\${formId}-email\`}>Email</Label>
             <Input
-              id="email"
+              id={\`\${formId}-email\`}
               type="email"
               required
               value={email}
@@ -7904,9 +8014,9 @@ export function ForgotPasswordForm() {
             type="submit"
             className="w-full"
 {{#if (includes addons "recaptcha")}}
-            {{disabledProp @root.shadcn}}={pending || !email || !captchaToken}
+            {{disabledProp @root.shadcn}}={!hydrated || pending || !email || !captchaToken}
 {{else}}
-            {{disabledProp @root.shadcn}}={pending || !email}
+            {{disabledProp @root.shadcn}}={!hydrated || pending || !email}
 {{/if}}
           >
             {pending ? "Sending..." : "Send reset {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}}"}
@@ -7959,12 +8069,12 @@ import { Button } from "@{{projectName}}/ui/components/button";
 import { authClient } from "@/lib/auth-client";
 import { PLANS, type PlanName } from "@/lib/plans";
 
-type ActiveSubscription = {
+interface ActiveSubscription {
   plan: string;
   status: string;
   periodEnd?: Date | string | null;
   cancelAtPeriodEnd?: boolean | null;
-};
+}
 
 const ACTIVE_STATUSES = ["active", "trialing"];
 
@@ -8032,11 +8142,7 @@ export function OrganizationBilling({
         <div>
           <h2 className="font-semibold">Plan</h2>
           <p className="text-muted-foreground text-sm">
-            {loading
-              ? "Loading plan..."
-              : subscription?.cancelAtPeriodEnd && subscription.periodEnd
-                ? \`Cancels on \${new Date(subscription.periodEnd).toLocaleDateString()}\`
-                : "Plans apply to everyone in this organization."}
+            {planNote(loading, subscription)}
           </p>
         </div>
         {canManage && subscription ? (
@@ -8071,6 +8177,14 @@ export function OrganizationBilling({
       ) : null}
     </section>
   );
+}
+
+function planNote(loading: boolean, subscription: ActiveSubscription | null): string {
+  if (loading) return "Loading plan...";
+  if (subscription?.cancelAtPeriodEnd && subscription.periodEnd) {
+    return \`Cancels on \${new Date(subscription.periodEnd).toLocaleDateString()}\`;
+  }
+  return "Plans apply to everyone in this organization.";
 }
 `],
   ["auth/better-auth/addons/react/org-billing/base/src/lib/plans.ts.hbs", `/**
@@ -8204,13 +8318,16 @@ export function RecaptchaWidget({ siteKey, action, onToken, resetKey }: Recaptch
 `],
   ["auth/better-auth/addons/react/settings/base/src/components/auth/account-settings.tsx.hbs", `"use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
 import { authClient } from "@/lib/auth-client";
+{{#if (includes addons "auth-social")}}
+import { SOCIAL_PROVIDERS, useSocialProviders } from "@/lib/social-providers";
+{{/if}}
 {{#if (includes addons "auth-passkey")}}
 import { PasskeySettings } from "./passkey-settings";
 {{/if}}
@@ -8218,7 +8335,7 @@ import { PasskeySettings } from "./passkey-settings";
 import { TwoFactorSettings } from "./two-factor-settings";
 {{/if}}
 
-type Result = { error: { message?: string; code?: string } | null };
+interface Result { error: { message?: string; code?: string } | null }
 
 async function report(promise: Promise<Result>, success: string): Promise<boolean> {
   const { error } = await promise;
@@ -8234,7 +8351,7 @@ async function report(promise: Promise<Result>, success: string): Promise<boolea
   return true;
 }
 
-type LinkedAccount = { id: string; providerId: string };
+interface LinkedAccount { id: string; providerId: string }
 
 /** The sign-in methods linked to the account: \`credential\` (a password) and social providers. */
 function useLinkedAccounts() {
@@ -8250,6 +8367,7 @@ function useLinkedAccounts() {
 }
 
 function ProfileSection({ name: initialName }: { name: string }) {
+  const formId = useId();
   const [name, setName] = useState(initialName);
   const [pending, setPending] = useState(false);
 
@@ -8264,9 +8382,9 @@ function ProfileSection({ name: initialName }: { name: string }) {
   return (
     <section className="space-y-2 border p-4">
       <h2 className="font-semibold">Profile</h2>
-      <Label htmlFor="profile-name">Name</Label>
+      <Label htmlFor={\`\${formId}-profile-name\`}>Name</Label>
       <div className="flex gap-2">
-        <Input id="profile-name" value={name} onChange={(event) => setName(event.target.value)} />
+        <Input id={\`\${formId}-profile-name\`} value={name} onChange={(event) => setName(event.target.value)} />
         <Button {{disabledProp @root.shadcn}}={pending || name.trim().length < 2} onClick={save}>
           Save
         </Button>
@@ -8279,6 +8397,7 @@ function ProfileSection({ name: initialName }: { name: string }) {
 {{#if (verifiesEmailByCode addons)}}
 /** Changes the email with a code from the current address, then one from the new address. */
 function EmailSection({ email, onChanged }: { email: string; onChanged: () => void }) {
+  const formId = useId();
   const [step, setStep] = useState<"start" | "current" | "new">("start");
   const [newEmail, setNewEmail] = useState("");
   const [code, setCode] = useState("");
@@ -8341,20 +8460,20 @@ function EmailSection({ email, onChanged }: { email: string; onChanged: () => vo
         <>
           {step === "current" ? (
             <>
-              <Label htmlFor="new-email">New email</Label>
+              <Label htmlFor={\`\${formId}-new-email\`}>New email</Label>
               <Input
-                id="new-email"
+                id={\`\${formId}-new-email\`}
                 type="email"
                 value={newEmail}
                 onChange={(event) => setNewEmail(event.target.value)}
               />
             </>
           ) : null}
-          <Label htmlFor="email-code">
+          <Label htmlFor={\`\${formId}-email-code\`}>
             {step === "current" ? \`Code sent to \${email}\` : \`Code sent to \${newEmail}\`}
           </Label>
           <Input
-            id="email-code"
+            id={\`\${formId}-email-code\`}
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}
@@ -8386,6 +8505,7 @@ function EmailSection({ email, onChanged }: { email: string; onChanged: () => vo
 {{else}}
 /** Changes the email: the current address approves by link, then the new address verifies. */
 function EmailSection({ email }: { email: string; onChanged: () => void }) {
+  const formId = useId();
   const [newEmail, setNewEmail] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -8408,10 +8528,10 @@ function EmailSection({ email }: { email: string; onChanged: () => void }) {
       <p className="text-muted-foreground text-sm">
         Signed in as {email}. We ask {email} to approve a change, then verify the new address.
       </p>
-      <Label htmlFor="new-email">New email</Label>
+      <Label htmlFor={\`\${formId}-new-email\`}>New email</Label>
       <div className="flex gap-2">
         <Input
-          id="new-email"
+          id={\`\${formId}-new-email\`}
           type="email"
           value={newEmail}
           onChange={(event) => setNewEmail(event.target.value)}
@@ -8427,6 +8547,7 @@ function EmailSection({ email }: { email: string; onChanged: () => void }) {
 {{/if}}
 
 function PasswordSection({ hasPassword{{#if (verifiesEmail addons)}}, email{{/if}} }: { hasPassword: boolean{{#if (verifiesEmail addons)}}; email: string{{/if}} }) {
+  const formId = useId();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [pending, setPending] = useState(false);
@@ -8485,17 +8606,17 @@ function PasswordSection({ hasPassword{{#if (verifiesEmail addons)}}, email{{/if
   return (
     <section className="space-y-2 border p-4">
       <h2 className="font-semibold">Password</h2>
-      <Label htmlFor="current-password">Current password</Label>
+      <Label htmlFor={\`\${formId}-current-password\`}>Current password</Label>
       <Input
-        id="current-password"
+        id={\`\${formId}-current-password\`}
         type="password"
         autoComplete="current-password"
         value={currentPassword}
         onChange={(event) => setCurrentPassword(event.target.value)}
       />
-      <Label htmlFor="new-password">New password</Label>
+      <Label htmlFor={\`\${formId}-new-password\`}>New password</Label>
       <Input
-        id="new-password"
+        id={\`\${formId}-new-password\`}
         type="password"
         autoComplete="new-password"
         value={newPassword}
@@ -8509,12 +8630,10 @@ function PasswordSection({ hasPassword{{#if (verifiesEmail addons)}}, email{{/if
 }
 {{#if (includes addons "auth-social")}}
 
-const SOCIAL_PROVIDERS = [
-  { id: "google", label: "Google" },
-  { id: "github", label: "GitHub" },
-] as const;
-
-/** Connects and disconnects Google and GitHub. The last sign-in method cannot be removed. */
+/**
+ * Connects and disconnects Google and GitHub. Lists the providers the server has keys for, plus
+ * any already linked so they can still be disconnected. The last sign-in method cannot be removed.
+ */
 function LinkedAccountsSection({
   accounts,
   onChanged,
@@ -8523,12 +8642,19 @@ function LinkedAccountsSection({
   onChanged: () => void;
 }) {
   const [pending, setPending] = useState(false);
+  const configured = useSocialProviders();
+  const providers = SOCIAL_PROVIDERS.filter(
+    (provider) =>
+      configured.includes(provider.id) ||
+      accounts.some((account) => account.providerId === provider.id),
+  );
+  if (providers.length === 0) return null;
 
   return (
     <section className="space-y-2 border p-4">
       <h2 className="font-semibold">Connected accounts</h2>
       <ul className="divide-y border">
-        {SOCIAL_PROVIDERS.map((provider) => {
+        {providers.map((provider) => {
           const linked = accounts.find((account) => account.providerId === provider.id);
           return (
             <li key={provider.id} className="flex items-center justify-between p-2 text-sm">
@@ -8609,6 +8735,7 @@ function SessionsSection() {
 
 /** Deletes the account after the password (or, without one, a recent sign-in) confirms it. */
 function DeleteAccountSection({ hasPassword }: { hasPassword: boolean }) {
+  const formId = useId();
   const [confirmation, setConfirmation] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
@@ -8637,9 +8764,9 @@ function DeleteAccountSection({ hasPassword }: { hasPassword: boolean }) {
       </p>
       {hasPassword ? (
         <>
-          <Label htmlFor="delete-password">Password</Label>
+          <Label htmlFor={\`\${formId}-delete-password\`}>Password</Label>
           <Input
-            id="delete-password"
+            id={\`\${formId}-delete-password\`}
             type="password"
             autoComplete="current-password"
             value={password}
@@ -8647,9 +8774,9 @@ function DeleteAccountSection({ hasPassword }: { hasPassword: boolean }) {
           />
         </>
       ) : null}
-      <Label htmlFor="delete-confirmation">Type DELETE to confirm</Label>
+      <Label htmlFor={\`\${formId}-delete-confirmation\`}>Type DELETE to confirm</Label>
       <Input
-        id="delete-confirmation"
+        id={\`\${formId}-delete-confirmation\`}
         value={confirmation}
         onChange={(event) => setConfirmation(event.target.value)}
       />
@@ -8747,13 +8874,14 @@ export const Route = createFileRoute("/settings")({
 `],
   ["auth/better-auth/addons/react/verify-email/base/src/components/auth/verify-email.tsx.hbs", `"use client";
 
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
 import { Input } from "@{{projectName}}/ui/components/input";
 import { Label } from "@{{projectName}}/ui/components/label";
 import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -8770,6 +8898,8 @@ const RESEND_COOLDOWN_SECONDS = 60;
  */
 {{/if}}
 export function VerifyEmail() {
+  const hydrated = useHydrated();
+  const formId = useId();
   const { data: session } = authClient.useSession();
   const [email, setEmail] = useState("");
 {{#if (verifiesEmailByCode addons)}}
@@ -8846,11 +8976,11 @@ export function VerifyEmail() {
       <p className="text-muted-foreground mb-6 text-center text-sm">
         Enter the 6-digit code we emailed you. It expires in 10 minutes.
       </p>
-      <form onSubmit={verify} className="space-y-4">
+      <form method="post" onSubmit={verify} className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="verify-email">Email</Label>
+          <Label htmlFor={\`\${formId}-verify-email\`}>Email</Label>
           <Input
-            id="verify-email"
+            id={\`\${formId}-verify-email\`}
             type="email"
             required
             value={email}
@@ -8858,9 +8988,9 @@ export function VerifyEmail() {
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="verify-code">Code</Label>
+          <Label htmlFor={\`\${formId}-verify-code\`}>Code</Label>
           <Input
-            id="verify-code"
+            id={\`\${formId}-verify-code\`}
             autoFocus
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -8872,7 +9002,7 @@ export function VerifyEmail() {
         <Button
           type="submit"
           className="w-full"
-          {{disabledProp @root.shadcn}}={pending || !email || code.length !== 6}
+          {{disabledProp @root.shadcn}}={!hydrated || pending || !email || code.length !== 6}
         >
           {pending ? "Verifying..." : "Verify email"}
         </Button>
@@ -8880,7 +9010,7 @@ export function VerifyEmail() {
       <div className="mt-4 text-center">
         <Button
           variant="link"
-          {{disabledProp @root.shadcn}}={pending || !email || cooldown > 0}
+          {{disabledProp @root.shadcn}}={!hydrated || pending || !email || cooldown > 0}
           onClick={resend}
         >
           {cooldown > 0 ? \`Resend code in \${cooldown}s\` : "Resend code"}
@@ -8900,16 +9030,12 @@ export function VerifyEmail() {
         {linkError ? "Link expired" : "Check your inbox"}
       </h1>
       <p className="text-muted-foreground mb-6 text-center text-sm">
-        {linkError
-          ? "This verification link is invalid or has expired. Send yourself a new one."
-          : email
-            ? \`We sent a verification link to \${email}. Open it to finish signing in.\`
-            : "Open the verification link we emailed you to finish signing in."}
+        {verifyNote(linkError, email)}
       </p>
       <div className="space-y-2">
-        <Label htmlFor="verify-email">Email</Label>
+        <Label htmlFor={\`\${formId}-verify-email\`}>Email</Label>
         <Input
-          id="verify-email"
+          id={\`\${formId}-verify-email\`}
           type="email"
           required
           value={email}
@@ -8919,7 +9045,7 @@ export function VerifyEmail() {
           type="button"
           variant="outline"
           className="w-full"
-          {{disabledProp @root.shadcn}}={pending || !email || cooldown > 0}
+          {{disabledProp @root.shadcn}}={!hydrated || pending || !email || cooldown > 0}
           onClick={resend}
         >
           {cooldown > 0 ? \`Resend link in \${cooldown}s\` : "Resend verification link"}
@@ -8934,6 +9060,14 @@ export function VerifyEmail() {
   );
 {{/if}}
 }
+{{#unless (verifiesEmailByCode addons)}}
+
+function verifyNote(linkError: string | null, email: string): string {
+  if (linkError) return "This verification link is invalid or has expired. Send yourself a new one.";
+  if (email) return \`We sent a verification link to \${email}. Open it to finish signing in.\`;
+  return "Open the verification link we emailed you to finish signing in.";
+}
+{{/unless}}
 `],
   ["auth/better-auth/addons/react/verify-email/next/src/app/verify-email/page.tsx.hbs", `import { VerifyEmail } from "@/components/auth/verify-email";
 
@@ -8983,7 +9117,7 @@ import { chargebeeClient } from "@chargebee/better-auth/client";
 import { commetClient } from "@commet/better-auth/client";
 {{/if}}
 
-type ClientOptions = {
+interface ClientOptions {
   baseURL?: string;
 {{#if (eq payments "polar")}}
   plugins: ReturnType<typeof polarClient>[];
@@ -9003,7 +9137,7 @@ type ClientOptions = {
 {{#if (eq payments "commet")}}
   plugins: ReturnType<typeof commetClient>[];
 {{/if}}
-};
+}
 
 export function createClient(baseURL?: string): ReturnType<typeof createAuthClient<ClientOptions>> {
   return createAuthClient({
@@ -10487,6 +10621,23 @@ export function SignUp() {
   );
 }
 `],
+  ["auth/better-auth/convex/web/react/base/src/lib/use-hydrated.ts.hbs", `import { useSyncExternalStore } from "react";
+
+const subscribe = () => () => undefined;
+
+/**
+ * False in the server render and until React hydrates, then true. Forms with
+ * client-side submit handlers keep their button disabled until then: a click
+ * before hydration would submit the form natively, before the handler exists.
+ */
+export function useHydrated(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
+}
+`],
   ["auth/better-auth/convex/web/react/next/src/app/api/auth/[...all]/route.ts.hbs", `import { handler } from "@/lib/auth-server";
 
 export const { GET, POST } = handler;
@@ -10577,6 +10728,7 @@ export default function DashboardPage() {
 }
 `],
   ["auth/better-auth/convex/web/react/next/src/components/sign-in-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { toast } from "sonner";
 import z from "zod";
@@ -10590,6 +10742,7 @@ export default function SignInForm({
 }: {
 	onSwitchToSignUp: () => void;
 }) {
+  const hydrated = useHydrated();
 	const router = useRouter();
 
 	const form = useForm({
@@ -10626,7 +10779,7 @@ export default function SignInForm({
 		<div className="mx-auto w-full mt-10 max-w-md p-6">
 			<h1 className="mb-6 text-center text-3xl font-bold">Welcome Back</h1>
 
-			<form
+			<form method="post"
 				onSubmit={(e) => {
 					e.preventDefault();
 					e.stopPropagation();
@@ -10685,7 +10838,7 @@ export default function SignInForm({
 						<Button
 							type="submit"
 							className="w-full"
-							{{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+							{{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 						>
 							{isSubmitting ? "Submitting..." : "Sign In"}
 						</Button>
@@ -10706,6 +10859,7 @@ export default function SignInForm({
 }
 `],
   ["auth/better-auth/convex/web/react/next/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { toast } from "sonner";
 import z from "zod";
@@ -10719,6 +10873,7 @@ export default function SignUpForm({
 }: {
 	onSwitchToSignIn: () => void;
 }) {
+  const hydrated = useHydrated();
 	const router = useRouter();
 
 	const form = useForm({
@@ -10758,7 +10913,7 @@ export default function SignUpForm({
 		<div className="mx-auto w-full mt-10 max-w-md p-6">
 			<h1 className="mb-6 text-center text-3xl font-bold">Create Account</h1>
 
-			<form
+			<form method="post"
 				onSubmit={(e) => {
 					e.preventDefault();
 					e.stopPropagation();
@@ -10839,7 +10994,7 @@ export default function SignUpForm({
 						<Button
 							type="submit"
 							className="w-full"
-							{{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+							{{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 						>
 							{isSubmitting ? "Submitting..." : "Sign Up"}
 						</Button>
@@ -10974,6 +11129,7 @@ export const {
 });
 `],
   ["auth/better-auth/convex/web/react/react-router/src/components/sign-in-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -10987,6 +11143,7 @@ export default function SignInForm({
 }: {
   onSwitchToSignUp: () => void;
 }) {
+  const hydrated = useHydrated();
   const navigate = useNavigate();
 
   const form = useForm({
@@ -11023,7 +11180,7 @@ export default function SignInForm({
     <div className="mx-auto mt-10 w-full max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Welcome Back</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -11084,7 +11241,7 @@ export default function SignInForm({
           })}
         >
           {({ canSubmit, isSubmitting }) => (
-            <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}>
+            <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}>
               {isSubmitting ? "Submitting..." : "Sign In"}
             </Button>
           )}
@@ -11104,6 +11261,7 @@ export default function SignInForm({
 }
 `],
   ["auth/better-auth/convex/web/react/react-router/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -11117,6 +11275,7 @@ export default function SignUpForm({
 }: {
   onSwitchToSignIn: () => void;
 }) {
+  const hydrated = useHydrated();
   const navigate = useNavigate();
 
   const form = useForm({
@@ -11156,7 +11315,7 @@ export default function SignUpForm({
     <div className="mx-auto mt-10 w-full max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Create Account</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -11239,7 +11398,7 @@ export default function SignUpForm({
           })}
         >
           {({ canSubmit, isSubmitting }) => (
-            <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}>
+            <Button type="submit" className="w-full" {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}>
               {isSubmitting ? "Submitting..." : "Sign Up"}
             </Button>
           )}
@@ -11447,6 +11606,7 @@ export default function Dashboard() {
 }
 `],
   ["auth/better-auth/convex/web/react/tanstack-router/src/components/sign-in-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -11460,6 +11620,7 @@ export default function SignInForm({
 }: {
     onSwitchToSignUp: () => void;
 }) {
+  const hydrated = useHydrated();
     const navigate = useNavigate({
         from: "/",
     });
@@ -11500,7 +11661,7 @@ export default function SignInForm({
         <div className="mx-auto w-full mt-10 max-w-md p-6">
             <h1 className="mb-6 text-center text-3xl font-bold">Welcome Back</h1>
 
-            <form
+            <form method="post"
                 onSubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -11559,7 +11720,7 @@ export default function SignInForm({
                         <Button
                             type="submit"
                             className="w-full"
-                            {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+                            {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
                         >
                             {isSubmitting ? "Submitting..." : "Sign In"}
                         </Button>
@@ -11580,6 +11741,7 @@ export default function SignInForm({
 }
 `],
   ["auth/better-auth/convex/web/react/tanstack-router/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -11593,6 +11755,7 @@ export default function SignUpForm({
 }: {
     onSwitchToSignIn: () => void;
 }) {
+  const hydrated = useHydrated();
     const navigate = useNavigate({
         from: "/",
     });
@@ -11636,7 +11799,7 @@ export default function SignUpForm({
         <div className="mx-auto w-full mt-10 max-w-md p-6">
             <h1 className="mb-6 text-center text-3xl font-bold">Create Account</h1>
 
-            <form
+            <form method="post"
                 onSubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -11717,7 +11880,7 @@ export default function SignUpForm({
                         <Button
                             type="submit"
                             className="w-full"
-                            {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+                            {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
                         >
                             {isSubmitting ? "Submitting..." : "Sign Up"}
                         </Button>
@@ -11937,6 +12100,7 @@ function AuthLayout() {
 }
 `],
   ["auth/better-auth/convex/web/react/tanstack-start/src/components/sign-in-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -11950,6 +12114,7 @@ export default function SignInForm({
 }: {
     onSwitchToSignUp: () => void;
 }) {
+  const hydrated = useHydrated();
     const navigate = useNavigate({
         from: "/",
     });
@@ -11990,7 +12155,7 @@ export default function SignInForm({
         <div className="mx-auto w-full mt-10 max-w-md p-6">
             <h1 className="mb-6 text-center text-3xl font-bold">Welcome Back</h1>
 
-            <form
+            <form method="post"
                 onSubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -12049,7 +12214,7 @@ export default function SignInForm({
                         <Button
                             type="submit"
                             className="w-full"
-                            {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+                            {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
                         >
                             {isSubmitting ? "Submitting..." : "Sign In"}
                         </Button>
@@ -12070,6 +12235,7 @@ export default function SignInForm({
 }
 `],
   ["auth/better-auth/convex/web/react/tanstack-start/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -12083,6 +12249,7 @@ export default function SignUpForm({
 }: {
     onSwitchToSignIn: () => void;
 }) {
+  const hydrated = useHydrated();
     const navigate = useNavigate({
         from: "/",
     });
@@ -12126,7 +12293,7 @@ export default function SignUpForm({
         <div className="mx-auto w-full mt-10 max-w-md p-6">
             <h1 className="mb-6 text-center text-3xl font-bold">Create Account</h1>
 
-            <form
+            <form method="post"
                 onSubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -12207,7 +12374,7 @@ export default function SignUpForm({
                         <Button
                             type="submit"
                             className="w-full"
-                            {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+                            {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
                         >
                             {isSubmitting ? "Submitting..." : "Sign Up"}
                         </Button>
@@ -12654,24 +12821,24 @@ export default function ResetPasswordScreen() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const submit = async () => {
     if (!token) return;
     if (password.length < 8) {
-      setError("Use at least 8 characters for your password");
+      setErrorMessage("Use at least 8 characters for your password");
       return;
     }
     if (password !== confirm) {
-      setError("Passwords do not match");
+      setErrorMessage("Passwords do not match");
       return;
     }
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { error } = await authClient.resetPassword({ newPassword: password, token });
     setPending(false);
     if (error) {
-      setError(messageOf(error, "This reset link is invalid or has expired"));
+      setErrorMessage(messageOf(error, "This reset link is invalid or has expired"));
       return;
     }
     // Resetting the password signs out every session, this one included.
@@ -12692,7 +12859,7 @@ export default function ResetPasswordScreen() {
   return (
     <Screen title="Reset password">
       <Section title="Choose a new password">
-        <Notice message={error} />
+        <Notice message={errorMessage} />
         <Field
           label="New password"
           value={password}
@@ -12731,15 +12898,15 @@ import { authClient } from "@/lib/auth-client";
 const ROLES = ["member", "admin", "owner"] as const;
 type Role = (typeof ROLES)[number];
 
-type Status = { error: string | null; info: string | null };
-type Result = { error: { message?: string; code?: string } | null };
+interface Status { error: string | null; info: string | null }
+interface Result { error: { message?: string; code?: string } | null }
 
 function slugify(name: string): string {
   const base = name
     .toLowerCase()
     .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/[^a-z0-9]+/gu, "-")
+    .replace(/^-+|-+$/gu, "")
     .slice(0, 40);
   return \`\${base || "org"}-\${Math.random().toString(36).slice(2, 6)}\`;
 }
@@ -12822,7 +12989,7 @@ function CreateOrganization({ onCreated }: { onCreated: () => void }) {
   );
 }
 
-type UserInvitation = { id: string; role: string; organizationName?: string; expiresAt: Date | string };
+interface UserInvitation { id: string; role: string; organizationName?: string; expiresAt: Date | string }
 
 /** Invitations sent to the signed-in user's (verified) email. */
 function MyInvitations({ onAccepted }: { onAccepted: () => void }) {
@@ -12993,19 +13160,14 @@ function DeleteOrganization({
 
 /** Organization home: invitations, switch, create, members{{#if (hasOrgBilling addons payments)}} (billing lives on the web app){{/if}}. */
 export default function OrganizationScreen() {
-  const { data: session, isPending: sessionPending } = authClient.useSession();
-  const { refetch: refetchOrganizations } = authClient.useListOrganizations();
-  const { data: active, isPending: activePending, refetch } = authClient.useActiveOrganization();
-  const [showCreate, setShowCreate] = useState(false);
-  const members = useAction();
-  // Organization calls refetch the active organization; show "Loading..." for the first load
-  // only, so a refetch does not unmount the forms and their input.
-  const [loaded, setLoaded] = useState(false);
+  const { data: session, isPending } = authClient.useSession();
+  // Show "Loading..." for the first load only, so a session refetch does not unmount the forms.
+  const [checked, setChecked] = useState(false);
   useEffect(() => {
-    if (!sessionPending && !activePending) setLoaded(true);
-  }, [sessionPending, activePending]);
+    if (!isPending) setChecked(true);
+  }, [isPending]);
 
-  if (!loaded) {
+  if (!checked) {
     return (
       <Screen title="Organization">
         <Muted>Loading...</Muted>
@@ -13023,13 +13185,50 @@ export default function OrganizationScreen() {
     );
   }
 
+  // Organization data belongs to the signed-in user: query it only once the session is known,
+  // and start over (key) when a different user signs in.
+  return (
+    <OrganizationWorkspace
+      key={session.user.id}
+      userId={session.user.id}
+      emailVerified={session.user.emailVerified}
+    />
+  );
+}
+
+function OrganizationWorkspace({
+  userId,
+  emailVerified,
+}: {
+  userId: string;
+  emailVerified: boolean;
+}) {
+  const { refetch: refetchOrganizations } = authClient.useListOrganizations();
+  const { data: active, isPending: activePending, refetch } = authClient.useActiveOrganization();
+  const [showCreate, setShowCreate] = useState(false);
+  const members = useAction();
+  // Organization calls refetch the active organization; show "Loading..." for the first load
+  // only, so a refetch does not unmount the forms and their input.
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (!activePending) setLoaded(true);
+  }, [activePending]);
+
+  if (!loaded) {
+    return (
+      <Screen title="Organization">
+        <Muted>Loading...</Muted>
+      </Screen>
+    );
+  }
+
   const refresh = () => {
     refetch();
     refetchOrganizations();
   };
 
   // Listing invitations needs a verified email.
-  const invitations = session.user.emailVerified ? <MyInvitations onAccepted={refresh} /> : null;
+  const invitations = emailVerified ? <MyInvitations onAccepted={refresh} /> : null;
 
   if (!active) {
     return (
@@ -13042,13 +13241,13 @@ export default function OrganizationScreen() {
     );
   }
 
-  const currentMember = active.members.find((member) => member.userId === session.user.id);
+  const currentMember = active.members.find((member) => member.userId === userId);
   const canManage = currentMember ? hasRole(currentMember.role, "owner", "admin") : false;
   const isOwner = currentMember ? hasRole(currentMember.role, "owner") : false;
   // An organization must keep an owner: the last one deletes it instead of leaving.
   const canLeave =
     !isOwner ||
-    active.members.some((member) => member.userId !== session.user.id && hasRole(member.role, "owner"));
+    active.members.some((member) => member.userId !== userId && hasRole(member.role, "owner"));
   const pendingInvitations = active.invitations.filter((invitation) => invitation.status === "pending");
 
   return (
@@ -13075,7 +13274,7 @@ export default function OrganizationScreen() {
           const locked = hasRole(member.role, "owner") && !isOwner;
           return (
             <Item key={member.id} title={member.user.name} detail={\`\${member.user.email} · \${member.role}\`}>
-              {canManage && member.userId !== session.user.id ? (
+              {canManage && member.userId !== userId ? (
                 <Action
                   label="Remove"
                   variant="outline"
@@ -13097,7 +13296,7 @@ export default function OrganizationScreen() {
         })}
         {canManage
           ? active.members
-              .filter((member) => member.userId !== session.user.id)
+              .filter((member) => member.userId !== userId)
               .map((member) => (
                 <Row key={\`role-\${member.id}\`}>
                   <Body>{member.user.name}:</Body>
@@ -13172,40 +13371,38 @@ export default function OrganizationScreen() {
 import { afterSignIn, messageOf } from "@/components/auth/helpers";
 import { Action, Muted, Notice, Row } from "@/components/auth/ui";
 import { authClient } from "@/lib/auth-client";
-
-const PROVIDERS = [
-  { id: "google", label: "Google" },
-  { id: "github", label: "GitHub" },
-] as const;
-
-type Provider = (typeof PROVIDERS)[number]["id"];
+import { SOCIAL_PROVIDERS, type SocialProvider, useSocialProviders } from "@/lib/social-providers";
 
 /**
- * Google and GitHub sign-in in the system browser. The Expo auth client brings the session back
- * through the app's deep link. A provider stays unavailable until its client ID and secret are set.
+ * Google and GitHub sign-in in the system browser, for the providers whose client ID and secret
+ * are set. The Expo auth client brings the session back through the app's deep link.
  */
 export function SocialSignIn() {
-  const [pending, setPending] = useState<Provider | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<SocialProvider | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const configured = useSocialProviders();
+  const providers = SOCIAL_PROVIDERS.filter((provider) => configured.includes(provider.id));
 
-  const signIn = async (provider: Provider) => {
+  const signIn = async (provider: SocialProvider) => {
     setPending(provider);
-    setError(null);
+    setErrorMessage(null);
     const { error } = await authClient.signIn.social({ provider, callbackURL: "/" });
     setPending(null);
     if (error) {
-      setError(messageOf(error, \`\${provider} sign-in is not configured\`));
+      setErrorMessage(messageOf(error, \`\${provider} sign-in is not configured\`));
       return;
     }
     afterSignIn();
   };
 
+  if (providers.length === 0) return null;
+
   return (
     <>
       <Muted>Or continue with</Muted>
-      <Notice message={error} />
+      <Notice message={errorMessage} />
       <Row>
-        {PROVIDERS.map((provider) => (
+        {providers.map((provider) => (
           <Action
             key={provider.id}
             label={provider.label}
@@ -13218,6 +13415,52 @@ export function SocialSignIn() {
       </Row>
     </>
   );
+}
+`],
+  ["auth/better-auth/native-addons/auth-social/lib/social-providers.ts.hbs", `import { useEffect, useState } from "react";
+
+import { authClient } from "@/lib/auth-client";
+
+export const SOCIAL_PROVIDERS = [
+  { id: "google", label: "Google" },
+  { id: "github", label: "GitHub" },
+] as const;
+
+export type SocialProvider = (typeof SOCIAL_PROVIDERS)[number]["id"];
+
+interface SocialProvidersResponse {
+  providers: string[];
+}
+
+/**
+ * The social providers the server has a client ID and secret for, read from the auth API so
+ * screens never offer one that fails on click. Empty while loading or when none is set.
+ */
+export function useSocialProviders(): readonly SocialProvider[] {
+  const [providers, setProviders] = useState<readonly SocialProvider[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    authClient
+      .$fetch<SocialProvidersResponse>("/social-providers", { method: "GET" })
+      .then(({ data }) => {
+        if (!active) return;
+        const configured = new Set(data?.providers ?? []);
+        setProviders(
+          SOCIAL_PROVIDERS.filter((provider) => configured.has(provider.id)).map(
+            (provider) => provider.id,
+          ),
+        );
+      })
+      .catch(() => {
+        // Without the list, no provider is offered; email sign-in still works.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return providers;
 }
 `],
   ["auth/better-auth/native-addons/auth-two-factor/app/two-factor.tsx.hbs", `import { router } from "expo-router";
@@ -13233,17 +13476,17 @@ export default function TwoFactorScreen() {
   const [useBackupCode, setUseBackupCode] = useState(false);
   const [trustDevice, setTrustDevice] = useState(true);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const verify = async () => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { error } = useBackupCode
       ? await authClient.twoFactor.verifyBackupCode({ code: code.trim(), trustDevice })
       : await authClient.twoFactor.verifyTotp({ code: code.trim(), trustDevice });
     setPending(false);
     if (error) {
-      setError(messageOf(error, "Invalid code"));
+      setErrorMessage(messageOf(error, "Invalid code"));
       return;
     }
     afterSignIn();
@@ -13260,7 +13503,7 @@ export default function TwoFactorScreen() {
             : "Enter the 6-digit code from your authenticator app."
         }
       >
-        <Notice message={error} />
+        <Notice message={errorMessage} />
         <Field
           label={useBackupCode ? "Backup code" : "Authentication code"}
           value={code}
@@ -13292,12 +13535,14 @@ import { digits, messageOf } from "@/components/auth/helpers";
 import { Action, Body, Code, Field, Muted, Notice, Row, Section } from "@/components/auth/ui";
 import { authClient } from "@/lib/auth-client";
 
-type Enrollment = { totpURI: string; backupCodes: string[] };
+interface Enrollment { totpURI: string; backupCodes: string[] }
+
+const TOTP_SECRET = /[?&]secret=(?<secret>[^&]+)/u;
 
 /** The base32 secret in an otpauth:// URI, for typing into an authenticator by hand. */
 function secretOf(totpURI: string): string {
-  const match = /[?&]secret=([^&]+)/.exec(totpURI);
-  return match ? decodeURIComponent(match[1]) : "";
+  const secret = TOTP_SECRET.exec(totpURI)?.groups?.secret;
+  return secret ? decodeURIComponent(secret) : "";
 }
 
 /** Enables TOTP two-factor authentication, shows backup codes, and turns it off again. */
@@ -13307,16 +13552,16 @@ export function TwoFactorSettings({ enabled, onChanged }: { enabled: boolean; on
   const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
   const run = async (action: () => Promise<{ error: { message?: string; code?: string } | null }>) => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     setInfo(null);
     const { error } = await action();
     setPending(false);
-    setError(messageOf(error));
+    setErrorMessage(messageOf(error));
     return !error;
   };
 
@@ -13370,7 +13615,7 @@ export function TwoFactorSettings({ enabled, onChanged }: { enabled: boolean; on
           : "Protect your account with an authenticator app such as 1Password or Google Authenticator."
       }
     >
-      <Notice message={error} />
+      <Notice message={errorMessage} />
       <Notice tone="success" message={info} />
       {enrollment ? (
         <>
@@ -13380,7 +13625,7 @@ export function TwoFactorSettings({ enabled, onChanged }: { enabled: boolean; on
             variant="outline"
             onPress={() => {
               Linking.openURL(enrollment.totpURI).catch(() =>
-                setError("No authenticator app found. Enter the setup key by hand."),
+                setErrorMessage("No authenticator app found. Enter the setup key by hand."),
               );
             }}
           />
@@ -13455,9 +13700,12 @@ import { TwoFactorSettings } from "@/components/auth/two-factor-settings";
 {{/if}}
 import { Action, {{#if (includes addons "auth-social")}}Item, {{/if}}Field, Muted, Notice, Screen, Section } from "@/components/auth/ui";
 import { authClient } from "@/lib/auth-client";
+{{#if (includes addons "auth-social")}}
+import { SOCIAL_PROVIDERS, useSocialProviders } from "@/lib/social-providers";
+{{/if}}
 
-type Status = { error: string | null; info: string | null };
-type Result = { error: { message?: string; code?: string } | null };
+interface Status { error: string | null; info: string | null }
+interface Result { error: { message?: string; code?: string } | null }
 
 /** Runs an auth call and keeps its outcome for a <Notice>. */
 function useAction() {
@@ -13483,7 +13731,7 @@ function StatusNotice({ status }: { status: Status }) {
   );
 }
 
-type LinkedAccount = { id: string; providerId: string };
+interface LinkedAccount { id: string; providerId: string }
 
 /** The sign-in methods linked to the account: \`credential\` (a password) and social providers. */
 function useLinkedAccounts() {
@@ -13721,12 +13969,10 @@ function PasswordSection({ hasPassword{{#if (verifiesEmail addons)}}, email{{/if
 }
 {{#if (includes addons "auth-social")}}
 
-const SOCIAL_PROVIDERS = [
-  { id: "google", label: "Google" },
-  { id: "github", label: "GitHub" },
-] as const;
-
-/** Connects and disconnects Google and GitHub. The last sign-in method cannot be removed. */
+/**
+ * Connects and disconnects Google and GitHub. Lists the providers the server has keys for, plus
+ * any already linked so they can still be disconnected. The last sign-in method cannot be removed.
+ */
 function LinkedAccountsSection({
   accounts,
   onChanged,
@@ -13735,11 +13981,18 @@ function LinkedAccountsSection({
   onChanged: () => void;
 }) {
   const { pending, status, run } = useAction();
+  const configured = useSocialProviders();
+  const providers = SOCIAL_PROVIDERS.filter(
+    (provider) =>
+      configured.includes(provider.id) ||
+      accounts.some((account) => account.providerId === provider.id),
+  );
+  if (providers.length === 0) return null;
 
   return (
     <Section title="Connected accounts">
       <StatusNotice status={status} />
-      {SOCIAL_PROVIDERS.map((provider) => {
+      {providers.map((provider) => {
         const linked = accounts.find((account) => account.providerId === provider.id);
         return (
           <Item
@@ -13942,9 +14195,11 @@ export function afterSignIn(): void {
 {{/if}}
 }
 
+const NON_DIGITS = /\\D/gu;
+
 /** Keeps the digits of a typed or pasted one-time code. */
 export function digits(value: string, length = 6): string {
-  return value.replace(/\\D/g, "").slice(0, length);
+  return value.replace(NON_DIGITS, "").slice(0, length);
 }
 `],
   ["auth/better-auth/native-addons/base/components/sign-in.tsx.hbs", `import { router } from "expo-router";
@@ -13961,7 +14216,7 @@ function SignIn() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 {{#if (includes addons "auth-email-otp")}}
   const [useCode, setUseCode] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
@@ -13970,7 +14225,7 @@ function SignIn() {
 
   const signInWithPassword = async () => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { data, error } = await authClient.signIn.email({ email: email.trim(), password });
     setPending(false);
     if (error) {
@@ -13985,7 +14240,7 @@ function SignIn() {
         return;
       }
 {{/if}}
-      setError(messageOf(error, "Failed to sign in"));
+      setErrorMessage(messageOf(error, "Failed to sign in"));
       return;
     }
     setPassword("");
@@ -14001,14 +14256,14 @@ function SignIn() {
 
   const sendCode = async () => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { error } = await authClient.emailOtp.sendVerificationOtp({
       email: email.trim(),
       type: "sign-in",
     });
     setPending(false);
     if (error) {
-      setError(messageOf(error, "Could not send a code"));
+      setErrorMessage(messageOf(error, "Could not send a code"));
       return;
     }
     setCodeSent(true);
@@ -14016,11 +14271,11 @@ function SignIn() {
 
   const signInWithCode = async () => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { error } = await authClient.signIn.emailOtp({ email: email.trim(), otp: code });
     setPending(false);
     if (error) {
-      setError(messageOf(error, "Invalid code"));
+      setErrorMessage(messageOf(error, "Invalid code"));
       return;
     }
     setCode("");
@@ -14031,7 +14286,7 @@ function SignIn() {
   if (useCode) {
     return (
       <Section title="Sign in with a code">
-        <Notice message={error} />
+        <Notice message={errorMessage} />
         <Field
           label="Email"
           value={email}
@@ -14074,7 +14329,7 @@ function SignIn() {
           variant="link"
           onPress={() => {
             setUseCode(false);
-            setError(null);
+            setErrorMessage(null);
           }}
         />
       </Section>
@@ -14084,7 +14339,7 @@ function SignIn() {
 
   return (
     <Section title="Sign In">
-      <Notice message={error} />
+      <Notice message={errorMessage} />
       <Field
         label="Email"
         value={email}
@@ -14124,7 +14379,7 @@ function SignIn() {
         variant="link"
         onPress={() => {
           setUseCode(true);
-          setError(null);
+          setErrorMessage(null);
         }}
       />
 {{/if}}
@@ -14151,15 +14406,15 @@ function SignUp() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const submit = async () => {
     if (password.length < 8) {
-      setError("Use at least 8 characters for your password");
+      setErrorMessage("Use at least 8 characters for your password");
       return;
     }
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { data, error } = await authClient.signUp.email({
       name: name.trim(),
       email: email.trim(),
@@ -14167,7 +14422,7 @@ function SignUp() {
     });
     setPending(false);
     if (error) {
-      setError(messageOf(error, "Failed to sign up"));
+      setErrorMessage(messageOf(error, "Failed to sign up"));
       return;
     }
     setPassword("");
@@ -14185,7 +14440,7 @@ function SignUp() {
 
   return (
     <Section title="Create Account">
-      <Notice message={error} />
+      <Notice message={errorMessage} />
       <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" autoComplete="name" />
       <Field
         label="Email"
@@ -14238,7 +14493,7 @@ export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState(typeof params.email === "string" ? params.email : "");
   const [sent, setSent] = useState(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 {{#if (verifiesEmailByCode addons)}}
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
@@ -14247,7 +14502,7 @@ export default function ForgotPasswordScreen() {
 
   const request = async () => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
 {{#if (verifiesEmailByCode addons)}}
     const { error } = await authClient.emailOtp.requestPasswordReset({ email: email.trim() });
 {{else}}
@@ -14258,7 +14513,7 @@ export default function ForgotPasswordScreen() {
 {{/if}}
     setPending(false);
     if (error) {
-      setError(messageOf(error, "Could not send the reset email"));
+      setErrorMessage(messageOf(error, "Could not send the reset email"));
       return;
     }
     // The response is the same whether or not the account exists.
@@ -14268,15 +14523,15 @@ export default function ForgotPasswordScreen() {
 
   const reset = async () => {
     if (password.length < 8) {
-      setError("Use at least 8 characters for your password");
+      setErrorMessage("Use at least 8 characters for your password");
       return;
     }
     if (password !== confirm) {
-      setError("Passwords do not match");
+      setErrorMessage("Passwords do not match");
       return;
     }
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { error } = await authClient.emailOtp.resetPassword({
       email: email.trim(),
       otp: code,
@@ -14284,7 +14539,7 @@ export default function ForgotPasswordScreen() {
     });
     setPending(false);
     if (error) {
-      setError(messageOf(error, "Invalid or expired code"));
+      setErrorMessage(messageOf(error, "Invalid or expired code"));
       return;
     }
     // Resetting the password signs out every session, this one included.
@@ -14299,7 +14554,7 @@ export default function ForgotPasswordScreen() {
           title="Enter your code"
           description={\`If an account exists for \${email.trim()}, we emailed it a 6-digit code. It expires in 10 minutes.\`}
         >
-          <Notice message={error} />
+          <Notice message={errorMessage} />
           <Field
             label="Code"
             value={code}
@@ -14359,7 +14614,7 @@ export default function ForgotPasswordScreen() {
         title="Forgot password"
         description="Enter your account email and we will send you a {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}} to choose a new password."
       >
-        <Notice message={error} />
+        <Notice message={errorMessage} />
         <Field
           label="Email"
           value={email}
@@ -14517,12 +14772,12 @@ export function Action({
 }) {
   const theme = useTheme();
   const inactive = disabled || loading;
-  const color =
-    variant === "primary" || variant === "danger"
-      ? "#ffffff"
-      : variant === "link"
-        ? theme.primary
-        : theme.text;
+  const color = {
+    primary: "#ffffff",
+    danger: "#ffffff",
+    link: theme.primary,
+    outline: theme.text,
+  }[variant];
   return (
     <TouchableOpacity
       accessibilityRole="button"
@@ -14555,7 +14810,7 @@ export function Notice({
 }) {
   const theme = useTheme();
   if (!message) return null;
-  const color = tone === "error" ? DANGER : tone === "success" ? SUCCESS : theme.text;
+  const color = { error: DANGER, success: SUCCESS, info: theme.text }[tone];
   return (
     <View style={[styles.notice, { borderColor: color }]}>
       <Text style={[styles.body, { color }]}>{message}</Text>
@@ -14733,14 +14988,12 @@ export function Action({
 }) {
   const { theme } = useUnistyles();
   const inactive = disabled || loading;
-  const color =
-    variant === "primary"
-      ? theme.colors.primaryForeground
-      : variant === "danger"
-        ? theme.colors.destructiveForeground
-        : variant === "link"
-          ? theme.colors.primary
-          : theme.colors.foreground;
+  const color = {
+    primary: theme.colors.primaryForeground,
+    danger: theme.colors.destructiveForeground,
+    link: theme.colors.primary,
+    outline: theme.colors.foreground,
+  }[variant];
   return (
     <TouchableOpacity
       accessibilityRole="button"
@@ -14773,12 +15026,11 @@ export function Notice({
 }) {
   const { theme } = useUnistyles();
   if (!message) return null;
-  const color =
-    tone === "error"
-      ? theme.colors.destructive
-      : tone === "success"
-        ? theme.colors.success
-        : theme.colors.foreground;
+  const color = {
+    error: theme.colors.destructive,
+    success: theme.colors.success,
+    info: theme.colors.foreground,
+  }[tone];
   return (
     <View style={[styles.notice, { borderColor: color }]}>
       <Text style={[styles.body, { color }]}>{message}</Text>
@@ -15047,7 +15299,7 @@ export default function VerifyEmailScreen() {
   const email = typeof params.email === "string" ? params.email : "";
   const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_SECONDS);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 {{#if (verifiesEmailByCode addons)}}
   const [code, setCode] = useState("");
@@ -15061,7 +15313,7 @@ export default function VerifyEmailScreen() {
 
   const resend = async () => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
 {{#if (verifiesEmailByCode addons)}}
     const { error } = await authClient.emailOtp.sendVerificationOtp({
       email,
@@ -15072,7 +15324,7 @@ export default function VerifyEmailScreen() {
 {{/if}}
     setPending(false);
     if (error) {
-      setError(messageOf(error));
+      setErrorMessage(messageOf(error));
       return;
     }
     setInfo(\`We sent a new {{#if (verifiesEmailByCode addons)}}code{{else}}link{{/if}} to \${email}.\`);
@@ -15082,11 +15334,11 @@ export default function VerifyEmailScreen() {
 
   const verify = async () => {
     setPending(true);
-    setError(null);
+    setErrorMessage(null);
     const { error } = await authClient.emailOtp.verifyEmail({ email, otp: code });
     setPending(false);
     if (error) {
-      setError(messageOf(error, "Invalid code"));
+      setErrorMessage(messageOf(error, "Invalid code"));
       return;
     }
     afterSignIn();
@@ -15114,7 +15366,7 @@ export default function VerifyEmailScreen() {
         description={\`We sent a verification link to \${email}. Open it, then come back and sign in.\`}
 {{/if}}
       >
-        <Notice message={error} />
+        <Notice message={errorMessage} />
         <Notice tone="success" message={info} />
 {{#if (verifiesEmailByCode addons)}}
         <Field
@@ -15173,14 +15425,14 @@ const theme = colorScheme === "dark" ? NAV_THEME.dark : NAV_THEME.light;
 {{#if (eq api "orpc")}}
 const healthCheck = useQuery(orpc.healthCheck.queryOptions());
 const privateData = useQuery(orpc.privateData.queryOptions());
-const isConnected = healthCheck?.data === "OK";
-const isLoading = healthCheck?.isLoading;
+const isConnected = healthCheck.data === "OK";
+const isLoading = healthCheck.status === "pending";
 {{/if}}
 {{#if (eq api "trpc")}}
 const healthCheck = useQuery(trpc.healthCheck.queryOptions());
 const privateData = useQuery(trpc.privateData.queryOptions());
-const isConnected = healthCheck?.data === "OK";
-const isLoading = healthCheck?.isLoading;
+const isConnected = healthCheck.data === "OK";
+const isLoading = healthCheck.status === "pending";
 {{/if}}
 const { data: session } = authClient.useSession();
 {{#if (eq payments "polar")}}
@@ -15311,11 +15563,7 @@ return (
                   textStyle=\\{{ color: theme.text, fontSize: 12 }}
                   style=\\{{ opacity: 0.7 }}
                 >
-                  {isLoading
-                  ? "Checking connection..."
-                  : isConnected
-                  ? "Connected to API"
-                  : "API Disconnected"}
+                  {(isLoading && "Checking connection...") || (isConnected && "Connected to API") || "API Disconnected"}
                 </ExpoUIText>
               </Column>
             </Host>
@@ -16103,11 +16351,7 @@ export default function Home() {
                 ]}
               />
               <Text style={styles.mutedText}>
-                {healthCheck.isLoading
-                  ? "Checking..."
-                  : healthCheck.data
-                    ? "Connected to API"
-                    : "API Disconnected"}
+                {(healthCheck.status === "pending" && "Checking...") || (healthCheck.data && "Connected to API") || "API Disconnected"}
               </Text>
             </View>
           </View>
@@ -16738,14 +16982,14 @@ export default function Home() {
 {{#if (eq api "orpc")}}
 const healthCheck = useQuery(orpc.healthCheck.queryOptions());
 const privateData = useQuery(orpc.privateData.queryOptions());
-const isConnected = healthCheck?.data === "OK";
-const isLoading = healthCheck?.isLoading;
+const isConnected = healthCheck.data === "OK";
+const isLoading = healthCheck.status === "pending";
 {{/if}}
 {{#if (eq api "trpc")}}
 const healthCheck = useQuery(trpc.healthCheck.queryOptions());
 const privateData = useQuery(trpc.privateData.queryOptions());
-const isConnected = healthCheck?.data === "OK";
-const isLoading = healthCheck?.isLoading;
+const isConnected = healthCheck.data === "OK";
+const isLoading = healthCheck.status === "pending";
 {{/if}}
 const { data: session } = authClient.useSession();
 {{#if (eq payments "polar")}}
@@ -16865,11 +17109,7 @@ return (
             {{#if (eq api "orpc")}}ORPC{{else}}TRPC{{/if}} Backend
           </Text>
           <Card.Description>
-            {isLoading
-            ? "Checking connection..."
-            : isConnected
-            ? "Connected to API"
-            : "API Disconnected"}
+            {(isLoading && "Checking connection...") || (isConnected && "Connected to API") || "API Disconnected"}
           </Card.Description>
         </View>
         {isLoading && (
@@ -17402,18 +17642,18 @@ export function appAccess(options: AppAccessOptions) {
  */
 export type PlanName = "free" | "pro" | "team";
 
-export type PlanLimits = {
+export interface PlanLimits {
   /** Members, including pending invitations, an organization can hold. */
   members: number;
   /** Example app-level quota; enforce it in your API with \`getActivePlan\`. */
   projects: number;
-};
+}
 
-export type Plan = {
+export interface Plan {
   name: PlanName;
   label: string;
   limits: PlanLimits;
-};
+}
 
 export const PLANS = {
   free: { name: "free", label: "Free", limits: { members: 3, projects: 3 } },
@@ -17460,6 +17700,10 @@ import { createCloudflareEmailSender, type CloudflareEmailBinding } from "@{{pro
 {{#if (eq emailRenderer "react-email")}}
 import { renderResetPasswordEmail, renderVerifyEmail } from "@{{projectName}}/email";
 {{/if}}
+{{#if (localizesEmails @root)}}
+import { resetPasswordSubject } from "@{{projectName}}/email/templates/reset-password";
+import { verifyEmailSubject } from "@{{projectName}}/email/templates/verify-email";
+{{/if}}
 
 export interface AuthEmailConfig {
   /** Sender address, for example \`Acme <auth@acme.com>\`. */
@@ -17479,8 +17723,16 @@ export interface AuthEmailConfig {
 }
 
 export type AuthEmail =
-  | { kind: "verify-email"; to: string; name: string; url: string }
-  | { kind: "reset-password"; to: string; name: string; url: string }
+  | {
+      kind: "verify-email" | "reset-password";
+      to: string;
+      name: string;
+      url: string;
+{{#if (localizesEmails @root)}}
+      /** The recipient's saved locale; the templates fall back to the source locale. */
+      locale?: string | null;
+{{/if}}
+    }
   | { kind: "magic-link"; to: string; url: string }
   | { kind: "change-email"; to: string; newEmail: string; url: string }
   | {
@@ -17498,7 +17750,7 @@ export type AuthEmail =
       inviterName: string;
     };
 
-type ComposedEmail = { subject: string; html: string; text: string };
+interface ComposedEmail { subject: string; html: string; text: string }
 
 function escapeHtml(value: string): string {
   return value
@@ -17522,13 +17774,50 @@ const OTP_SUBJECTS = {
   "change-email": "Your email change code",
 } as const;
 
+{{#if (eq emailRenderer "react-email")}}
+/** Link lifetimes, matching emailVerification.expiresIn and resetPasswordTokenExpiresIn. */
+const VERIFY_LINK_HOURS = 24;
+const RESET_LINK_HOURS = 1;
+
+/** "24 hours", "24 Stunden": a duration in the recipient's language. */
+function formatHours(hours: number, locale?: string): string {
+  return new Intl.NumberFormat(locale ?? "en", {
+    style: "unit",
+    unit: "hour",
+    unitDisplay: "long",
+  }).format(hours);
+}
+
+{{/if}}
+{{#if (or (localizesEmails @root) (eq emailRenderer "react-email"))}}
 async function compose(email: AuthEmail): Promise<ComposedEmail> {
+{{else}}
+function compose(email: AuthEmail): ComposedEmail {
+{{/if}}
   switch (email.kind) {
     case "verify-email": {
-      const subject = "Verify your email address";
-{{#if (eq emailRenderer "react-email")}}
-      return { subject, ...(await renderVerifyEmail({ name: email.name, url: email.url })) };
+{{#if (localizesEmails @root)}}
+      const locale = email.locale ?? undefined;
+      return {
+        subject: {{#if (eq i18n "lingui")}}await {{/if}}verifyEmailSubject(locale),
+        ...(await renderVerifyEmail({
+          name: email.name,
+          url: email.url,
+          locale,
+          expiresIn: formatHours(VERIFY_LINK_HOURS, locale),
+        })),
+      };
+{{else if (eq emailRenderer "react-email")}}
+      return {
+        subject: "Verify your email address",
+        ...(await renderVerifyEmail({
+          name: email.name,
+          url: email.url,
+          expiresIn: formatHours(VERIFY_LINK_HOURS),
+        })),
+      };
 {{else}}
+      const subject = "Verify your email address";
       const body = \`Hi \${email.name}, confirm your email address to finish setting up your account.\`;
       return {
         subject,
@@ -17538,10 +17827,28 @@ async function compose(email: AuthEmail): Promise<ComposedEmail> {
 {{/if}}
     }
     case "reset-password": {
-      const subject = "Reset your password";
-{{#if (eq emailRenderer "react-email")}}
-      return { subject, ...(await renderResetPasswordEmail({ name: email.name, url: email.url })) };
+{{#if (localizesEmails @root)}}
+      const locale = email.locale ?? undefined;
+      return {
+        subject: {{#if (eq i18n "lingui")}}await {{/if}}resetPasswordSubject(locale),
+        ...(await renderResetPasswordEmail({
+          name: email.name,
+          url: email.url,
+          locale,
+          expiresIn: formatHours(RESET_LINK_HOURS, locale),
+        })),
+      };
+{{else if (eq emailRenderer "react-email")}}
+      return {
+        subject: "Reset your password",
+        ...(await renderResetPasswordEmail({
+          name: email.name,
+          url: email.url,
+          expiresIn: formatHours(RESET_LINK_HOURS),
+        })),
+      };
 {{else}}
+      const subject = "Reset your password";
       const body = \`Hi \${email.name}, use the link below to choose a new password. It expires in one hour.\`;
       return {
         subject,
@@ -17585,6 +17892,10 @@ async function compose(email: AuthEmail): Promise<ComposedEmail> {
         html: layout(subject, invited, { label: "Accept invitation", url: email.url }),
         text: \`\${invited}\\n\\n\${email.url}\`,
       };
+    }
+    default: {
+      const unhandled: never = email;
+      throw new Error(\`Unhandled auth email: \${JSON.stringify(unhandled)}\`);
     }
   }
 }
@@ -17640,7 +17951,7 @@ async function sendWithResend(
  * \`AUTH_EMAIL_DEV_LOG=true\`) refuses to drop it.
  */
 export async function sendAuthEmail(config: AuthEmailConfig, email: AuthEmail): Promise<void> {
-  const message = await compose(email);
+  const message = {{#if (or (localizesEmails @root) (eq emailRenderer "react-email"))}}await {{/if}}compose(email);
 {{#if (eq emailDeploy "ses")}}
   if (config.EMAIL_FROM) {
     await createSesEmailSender({ from: config.EMAIL_FROM }).send({ to: email.to, ...message });
@@ -17728,8 +18039,18 @@ import { isProduction } from "better-auth";
 {{#if (guardsAccountDeletion addons payments)}}
 import type { AuthContext } from "better-auth";
 {{/if}}
-{{#if (or (guardsEmailSignInWithTwoFactor addons) (guardsAccountDeletion addons payments) (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link"))))}}
-import { APIError{{#if (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link")))}}, createAuthMiddleware{{/if}} } from "better-auth/api";
+{{#if (or (guardsEmailSignInWithTwoFactor addons) (guardsAccountDeletion addons payments) (eq payments "stripe") (includes addons "auth-social") (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link"))))}}
+import {
+{{#if (or (guardsEmailSignInWithTwoFactor addons) (guardsAccountDeletion addons payments) (eq payments "stripe") (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link"))))}}
+  APIError,
+{{/if}}
+{{#if (includes addons "auth-social")}}
+  createAuthEndpoint,
+{{/if}}
+{{#if (or (eq payments "stripe") (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link"))))}}
+  createAuthMiddleware,
+{{/if}}
+} from "better-auth/api";
 {{/if}}
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
 import { captcha } from "better-auth/plugins";
@@ -17825,8 +18146,9 @@ export interface AuthConfig{{#if (hasAuthEmail addons)}} extends AuthEmailConfig
   POLAR_SERVER?: string;
 {{/if}}
 {{#if (eq payments "stripe")}}
-  STRIPE_SECRET_KEY: string;
-  STRIPE_WEBHOOK_SECRET: string;
+  /** Billing stays off until both Stripe keys are set. */
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
 {{/if}}
 {{#if (eq payments "autumn")}}
   AUTUMN_SECRET_KEY: string;
@@ -17894,6 +18216,15 @@ const EMAIL_LINK_PATHS = new Set([
 {{/if}}
 ]);
 const CALLBACK_FIELDS = ["callbackURL", "newUserCallbackURL", "errorCallbackURL"] as const;
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/iu;
+const WEB_SCHEME = /^https?:/iu;
+
+{{/if}}
+{{#if (and (includes addons "auth-emails") (localizesEmails @root))}}
+/** The locale the user saved (the i18n integration's \`user.locale\` field), if any. */
+function savedLocale(user: object): string | undefined {
+  return "locale" in user && typeof user.locale === "string" ? user.locale : undefined;
+}
 
 {{/if}}
 {{#if (guardsEmailSignInWithTwoFactor addons)}}
@@ -17922,7 +18253,11 @@ function isOwnerRole(role: string): boolean {
 {{/if}}
 export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database: Database{{/if}}{{#if (ne backend "self")}}, desktopOrigins: readonly string[] = []{{/if}}) {
 {{#if (eq payments "stripe")}}
-  const stripeClient = new Stripe(env.STRIPE_SECRET_KEY, {
+  // Billing is off until both Stripe keys are set, so the server starts without a Stripe
+  // account. While it is off, no request reaches Stripe: customers are not created and the
+  // billing endpoints refuse (see "billing-disabled" below), so the placeholder key is unused.
+  const billingEnabled = Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);
+  const stripeClient = new Stripe(env.STRIPE_SECRET_KEY || "sk_test_billing_disabled", {
     apiVersion: "2026-08-26.dahlia",
   });
 {{/if}}
@@ -17997,6 +18332,9 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
           to: user.email,
           name: user.name,
           url,
+{{#if (localizesEmails @root)}}
+          locale: savedLocale(user),
+{{/if}}
         });
       },
     },
@@ -18035,6 +18373,9 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
           to: user.email,
           name: user.name,
           url,
+{{#if (localizesEmails @root)}}
+          locale: savedLocale(user),
+{{/if}}
         });
       },
     },
@@ -18092,8 +18433,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
             model: "member",
             where: [{ field: "userId", value: user.id }],
           });
-          for (const membership of memberships) {
-            if (!isOwnerRole(membership.role)) continue;
+          for (const membership of memberships.filter((entry) => isOwnerRole(entry.role))) {
+            // biome-ignore lint/performance/noAwaitInLoops: a user owns few organizations; checked one by one.
             const members = await adapter.findMany<{ userId: string; role: string }>({
               model: "member",
               where: [{ field: "organizationId", value: membership.organizationId }],
@@ -18174,17 +18515,19 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
 {{#if (and (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (or (includes addons "auth-emails") (includes addons "auth-magic-link")))}}
     hooks: {
-      before: createAuthMiddleware(async (ctx) => {
-        if (!EMAIL_LINK_PATHS.has(ctx.path)) return;
+      // Validates synchronously; Better Auth expects the hook to return a promise.
+      before: createAuthMiddleware((ctx) => {
+        if (!EMAIL_LINK_PATHS.has(ctx.path)) return Promise.resolve();
         const body = (ctx.body ?? {}) as Record<string, unknown>;
         for (const field of CALLBACK_FIELDS) {
           const value = body[field];
-          if (typeof value === "string" && /^[a-z][a-z0-9+.-]*:/i.test(value) && !/^https?:/i.test(value)) {
+          if (typeof value === "string" && URL_SCHEME.test(value) && !WEB_SCHEME.test(value)) {
             throw new APIError("BAD_REQUEST", {
               message: \`\${field} must be a web URL; emailed links cannot open the app.\`,
             });
           }
         }
+        return Promise.resolve();
       }),
     },
 {{/if}}
@@ -18250,6 +18593,20 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
     },
 {{/if}}
     plugins: [
+{{#if (includes addons "auth-social")}}
+      // Lets sign-in and account screens offer only the providers whose keys are set.
+      {
+        id: "social-providers",
+        endpoints: {
+          getSocialProviders: createAuthEndpoint(
+            "/social-providers",
+            { method: "GET" },
+            async (ctx) =>
+              ctx.json({ providers: ctx.context.socialProviders.map((provider) => provider.id) }),
+          ),
+        },
+      },
+{{/if}}
 {{#if (restrictsAppAccess @root)}}
       appAccess({
         origins: parseAppOrigins(
@@ -18352,16 +18709,16 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         cancelPendingInvitationsOnReInvite: true,
         requireEmailVerificationOnInvitation: {{#if (or (includes addons "auth-emails") (includes addons "auth-email-otp"))}}true{{else}}false{{/if}},
 {{#if (hasOrgBilling addons payments)}}
-        membershipLimit: async (_user, organization) => {
+        membershipLimit: async (_user, { id: organizationId }) => {
           if (!authAdapter) return PLANS.free.limits.members;
-          const plan = await getActivePlan(await authAdapter, organization.id);
+          const plan = await getActivePlan(await authAdapter, organizationId);
           return plan.limits.members;
         },
 {{else}}
         membershipLimit: 100,
 {{/if}}
 {{#if (or (includes frontend "next") (includes frontend "tanstack-router") (includes frontend "tanstack-start") (includes frontend "react-router"))}}
-        sendInvitationEmail: async ({ id, email, organization, inviter }) => {
+        sendInvitationEmail: async ({ id, email, organization: invitedTo, inviter }) => {
           await sendAuthEmail(env, {
             kind: "invitation",
             to: email,
@@ -18369,12 +18726,12 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{else}}
         // No web app: the email sends the user to the mobile app, which lists their invitations.
         // (Mail clients drop links to custom app schemes, so it carries no button.)
-        sendInvitationEmail: async ({ email, organization, inviter }) => {
+        sendInvitationEmail: async ({ email, organization: invitedTo, inviter }) => {
           await sendAuthEmail(env, {
             kind: "invitation",
             to: email,
 {{/if}}
-            organizationName: organization.name,
+            organizationName: invitedTo.name,
             inviterName: inviter.user.name,
           });
         },
@@ -18397,8 +18754,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{#if (eq payments "stripe")}}
       stripe({
         stripeClient,
-        stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET,
-        createCustomerOnSignUp: true,
+        stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET ?? "",
+        createCustomerOnSignUp: billingEnabled,
 {{#if (hasOrgBilling addons payments)}}
         // Organizations own their Stripe customer, so a plan covers everyone in the workspace.
         organization: { enabled: true },
@@ -18443,6 +18800,27 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         },
 {{/if}}
       }),
+      // Registered whether or not billing is on: leaving a plugin out conditionally drops
+      // its endpoints from the inferred API types.
+      {
+        id: "billing-disabled",
+        hooks: {
+          before: [
+            {
+              matcher: (context) =>
+                !billingEnabled &&
+                (context.path?.startsWith("/subscription/") === true ||
+                  context.path === "/stripe/webhook"),
+              handler: createAuthMiddleware(() => {
+                throw new APIError("SERVICE_UNAVAILABLE", {
+                  message:
+                    "Billing is not set up: set STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET on the server.",
+                });
+              }),
+            },
+          ],
+        },
+      },
 {{/if}}
 {{#if (eq payments "autumn")}}
       autumn(),
@@ -18521,16 +18899,22 @@ export type Session = ReturnType<typeof createAuth>["$Infer"]["Session"];
   "extends": "@{{projectName}}/config/tsconfig.base.json",
   {{#if (eq api "orpc")}}
   "compilerOptions": {
+{{#if (and (includes addons "auth-emails") (eq emailRenderer "react-email"))}}
+    "jsx": "react-jsx",
+{{/if}}
     "composite": true,
     "declaration": true,
     "declarationMap": true,
     "emitDeclarationOnly": true,
     "outDir": "dist"
   },
-  "include": ["src/**/*.ts"],
+  "include": ["src/**/*.ts"{{#if (and (includes addons "auth-emails") (eq emailRenderer "react-email"))}}, "src/**/*.tsx"{{/if}}],
   "references": [{{#if (ne database "none")}}{ "path": "../db" }{{/if}}]
   {{else}}
   "compilerOptions": {
+{{#if (and (includes addons "auth-emails") (eq emailRenderer "react-email"))}}
+    "jsx": "react-jsx",
+{{/if}}
     "noEmit": true
   }
   {{/if}}
@@ -20548,7 +20932,7 @@ import Turnstile from "./Turnstile.astro";
 <div class="mx-auto mt-10 w-full max-w-md p-6">
   <h1 class="mb-6 text-center font-bold text-3xl text-white">Welcome Back</h1>
 
-  <form id="signin-form" class="space-y-4">
+  <form method="post" id="signin-form" class="space-y-4">
     <div class="space-y-1">
       <label for="email" class="block text-sm font-medium text-neutral-300">Email</label>
       <input
@@ -20668,7 +21052,7 @@ import Turnstile from "./Turnstile.astro";
 <div class="mx-auto mt-10 w-full max-w-md p-6">
   <h1 class="mb-6 text-center font-bold text-3xl text-white">Create Account</h1>
 
-  <form id="signup-form" class="space-y-4">
+  <form method="post" id="signup-form" class="space-y-4">
     <div class="space-y-1">
       <label for="name" class="block text-sm font-medium text-neutral-300">Name</label>
       <input
@@ -20816,14 +21200,9 @@ import { commetClient } from "@commet/better-auth/client";
 {{/if}}
 {{#if (ne backend "self")}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{> getServerUrlImport from="./server-url"}}
 {{/if}}
 
-{{#if (ne backend "self")}}
-{{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
-{{> getServerUrlSpaces}}
-{{/if}}
-
-{{/if}}
 export const authClient = createAuthClient({
 {{#if (and i18n (ne i18n "none"))}}
   fetchOptions: { customFetchImpl: localeFetch },
@@ -20994,20 +21373,27 @@ import PaymentActions from "../components/PaymentActions.astro";
         const planLabel = document.getElementById("payment-plan-label");
         const checkoutButton = document.getElementById("payment-checkout");
         const portalButton = document.getElementById("payment-portal");
+        const paymentError = document.getElementById("payment-error");
+        // Checkout and the billing portal reject with the server's message; show it instead of dropping it.
+        const run = (action: () => Promise<void>) => {
+          if (paymentError) paymentError.hidden = true;
+          action().catch((cause: unknown) => {
+            if (!paymentError) return;
+            paymentError.textContent =
+              cause instanceof Error ? cause.message : "Something went wrong. Please try again.";
+            paymentError.hidden = false;
+          });
+        };
         if (planLabel) {
           planLabel.textContent = \`Plan: \${paymentState.planLabel}\`;
         }
         if (checkoutButton) {
           checkoutButton.hidden = paymentState.isActive;
-          checkoutButton.addEventListener("click", () => {
-            void checkout();
-          });
+          checkoutButton.addEventListener("click", () => run(checkout));
         }
         if (portalButton) {
           portalButton.hidden = !paymentState.isActive;
-          portalButton.addEventListener("click", () => {
-            void portal();
-          });
+          portalButton.addEventListener("click", () => run(portal));
         }
       } catch (e) {
         console.error("Failed to load payment info", e);
@@ -21501,8 +21887,7 @@ import { chargebeeClient } from "@chargebee/better-auth/client";
 {{#if (eq payments "commet")}}
 import { commetClient } from "@commet/better-auth/client";
 {{/if}}
-
-{{> getServerUrlSpaces}}
+{{> getServerUrlImport from="~/lib/server-url"}}
 
 export default defineNuxtPlugin(() => {
   {{#if (ne backend "self")}}
@@ -21607,8 +21992,7 @@ import { passkeyClient } from "@better-auth/passkey/client";
 {{#unless (includes frontend "next")}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/unless}}
-
-{{> getServerUrl}}
+{{> getServerUrlImport from="@/lib/server-url"}}
 {{/unless}}
 
 export const authClient = createAuthClient({
@@ -21665,6 +22049,23 @@ export const authClient = createAuthClient({
 {{/if}}
 	],
 });
+`],
+  ["auth/better-auth/web/react/base/src/lib/use-hydrated.ts.hbs", `import { useSyncExternalStore } from "react";
+
+const subscribe = () => () => undefined;
+
+/**
+ * False in the server render and until React hydrates, then true. Forms with
+ * client-side submit handlers keep their button disabled until then: a click
+ * before hydration would submit the form natively, before the handler exists.
+ */
+export function useHydrated(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
+}
 `],
   ["auth/better-auth/web/react/next-browser-session/src/lib/use-required-session.ts.hbs", `import { useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -21873,6 +22274,7 @@ export default function LoginPage() {
 }
 `],
   ["auth/better-auth/web/react/next/src/components/sign-in-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { toast } from "sonner";
 import z from "zod";
@@ -21898,6 +22300,7 @@ export default function SignInForm({
 }: {
   onSwitchToSignUp: () => void;
 }) {
+  const hydrated = useHydrated();
   const router = useRouter()
   const { isPending } = authClient.useSession();
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
@@ -21973,7 +22376,7 @@ export default function SignInForm({
     <div className="mx-auto w-full mt-10 max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Welcome Back</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -22045,9 +22448,9 @@ export default function SignInForm({
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign In"}
@@ -22079,6 +22482,7 @@ export default function SignInForm({
 }
 `],
   ["auth/better-auth/web/react/next/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { toast } from "sonner";
 import z from "zod";
@@ -22106,6 +22510,7 @@ export default function SignUpForm({
 }: {
   onSwitchToSignIn: () => void;
 }) {
+  const hydrated = useHydrated();
 {{#unless (verifiesEmail addons)}}
   const router = useRouter();
 {{/unless}}
@@ -22174,7 +22579,7 @@ export default function SignUpForm({
     <div className="mx-auto w-full mt-10 max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Create Account</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -22268,9 +22673,9 @@ export default function SignUpForm({
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign Up"}
@@ -22442,6 +22847,7 @@ export default function UserMenu() {
 }
 `],
   ["auth/better-auth/web/react/react-router/src/components/sign-in-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -22467,6 +22873,7 @@ export default function SignInForm({
 }: {
   onSwitchToSignUp: () => void;
 }) {
+  const hydrated = useHydrated();
   const navigate = useNavigate();
   const { isPending, refetch } = authClient.useSession();
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
@@ -22543,7 +22950,7 @@ export default function SignInForm({
     <div className="mx-auto w-full mt-10 max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Welcome Back</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -22615,9 +23022,9 @@ export default function SignInForm({
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign In"}
@@ -22649,6 +23056,7 @@ export default function SignInForm({
 }
 `],
   ["auth/better-auth/web/react/react-router/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 {{#unless (verifiesEmail addons)}}
 import { useNavigate } from "react-router";
@@ -22676,6 +23084,7 @@ export default function SignUpForm({
 }: {
   onSwitchToSignIn: () => void;
 }) {
+  const hydrated = useHydrated();
 {{#unless (verifiesEmail addons)}}
   const navigate = useNavigate();
 {{/unless}}
@@ -22749,7 +23158,7 @@ export default function SignUpForm({
     <div className="mx-auto w-full mt-10 max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Create Account</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -22843,9 +23252,9 @@ export default function SignUpForm({
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign Up"}
@@ -23123,6 +23532,7 @@ export default function Login() {
 }
 `],
   ["auth/better-auth/web/react/tanstack-router/src/components/sign-in-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -23144,6 +23554,7 @@ import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
 
 export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () => void }) {
+  const hydrated = useHydrated();
   const navigate = useNavigate({
     from: "/",
   });
@@ -23223,7 +23634,7 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
     <div className="mx-auto w-full mt-10 max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Welcome Back</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -23295,9 +23706,9 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign In"}
@@ -23329,6 +23740,7 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
 }
 `],
   ["auth/better-auth/web/react/tanstack-router/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 {{#unless (verifiesEmail addons)}}
 import { useNavigate } from "@tanstack/react-router";
@@ -23352,6 +23764,7 @@ import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
 
 export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () => void }) {
+  const hydrated = useHydrated();
 {{#unless (verifiesEmail addons)}}
   const navigate = useNavigate({
     from: "/",
@@ -23424,7 +23837,7 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
     <div className="mx-auto w-full mt-10 max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Create Account</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -23518,9 +23931,9 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign Up"}
@@ -23810,6 +24223,7 @@ function RouteComponent() {
 }
 `],
   ["auth/better-auth/web/react/tanstack-start/src/components/sign-in-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -23831,6 +24245,7 @@ import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
 
 export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () => void }) {
+  const hydrated = useHydrated();
   const navigate = useNavigate({
     from: "/",
   });
@@ -23910,7 +24325,7 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
     <div className="mx-auto w-full mt-10 max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Welcome Back</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -23982,9 +24397,9 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign In"}
@@ -24016,6 +24431,7 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
 }
 `],
   ["auth/better-auth/web/react/tanstack-start/src/components/sign-up-form.tsx.hbs", `import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useForm } from "@tanstack/react-form";
 {{#unless (verifiesEmail addons)}}
 import { useNavigate } from "@tanstack/react-router";
@@ -24039,6 +24455,7 @@ import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
 
 export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () => void }) {
+  const hydrated = useHydrated();
 {{#unless (verifiesEmail addons)}}
   const navigate = useNavigate({
     from: "/",
@@ -24111,7 +24528,7 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
     <div className="mx-auto w-full mt-10 max-w-md p-6">
       <h1 className="mb-6 text-center text-3xl font-bold">Create Account</h1>
 
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -24205,9 +24622,9 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
               type="submit"
               className="w-full"
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting || !captchaToken}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting || !captchaToken}
 {{else}}
-              {{disabledProp @root.shadcn}}={!canSubmit || isSubmitting}
+              {{disabledProp @root.shadcn}}={!hydrated || !canSubmit || isSubmitting}
 {{/if}}
             >
               {isSubmitting ? "Submitting..." : "Sign Up"}
@@ -25359,11 +25776,10 @@ import { chargebeeClient } from "@chargebee/better-auth/client";
 {{#if (eq payments "commet")}}
 import { commetClient } from "@commet/better-auth/client";
 {{/if}}
-
 {{#unless (eq backend "self")}}
-{{> getServerUrl}}
-
+{{> getServerUrlImport from="$lib/server-url"}}
 {{/unless}}
+
 export const authClient = createAuthClient({
 {{#if (and i18n (ne i18n "none"))}}
   fetchOptions: { customFetchImpl: localeFetch },
@@ -27321,8 +27737,8 @@ next-env.d.ts
 	"type": "module",
 	"scripts": {
 		"build": "{{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}tsc -b ../../packages/api && {{/if}}tsdown",
-		"check-types": "{{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}tsc -b ../../packages/api && {{/if}}tsc --noEmit",
-		"compile": "bun build --compile --no-compile-autoload-dotenv --minify --sourcemap --bytecode ./src/index.ts --outfile server"
+		"check-types": "{{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}tsc -b ../../packages/api && {{/if}}tsc --noEmit"{{#if (eq runtime "bun")}},
+		"compile": "bun build --compile --no-compile-autoload-dotenv --minify --sourcemap --bytecode ./src/index.ts --outfile server"{{/if}}
 	},
 	"dependencies": {},
 	{{#if (eq dbSetup 'supabase')}}
@@ -27367,7 +27783,7 @@ export default defineConfig({
   plugins: [unwasm({ esmImport: true })],
   {{/if}}
   deps: {
-    alwaysBundle: [/@{{projectName}}\\/.*/],
+    alwaysBundle: [/@{{projectName}}\\/.*/u],
     {{#if (eq runtime "workers")}}
     neverBundle: ["cloudflare:workers"],
     {{/if}}
@@ -28058,6 +28474,11 @@ import { sentry } from "@sentry/hono/bun";
 {{else if (eq (sentryServerSetup addons backend runtime serverDeploy) "cloudflare")}}
 import { sentry } from "@sentry/hono/cloudflare";
 {{/if}}
+{{#if (eq runtime "lambda")}}
+import { handle } from "@hono/aws-lambda";
+{{else if (eq runtime "node")}}
+import { serve } from "@hono/node-server";
+{{/if}}
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
@@ -28270,12 +28691,8 @@ app.onError((error, c) => {
 });
 
 {{#if (eq runtime "lambda")}}
-import { handle } from "@hono/aws-lambda";
-
 export const handler = handle(app);
 {{else if (eq runtime "node")}}
-import { serve } from "@hono/node-server";
-
 {{#if (eq serverDeploy "vercel")}}
 export default app;
 
@@ -28544,6 +28961,24 @@ export default defineHandler((event) =>
   }),
 );
 `],
+  ["base/_gitattributes", `# Check out text files with LF on every platform: the formatter and the git hooks expect LF,
+# and Windows' default (CRLF) would fail them.
+* text=auto eol=lf
+
+# Binary files are never normalized.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.avif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.pdf binary
+`],
   ["base/_gitignore", `# Dependencies
 node_modules
 .pnp
@@ -28555,7 +28990,7 @@ build
 *.tsbuildinfo
 
 # Generated files
-apps/web/src/routeTree.gen.ts
+**/src/routeTree.gen.ts
 local.db
 local.db-*
 mastra.db
@@ -29309,11 +29744,13 @@ export type Database = ReturnType<typeof createDb>;
 `],
   ["db/drizzle/postgres/src/migrations/.gitkeep", `
 `],
-  ["db/drizzle/rls/src/rls-setup.ts.hbs", `{{> databaseEnvLoader}}
+  ["db/drizzle/rls/scripts/rls-setup.ts.hbs", `{{> databaseEnvImport}}
 import { sql } from "drizzle-orm";
 
-import { createDb } from "./index";
-import { TENANT_ROLE } from "./tenant";
+import { createDb } from "../src/index";
+import { TENANT_ROLE } from "../src/tenant";
+
+{{> databaseEnvConfig}}
 
 /*
  * Creates the role that tenant transactions switch to and grants it what it
@@ -29380,7 +29817,7 @@ import { type AnyPgColumnBuilder, pgPolicy, pgTable, text } from "drizzle-orm/pg
 import type { Database } from "./index";
 import { organization } from "./schema/auth";
 
-/** Role tenant transactions switch to. src/rls-setup.ts creates it after db:push and db:migrate. */
+/** Role tenant transactions switch to. scripts/rls-setup.ts creates it after db:push and db:migrate. */
 export const TENANT_ROLE = "app_tenant";
 
 /** The active organization's id, which \`withTenant\` sets for each transaction. */
@@ -29429,7 +29866,7 @@ export type TenantTransaction = Parameters<Parameters<Database["transaction"]>[0
  * security limits every \`tenantTable\` to that organization's rows. API
  * procedures get it as \`withTenant\` on the organization procedure's context.
  */
-export async function withTenant<T>(
+export function withTenant<T>(
   db: Database,
   organizationId: string,
   run: (tx: TenantTransaction) => Promise<T>,
@@ -31454,7 +31891,7 @@ if (env.size === 0) {
 	process.exit(0);
 }
 
-const LOCAL_VALUE_PATTERN = /localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|^file:/i;
+const LOCAL_VALUE_PATTERN = /localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|^file:/iu;
 const localKeys = [...env.entries()]
 	.filter(([, value]) => LOCAL_VALUE_PATTERN.test(value))
 	.map(([key]) => key);
@@ -31655,11 +32092,207 @@ console.log(\`design:check: DESIGN.md is valid and matches globals.css (\${cssCo
   ["env/auth-client.ts.hbs", `import { createClient, type AuthClient } from "@{{projectName}}/auth/client";
 {{#unless (eq backend "self")}}
 import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
-
-{{> getServerUrl}}
+{{> getServerUrlImport from="./lib/server-url"}}
 {{/unless}}
 
 export const authClient: AuthClient = createClient({{#unless (eq backend "self")}}{{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}new URL("/api/auth", getServerUrl(ENV.VITE_SERVER_URL)).toString(){{else}}ENV.VITE_SERVER_URL{{/if}}{{/unless}});
+`],
+  ["env/bootstrap.ts.hbs", `// Prepares a fresh clone for local development:
+//
+//   {{packageManager}} run bootstrap{{#if (eq packageManager "npm")}} --{{/if}} [database-url]
+//
+// 1. Creates each app's .env from its .env.example, filled with local defaults and a new
+//    BETTER_AUTH_SECRET. Existing .env files are kept; only a database URL given on the
+//    command line replaces DATABASE_URL in them.
+{{#if (eq database "postgres")}}
+// 2. Sets the database time zone to UTC, so \`timestamp\` columns and \`now()\` agree whatever
+//    the server's default is. Only warns when the user does not own the database.
+// 3. Pushes the schema with the db package's own \`db:push\`.
+{{else}}
+// 2. Pushes the schema with the db package's own \`db:push\`.
+{{/if}}
+//
+// Safe to rerun.
+import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+{{#if (eq database "postgres")}}
+import { createRequire } from "node:module";
+{{/if}}
+import { join, resolve } from "node:path";
+{{#if (eq database "postgres")}}
+import { pathToFileURL } from "node:url";
+{{/if}}
+
+type Defaults = Record<string, Record<string, string>>;
+
+const PACKAGE_MANAGER = "{{packageManager}}";
+// Local development values per app, from the generated project.
+const LOCAL_DEFAULTS: Defaults = __LOCAL_DEFAULTS__;
+const GENERATED_SECRETS = new Set(["BETTER_AUTH_SECRET"]);
+const LINE_BREAK = /\\r?\\n/u;
+const ENV_LINE = /^(?<key>[A-Z][A-Z0-9_]*)=(?<value>.*)$/u;
+
+const root = resolve(import.meta.dirname, "..");
+const [, , databaseUrl] = process.argv;
+
+function envValue(app: string, key: string): string {
+  if (key === "DATABASE_URL" && databaseUrl) return databaseUrl;
+  if (GENERATED_SECRETS.has(key)) return randomBytes(32).toString("base64url");
+  return LOCAL_DEFAULTS[app]?.[key] ?? "";
+}
+
+function readEnv(file: string): Map<string, string> {
+  const values = new Map<string, string>();
+  if (!existsSync(file)) return values;
+  for (const line of readFileSync(file, "utf8").split(LINE_BREAK)) {
+    const entry = ENV_LINE.exec(line)?.groups;
+    if (entry?.key) values.set(entry.key, entry.value ?? "");
+  }
+  return values;
+}
+
+/** Writes \`.env\` from \`.env.example\`, or points an existing one at the given database. */
+function writeEnv(app: string): void {
+  const example = join(root, app, ".env.example");
+  const target = join(root, app, ".env");
+  if (!existsSync(example)) return;
+  if (existsSync(target)) {
+    const content = readFileSync(target, "utf8");
+    const current = readEnv(target).get("DATABASE_URL");
+    if (databaseUrl && current !== undefined && current !== databaseUrl) {
+      writeFileSync(
+        target,
+        content
+          .split("\\n")
+          .map((line) => (line.startsWith("DATABASE_URL=") ? \`DATABASE_URL=\${databaseUrl}\` : line))
+          .join("\\n"),
+      );
+      console.log(\`\${app}/.env: kept, DATABASE_URL updated\`);
+    } else console.log(\`\${app}/.env: kept\`);
+    return;
+  }
+  const lines = readFileSync(example, "utf8")
+    .split(LINE_BREAK)
+    .map((line) => {
+      const entry = ENV_LINE.exec(line)?.groups;
+      return entry?.key && !entry.value ? \`\${entry.key}=\${envValue(app, entry.key)}\` : line;
+    });
+  writeFileSync(target, lines.join("\\n"));
+  console.log(\`\${app}/.env: created\`);
+}
+
+function run(command: string, cwd: string): boolean {
+  console.log(\`\\n$ \${command}\`);
+  return spawnSync(command, { cwd, shell: true, stdio: "inherit" }).status === 0;
+}
+
+const apps = existsSync(join(root, "apps"))
+  ? readdirSync(join(root, "apps"), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => \`apps/\${entry.name}\`)
+      .sort()
+  : [];
+for (const app of apps) writeEnv(app);
+
+const dbDir = join(root, "packages/db");
+interface DbPackage {
+  scripts?: Record<string, string>;
+  dependencies?: Record<string, string>;
+}
+const dbPackage: DbPackage = existsSync(join(dbDir, "package.json"))
+  ? JSON.parse(readFileSync(join(dbDir, "package.json"), "utf8"))
+  : {};
+const dbScripts = dbPackage.scripts ?? {};
+{{#if (eq database "postgres")}}
+const dbDependencies = dbPackage.dependencies ?? {};
+{{/if}}
+const url =
+  databaseUrl ??
+  apps.map((app) => readEnv(join(root, app, ".env")).get("DATABASE_URL")).find(Boolean);
+{{#if (eq database "postgres")}}
+
+interface PgClient {
+  connect: () => Promise<void>;
+  query: (text: string) => Promise<unknown>;
+  end: () => Promise<void>;
+}
+interface PostgresSql {
+  unsafe: (text: string) => Promise<unknown>;
+  end: () => Promise<void>;
+}
+
+// \`ALTER DATABASE\` needs a database name, so it runs through \`format\` in a DO block.
+const UTC_STATEMENT = \`DO $$
+BEGIN
+  EXECUTE format('ALTER DATABASE %I SET timezone TO %L', current_database(), 'UTC');
+END $$\`;
+const INSUFFICIENT_PRIVILEGE = "42501";
+
+/** Runs one statement with the Postgres driver the db package depends on. */
+async function execute(connectionString: string, statement: string): Promise<boolean> {
+  const requireFromDb = createRequire(join(dbDir, "package.json"));
+  const load = (name: string) => import(pathToFileURL(requireFromDb.resolve(name)).href);
+  if (dbDependencies.pg) {
+    const { default: pg } = (await load("pg")) as {
+      default: { Client: new (options: { connectionString: string }) => PgClient };
+    };
+    const client = new pg.Client({ connectionString });
+    await client.connect();
+    try {
+      await client.query(statement);
+    } finally {
+      await client.end();
+    }
+    return true;
+  }
+  if (dbDependencies.postgres) {
+    const { default: postgres } = (await load("postgres")) as {
+      default: (url: string) => PostgresSql;
+    };
+    const sql = postgres(connectionString);
+    try {
+      await sql.unsafe(statement);
+    } finally {
+      await sql.end();
+    }
+    return true;
+  }
+  return false;
+}
+
+if (url) {
+  try {
+    if (await execute(url, UTC_STATEMENT)) console.log("\\nDatabase time zone: UTC");
+    // Hosted Postgres drivers (Neon, Prisma Postgres) connect over HTTP; those databases run in UTC.
+    else console.log("\\nDatabase time zone: left to the provider (hosted Postgres runs in UTC)");
+  } catch (error) {
+    const { code, message } = error as { code?: string; message: string };
+    if (code === INSUFFICIENT_PRIVILEGE) {
+      console.warn(
+        "\\nDatabase time zone: unchanged. Only the database owner can set it; ask them to run\\n" +
+          "  ALTER DATABASE <name> SET timezone TO 'UTC';\\n" +
+          "Until then, timestamps without a time zone follow the server's default.",
+      );
+    } else {
+      console.error(\`\\nCould not connect to the database: \${message}\`);
+      if (!databaseUrl) {
+        console.error(\`Start it, or pass its URL: \${PACKAGE_MANAGER} run bootstrap{{#if (eq packageManager "npm")}} --{{/if}} <database-url>\`);
+      }
+      process.exit(1);
+    }
+  }
+}
+{{/if}}
+
+if (dbScripts["db:push"] && url) {
+  // Run in packages/db: the root \`db:push\` goes through turbo, which needs an interactive terminal.
+  if (!run(\`\${PACKAGE_MANAGER} run db:push\`, dbDir)) process.exit(1);
+} else if (dbScripts["db:push"]) {
+  console.log(\`\\nNo DATABASE_URL yet: set it, then run \${PACKAGE_MANAGER} run bootstrap again.\`);
+}
+
+console.log(\`\\nReady. Start the apps with: \${PACKAGE_MANAGER} run dev\`);
 `],
   ["env/env.server.ts.hbs", `{{#if (and (eq serverDeploy "cloudflare") (or (ne backend "self") (ne webDeploy "cloudflare")))}}
 /// <reference types="@cloudflare/workers-types" />
@@ -32366,7 +32999,6 @@ export default function RootLayout() {
   const { isDarkColorScheme } = useColorScheme();
 
   return (
-    <>
       {{#if (eq backend "convex")}}
         {{#if (eq auth "clerk")}}
           <ClerkProvider tokenCache={tokenCache} publishableKey={ENV.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY}>
@@ -32464,7 +33096,6 @@ export default function RootLayout() {
           {{/unless}}
         {{/if}}
       {{/if}}
-    </>
   );
 }
 `],
@@ -32793,7 +33424,7 @@ return (
       <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
         {{#if (eq backend "convex")}}
         <View style={styles.statusRow}>
-          <View style={[styles.statusIndicator, { backgroundColor: healthCheck === "OK" ? "#10b981" : healthCheck === undefined ? "#f59e0b" : "#ef4444" }]} />
+          <View style={[styles.statusIndicator, { backgroundColor: (healthCheck === "OK" && "#10b981") || (healthCheck === undefined && "#f59e0b") || "#ef4444" }]} />
           <View style={styles.statusContent}>
             <Host matchContents=\\{{ vertical: true }}>
               <Column spacing={4}>
@@ -32806,11 +33437,7 @@ return (
                   textStyle=\\{{ color: theme.text, fontSize: 12 }}
                   style=\\{{ opacity: 0.7 }}
                 >
-                  {healthCheck === undefined
-                  ? "Checking..."
-                  : healthCheck === "OK"
-                  ? "Connected to API"
-                  : "API Disconnected"}
+                  {(healthCheck === undefined && "Checking...") || (healthCheck === "OK" && "Connected to API") || "API Disconnected"}
                 </ExpoUIText>
               </Column>
             </Host>
@@ -32819,7 +33446,7 @@ return (
         {{else}}
         {{#unless (eq api "none")}}
         <View style={styles.statusRow}>
-          <View style={[styles.statusIndicator, { backgroundColor: healthCheck.data ? "#10b981" : healthCheck.isLoading ? "#f59e0b" : "#ef4444" }]} />
+          <View style={[styles.statusIndicator, { backgroundColor: (healthCheck.data && "#10b981") || (healthCheck.status === "pending" && "#f59e0b") || "#ef4444" }]} />
           <View style={styles.statusContent}>
             <Host matchContents=\\{{ vertical: true }}>
               <Column spacing={4}>
@@ -32832,11 +33459,7 @@ return (
                   textStyle=\\{{ color: theme.text, fontSize: 12 }}
                   style=\\{{ opacity: 0.7 }}
                 >
-                  {healthCheck.isLoading
-                  ? "Checking connection..."
-                  : healthCheck.data
-                  ? "All systems operational"
-                  : "Service unavailable"}
+                  {(healthCheck.status === "pending" && "Checking connection...") || (healthCheck.data && "All systems operational") || "Service unavailable"}
                 </ExpoUIText>
               </Column>
             </Host>
@@ -32938,18 +33561,14 @@ return (
           </ExpoUIText>
         </Host>
         <View style={styles.statusRow}>
-          <View style={[styles.statusIndicator, { backgroundColor: healthCheck === "OK" ? "#10b981" : healthCheck === undefined ? "#f59e0b" : "#ef4444" }]} />
+          <View style={[styles.statusIndicator, { backgroundColor: (healthCheck === "OK" && "#10b981") || (healthCheck === undefined && "#f59e0b") || "#ef4444" }]} />
           <View style={styles.statusContent}>
             <Host matchContents=\\{{ vertical: true }}>
               <ExpoUIText
                 textStyle=\\{{ color: theme.text, fontSize: 12 }}
                 style=\\{{ opacity: 0.7 }}
               >
-                {healthCheck === undefined
-                ? "Checking..."
-                : healthCheck === "OK"
-                ? "Connected to API"
-                : "API Disconnected"}
+                {(healthCheck === undefined && "Checking...") || (healthCheck === "OK" && "Connected to API") || "API Disconnected"}
               </ExpoUIText>
             </Host>
           </View>
@@ -33176,13 +33795,14 @@ const styles = StyleSheet.create({
   },
 });
 `],
-  ["frontend/native/bare/babel.config.js.hbs", `module.exports = {
+  ["frontend/native/bare/babel.config.cjs.hbs", `// CommonJS: the app package is an ES module, and Metro and Babel load these configs with require().
+module.exports = {
   presets: ["babel-preset-expo"],
   plugins: [
 {{#if (includes addons "varlock")}}
     require("@varlock/expo-integration/babel-plugin"),
 {{/if}}
-    require("./babel-plugins/hermes-async-arrow-rest-params"),
+    require("./babel-plugins/hermes-async-arrow-rest-params.cjs"),
   ],
 };
 `],
@@ -33215,15 +33835,19 @@ const styles = StyleSheet.create({
 });
 `],
   ["frontend/native/bare/components/header-button.tsx.hbs", `import FontAwesome from "@expo/vector-icons/FontAwesome";
-import { forwardRef, type ComponentRef } from "react";
+import type { ComponentRef, Ref } from "react";
 import { Pressable, StyleSheet } from "react-native";
 import { useColorScheme } from "@/lib/use-color-scheme";
 import { NAV_THEME } from "@/lib/constants";
 
-export const HeaderButton = forwardRef<
-  ComponentRef<typeof Pressable>,
-  { onPress?: () => void }
->(({ onPress }, ref) => {
+// React 19 passes \`ref\` as a regular prop, so no forwardRef wrapper is needed.
+export function HeaderButton({
+  onPress,
+  ref,
+}: {
+  onPress?: () => void;
+  ref?: Ref<ComponentRef<typeof Pressable>>;
+}) {
   const { colorScheme } = useColorScheme();
   const theme = colorScheme === "dark" ? NAV_THEME.dark : NAV_THEME.light;
 
@@ -33252,7 +33876,7 @@ export const HeaderButton = forwardRef<
       )}
     </Pressable>
   );
-});
+}
 
 const styles = StyleSheet.create({
   button: {
@@ -33316,7 +33940,8 @@ export function useColorScheme() {
 }
 
 `],
-  ["frontend/native/bare/metro.config.js.hbs", `{{#if (includes addons "varlock")}}
+  ["frontend/native/bare/metro.config.cjs.hbs", `// CommonJS: the app package is an ES module, and Metro and Babel load these configs with require().
+{{#if (includes addons "varlock")}}
 const { withVarlockMetroConfig } = require("@varlock/expo-integration/metro-config");
 {{/if}}
 // Learn more https://docs.expo.io/guides/customizing-metro
@@ -33339,6 +33964,7 @@ module.exports = {{#if (includes addons "varlock")}}withVarlockMetroConfig(confi
   ["frontend/native/bare/package.json.hbs", `{
   "name": "native",
   "version": "1.0.0",
+  "type": "module",
   "main": "expo-router/entry",
   "scripts": {
     "dev": "expo start --clear",
@@ -33407,7 +34033,7 @@ module.exports = {{#if (includes addons "varlock")}}withVarlockMetroConfig(confi
   ["frontend/native/base/assets/images/react-logo@2x.png", `[Binary file]`],
   ["frontend/native/base/assets/images/react-logo@3x.png", `[Binary file]`],
   ["frontend/native/base/assets/images/splash-icon.png", `[Binary file]`],
-  ["frontend/native/base/babel-plugins/hermes-async-arrow-rest-params.js", `// Hermes 260318099.0.4 (react-native 0.88) cannot compile async arrow functions
+  ["frontend/native/base/babel-plugins/hermes-async-arrow-rest-params.cjs", `// Hermes 260318099.0.4 (react-native 0.88) cannot compile async arrow functions
 // with a rest parameter, such as \`async (...[input, options = {}]) => {}\` in
 // @orpc/client. babel-preset-expo 58.0.18 dropped the transform that rewrote them.
 // Remove this plugin once Hermes compiles the syntax again:
@@ -34108,11 +34734,7 @@ export default function Home() {
               <View style={styles.statusContent}>
                 <Text style={styles.statusLabel}>Convex</Text>
                 <Text style={styles.statusDescription}>
-                  {healthCheck === undefined
-                    ? "Checking connection..."
-                    : healthCheck === "OK"
-                    ? "Connected to API"
-                    : "API Disconnected"}
+                  {(healthCheck === undefined && "Checking connection...") || (healthCheck === "OK" && "Connected to API") || "API Disconnected"}
                 </Text>
               </View>
             </View>
@@ -34134,11 +34756,7 @@ export default function Home() {
                   {{#if (eq api "trpc")}}TRPC{{/if}}
                 </Text>
                 <Text style={styles.statusDescription}>
-                  {healthCheck.isLoading
-                    ? "Checking connection..."
-                    : healthCheck.data
-                    ? "Connected to API"
-                    : "API Disconnected"}
+                  {(healthCheck.status === "pending" && "Checking connection...") || (healthCheck.data && "Connected to API") || "API Disconnected"}
                 </Text>
               </View>
             </View>
@@ -34247,11 +34865,7 @@ export default function Home() {
               ]}
             />
             <Text style={styles.apiStatusText}>
-              {healthCheck === undefined
-                ? "Checking..."
-                : healthCheck === "OK"
-                ? "Connected to API"
-                : "API Disconnected"}
+              {(healthCheck === undefined && "Checking...") || (healthCheck === "OK" && "Connected to API") || "API Disconnected"}
             </Text>
           </View>
         </View>
@@ -34572,7 +35186,8 @@ const styles = StyleSheet.create((theme) => ({
   },
 }));
 `],
-  ["frontend/native/unistyles/babel.config.js.hbs", `module.exports = (api) => {
+  ["frontend/native/unistyles/babel.config.cjs.hbs", `// CommonJS: the app package is an ES module, and Metro and Babel load these configs with require().
+module.exports = (api) => {
 	api.cache(true);
 
 	return {
@@ -34581,7 +35196,7 @@ const styles = StyleSheet.create((theme) => ({
 {{#if (includes addons "varlock")}}
       require("@varlock/expo-integration/babel-plugin"),
 {{/if}}
-			require("./babel-plugins/hermes-async-arrow-rest-params"),
+			require("./babel-plugins/hermes-async-arrow-rest-params.cjs"),
 			[
 				"react-native-unistyles/plugin",
 				{
@@ -34624,14 +35239,18 @@ const styles = StyleSheet.create((theme, rt) => ({
   ["frontend/native/unistyles/components/header-button.tsx.hbs", `import "@/unistyles";
 
 import FontAwesome from "@expo/vector-icons/FontAwesome";
-import { forwardRef, type ComponentRef } from "react";
+import type { ComponentRef, Ref } from "react";
 import { Pressable } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 
-export const HeaderButton = forwardRef<
-  ComponentRef<typeof Pressable>,
-  { onPress?: () => void }
->(({ onPress }, ref) => {
+// React 19 passes \`ref\` as a regular prop, so no forwardRef wrapper is needed.
+export function HeaderButton({
+  onPress,
+  ref,
+}: {
+  onPress?: () => void;
+  ref?: Ref<ComponentRef<typeof Pressable>>;
+}) {
   return (
     <Pressable ref={ref} onPress={onPress} style={styles.button}>
       {({ pressed }) => (
@@ -34646,7 +35265,7 @@ export const HeaderButton = forwardRef<
       )}
     </Pressable>
   );
-});
+}
 
 const styles = StyleSheet.create((theme) => ({
   button: {
@@ -34676,7 +35295,8 @@ export const TabBarIcon = (props: {
   ["frontend/native/unistyles/index.js.hbs", `import './unistyles';
 import 'expo-router/entry';
 `],
-  ["frontend/native/unistyles/metro.config.js.hbs", `{{#if (includes addons "varlock")}}
+  ["frontend/native/unistyles/metro.config.cjs.hbs", `// CommonJS: the app package is an ES module, and Metro and Babel load these configs with require().
+{{#if (includes addons "varlock")}}
 const { withVarlockMetroConfig } = require("@varlock/expo-integration/metro-config");
 {{/if}}
 const { getDefaultConfig } = require("expo/metro-config");
@@ -34699,6 +35319,7 @@ module.exports = {{#if (includes addons "varlock")}}withVarlockMetroConfig(confi
   "name": "native",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "main": "index.js",
   "scripts": {
     "dev": "expo start --clear",
@@ -34864,10 +35485,10 @@ import { darkTheme, lightTheme } from "./theme";
 
 type AppBreakpoints = typeof breakpoints;
 
-type AppThemes = {
+interface AppThemes {
   light: typeof lightTheme;
   dark: typeof darkTheme;
-};
+}
 
 declare module "react-native-unistyles" {
   export interface UnistylesBreakpoints extends AppBreakpoints {}
@@ -35430,8 +36051,8 @@ const isConnected = healthCheck === "OK";
 const isLoading = healthCheck === undefined;
 {{else}}
 {{#unless (eq api "none")}}
-const isConnected = healthCheck?.data === "OK";
-const isLoading = healthCheck?.isLoading;
+const isConnected = healthCheck.data === "OK";
+const isLoading = healthCheck.status === "pending";
 {{/unless}}
 {{/if}}
 {{/unless}}
@@ -35472,11 +36093,7 @@ return (
             {{/if}}
           </Text>
           <Text className="text-muted text-xs mt-0.5">
-            {isLoading
-            ? "Checking connection..."
-            : isConnected
-            ? "Connected to API"
-            : "API Disconnected"}
+            {(isLoading && "Checking connection...") || (isConnected && "Connected to API") || "API Disconnected"}
           </Text>
         </View>
         {isLoading && <Spinner size="sm" />}
@@ -35589,11 +36206,7 @@ return (
     <View className="flex-row items-center gap-2">
       <View className={\`w-2 h-2 rounded-full \${healthCheck==="OK" ? "bg-success" : "bg-danger" }\`} />
       <Text className="text-muted text-xs">
-        {healthCheck === undefined
-        ? "Checking..."
-        : healthCheck === "OK"
-        ? "Connected to API"
-        : "API Disconnected"}
+        {(healthCheck === undefined && "Checking...") || (healthCheck === "OK" && "Connected to API") || "API Disconnected"}
       </Text>
     </View>
   </Surface>
@@ -35674,13 +36287,14 @@ function Modal() {
 
 export default Modal;
 `],
-  ["frontend/native/uniwind/babel.config.js.hbs", `module.exports = {
+  ["frontend/native/uniwind/babel.config.cjs.hbs", `// CommonJS: the app package is an ES module, and Metro and Babel load these configs with require().
+module.exports = {
   presets: ["babel-preset-expo"],
   plugins: [
 {{#if (includes addons "varlock")}}
     require("@varlock/expo-integration/babel-plugin"),
 {{/if}}
-    require("./babel-plugins/hermes-async-arrow-rest-params"),
+    require("./babel-plugins/hermes-async-arrow-rest-params.cjs"),
   ],
 };
 `],
@@ -35772,7 +36386,7 @@ import { Uniwind, useUniwind } from 'uniwind';
 
 type ThemeName = 'light' | 'dark';
 
-type AppThemeContextType = {
+interface AppThemeContextType {
     currentTheme: string;
     isLight: boolean;
     isDark: boolean;
@@ -35834,7 +36448,8 @@ export function useAppTheme() {
 @import "uniwind";
 @import "heroui-native/styles";
 `],
-  ["frontend/native/uniwind/metro.config.js.hbs", `{{#if (includes addons "varlock")}}
+  ["frontend/native/uniwind/metro.config.cjs.hbs", `// CommonJS: the app package is an ES module, and Metro and Babel load these configs with require().
+{{#if (includes addons "varlock")}}
 const { withVarlockMetroConfig } = require("@varlock/expo-integration/metro-config");
 {{/if}}
 const { getDefaultConfig } = require("expo/metro-config");
@@ -35865,6 +36480,7 @@ module.exports = {{#if (includes addons "varlock")}}withVarlockMetroConfig(uniwi
   "name": "native",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
@@ -36518,6 +37134,7 @@ initOpenNextCloudflareForDev();
   "name": "web",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev{{#unless portless}} --port 3001{{/unless}}",
     "build": "{{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}tsc -b ../../packages/api && {{/if}}next build",
@@ -37920,7 +38537,7 @@ declare module "@tanstack/react-router" {
   }
 }
 
-const rootElement = document.getElementById("app");
+const rootElement = document.querySelector("#app");
 
 if (!rootElement) {
   throw new Error("Root element not found");
@@ -38329,6 +38946,7 @@ import type { AppRouter } from "@{{projectName}}/api/routers/index";
 import { TRPCProvider } from "./utils/trpc";
 {{#unless (eq backend "self")}}
 import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{> getServerUrlImport from="@/lib/server-url"}}
 {{/unless}}
 {{#if (and i18n (ne i18n "none") (eq api "trpc") (ne auth "better-auth"))}}
 import { localeFetch } from "@{{projectName}}/i18n/client";
@@ -38382,10 +39000,6 @@ export function getRouter() {
 }
 {{else}}
 {{#if (eq api "trpc")}}
-{{#unless (eq backend "self")}}
-{{> getServerUrl}}
-
-{{/unless}}
 function createQueryClient() {
 	return new QueryClient({
 		queryCache: new QueryCache({
@@ -38412,7 +39026,7 @@ const trpcClient = createTRPCClient<AppRouter>({
 {{else if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 			url: \`\${getServerUrl(ENV.VITE_SERVER_URL)}/trpc\`,
 {{else}}
-			url: \`\${ENV.VITE_SERVER_URL.replace(/\\/$/, "")}/trpc\`,
+			url: \`\${ENV.VITE_SERVER_URL.replace(/\\/$/u, "")}/trpc\`,
 {{/if}}
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
 			fetch: localeFetch,
@@ -40241,7 +40855,9 @@ export function ClerkLocalizationProvider({ children, ...props }: ClerkProviderP
   );
 }
 `],
-  ["i18n/integrations/email/auth-email.tsx.hbs", `/**
+  ["i18n/integrations/email/auth-email.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+/**
  * Locale-aware Better Auth email callbacks (i18n \`react-email-locale\`).
  *
  * The recipient's locale resolves as \`user.locale\` → request locale (routing
@@ -40251,14 +40867,10 @@ export function ClerkLocalizationProvider({ children, ...props }: ClerkProviderP
  * selected library's template module.
  */
 import { renderEmail } from "@{{projectName}}/email";
-import {
-  ResetPasswordEmail,
+import ResetPasswordEmail, {
   resetPasswordSubject,
 } from "@{{projectName}}/email/templates/reset-password";
-import {
-  VerifyEmail,
-  verifyEmailSubject,
-} from "@{{projectName}}/email/templates/verify-email";
+import VerifyEmail, { verifyEmailSubject } from "@{{projectName}}/email/templates/verify-email";
 import {
   isLocale,
   LOCALE_COOKIE,
@@ -40650,6 +41262,7 @@ export function getTurnstileLanguage(locale: string): string {
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 interface CatalogMessage {
   readonly source: string;
@@ -40665,7 +41278,7 @@ interface Catalog {
 type YamlValue = string | { readonly [key: string]: YamlValue };
 
 const EXTENSION_PREFIX = "extension.";
-const packageRoot = resolve(import.meta.dir, "..");
+const packageRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const catalogPath = join(packageRoot, "dist", "catalog.json");
 const localeDir = resolve(packageRoot, "../../apps/extension/locales");
 
@@ -41049,7 +41662,7 @@ export function parsePendingReport(stdout: string): PendingReport {
   }
   if (!parsed || Array.isArray(parsed)) fail("i18n:pending output must be an object");
 
-  const items = parsed.items;
+  const { items } = parsed;
   if (!Array.isArray(items)) fail("i18n:pending output must contain an items array");
 
   return {
@@ -41078,8 +41691,7 @@ function normalizeApplyItem(
     fail(\`\${path}.locale is the source locale "\${locale}"; edit the source catalog instead\`);
   }
 
-  const translation = item.translation;
-  const translations = item.translations;
+  const { translation, translations } = item;
   if (translation === undefined && translations === undefined) {
     fail(\`\${path} needs a translation or a translations array\`);
   }
@@ -41113,7 +41725,7 @@ export function decodeApplyFile(text: string, options: ApplyFileOptions): ApplyF
     fail('the apply file must be an object with an "items" array');
   }
 
-  const items = parsed.items;
+  const { items } = parsed;
   if (!Array.isArray(items)) fail('the apply file must contain an "items" array');
   if (items.length === 0) {
     fail("the apply file must contain at least one item; skip i18n:apply when nothing is pending");
@@ -41144,6 +41756,7 @@ import { dirname, join } from "node:path";
 
 import { locales, sourceLocale } from "../src/config";
 import { icuMessagesById, packageRoot, readCatalogSet } from "./lib/catalogs";
+import { isMainScript } from "./runtime";
 
 export interface NormalizedMessage {
   /** The source-locale ICU message. */
@@ -41189,7 +41802,7 @@ export function runExport(root: string = packageRoot()): string {
   return output;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   console.log(\`i18n:export wrote \${runExport()}\`);
 }
 `],
@@ -41202,17 +41815,14 @@ if (import.meta.main) {
  */
 
 import { packageRoot } from "./lib/catalogs";
+import { runPackageBin } from "./runtime";
 
-const root = packageRoot();
-const forwarded = process.argv.slice(2);
-
-const extractor = Bun.spawn(["bunx", "i18next-cli", "extract", ...forwarded], {
-  cwd: root,
-  stdout: "inherit",
-  stderr: "inherit",
+const exitCode = runPackageBin({
+  cwd: packageRoot(),
+  packageName: "i18next-cli",
+  binName: "i18next-cli",
+  args: ["extract", ...process.argv.slice(2)],
 });
-
-const exitCode = await extractor.exited;
 if (exitCode !== 0) process.exit(exitCode);
 `],
   ["i18n/lib/i18next/scripts/lib/catalogs.ts", `/**
@@ -41222,7 +41832,8 @@ if (exitCode !== 0) process.exit(exitCode);
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
   exportCatalogEntries,
@@ -41289,7 +41900,7 @@ export interface CheckResult {
 
 /** Root of the generated \`@<project>/i18n\` package (this file lives in \`scripts/lib\`). */
 export function packageRoot(): string {
-  return dirname(dirname(import.meta.dir));
+  return resolve(fileURLToPath(new URL("../..", import.meta.url)));
 }
 
 export function catalogPath(root: string, locale: string, namespace = DEFAULT_NAMESPACE): string {
@@ -41675,6 +42286,85 @@ const items = collectPending(
 
 console.log(JSON.stringify({ library: "i18next", sourceLocale, items }, null, 2));
 `],
+  ["i18n/lib/i18next/scripts/runtime.ts", `/**
+ * Runtime helpers shared by the \`i18n:*\` scripts (identical copy in every i18n library). They behave the same under
+ * Bun, \`tsx\` (pnpm/npm) and plain Node, so the scripts never depend on the
+ * package manager that installed them.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+/**
+ * Whether the module at \`scriptUrl\` is the script that was started
+ * (\`import.meta.main\`, which Node only has from 24.2 on).
+ */
+export function isMainScript(scriptUrl: string): boolean {
+  const [, entry] = process.argv;
+  return entry !== undefined && pathToFileURL(path.resolve(entry)).href === scriptUrl;
+}
+
+interface PackageManifest {
+  readonly bin?: string | Readonly<Record<string, string>>;
+}
+
+/**
+ * Finds the JavaScript file behind the \`bin\` entry of an installed package, walking up the
+ * \`node_modules\` directories from \`fromDirectory\`. \`node_modules/.bin\` holds shell shims under
+ * pnpm, which the runtime cannot execute as JavaScript, so the package's own manifest is read.
+ */
+export function resolvePackageBin(
+  fromDirectory: string,
+  packageName: string,
+  binName: string,
+): string | undefined {
+  let directory = fromDirectory;
+  let previous: string | undefined;
+  // Walks up until \`path.dirname\` stops changing the path, at the filesystem root.
+  while (directory !== previous) {
+    const packageDirectory = path.join(directory, "node_modules", packageName);
+    const manifestPath = path.join(packageDirectory, "package.json");
+    if (existsSync(manifestPath)) {
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as PackageManifest;
+      // \`bin\` is either one path (named after the package) or a map of bin names to paths.
+      const bin = manifest.bin instanceof Object ? manifest.bin[binName] : manifest.bin;
+      return bin === undefined ? undefined : path.join(packageDirectory, bin);
+    }
+    previous = directory;
+    directory = path.dirname(directory);
+  }
+  return undefined;
+}
+
+/**
+ * Runs an installed package's CLI with the current runtime (Bun or Node) and returns its exit
+ * code. No package-manager shim or registry lookup is involved.
+ */
+export function runPackageBin(options: {
+  readonly cwd: string;
+  readonly packageName: string;
+  readonly binName: string;
+  readonly args: readonly string[];
+}): number {
+  const bin = resolvePackageBin(options.cwd, options.packageName, options.binName);
+  if (bin === undefined) {
+    console.error(
+      \`\${options.packageName} is not installed. Run your package manager's install first.\`,
+    );
+    return 1;
+  }
+  const result = spawnSync(process.execPath, [bin, ...options.args], {
+    cwd: options.cwd,
+    stdio: "inherit",
+  });
+  if (result.error) {
+    console.error(\`Failed to run \${options.binName}: \${result.error.message}\`);
+    return 1;
+  }
+  return result.status ?? 1;
+}
+`],
   ["i18n/lib/i18next/src/runtime.ts.hbs", `/**
  * i18next runtime for the generated project.
  *
@@ -41728,7 +42418,10 @@ function instanceOptions(locale: Locale): InitOptions {
 
 interface BrowserGlobals {
   document?: { cookie: string; documentElement: { lang: string } };
-  localStorage?: { getItem(key: string): string | null; setItem(key: string, value: string): void };
+  localStorage?: {
+    getItem: (key: string) => string | null;
+    setItem: (key: string, value: string) => void;
+  };
 }
 
 const browser = globalThis as BrowserGlobals;
@@ -41948,6 +42641,7 @@ import { readFileSync } from "node:fs";
 import { isConfiguredLocale, readCatalog, sourceLocale, writeCatalog } from "./catalogs";
 import { icuSignature, validateIcuSubset } from "./icu";
 import { findEntry, sourceTextOf, type PoCatalog } from "./po";
+import { isMainScript } from "./runtime";
 
 export interface ApplyItem {
   id: string;
@@ -42033,8 +42727,8 @@ export function applyTranslations(items: readonly ApplyItem[]): ApplyResult {
   return result;
 }
 
-if (import.meta.main) {
-  const file = process.argv[2];
+if (isMainScript(import.meta.url)) {
+  const [, , file] = process.argv;
   if (!file) {
     console.error("Usage: i18n:apply <file>");
     process.exit(2);
@@ -42079,7 +42773,7 @@ import { createHeader, parsePoFile, serializePoFile, type PoCatalog } from "./po
 
 export const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-export { locales, sourceLocale };
+export { locales, sourceLocale } from "../src/config";
 
 export function isConfiguredLocale(value: string): boolean {
   return locales.some((locale) => locale === value);
@@ -42260,7 +42954,7 @@ export function parsePendingReport(stdout: string): PendingReport {
   }
   if (!parsed || Array.isArray(parsed)) fail("i18n:pending output must be an object");
 
-  const items = parsed.items;
+  const { items } = parsed;
   if (!Array.isArray(items)) fail("i18n:pending output must contain an items array");
 
   return {
@@ -42289,8 +42983,7 @@ function normalizeApplyItem(
     fail(\`\${path}.locale is the source locale "\${locale}"; edit the source catalog instead\`);
   }
 
-  const translation = item.translation;
-  const translations = item.translations;
+  const { translation, translations } = item;
   if (translation === undefined && translations === undefined) {
     fail(\`\${path} needs a translation or a translations array\`);
   }
@@ -42324,7 +43017,7 @@ export function decodeApplyFile(text: string, options: ApplyFileOptions): ApplyF
     fail('the apply file must be an object with an "items" array');
   }
 
-  const items = parsed.items;
+  const { items } = parsed;
   if (!Array.isArray(items)) fail('the apply file must contain an "items" array');
   if (items.length === 0) {
     fail("the apply file must contain at least one item; skip i18n:apply when nothing is pending");
@@ -42361,6 +43054,7 @@ import path from "node:path";
 import { packageRoot, readCatalog, sourceLocale, targetLocales } from "./catalogs";
 import { validateIcuSubset } from "./icu";
 import { catalogId, sourceTextOf } from "./po";
+import { isMainScript } from "./runtime";
 
 export interface NormalizedMessage {
   source: string;
@@ -42440,7 +43134,7 @@ export function exportCatalog(
   return { ok: true, messages: Object.keys(catalog.messages).length, errors: [] };
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   const result = exportCatalog();
   if (!result.ok) {
     console.error("i18n:export failed:");
@@ -42468,8 +43162,15 @@ process.exitCode = runLinguiCli(["extract", "--clean"]);
 
 const SUPPORTED_TYPES = new Set(["plural", "selectordinal", "select", "number", "date", "time"]);
 
-const IDENTIFIER = /[A-Za-z0-9_$@.-]/;
-const KEY = /[A-Za-z0-9_=+-]/;
+const IDENTIFIER = /[A-Za-z0-9_$@.-]/u;
+const KEY = /[A-Za-z0-9_=+-]/u;
+const WHITESPACE = /\\s/u;
+type ChoiceType = "plural" | "selectordinal" | "select";
+const CHOICE_TYPES: ReadonlyMap<string, ChoiceType> = new Map<string, ChoiceType>([
+  ["plural", "plural"],
+  ["selectordinal", "selectordinal"],
+  ["select", "select"],
+]);
 
 export interface IcuArgument {
   name: string;
@@ -42502,7 +43203,7 @@ function scanIdentifier(state: ScanState): string {
 }
 
 function skipWhitespace(state: ScanState): void {
-  while (state.index < state.text.length && /\\s/.test(state.text[state.index] ?? "")) {
+  while (state.index < state.text.length && WHITESPACE.test(state.text[state.index] ?? "")) {
     state.index += 1;
   }
 }
@@ -42518,119 +43219,110 @@ function scanKey(state: ScanState): string {
   return value;
 }
 
+/** Scans one nested \`{...}\` message body. */
+function scanNested(state: ScanState, argumentsList: IcuArgument[]): void {
+  state.index += 1;
+  state.depth += 1;
+  scanMessage(state, true, argumentsList);
+  state.depth -= 1;
+}
+
+/** Scans the \`key {message}\` pairs of a plural, selectordinal or select argument. */
+function scanChoices(state: ScanState, argumentsList: IcuArgument[]): string[] {
+  const categories: string[] = [];
+  while (state.index < state.text.length) {
+    skipWhitespace(state);
+    const current = state.text[state.index] ?? "";
+    if (current === "}") {
+      state.index += 1;
+      break;
+    }
+    if (current === "{") {
+      state.issues.push('Expected a category key before "{".');
+      scanNested(state, argumentsList);
+      continue;
+    }
+    const category = scanKey(state);
+    if (!category) {
+      state.index += 1;
+      continue;
+    }
+    categories.push(category);
+    skipWhitespace(state);
+    if ((state.text[state.index] ?? "") === "{") scanNested(state, argumentsList);
+  }
+  return categories;
+}
+
+/** Skips a format argument's style (\`number\`, \`date\`, \`time\`): it holds no message. */
+function skipFormatStyle(state: ScanState): void {
+  let braces = 0;
+  for (; state.index < state.text.length; state.index += 1) {
+    const inner = state.text[state.index] ?? "";
+    if (inner === "{") braces += 1;
+    else if (inner === "}") {
+      braces -= 1;
+      if (braces < 0) {
+        state.index += 1;
+        break;
+      }
+    }
+  }
+}
+
+/** Scans one argument after its opening \`{\`. */
+function scanArgument(state: ScanState, argumentsList: IcuArgument[]): void {
+  skipWhitespace(state);
+  const name = scanIdentifier(state);
+  skipWhitespace(state);
+
+  const next = state.text[state.index] ?? "";
+  if (next === "}") {
+    state.index += 1;
+    if (name) argumentsList.push({ name, type: "argument", categories: [] });
+    else state.issues.push("Empty argument name.");
+    return;
+  }
+  if (next !== ",") {
+    state.issues.push(\`Invalid argument syntax near "\${name || "{"}".\`);
+    state.index += 1;
+    return;
+  }
+  state.index += 1;
+  skipWhitespace(state);
+  const type = scanIdentifier(state);
+  skipWhitespace(state);
+
+  if (!SUPPORTED_TYPES.has(type)) {
+    state.issues.push(\`Unsupported argument type "\${type}" in "{\${name}, \${type}".\`);
+  }
+
+  const choiceType = CHOICE_TYPES.get(type);
+  if (!choiceType) {
+    skipFormatStyle(state);
+    if (name) argumentsList.push({ name, type: "format", categories: [] });
+    return;
+  }
+  const counts = choiceType === "select" ? 0 : 1;
+  state.pluralDepth += counts;
+  const categories = scanChoices(state, argumentsList);
+  state.pluralDepth -= counts;
+  if (name) argumentsList.push({ name, type: choiceType, categories: [...categories].sort() });
+  else state.issues.push("Missing argument name.");
+}
+
 function scanMessage(state: ScanState, untilBrace: boolean, argumentsList: IcuArgument[]): void {
   while (state.index < state.text.length) {
     const character = state.text[state.index] ?? "";
-
+    state.index += 1;
     if (character === "}") {
-      if (untilBrace) {
-        state.index += 1;
-        return;
-      }
+      if (untilBrace) return;
       state.issues.push('Unexpected "}".');
-      state.index += 1;
-      continue;
+    } else if (character === "#" && state.pluralDepth === 0) {
+      state.issues.push('"#" is only supported inside plural arguments.');
+    } else if (character === "{") {
+      scanArgument(state, argumentsList);
     }
-
-    if (character === "#") {
-      if (state.pluralDepth === 0) {
-        state.issues.push('"#" is only supported inside plural arguments.');
-      }
-      state.index += 1;
-      continue;
-    }
-
-    if (character !== "{") {
-      state.index += 1;
-      continue;
-    }
-
-    state.index += 1;
-    skipWhitespace(state);
-    const name = scanIdentifier(state);
-    skipWhitespace(state);
-
-    const next = state.text[state.index] ?? "";
-    if (next === "}") {
-      state.index += 1;
-      if (!name) state.issues.push("Empty argument name.");
-      else argumentsList.push({ name, type: "argument", categories: [] });
-      continue;
-    }
-
-    if (next !== ",") {
-      state.issues.push(\`Invalid argument syntax near "\${name || "{"}".\`);
-      state.index += 1;
-      continue;
-    }
-    state.index += 1;
-    skipWhitespace(state);
-    const type = scanIdentifier(state);
-    skipWhitespace(state);
-
-    if (!SUPPORTED_TYPES.has(type)) {
-      state.issues.push(\`Unsupported argument type "\${type}" in "{\${name}, \${type}".\`);
-    }
-
-    if (type === "plural" || type === "selectordinal" || type === "select") {
-      const categories: string[] = [];
-      state.pluralDepth += type === "select" ? 0 : 1;
-      while (state.index < state.text.length) {
-        skipWhitespace(state);
-        const character = state.text[state.index] ?? "";
-        if (character === "}") {
-          state.index += 1;
-          break;
-        }
-        if (character === "{") {
-          state.issues.push('Expected a category key before "{".');
-          state.index += 1;
-          state.depth += 1;
-          scanMessage(state, true, argumentsList);
-          state.depth -= 1;
-          continue;
-        }
-        const category = scanKey(state);
-        if (!category) {
-          state.index += 1;
-          continue;
-        }
-        categories.push(category);
-        skipWhitespace(state);
-        if ((state.text[state.index] ?? "") === "{") {
-          state.index += 1;
-          state.depth += 1;
-          scanMessage(state, true, argumentsList);
-          state.depth -= 1;
-        }
-      }
-      state.pluralDepth -= type === "select" ? 0 : 1;
-      if (!name) state.issues.push("Missing argument name.");
-      else {
-        argumentsList.push({
-          name,
-          type:
-            type === "selectordinal" ? "selectordinal" : type === "select" ? "select" : "plural",
-          categories: [...categories].sort(),
-        });
-      }
-      continue;
-    }
-
-    // Format arguments (\`number\`, \`date\`, \`time\`) keep the style, not a message.
-    let braces = 0;
-    for (; state.index < state.text.length; state.index += 1) {
-      const inner = state.text[state.index] ?? "";
-      if (inner === "{") braces += 1;
-      else if (inner === "}") {
-        braces -= 1;
-        if (braces < 0) {
-          state.index += 1;
-          break;
-        }
-      }
-    }
-    if (name) argumentsList.push({ name, type: "format", categories: [] });
   }
 
   if (untilBrace) state.issues.push('Missing closing "}".');
@@ -42676,44 +43368,15 @@ export function icuPlaceholders(message: string): string[] {
  * PO files so the JSON contract stays library-independent.
  *
  * The CLI spawns its subcommands through \`process.argv[0]\`, which breaks under
- * \`bun x\` (the child inherits \`bun x\` as \`execArgv\` and exits silently). The
- * scripts therefore resolve the local bin and run it with the current runtime.
+ * \`bun x\` (the child inherits \`bun x\` as \`execArgv\` and exits silently), and
+ * \`node_modules/.bin/lingui\` is a shell shim under pnpm. The scripts therefore
+ * run the CLI's own bin file with the current runtime.
  */
-import { spawnSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
-import path from "node:path";
-
 import { packageRoot } from "./catalogs";
-
-function resolveLinguiBin(): string | undefined {
-  let dir = packageRoot;
-  for (;;) {
-    const candidate = path.join(dir, "node_modules", ".bin", "lingui");
-    if (existsSync(candidate)) {
-      try {
-        return realpathSync(candidate);
-      } catch {
-        return candidate;
-      }
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) return undefined;
-    dir = parent;
-  }
-}
+import { runPackageBin } from "./runtime";
 
 export function runLinguiCli(args: string[]): number {
-  const bin = resolveLinguiBin();
-  const commandArgs = bin ? [bin, ...args] : ["x", "lingui", ...args];
-  const result = spawnSync(process.execPath, commandArgs, {
-    cwd: packageRoot,
-    stdio: "inherit",
-  });
-
-  if (result.error) {
-    throw result.error;
-  }
-  return result.status ?? 1;
+  return runPackageBin({ cwd: packageRoot, packageName: "@lingui/cli", binName: "lingui", args });
 }
 `],
   ["i18n/lib/lingui/scripts/pending.ts", `import { isConfiguredLocale, readCatalog, sourceLocale, targetLocales } from "./catalogs";
@@ -42729,6 +43392,7 @@ import { icuPlaceholders } from "./icu";
  */
 import type { PoEntry } from "./po";
 import { catalogId, sourceTextOf } from "./po";
+import { isMainScript } from "./runtime";
 
 export type PendingStatus = "missing" | "fuzzy";
 
@@ -42834,7 +43498,7 @@ export function parsePendingArgs(argv: readonly string[]): PendingOptions {
   return { locales: locales.filter((locale) => locale !== sourceLocale), limit };
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   const options = parsePendingArgs(process.argv.slice(2));
   if (options.error) {
     console.error(options.error);
@@ -42936,16 +43600,16 @@ export function unescapePo(value: string): string {
 
 export function escapePo(value: string): string {
   return value
-    .replace(/\\\\/g, "\\\\\\\\")
-    .replace(/"/g, '\\\\"')
-    .replace(/\\n/g, "\\\\n")
-    .replace(/\\t/g, "\\\\t")
-    .replace(/\\r/g, "\\\\r");
+    .replaceAll("\\\\", "\\\\\\\\")
+    .replaceAll('"', '\\\\"')
+    .replaceAll("\\n", "\\\\n")
+    .replaceAll("\\t", "\\\\t")
+    .replaceAll("\\r", "\\\\r");
 }
 
 function quotedValue(line: string): string | undefined {
-  const match = /^"((?:[^"\\\\]|\\\\.)*)"$/.exec(line);
-  return match ? unescapePo(match[1] ?? "") : undefined;
+  const value = QUOTED.exec(line)?.groups?.value;
+  return value === undefined ? undefined : unescapePo(value);
 }
 
 function emptyEntry(): PoEntry {
@@ -42964,6 +43628,76 @@ interface ParserState {
   field?: "msgid" | "msgctxt" | "msgstr";
 }
 
+const QUOTED = /^"(?<value>(?:[^"\\\\]|\\\\.)*)"$/u;
+const LINE_BREAK = /\\r?\\n/u;
+const OBSOLETE_PREFIX = /^#~\\s?/u;
+const WHITESPACE = /\\s+/u;
+const KEYWORD = /^(?<field>msgid|msgctxt|msgstr)(?:\\s+(?<value>.*))?$/u;
+
+/** Comment lines by prefix: extracted comments, references, flags and previous msgid. */
+const COMMENT_HANDLERS: [prefix: string, apply: (entry: PoEntry, text: string) => void][] = [
+  ["#.", (entry, text) => entry.comments.push(text.trim())],
+  ["#:", (entry, text) => entry.references.push(...text.trim().split(WHITESPACE))],
+  [
+    "#,",
+    (entry, text) =>
+      entry.flags.push(
+        ...text
+          .split(",")
+          .map((flag) => flag.trim())
+          .filter(Boolean),
+      ),
+  ],
+  [
+    "#|",
+    (entry, text) => {
+      const value = quotedValue(text.trim());
+      if (value !== undefined) entry.previous = value;
+    },
+  ],
+];
+
+/** Reads the \`Key: value\` lines of the header entry's msgstr. */
+function readHeaders(msgstr: string, headers: Record<string, string>): void {
+  for (const line of msgstr.split("\\n")) {
+    const separator = line.indexOf(":");
+    if (separator > 0) headers[line.slice(0, separator).trim()] = line.slice(separator + 1).trim();
+  }
+}
+
+/** Applies one non-blank line to the entry being read, starting one when needed. */
+function parseLine(
+  current: ParserState | undefined,
+  trimmed: string,
+  isObsolete: boolean,
+): ParserState | undefined {
+  if (trimmed.startsWith("#")) {
+    const state = current ?? { entry: emptyEntry() };
+    const handler = COMMENT_HANDLERS.find(([prefix]) => trimmed.startsWith(prefix));
+    handler?.[1](state.entry, trimmed.slice(2));
+    return state;
+  }
+
+  const continuation = quotedValue(trimmed);
+  if (continuation !== undefined) {
+    if (current?.field) {
+      current.entry[current.field] = (current.entry[current.field] ?? "") + continuation;
+    }
+    return current;
+  }
+
+  const keyword = KEYWORD.exec(trimmed)?.groups;
+  if (!(keyword || isObsolete)) return current;
+  const state = current ?? { entry: emptyEntry() };
+  if (isObsolete) state.entry.obsolete = true;
+  if (keyword) {
+    const field = keyword.field as ParserState["field"];
+    state.field = field;
+    if (field) state.entry[field] = quotedValue(keyword.value ?? '""') ?? "";
+  }
+  return state;
+}
+
 /** Parses one PO file. Header entries (\`msgid ""\`) feed \`headers\`. */
 export function parsePoFile(content: string): PoCatalog {
   const headers: Record<string, string> = {};
@@ -42972,85 +43706,20 @@ export function parsePoFile(content: string): PoCatalog {
 
   const pushEntry = (): void => {
     if (!state) return;
-    const entry = state.entry;
+    const { entry } = state;
     if (entry.msgid === "" && entry.msgctxt === undefined && !entry.obsolete) {
-      for (const line of entry.msgstr.split("\\n")) {
-        const separator = line.indexOf(":");
-        if (separator > 0) {
-          headers[line.slice(0, separator).trim()] = line.slice(separator + 1).trim();
-        }
-      }
+      readHeaders(entry.msgstr, headers);
     } else if (entry.msgid !== "" || entry.msgctxt !== undefined) {
       entries.push(entry);
     }
     state = undefined;
   };
 
-  for (const rawLine of content.split(/\\r?\\n/)) {
+  for (const rawLine of content.split(LINE_BREAK)) {
     const isObsolete = rawLine.startsWith("#~");
-    const line = isObsolete ? rawLine.replace(/^#~\\s?/, "") : rawLine;
-    const trimmed = line.trim();
-
-    if (trimmed === "") {
-      pushEntry();
-      continue;
-    }
-
-    if (trimmed.startsWith("#.")) {
-      state ??= { entry: emptyEntry() };
-      state.entry.comments.push(trimmed.slice(2).trim());
-      continue;
-    }
-    if (trimmed.startsWith("#:")) {
-      state ??= { entry: emptyEntry() };
-      state.entry.references.push(...trimmed.slice(2).trim().split(/\\s+/));
-      continue;
-    }
-    if (trimmed.startsWith("#,")) {
-      state ??= { entry: emptyEntry() };
-      state.entry.flags.push(
-        ...trimmed
-          .slice(2)
-          .split(",")
-          .map((flag) => flag.trim())
-          .filter(Boolean),
-      );
-      continue;
-    }
-    if (trimmed.startsWith("#|")) {
-      state ??= { entry: emptyEntry() };
-      const value = quotedValue(trimmed.slice(2).trim());
-      if (value !== undefined) state.entry.previous = value;
-      continue;
-    }
-    if (trimmed.startsWith("#")) {
-      state ??= { entry: emptyEntry() };
-      continue;
-    }
-
-    const continuation = quotedValue(trimmed);
-    if (continuation !== undefined) {
-      if (state?.field) {
-        state.entry[state.field] = (state.entry[state.field] ?? "") + continuation;
-      }
-      continue;
-    }
-
-    const keyword = /^(msgid|msgctxt|msgstr)(?:\\s+(.*))?$/.exec(trimmed);
-    if (keyword) {
-      const field = keyword[1] as ParserState["field"];
-      const value = quotedValue(keyword[2] ?? '""') ?? "";
-      state ??= { entry: emptyEntry() };
-      state.field = field;
-      if (field) state.entry[field] = value;
-      if (isObsolete) state.entry.obsolete = true;
-      continue;
-    }
-
-    if (isObsolete) {
-      state ??= { entry: emptyEntry() };
-      state.entry.obsolete = true;
-    }
+    const trimmed = (isObsolete ? rawLine.replace(OBSOLETE_PREFIX, "") : rawLine).trim();
+    if (trimmed === "") pushEntry();
+    else state = parseLine(state, trimmed, isObsolete);
   }
 
   pushEntry();
@@ -43115,6 +43784,85 @@ export function createHeader(language: string) {
   };
 }
 `],
+  ["i18n/lib/lingui/scripts/runtime.ts", `/**
+ * Runtime helpers shared by the \`i18n:*\` scripts (identical copy in every i18n library). They behave the same under
+ * Bun, \`tsx\` (pnpm/npm) and plain Node, so the scripts never depend on the
+ * package manager that installed them.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+/**
+ * Whether the module at \`scriptUrl\` is the script that was started
+ * (\`import.meta.main\`, which Node only has from 24.2 on).
+ */
+export function isMainScript(scriptUrl: string): boolean {
+  const [, entry] = process.argv;
+  return entry !== undefined && pathToFileURL(path.resolve(entry)).href === scriptUrl;
+}
+
+interface PackageManifest {
+  readonly bin?: string | Readonly<Record<string, string>>;
+}
+
+/**
+ * Finds the JavaScript file behind the \`bin\` entry of an installed package, walking up the
+ * \`node_modules\` directories from \`fromDirectory\`. \`node_modules/.bin\` holds shell shims under
+ * pnpm, which the runtime cannot execute as JavaScript, so the package's own manifest is read.
+ */
+export function resolvePackageBin(
+  fromDirectory: string,
+  packageName: string,
+  binName: string,
+): string | undefined {
+  let directory = fromDirectory;
+  let previous: string | undefined;
+  // Walks up until \`path.dirname\` stops changing the path, at the filesystem root.
+  while (directory !== previous) {
+    const packageDirectory = path.join(directory, "node_modules", packageName);
+    const manifestPath = path.join(packageDirectory, "package.json");
+    if (existsSync(manifestPath)) {
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as PackageManifest;
+      // \`bin\` is either one path (named after the package) or a map of bin names to paths.
+      const bin = manifest.bin instanceof Object ? manifest.bin[binName] : manifest.bin;
+      return bin === undefined ? undefined : path.join(packageDirectory, bin);
+    }
+    previous = directory;
+    directory = path.dirname(directory);
+  }
+  return undefined;
+}
+
+/**
+ * Runs an installed package's CLI with the current runtime (Bun or Node) and returns its exit
+ * code. No package-manager shim or registry lookup is involved.
+ */
+export function runPackageBin(options: {
+  readonly cwd: string;
+  readonly packageName: string;
+  readonly binName: string;
+  readonly args: readonly string[];
+}): number {
+  const bin = resolvePackageBin(options.cwd, options.packageName, options.binName);
+  if (bin === undefined) {
+    console.error(
+      \`\${options.packageName} is not installed. Run your package manager's install first.\`,
+    );
+    return 1;
+  }
+  const result = spawnSync(process.execPath, [bin, ...options.args], {
+    cwd: options.cwd,
+    stdio: "inherit",
+  });
+  if (result.error) {
+    console.error(\`Failed to run \${options.binName}: \${result.error.message}\`);
+    return 1;
+  }
+  return result.status ?? 1;
+}
+`],
   ["i18n/lib/lingui/src/runtime.ts.hbs", `/**
  * Lingui runtime for \`@{{projectName}}/i18n\`.
  *
@@ -43133,8 +43881,8 @@ import type { I18n, Messages } from "@lingui/core";
 import { negotiateLocale, sourceLocale } from "./config";
 import type { Locale, NegotiateLocaleInput } from "./config";
 
-export { i18n };
-export type { I18n, Messages };
+export { i18n } from "@lingui/core";
+export type { I18n, Messages } from "@lingui/core";
 
 /** One static loader per configured locale: \`locales/<locale>/messages.ts\`. */
 const catalogLoaders: Record<Locale, () => Promise<{ messages: Messages }>> = {
@@ -43388,16 +44136,14 @@ import {
   resolveFromScript,
   writeCatalog,
 } from "../src/catalogs";
-import {
-  buildComplexMessage,
-  compareCatalogMessages,
-  isComplexMessage,
-  type CatalogMessage,
-} from "../src/complex";
+import type { CatalogMessage } from "../src/complex";
+import { buildComplexMessage, compareCatalogMessages, isComplexMessage } from "../src/complex";
+import { isMainScript } from "./runtime";
 
+/** An item as read from the apply file: any field may be missing. */
 interface ApplyItem {
-  readonly id: string;
-  readonly locale: string;
+  readonly id?: string;
+  readonly locale?: string;
   readonly translation?: string;
   readonly translations?: readonly string[];
 }
@@ -43408,123 +44154,139 @@ interface RejectedItem {
   readonly reason: string;
 }
 
+interface Catalogs {
+  readonly locales: readonly string[];
+  readonly source: Record<string, CatalogMessage | undefined>;
+  readonly sourceLocale: string;
+}
+
+type Resolution =
+  | { ok: true; id: string; locale: string; target: CatalogMessage }
+  | { ok: false; reason: string };
+
+/** The translation to write for one item, or why it is rejected. */
+function resolveTranslation(rawItem: ApplyItem | null | undefined, catalogs: Catalogs): Resolution {
+  const id = rawItem?.id;
+  const locale = rawItem?.locale;
+  if (!(id && locale)) {
+    return { ok: false, reason: "items need a non-empty id and locale" };
+  }
+  if (!catalogs.locales.includes(locale)) {
+    return {
+      ok: false,
+      reason: \`"\${locale}" is not one of the configured locales\`,
+    };
+  }
+  if (locale === catalogs.sourceLocale) {
+    return {
+      ok: false,
+      reason: "the source locale is edited in the catalogs directly",
+    };
+  }
+  const sourceMessage = catalogs.source[id];
+  if (sourceMessage === undefined) {
+    return { ok: false, reason: "the message ID is not in the source catalog" };
+  }
+  const target = buildTarget(sourceMessage, locale, rawItem);
+  if (!target.ok) {
+    return target;
+  }
+  const comparison = compareCatalogMessages(sourceMessage, target.value);
+  if (!comparison.ok) {
+    return { ok: false, reason: comparison.error };
+  }
+  return { ok: true, id, locale, target: target.value };
+}
+
+function buildTarget(
+  sourceMessage: CatalogMessage,
+  locale: string,
+  item: ApplyItem,
+): { ok: true; value: CatalogMessage } | { ok: false; reason: string } {
+  if (isComplexMessage(sourceMessage)) {
+    const { translations } = item;
+    if (!(Array.isArray(translations) && translations.length > 0)) {
+      return {
+        ok: false,
+        reason: "a plural item needs one \`translations\` entry per plural form",
+      };
+    }
+    return {
+      ok: true,
+      value: buildComplexMessage(sourceMessage, locale, translations),
+    };
+  }
+  const { translation } = item;
+  if (!translation) {
+    return {
+      ok: false,
+      reason: "the item needs a non-empty \`translation\` string",
+    };
+  }
+  return { ok: true, value: translation };
+}
+
 export async function runApply(argv: readonly string[] = process.argv.slice(2)): Promise<number> {
-  const file = argv[0];
+  const [file] = argv;
   if (!file) {
     console.error("Usage: i18n:apply <file>");
     return 1;
   }
 
-  let payload: { items?: ApplyItem[] };
+  let payload: { items?: (ApplyItem | null)[] };
   try {
-    payload = (await readJsonFile(file)) as { items?: ApplyItem[] };
+    payload = (await readJsonFile(file)) as { items?: (ApplyItem | null)[] };
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     return 1;
   }
 
-  const rawItems = payload.items;
-  if (!Array.isArray(rawItems) || rawItems.length === 0) {
+  const { items } = payload;
+  if (!Array.isArray(items) || items.length === 0) {
     console.error("The apply file must contain a non-empty \`items\` array.");
     return 1;
   }
 
   const packageRoot = resolveFromScript(import.meta.url);
-  const { sourceLocale, locales, source } = await loadCatalogs(packageRoot);
+  const catalogs = await loadCatalogs(packageRoot);
 
   const pending = new Map<string, Map<string, CatalogMessage>>();
   const rejected: RejectedItem[] = [];
   let applied = 0;
 
-  for (const item of rawItems) {
-    if (!item || !item.id || !item.locale) {
+  for (const item of items) {
+    const result = resolveTranslation(item, catalogs);
+    if (!result.ok) {
       rejected.push({
         id: item?.id ?? "?",
         locale: item?.locale ?? "?",
-        reason: "items need a non-empty id and locale",
+        reason: result.reason,
       });
       continue;
     }
-
-    if (!locales.includes(item.locale)) {
-      rejected.push({
-        id: item.id,
-        locale: item.locale,
-        reason: \`"\${item.locale}" is not one of the configured locales\`,
-      });
-      continue;
-    }
-    if (item.locale === sourceLocale) {
-      rejected.push({
-        id: item.id,
-        locale: item.locale,
-        reason: "the source locale is edited in the catalogs directly",
-      });
-      continue;
-    }
-
-    const sourceMessage = source[item.id];
-    if (sourceMessage === undefined) {
-      rejected.push({
-        id: item.id,
-        locale: item.locale,
-        reason: "the message ID is not in the source catalog",
-      });
-      continue;
-    }
-
-    let target: CatalogMessage;
-    if (isComplexMessage(sourceMessage)) {
-      if (!Array.isArray(item.translations) || item.translations.length === 0) {
-        rejected.push({
-          id: item.id,
-          locale: item.locale,
-          reason: "a plural item needs one \`translations\` entry per plural form",
-        });
-        continue;
-      }
-      target = buildComplexMessage(sourceMessage, item.locale, item.translations);
-    } else {
-      if (item.translation === undefined || item.translation.length === 0) {
-        rejected.push({
-          id: item.id,
-          locale: item.locale,
-          reason: "the item needs a non-empty \`translation\` string",
-        });
-        continue;
-      }
-      target = item.translation;
-    }
-
-    const comparison = compareCatalogMessages(sourceMessage, target);
-    if (!comparison.ok) {
-      rejected.push({ id: item.id, locale: item.locale, reason: comparison.error });
-      continue;
-    }
-
-    let localeUpdates = pending.get(item.locale);
-    if (!localeUpdates) {
-      localeUpdates = new Map();
-      pending.set(item.locale, localeUpdates);
-    }
-    localeUpdates.set(item.id, target);
+    const updates = pending.get(result.locale) ?? new Map<string, CatalogMessage>();
+    updates.set(result.id, result.target);
+    pending.set(result.locale, updates);
     applied += 1;
   }
 
-  for (const [locale, updates] of pending) {
-    const filePath = catalogPath(packageRoot, locale);
-    const catalog = await readCatalog(filePath);
-    for (const [id, translation] of updates) {
-      catalog[id] = translation;
-    }
-    await writeCatalog(filePath, catalog);
-  }
+  // One catalog file per locale, so the writes can run in parallel.
+  await Promise.all(
+    [...pending].map(async ([locale, updates]) => {
+      const filePath = catalogPath(packageRoot, locale);
+      const catalog = await readCatalog(filePath);
+      for (const [id, translation] of updates) {
+        catalog[id] = translation;
+      }
+      await writeCatalog(filePath, catalog);
+    }),
+  );
 
   console.log(JSON.stringify({ library: "paraglide", applied, rejected }, null, 2));
   return rejected.length === 0 ? 0 : 1;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   try {
     process.exitCode = await runApply();
   } catch (error) {
@@ -43548,19 +44310,15 @@ if (import.meta.main) {
 
 import { access } from "node:fs/promises";
 
-import {
-  catalogPath,
-  loadSettings,
-  readCatalog,
-  resolveFromScript,
-  type Catalog,
-} from "../src/catalogs";
+import type { Catalog } from "../src/catalogs";
+import { catalogPath, loadSettings, readCatalog, resolveFromScript } from "../src/catalogs";
 import { compareCatalogMessages, parseCatalogMessage } from "../src/complex";
+import { isMainScript } from "./runtime";
 
 interface Problem {
-  readonly locale: string;
   readonly id: string;
   readonly kind: "catalog" | "missing" | "invalid" | "unknown";
+  readonly locale: string;
   readonly reason: string;
 }
 
@@ -43573,77 +44331,139 @@ async function exists(filePath: string): Promise<boolean> {
   }
 }
 
+type LocaleLoad =
+  | { readonly locale: string; readonly catalog: Catalog }
+  | { readonly locale: string; readonly problem: Problem };
+
+async function loadLocale(packageRoot: string, locale: string): Promise<LocaleLoad> {
+  const filePath = catalogPath(packageRoot, locale);
+  if (!(await exists(filePath))) {
+    return {
+      locale,
+      problem: {
+        locale,
+        id: "*",
+        kind: "catalog",
+        reason: \`messages/\${locale}.json is missing; run \\\`i18n:extract\\\`\`,
+      },
+    };
+  }
+  try {
+    return { locale, catalog: await readCatalog(filePath) };
+  } catch (error) {
+    return {
+      locale,
+      problem: {
+        locale,
+        id: "*",
+        kind: "catalog",
+        reason: error instanceof Error ? error.message : String(error),
+      },
+    };
+  }
+}
+
+// Loads every locale in parallel; results keep the configured locale order.
+async function loadLocaleCatalogs(
+  packageRoot: string,
+  locales: readonly string[],
+  problems: Problem[],
+): Promise<Map<string, Catalog>> {
+  const loads = await Promise.all(locales.map((locale) => loadLocale(packageRoot, locale)));
+  const catalogs = new Map<string, Catalog>();
+  for (const load of loads) {
+    if ("catalog" in load) {
+      catalogs.set(load.locale, load.catalog);
+    } else {
+      problems.push(load.problem);
+    }
+  }
+  return catalogs;
+}
+
+function checkSourceMessages(baseLocale: string, source: Catalog, problems: Problem[]): void {
+  for (const [id, message] of Object.entries(source)) {
+    const parsed = parseCatalogMessage(message);
+    if (!parsed.ok) {
+      problems.push({
+        locale: baseLocale,
+        id,
+        kind: "invalid",
+        reason: parsed.error,
+      });
+    }
+  }
+}
+
+function checkTranslations(
+  locale: string,
+  source: Catalog,
+  catalog: Catalog,
+  problems: Problem[],
+): void {
+  for (const [id, sourceMessage] of Object.entries(source)) {
+    const translation = catalog[id];
+    if (translation === undefined || translation === "") {
+      problems.push({
+        locale,
+        id,
+        kind: "missing",
+        reason: translation === undefined ? "no translation yet" : "translation is empty",
+      });
+      continue;
+    }
+
+    const comparison = compareCatalogMessages(sourceMessage, translation);
+    if (!comparison.ok) {
+      problems.push({
+        locale,
+        id,
+        kind: "invalid",
+        reason: comparison.error,
+      });
+    }
+  }
+}
+
+function checkUnknownIds(
+  locale: string,
+  source: Catalog,
+  catalog: Catalog,
+  problems: Problem[],
+): void {
+  for (const id of Object.keys(catalog)) {
+    if (source[id] === undefined) {
+      problems.push({
+        locale,
+        id,
+        kind: "unknown",
+        reason: "the message ID is not in the source catalog",
+      });
+    }
+  }
+}
+
 export async function runCheck(): Promise<number> {
   const packageRoot = resolveFromScript(import.meta.url);
   const allowMissing = process.env.I18N_CHECK_ALLOW_MISSING === "1";
   const settings = await loadSettings(packageRoot);
   const problems: Problem[] = [];
 
-  const catalogs = new Map<string, Catalog>();
-  for (const locale of settings.locales) {
-    const filePath = catalogPath(packageRoot, locale);
-    if (!(await exists(filePath))) {
-      problems.push({
-        locale,
-        id: "*",
-        kind: "catalog",
-        reason: \`messages/\${locale}.json is missing; run \\\`i18n:extract\\\`\`,
-      });
-      continue;
-    }
-    try {
-      catalogs.set(locale, await readCatalog(filePath));
-    } catch (error) {
-      problems.push({
-        locale,
-        id: "*",
-        kind: "catalog",
-        reason: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
+  const catalogs = await loadLocaleCatalogs(packageRoot, settings.locales, problems);
 
   const source = catalogs.get(settings.baseLocale) ?? {};
-  for (const [id, message] of Object.entries(source)) {
-    const parsed = parseCatalogMessage(message);
-    if (!parsed.ok) {
-      problems.push({ locale: settings.baseLocale, id, kind: "invalid", reason: parsed.error });
-    }
-  }
+  checkSourceMessages(settings.baseLocale, source, problems);
 
   for (const locale of settings.locales) {
-    if (locale === settings.baseLocale) continue;
+    if (locale === settings.baseLocale) {
+      continue;
+    }
     const catalog = catalogs.get(locale);
-    if (!catalog) continue;
-
-    for (const [id, sourceMessage] of Object.entries(source)) {
-      const translation = catalog[id];
-      if (translation === undefined || translation === "") {
-        problems.push({
-          locale,
-          id,
-          kind: "missing",
-          reason: translation === undefined ? "no translation yet" : "translation is empty",
-        });
-        continue;
-      }
-
-      const comparison = compareCatalogMessages(sourceMessage, translation);
-      if (!comparison.ok) {
-        problems.push({ locale, id, kind: "invalid", reason: comparison.error });
-      }
+    if (!catalog) {
+      continue;
     }
-
-    for (const id of Object.keys(catalog)) {
-      if (source[id] === undefined) {
-        problems.push({
-          locale,
-          id,
-          kind: "unknown",
-          reason: "the message ID is not in the source catalog",
-        });
-      }
-    }
+    checkTranslations(locale, source, catalog, problems);
+    checkUnknownIds(locale, source, catalog, problems);
   }
 
   const blocking = problems.filter((problem) => problem.kind !== "missing" || !allowMissing);
@@ -43664,7 +44484,7 @@ export async function runCheck(): Promise<number> {
   return blocking.length === 0 ? 0 : 1;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   try {
     process.exitCode = await runCheck();
   } catch (error) {
@@ -43684,30 +44504,23 @@ if (import.meta.main) {
  * the output produced here from \`@{{projectName}}/i18n\`.
  */
 
-import { spawnSync } from "node:child_process";
-
 import { resolveFromScript } from "../src/catalogs";
+import { isMainScript, runPackageBin } from "./runtime";
 
 const packageRoot = resolveFromScript(import.meta.url);
 
 export function runCompile(): number {
-  // \`bun x\` through the running Bun binary: no shim lookup (\`bunx\` ships as
-  // \`bunx.exe\` on Windows, not \`bunx.cmd\`).
-  const result = spawnSync(
-    process.execPath,
-    ["x", "@inlang/paraglide-js", "compile", "--project", "./project.inlang"],
-    { cwd: packageRoot, stdio: "inherit" },
-  );
-
-  if (result.error) {
-    console.error(\`i18n:compile failed to start the Paraglide CLI: \${result.error.message}\`);
-    return 1;
-  }
-
-  return result.status ?? 1;
+  // The locally installed Paraglide CLI, run with the current runtime: no
+  // package-manager shim, so it behaves the same with bun, pnpm or npm.
+  return runPackageBin({
+    cwd: packageRoot,
+    packageName: "@inlang/paraglide-js",
+    binName: "paraglide-js",
+    args: ["compile", "--project", "./project.inlang"],
+  });
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   process.exitCode = runCompile();
 }
 `],
@@ -43833,7 +44646,7 @@ export function parsePendingReport(stdout: string): PendingReport {
   }
   if (!parsed || Array.isArray(parsed)) fail("i18n:pending output must be an object");
 
-  const items = parsed.items;
+  const { items } = parsed;
   if (!Array.isArray(items)) fail("i18n:pending output must contain an items array");
 
   return {
@@ -43862,8 +44675,7 @@ function normalizeApplyItem(
     fail(\`\${path}.locale is the source locale "\${locale}"; edit the source catalog instead\`);
   }
 
-  const translation = item.translation;
-  const translations = item.translations;
+  const { translation, translations } = item;
   if (translation === undefined && translations === undefined) {
     fail(\`\${path} needs a translation or a translations array\`);
   }
@@ -43897,7 +44709,7 @@ export function decodeApplyFile(text: string, options: ApplyFileOptions): ApplyF
     fail('the apply file must be an object with an "items" array');
   }
 
-  const items = parsed.items;
+  const { items } = parsed;
   if (!Array.isArray(items)) fail('the apply file must contain an "items" array');
   if (items.length === 0) {
     fail("the apply file must contain at least one item; skip i18n:apply when nothing is pending");
@@ -43945,19 +44757,88 @@ export function decodeApplyFile(text: string, options: ApplyFileOptions): ApplyF
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import type { LoadedCatalogs } from "../src/catalogs";
 import { loadCatalogs, resolveFromScript } from "../src/catalogs";
+import type { CatalogMessage } from "../src/complex";
 import { catalogMessageToIcu, compareCatalogMessages, parseCatalogMessage } from "../src/complex";
+import { isMainScript } from "./runtime";
 
 interface NormalizedMessage {
-  readonly source: string;
   readonly context: null;
+  readonly source: string;
   readonly translations: Record<string, string>;
 }
 
 interface NormalizedCatalog {
-  readonly sourceLocale: string;
   readonly locales: readonly string[];
   readonly messages: Record<string, NormalizedMessage>;
+  readonly sourceLocale: string;
+}
+
+interface ExportContext {
+  readonly allowMissing: boolean;
+  readonly catalogs: LoadedCatalogs["catalogs"];
+  readonly locales: readonly string[];
+  /** Collects \`id (locale)\` entries left out because they are untranslated. */
+  readonly skipped: string[];
+  readonly sourceLocale: string;
+}
+
+/** Validated ICU translations of one message, keyed by locale. */
+function exportTranslations(
+  id: string,
+  sourceMessage: CatalogMessage,
+  context: ExportContext,
+): NormalizedMessage["translations"] {
+  const translations: NormalizedMessage["translations"] = {};
+  for (const locale of context.locales) {
+    const translated = context.catalogs.get(locale)?.[id];
+    if (translated === undefined || translated === "") {
+      if (locale === context.sourceLocale) {
+        throw new Error(\`cannot export "\${id}": the source catalog has no message\`);
+      }
+      if (!context.allowMissing) {
+        throw new Error(
+          \`cannot export "\${id}": no \${locale} translation yet (set I18N_EXPORT_ALLOW_MISSING=1 to skip it)\`,
+        );
+      }
+      context.skipped.push(\`\${id} (\${locale})\`);
+      continue;
+    }
+
+    const comparison = compareCatalogMessages(sourceMessage, translated);
+    if (!comparison.ok) {
+      throw new Error(\`cannot export "\${id}" for \${locale}: \${comparison.error}\`);
+    }
+    translations[locale] = catalogMessageToIcu(translated);
+  }
+  return translations;
+}
+
+function exportMessage(
+  id: string,
+  sourceMessage: CatalogMessage,
+  context: ExportContext,
+): NormalizedMessage {
+  const parsedSource = parseCatalogMessage(sourceMessage);
+  if (!parsedSource.ok) {
+    throw new Error(\`cannot export "\${id}": \${parsedSource.error}\`);
+  }
+  return {
+    source: catalogMessageToIcu(sourceMessage),
+    context: null,
+    translations: exportTranslations(id, sourceMessage, context),
+  };
+}
+
+function warnSkipped(skipped: readonly string[]): void {
+  if (skipped.length === 0) {
+    return;
+  }
+  console.warn(\`i18n:export skipped \${skipped.length} untranslated message(s):\`);
+  for (const entry of skipped) {
+    console.warn(\`  - \${entry}\`);
+  }
 }
 
 export async function runExport(): Promise<number> {
@@ -43968,43 +44849,20 @@ export async function runExport(): Promise<number> {
     const { sourceLocale, locales, source, catalogs } = await loadCatalogs(packageRoot);
     const messages: Record<string, NormalizedMessage> = {};
     const skipped: string[] = [];
+    const context: ExportContext = {
+      allowMissing,
+      catalogs,
+      locales,
+      skipped,
+      sourceLocale,
+    };
 
     for (const id of Object.keys(source).sort()) {
       const sourceMessage = source[id];
-      if (sourceMessage === undefined) continue;
-      const parsedSource = parseCatalogMessage(sourceMessage);
-      if (!parsedSource.ok) {
-        throw new Error(\`cannot export "\${id}": \${parsedSource.error}\`);
+      if (sourceMessage === undefined) {
+        continue;
       }
-
-      const translations: Record<string, string> = {};
-      for (const locale of locales) {
-        const translated = catalogs.get(locale)?.[id];
-        if (translated === undefined || translated === "") {
-          if (locale === sourceLocale) {
-            throw new Error(\`cannot export "\${id}": the source catalog has no message\`);
-          }
-          if (!allowMissing) {
-            throw new Error(
-              \`cannot export "\${id}": no \${locale} translation yet (set I18N_EXPORT_ALLOW_MISSING=1 to skip it)\`,
-            );
-          }
-          skipped.push(\`\${id} (\${locale})\`);
-          continue;
-        }
-
-        const comparison = compareCatalogMessages(sourceMessage, translated);
-        if (!comparison.ok) {
-          throw new Error(\`cannot export "\${id}" for \${locale}: \${comparison.error}\`);
-        }
-        translations[locale] = catalogMessageToIcu(translated);
-      }
-
-      messages[id] = {
-        source: catalogMessageToIcu(sourceMessage),
-        context: null,
-        translations,
-      };
+      messages[id] = exportMessage(id, sourceMessage, context);
     }
 
     const catalog: NormalizedCatalog = { sourceLocale, locales, messages };
@@ -44014,10 +44872,7 @@ export async function runExport(): Promise<number> {
     await mkdir(outputDirectory, { recursive: true });
     await writeFile(outputPath, \`\${JSON.stringify(catalog, null, 2)}\\n\`, "utf8");
 
-    if (skipped.length > 0) {
-      console.warn(\`i18n:export skipped \${skipped.length} untranslated message(s):\`);
-      for (const entry of skipped) console.warn(\`  - \${entry}\`);
-    }
+    warnSkipped(skipped);
 
     console.log(
       JSON.stringify(
@@ -44041,7 +44896,7 @@ export async function runExport(): Promise<number> {
   }
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   process.exitCode = await runExport();
 }
 `],
@@ -44061,6 +44916,7 @@ if (import.meta.main) {
 import { access, writeFile } from "node:fs/promises";
 
 import { catalogPath, loadSettings, resolveFromScript } from "../src/catalogs";
+import { isMainScript } from "./runtime";
 
 async function exists(filePath: string): Promise<boolean> {
   try {
@@ -44071,26 +44927,37 @@ async function exists(filePath: string): Promise<boolean> {
   }
 }
 
+/** Creates an empty catalog when none exists. Returns true when it wrote one. */
+async function ensureCatalog(filePath: string): Promise<boolean> {
+  if (await exists(filePath)) return false;
+  await writeFile(
+    filePath,
+    \`\${JSON.stringify({ $schema: "https://inlang.com/schema/inlang-message-format" }, null, 2)}\\n\`,
+    "utf8",
+  );
+  return true;
+}
+
 export async function runExtract(): Promise<number> {
   const packageRoot = resolveFromScript(import.meta.url);
   const settings = await loadSettings(packageRoot);
 
+  // Each locale has its own file, so they can be handled in parallel.
+  const results = await Promise.allSettled(
+    settings.locales.map((locale) => ensureCatalog(catalogPath(packageRoot, locale))),
+  );
+
   const created: string[] = [];
   const existing: string[] = [];
-
-  for (const locale of settings.locales) {
-    const filePath = catalogPath(packageRoot, locale);
-    if (await exists(filePath)) {
+  for (const [index, result] of results.entries()) {
+    // Report the first failure in locale order so the error is deterministic.
+    if (result.status === "rejected") throw result.reason;
+    const locale = settings.locales[index] as string;
+    if (result.value) {
+      created.push(locale);
+    } else {
       existing.push(locale);
-      continue;
     }
-
-    await writeFile(
-      filePath,
-      \`\${JSON.stringify({ $schema: "https://inlang.com/schema/inlang-message-format" }, null, 2)}\\n\`,
-      "utf8",
-    );
-    created.push(locale);
   }
 
   console.log(
@@ -44110,7 +44977,7 @@ export async function runExtract(): Promise<number> {
   return 0;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   try {
     process.exitCode = await runExtract();
   } catch (error) {
@@ -44137,8 +45004,11 @@ if (import.meta.main) {
  * exactly this output and writes batches back through \`i18n:apply\`.
  */
 
+import type { Catalog } from "../src/catalogs";
 import { loadCatalogs, resolveFromScript } from "../src/catalogs";
+import type { CatalogMessage } from "../src/complex";
 import { extractCatalogArguments, messageForms } from "../src/complex";
+import { isMainScript } from "./runtime";
 
 interface PendingItem {
   readonly id: string;
@@ -44155,6 +45025,32 @@ interface PendingOptions {
   readonly locale?: string;
   readonly all: boolean;
   readonly limit?: number;
+}
+
+function pendingStatus(translation: CatalogMessage | undefined): PendingItem["status"] | null {
+  if (translation === undefined) return "missing";
+  if (translation === "") return "empty";
+  return null;
+}
+
+function pendingItemsForLocale(locale: string, source: Catalog, catalog: Catalog): PendingItem[] {
+  const items: PendingItem[] = [];
+  for (const [id, sourceMessage] of Object.entries(source)) {
+    const status = pendingStatus(catalog[id]);
+    if (!status) continue;
+
+    items.push({
+      id,
+      locale,
+      source: messageForms(sourceMessage).join(" || "),
+      context: null,
+      comments: [],
+      references: [],
+      placeholders: extractCatalogArguments(sourceMessage),
+      status,
+    });
+  }
+  return items;
 }
 
 function parseArguments(argv: readonly string[]): PendingOptions {
@@ -44201,23 +45097,7 @@ export async function runPending(argv: readonly string[] = process.argv.slice(2)
     if (locale === sourceLocale) continue;
     const catalog = catalogs.get(locale);
     if (!catalog) continue;
-
-    for (const [id, sourceMessage] of Object.entries(source)) {
-      const translation = catalog[id];
-      const status = translation === undefined ? "missing" : translation === "" ? "empty" : null;
-      if (!status) continue;
-
-      items.push({
-        id,
-        locale,
-        source: messageForms(sourceMessage).join(" || "),
-        context: null,
-        comments: [],
-        references: [],
-        placeholders: extractCatalogArguments(sourceMessage),
-        status,
-      });
-    }
+    items.push(...pendingItemsForLocale(locale, source, catalog));
   }
 
   const limited = options.limit === undefined ? items : items.slice(0, options.limit);
@@ -44227,13 +45107,92 @@ export async function runPending(argv: readonly string[] = process.argv.slice(2)
   return 0;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   try {
     process.exitCode = await runPending();
   } catch (error) {
     console.error(\`i18n:pending failed: \${error instanceof Error ? error.message : String(error)}\`);
     process.exitCode = 1;
   }
+}
+`],
+  ["i18n/lib/paraglide/scripts/runtime.ts", `/**
+ * Runtime helpers shared by the \`i18n:*\` scripts (identical copy in every i18n library). They behave the same under
+ * Bun, \`tsx\` (pnpm/npm) and plain Node, so the scripts never depend on the
+ * package manager that installed them.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+/**
+ * Whether the module at \`scriptUrl\` is the script that was started
+ * (\`import.meta.main\`, which Node only has from 24.2 on).
+ */
+export function isMainScript(scriptUrl: string): boolean {
+  const [, entry] = process.argv;
+  return entry !== undefined && pathToFileURL(path.resolve(entry)).href === scriptUrl;
+}
+
+interface PackageManifest {
+  readonly bin?: string | Readonly<Record<string, string>>;
+}
+
+/**
+ * Finds the JavaScript file behind the \`bin\` entry of an installed package, walking up the
+ * \`node_modules\` directories from \`fromDirectory\`. \`node_modules/.bin\` holds shell shims under
+ * pnpm, which the runtime cannot execute as JavaScript, so the package's own manifest is read.
+ */
+export function resolvePackageBin(
+  fromDirectory: string,
+  packageName: string,
+  binName: string,
+): string | undefined {
+  let directory = fromDirectory;
+  let previous: string | undefined;
+  // Walks up until \`path.dirname\` stops changing the path, at the filesystem root.
+  while (directory !== previous) {
+    const packageDirectory = path.join(directory, "node_modules", packageName);
+    const manifestPath = path.join(packageDirectory, "package.json");
+    if (existsSync(manifestPath)) {
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as PackageManifest;
+      // \`bin\` is either one path (named after the package) or a map of bin names to paths.
+      const bin = manifest.bin instanceof Object ? manifest.bin[binName] : manifest.bin;
+      return bin === undefined ? undefined : path.join(packageDirectory, bin);
+    }
+    previous = directory;
+    directory = path.dirname(directory);
+  }
+  return undefined;
+}
+
+/**
+ * Runs an installed package's CLI with the current runtime (Bun or Node) and returns its exit
+ * code. No package-manager shim or registry lookup is involved.
+ */
+export function runPackageBin(options: {
+  readonly cwd: string;
+  readonly packageName: string;
+  readonly binName: string;
+  readonly args: readonly string[];
+}): number {
+  const bin = resolvePackageBin(options.cwd, options.packageName, options.binName);
+  if (bin === undefined) {
+    console.error(
+      \`\${options.packageName} is not installed. Run your package manager's install first.\`,
+    );
+    return 1;
+  }
+  const result = spawnSync(process.execPath, [bin, ...options.args], {
+    cwd: options.cwd,
+    stdio: "inherit",
+  });
+  if (result.error) {
+    console.error(\`Failed to run \${options.binName}: \${result.error.message}\`);
+    return 1;
+  }
+  return result.status ?? 1;
 }
 `],
   ["i18n/lib/paraglide/src/catalogs.ts", `/**
@@ -44304,15 +45263,15 @@ export async function readJsonFile(filePath: string): Promise<JsonValue> {
   let content: string;
   try {
     content = await readFile(filePath, "utf8");
-  } catch {
-    throw new Error(\`Missing file: \${filePath}\`);
+  } catch (error) {
+    throw new Error(\`Missing file: \${filePath}\`, { cause: error });
   }
 
   try {
     return JSON.parse(content) as JsonValue;
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(\`Invalid JSON in \${filePath}: \${reason}\`);
+    throw new Error(\`Invalid JSON in \${filePath}: \${reason}\`, { cause: error });
   }
 }
 
@@ -44339,8 +45298,8 @@ export async function readCatalog(filePath: string): Promise<Catalog> {
   let text: string;
   try {
     text = await readFile(filePath, "utf8");
-  } catch {
-    throw new Error(\`Missing file: \${filePath}\`);
+  } catch (error) {
+    throw new Error(\`Missing file: \${filePath}\`, { cause: error });
   }
 
   let parsed: Catalog;
@@ -44348,7 +45307,7 @@ export async function readCatalog(filePath: string): Promise<Catalog> {
     parsed = JSON.parse(text) as Catalog;
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(\`Invalid JSON in \${filePath}: \${reason}\`);
+    throw new Error(\`Invalid JSON in \${filePath}: \${reason}\`, { cause: error });
   }
 
   if (Array.isArray(parsed)) {
@@ -44378,15 +45337,23 @@ export async function writeCatalog(filePath: string, catalog: Catalog): Promise<
 
 export async function loadCatalogs(packageRoot: string): Promise<LoadedCatalogs> {
   const settings = await loadSettings(packageRoot);
+  // Read every locale in parallel; an unreadable catalog counts as missing.
+  const loaded = await Promise.all(
+    settings.locales.map((locale) =>
+      readCatalog(catalogPath(packageRoot, locale)).then(
+        (catalog) => ({ locale, catalog }),
+        () => ({ locale, catalog: undefined }),
+      ),
+    ),
+  );
+
   const catalogs = new Map<string, Catalog>();
   const missing: string[] = [];
-
-  for (const locale of settings.locales) {
-    const filePath = catalogPath(packageRoot, locale);
-    try {
-      catalogs.set(locale, await readCatalog(filePath));
-    } catch {
+  for (const { locale, catalog } of loaded) {
+    if (catalog === undefined) {
       missing.push(locale);
+    } else {
+      catalogs.set(locale, catalog);
     }
   }
 
@@ -44446,9 +45413,10 @@ export type CatalogMessageComparison =
   | { readonly ok: false; readonly error: string };
 
 const PLURAL_CATEGORY_ORDER = ["zero", "one", "two", "few", "many", "other"] as const;
-const DECLARATION_INPUT = /^input\\s+([A-Za-z0-9_]+)$/;
-const DECLARATION_LOCAL_PLURAL = /^local\\s+([A-Za-z0-9_]+)\\s*=\\s*([A-Za-z0-9_]+)\\s*:\\s*plural$/;
-const PLACEHOLDER = /\\{\\s*([A-Za-z0-9_]+)/g;
+const DECLARATION_INPUT = /^input\\s+(?<name>[A-Za-z0-9_]+)$/u;
+const DECLARATION_LOCAL_PLURAL =
+  /^local\\s+(?<local>[A-Za-z0-9_]+)\\s*=\\s*(?<input>[A-Za-z0-9_]+)\\s*:\\s*plural$/u;
+const PLACEHOLDER = /\\{\\s*(?<name>[A-Za-z0-9_]+)/gu;
 
 export function isComplexMessage(value: CatalogMessage): value is ComplexMessage {
   return Array.isArray(value);
@@ -44488,7 +45456,7 @@ function matchPlaceholders(entry: ComplexMatch): string[] {
 
 function placeholderNames(pattern: ComplexPattern): string[] {
   if (isComplexPattern(pattern)) return pattern.flatMap(matchPlaceholders);
-  return [...pattern.matchAll(PLACEHOLDER)].map((match) => match[1] as string);
+  return [...pattern.matchAll(PLACEHOLDER)].map((match) => match.groups?.name as string);
 }
 
 function collectArguments(message: ComplexMessage): string[] {
@@ -44506,7 +45474,7 @@ function isPluralMatch(match: ComplexMatch): boolean {
 function pluralInput(match: ComplexMatch): string | undefined {
   for (const line of match.declarations ?? []) {
     const parsed = DECLARATION_LOCAL_PLURAL.exec(line);
-    if (parsed) return parsed[2];
+    if (parsed) return parsed.groups?.input;
   }
   return undefined;
 }
@@ -44654,7 +45622,7 @@ export function buildComplexMessage(
   locale: string,
   forms: readonly string[],
 ): ComplexMessage {
-  const base = source[0];
+  const [base] = source;
   if (!base) return [];
 
   const selector = selectorOf(base);
@@ -44725,9 +45693,10 @@ export type IcuParseResult =
 
 export type IcuComparison = { readonly ok: true } | { readonly ok: false; readonly error: string };
 
-const ARGUMENT_NAME = /^[A-Za-z0-9_]+$/;
+const ARGUMENT_NAME = /^[A-Za-z0-9_]+$/u;
 const PLURAL_CATEGORIES = new Set(["zero", "one", "two", "few", "many", "other"]);
-const EXACT_SELECTOR = /^=[0-9]+$/;
+const EXACT_SELECTOR = /^=[0-9]+$/u;
+const WHITESPACE_CHAR = /\\s/u;
 
 class IcuError extends Error {}
 
@@ -44782,19 +45751,20 @@ function record(state: ParseState, argument: IcuArgument): void {
   state.arguments.set(argument.name, argument);
 }
 
+function skipWhitespace(state: ParseState): void {
+  while (
+    state.index < state.message.length &&
+    WHITESPACE_CHAR.test(state.message.charAt(state.index))
+  ) {
+    state.index += 1;
+  }
+}
+
 function parseSelectors(state: ParseState, argumentName: string, type: IcuArgumentType): string[] {
   const options: string[] = [];
 
-  while (true) {
-    while (state.index < state.message.length && /\\s/.test(state.message.charAt(state.index))) {
-      state.index += 1;
-    }
-
-    if (state.message.charAt(state.index) === "}") {
-      state.index += 1;
-      break;
-    }
-
+  skipWhitespace(state);
+  while (state.message.charAt(state.index) !== "}") {
     const key = readUntil(state, ["{", "}"]).trim();
     if (state.message.charAt(state.index) !== "{" || key.length === 0) {
       throw new IcuError(\`selector "\${key}" in {\${argumentName}, \${type}} has no message body\`);
@@ -44807,7 +45777,10 @@ function parseSelectors(state: ParseState, argumentName: string, type: IcuArgume
     }
     state.index += 1;
     options.push(key);
+    skipWhitespace(state);
   }
+  // Consume the closing brace of the selector list.
+  state.index += 1;
 
   if (options.length === 0) {
     throw new IcuError(\`{\${argumentName}, \${type}} has no selectors\`);
@@ -44823,7 +45796,7 @@ function validateSelectors(
   if (type === "select") return;
 
   for (const option of options) {
-    if (!PLURAL_CATEGORIES.has(option) && !EXACT_SELECTOR.test(option)) {
+    if (!(PLURAL_CATEGORIES.has(option) || EXACT_SELECTOR.test(option))) {
       throw new IcuError(\`"\${option}" is not a plural category for {\${argumentName}, \${type}}\`);
     }
   }
@@ -45445,10 +46418,8 @@ export function buildNormalizedCatalog(
 }
 
 /**
- * Resolves \`wuchale/dist/cli/index.js\` from this package's dependencies. The
- * published bin has a Node shebang, and Node cannot import a \`.ts\` config
- * without a loader — the scripts always run the CLI with the Bun binary that
- * is already running them.
+ * Resolves \`wuchale/dist/cli/index.js\` from this package's dependencies and runs it with the
+ * current runtime (Bun or Node), so no package-manager shim is involved.
  */
 function resolveWuchaleCli(): string | null {
   try {
@@ -45684,7 +46655,7 @@ export function parsePendingReport(stdout: string): PendingReport {
   }
   if (!parsed || Array.isArray(parsed)) fail("i18n:pending output must be an object");
 
-  const items = parsed.items;
+  const { items } = parsed;
   if (!Array.isArray(items)) fail("i18n:pending output must contain an items array");
 
   return {
@@ -45713,8 +46684,7 @@ function normalizeApplyItem(
     fail(\`\${path}.locale is the source locale "\${locale}"; edit the source catalog instead\`);
   }
 
-  const translation = item.translation;
-  const translations = item.translations;
+  const { translation, translations } = item;
   if (translation === undefined && translations === undefined) {
     fail(\`\${path} needs a translation or a translations array\`);
   }
@@ -45748,7 +46718,7 @@ export function decodeApplyFile(text: string, options: ApplyFileOptions): ApplyF
     fail('the apply file must be an object with an "items" array');
   }
 
-  const items = parsed.items;
+  const { items } = parsed;
   if (!Array.isArray(items)) fail('the apply file must contain an "items" array');
   if (items.length === 0) {
     fail("the apply file must contain at least one item; skip i18n:apply when nothing is pending");
@@ -45779,6 +46749,7 @@ import { join } from "node:path";
 
 import { locales, sourceLocale } from "../src/config";
 import { buildNormalizedCatalog, readCatalogs, resolvePackageRoot } from "./catalog";
+import { isMainScript } from "./runtime";
 
 export async function writeNormalizedCatalog(packageRoot: string): Promise<number> {
   const catalogs = await readCatalogs(packageRoot);
@@ -45798,7 +46769,7 @@ export async function writeNormalizedCatalog(packageRoot: string): Promise<numbe
   return 0;
 }
 
-if (import.meta.main) {
+if (isMainScript(import.meta.url)) {
   process.exit(await writeNormalizedCatalog(resolvePackageRoot(import.meta.url)));
 }
 `],
@@ -46071,6 +47042,85 @@ export function serializePo(catalog: PoCatalog): string {
   }
 
   return \`\${lines.join("\\n").trimEnd()}\\n\`;
+}
+`],
+  ["i18n/lib/wuchale/scripts/runtime.ts", `/**
+ * Runtime helpers shared by the \`i18n:*\` scripts (identical copy in every i18n library). They behave the same under
+ * Bun, \`tsx\` (pnpm/npm) and plain Node, so the scripts never depend on the
+ * package manager that installed them.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+/**
+ * Whether the module at \`scriptUrl\` is the script that was started
+ * (\`import.meta.main\`, which Node only has from 24.2 on).
+ */
+export function isMainScript(scriptUrl: string): boolean {
+  const [, entry] = process.argv;
+  return entry !== undefined && pathToFileURL(path.resolve(entry)).href === scriptUrl;
+}
+
+interface PackageManifest {
+  readonly bin?: string | Readonly<Record<string, string>>;
+}
+
+/**
+ * Finds the JavaScript file behind the \`bin\` entry of an installed package, walking up the
+ * \`node_modules\` directories from \`fromDirectory\`. \`node_modules/.bin\` holds shell shims under
+ * pnpm, which the runtime cannot execute as JavaScript, so the package's own manifest is read.
+ */
+export function resolvePackageBin(
+  fromDirectory: string,
+  packageName: string,
+  binName: string,
+): string | undefined {
+  let directory = fromDirectory;
+  let previous: string | undefined;
+  // Walks up until \`path.dirname\` stops changing the path, at the filesystem root.
+  while (directory !== previous) {
+    const packageDirectory = path.join(directory, "node_modules", packageName);
+    const manifestPath = path.join(packageDirectory, "package.json");
+    if (existsSync(manifestPath)) {
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as PackageManifest;
+      // \`bin\` is either one path (named after the package) or a map of bin names to paths.
+      const bin = manifest.bin instanceof Object ? manifest.bin[binName] : manifest.bin;
+      return bin === undefined ? undefined : path.join(packageDirectory, bin);
+    }
+    previous = directory;
+    directory = path.dirname(directory);
+  }
+  return undefined;
+}
+
+/**
+ * Runs an installed package's CLI with the current runtime (Bun or Node) and returns its exit
+ * code. No package-manager shim or registry lookup is involved.
+ */
+export function runPackageBin(options: {
+  readonly cwd: string;
+  readonly packageName: string;
+  readonly binName: string;
+  readonly args: readonly string[];
+}): number {
+  const bin = resolvePackageBin(options.cwd, options.packageName, options.binName);
+  if (bin === undefined) {
+    console.error(
+      \`\${options.packageName} is not installed. Run your package manager's install first.\`,
+    );
+    return 1;
+  }
+  const result = spawnSync(process.execPath, [bin, ...options.args], {
+    cwd: options.cwd,
+    stdio: "inherit",
+  });
+  if (result.error) {
+    console.error(\`Failed to run \${options.binName}: \${result.error.message}\`);
+    return 1;
+  }
+  return result.status ?? 1;
 }
 `],
   ["i18n/lib/wuchale/src/runtime.ts", `/**
@@ -46367,13 +47417,13 @@ translation provider. Translate with the \`i18n-translate\` skill through
 - **Vite frontends** (TanStack Start/Router, React Router, Solid, SvelteKit):
   the \`wuchale/vite\` plugin is **not wired** — it races \`buildStart\` and crashes
   under Vite 8 (wuchale#484, no released fix). \`i18n:extract\` / \`i18n:compile\`
-  still work; transform sources with \`bunx wuchale --modify web\` on a clean
+  still work; transform sources with \`{{pmExec packageManager}} wuchale --modify web\` on a clean
   working tree before \`dev\` / \`build\`.
 - **Astro:** the \`@wuchale/astro/integration\` is wired into
   \`apps/web/astro.config.mjs\`.
 - **Next.js, server, Electrobun, OpenTUI and WXT** have no bundler plugin.
   Extraction works through \`i18n:extract\`; to transform sources for a build,
-  run \`bunx wuchale --modify <adapter>\` on a clean working tree (the command
+  run \`{{pmExec packageManager}} wuchale --modify <adapter>\` on a clean working tree (the command
   overwrites source files in place).
 - **Unsupported surfaces:** Nuxt and WXT Vue have no wuchale adapter, and Expo
   (native) has no wuchale counterpart — the compatibility matrix blocks those
@@ -46543,7 +47593,7 @@ import type { Locale } from "./config";
 const STORAGE_KEY = "locale";
 
 interface StorageLike {
-  getItem(key: string): string | null;
+  getItem: (key: string) => string | null;
 }
 
 function browserStorage(): StorageLike | undefined {
@@ -46634,17 +47684,21 @@ import {
 } from "./config";
 import type { Locale } from "./config";
 
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/iu;
+const QUERY_OR_HASH = /[?#]/u;
+const TRAILING_SLASH = /\\/$/u;
+
 export interface HreflangLink {
   readonly hreflang: string;
   readonly href: string;
 }
 
 function isExternalHref(href: string): boolean {
-  return /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//");
+  return URL_SCHEME.test(href) || href.startsWith("//");
 }
 
 function splitHref(href: string): { path: string; suffix: string } {
-  const index = href.search(/[?#]/);
+  const index = href.search(QUERY_OR_HASH);
   if (index === -1) return { path: href, suffix: "" };
   return { path: href.slice(0, index), suffix: href.slice(index) };
 }
@@ -46767,7 +47821,7 @@ export function hreflangLinks(pathname = "/", origin?: string): HreflangLink[] {
   if (routingStrategy === "cookie") return [];
 
   const bare = stripLocalePrefix(pathname);
-  const trimmedOrigin = origin?.replace(/\\/$/, "");
+  const trimmedOrigin = origin?.replace(TRAILING_SLASH, "");
   const links: HreflangLink[] = [];
 
   for (const locale of locales) {
@@ -47200,7 +48254,7 @@ function languageSubtag(tag: string): string {
 
 /** \`Intl.Locale#getTextInfo\` is newer than some generated \`lib\` targets; read it structurally. */
 interface LocaleWithTextInfo {
-  getTextInfo?(): { readonly direction?: string };
+  getTextInfo?: () => { readonly direction?: string };
 }
 
 function readTextDirection(locale: string): TextDirection | undefined {
@@ -47318,33 +48372,33 @@ export type DateTimeValue = Date | number;
 
 export interface Formatters {
   readonly locale: Locale;
-  date(value: DateTimeValue, options?: Intl.DateTimeFormatOptions): string;
-  time(value: DateTimeValue, options?: Intl.DateTimeFormatOptions): string;
-  dateTime(value: DateTimeValue, options?: Intl.DateTimeFormatOptions): string;
-  dateRange(
+  date: (value: DateTimeValue, options?: Intl.DateTimeFormatOptions) => string;
+  time: (value: DateTimeValue, options?: Intl.DateTimeFormatOptions) => string;
+  dateTime: (value: DateTimeValue, options?: Intl.DateTimeFormatOptions) => string;
+  dateRange: (
     start: DateTimeValue,
     end: DateTimeValue,
     options?: Intl.DateTimeFormatOptions,
-  ): string;
-  relative(
+  ) => string;
+  relative: (
     value: number,
     unit: Intl.RelativeTimeFormatUnit,
     options?: Intl.RelativeTimeFormatOptions,
-  ): string;
+  ) => string;
   /** Formats a date relative to now (or \`base\`) in the best-fitting unit. */
-  relativeFrom(value: DateTimeValue, base?: DateTimeValue): string;
-  number(value: number, options?: Intl.NumberFormatOptions): string;
-  currency(
+  relativeFrom: (value: DateTimeValue, base?: DateTimeValue) => string;
+  number: (value: number, options?: Intl.NumberFormatOptions) => string;
+  currency: (
     value: number,
     currencyCode: string,
     options?: Intl.NumberFormatOptions,
-  ): string;
-  percent(value: number, options?: Intl.NumberFormatOptions): string;
-  unit(value: number, unitCode: string, options?: Intl.NumberFormatOptions): string;
-  compact(value: number, options?: Intl.NumberFormatOptions): string;
-  list(items: readonly string[], options?: Intl.ListFormatOptions): string;
-  plural(value: number, options?: Intl.PluralRulesOptions): Intl.LDMLPluralRule;
-  displayName(code: string, type?: Intl.DisplayNamesType): string | undefined;
+  ) => string;
+  percent: (value: number, options?: Intl.NumberFormatOptions) => string;
+  unit: (value: number, unitCode: string, options?: Intl.NumberFormatOptions) => string;
+  compact: (value: number, options?: Intl.NumberFormatOptions) => string;
+  list: (items: readonly string[], options?: Intl.ListFormatOptions) => string;
+  plural: (value: number, options?: Intl.PluralRulesOptions) => Intl.LDMLPluralRule;
+  displayName: (code: string, type?: Intl.DisplayNamesType) => string | undefined;
 }
 
 const DATE_STYLE: Intl.DateTimeFormatOptions = { dateStyle: "medium" };
@@ -47764,7 +48818,7 @@ export function getRequestLocale(): Locale {
   return localeStorage.getStore() ?? sourceLocale;
 }
 `],
-  ["i18n/shared/test/format.test.ts.hbs", `import { describe, expect, test } from "bun:test";
+  ["i18n/shared/test/format.test.ts.hbs", `import { describe, expect, test } from "{{#if (eq packageManager "bun")}}bun:test{{else}}vitest{{/if}}";
 
 import { sourceLocale } from "../src/config";
 import { createFormatters } from "../src/format";
@@ -48112,7 +49166,9 @@ export function createEmailI18n(locale?: string | null) {
   return { locale: active, instance, t: instance.getFixedT(active) };
 }
 `],
-  ["i18n/surface/i18next/email/src/templates/reset-password.tsx.hbs", `import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
+  ["i18n/surface/i18next/email/src/templates/reset-password.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -48125,20 +49181,20 @@ import {
 } from "../components/card";
 import { createEmailI18n } from "../i18n";
 
-export type ResetPasswordEmailProps = {
+export interface ResetPasswordEmailProps {
   name: string;
   url: string;
   expiresIn?: string;
   /** Recipient locale from the Better Auth callback (user → request → source). */
   locale?: string;
-};
+}
 
 /** Localized subject line, rendered from the same catalog as the body. */
 export function resetPasswordSubject(locale?: string): string {
   return createEmailI18n(locale).t("Reset your password");
 }
 
-export function ResetPasswordEmail({
+function ResetPasswordEmail({
   name,
   url,
   expiresIn = "1 hour",
@@ -48185,7 +49241,9 @@ export function ResetPasswordEmail({
 
 export default ResetPasswordEmail;
 `],
-  ["i18n/surface/i18next/email/src/templates/verify-email.tsx.hbs", `import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
+  ["i18n/surface/i18next/email/src/templates/verify-email.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -48198,25 +49256,25 @@ import {
 } from "../components/card";
 import { createEmailI18n } from "../i18n";
 
-export type VerifyEmailProps = {
+export interface VerifyEmailProps {
   name: string;
   url: string;
   otp?: string;
   expiresIn?: string;
   /** Recipient locale from the Better Auth callback (user → request → source). */
   locale?: string;
-};
+}
 
 /** Localized subject line, rendered from the same catalog as the body. */
 export function verifyEmailSubject(locale?: string): string {
   return createEmailI18n(locale).t("Verify your email address");
 }
 
-export function VerifyEmail({
+function VerifyEmail({
   name,
   url,
   otp,
-  expiresIn = "10 minutes",
+  expiresIn = "24 hours",
   locale,
 }: VerifyEmailProps) {
   const { locale: active, t } = createEmailI18n(locale);
@@ -49321,7 +50379,9 @@ export async function createEmailI18n(locale?: string | null): Promise<I18n> {
   return setupI18n(resolveEmailLocale(locale));
 }
 `],
-  ["i18n/surface/lingui/email/src/templates/reset-password.tsx.hbs", `import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
+  ["i18n/surface/lingui/email/src/templates/reset-password.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -49334,13 +50394,13 @@ import {
 } from "../components/card";
 import { createEmailI18n, resolveEmailLocale } from "../i18n";
 
-export type ResetPasswordEmailProps = {
+export interface ResetPasswordEmailProps {
   name: string;
   url: string;
   expiresIn?: string;
   /** Recipient locale from the Better Auth callback (user → request → source). */
   locale?: string;
-};
+}
 
 /** Localized subject line, rendered from the same catalog as the body. */
 export async function resetPasswordSubject(locale?: string): Promise<string> {
@@ -49348,7 +50408,7 @@ export async function resetPasswordSubject(locale?: string): Promise<string> {
   return i18n._(/** i18n */ { id: "email.reset.subject", message: "Reset your password" });
 }
 
-export async function ResetPasswordEmail({
+async function ResetPasswordEmail({
   name,
   url,
   expiresIn = "1 hour",
@@ -49416,7 +50476,9 @@ export async function ResetPasswordEmail({
 
 export default ResetPasswordEmail;
 `],
-  ["i18n/surface/lingui/email/src/templates/verify-email.tsx.hbs", `import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
+  ["i18n/surface/lingui/email/src/templates/verify-email.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -49429,14 +50491,14 @@ import {
 } from "../components/card";
 import { createEmailI18n, resolveEmailLocale } from "../i18n";
 
-export type VerifyEmailProps = {
+export interface VerifyEmailProps {
   name: string;
   url: string;
   otp?: string;
   expiresIn?: string;
   /** Recipient locale from the Better Auth callback (user → request → source). */
   locale?: string;
-};
+}
 
 /** Localized subject line, rendered from the same catalog as the body. */
 export async function verifyEmailSubject(locale?: string): Promise<string> {
@@ -49446,11 +50508,11 @@ export async function verifyEmailSubject(locale?: string): Promise<string> {
   );
 }
 
-export async function VerifyEmail({
+async function VerifyEmail({
   name,
   url,
   otp,
-  expiresIn = "10 minutes",
+  expiresIn = "24 hours",
   locale,
 }: VerifyEmailProps) {
   const i18n = await createEmailI18n(locale);
@@ -49530,7 +50592,7 @@ export default VerifyEmail;
 `],
   ["i18n/surface/lingui/native/components/i18n-demo.tsx.hbs", `import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { useLingui } from "@lingui/react/macro";
+import { Plural, useLingui } from "@lingui/react/macro";
 
 import { locales, type Locale } from "@{{projectName}}/i18n/config";
 import { createFormatters } from "@{{projectName}}/i18n/format";
@@ -49563,7 +50625,7 @@ function I18nDemoContent() {
       <Text style={styles.title}>{t\`Internationalization\`}</Text>
       <Text style={styles.body}>{t\`Hello \${name}, welcome back!\`}</Text>
       <Text style={styles.body}>
-        {t\`{count, plural, one {# unread message} other {# unread messages}}\`}
+        <Plural value={count} one="# unread message" other="# unread messages" />
       </Text>
       <Text style={styles.body}>{formatters.currency(42.5, "EUR")}</Text>
       <Text style={styles.body}>{formatters.date(new Date())}</Text>
@@ -49640,7 +50702,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   ["i18n/surface/lingui/next/src/components/i18n-demo.tsx.hbs", `"use client";
 
 import { useMemo, useState } from "react";
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
 
 import { LOCALE_COOKIE, locales, type Locale } from "@{{projectName}}/i18n/config";
 import { createFormatters } from "@{{projectName}}/i18n/format";
@@ -49663,7 +50725,7 @@ export function I18nDemo() {
     <section className="rounded-lg border p-4">
       <h2 className="mb-2 font-medium">{t\`Internationalization\`}</h2>
       <p>{t\`Hello \${name}, welcome back!\`}</p>
-      <p>{t\`{count, plural, one {# unread message} other {# unread messages}}\`}</p>
+      <p><Plural value={count} one="# unread message" other="# unread messages" /></p>
       <p>{formatters.currency(42.5, "EUR")}</p>
       <p>{formatters.date(referenceDate)}</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -50039,7 +51101,7 @@ export async function renderI18nDemo(locale?: string): Promise<TuiI18nDemo> {
 }
 `],
   ["i18n/surface/lingui/react-router/src/components/i18n-demo.tsx.hbs", `import { useMemo, useState } from "react";
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
 
 import { LOCALE_COOKIE, locales, type Locale } from "@{{projectName}}/i18n/config";
 import { createFormatters } from "@{{projectName}}/i18n/format";
@@ -50062,7 +51124,7 @@ export function I18nDemo() {
     <section className="rounded-lg border p-4">
       <h2 className="mb-2 font-medium">{t\`Internationalization\`}</h2>
       <p>{t\`Hello \${name}, welcome back!\`}</p>
-      <p>{t\`{count, plural, one {# unread message} other {# unread messages}}\`}</p>
+      <p><Plural value={count} one="# unread message" other="# unread messages" /></p>
       <p>{formatters.currency(42.5, "EUR")}</p>
       <p>{formatters.date(referenceDate)}</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -50258,7 +51320,7 @@ export function I18nProvider(props: { children: JSX.Element }) {
 }
 `],
   ["i18n/surface/lingui/tanstack-router/src/components/i18n-demo.tsx.hbs", `import { useMemo, useState } from "react";
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
 
 import { LOCALE_COOKIE, locales, type Locale } from "@{{projectName}}/i18n/config";
 import { createFormatters } from "@{{projectName}}/i18n/format";
@@ -50281,7 +51343,7 @@ export function I18nDemo() {
     <section className="rounded-lg border p-4">
       <h2 className="mb-2 font-medium">{t\`Internationalization\`}</h2>
       <p>{t\`Hello \${name}, welcome back!\`}</p>
-      <p>{t\`{count, plural, one {# unread message} other {# unread messages}}\`}</p>
+      <p><Plural value={count} one="# unread message" other="# unread messages" /></p>
       <p>{formatters.currency(42.5, "EUR")}</p>
       <p>{formatters.date(referenceDate)}</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -50342,7 +51404,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 }
 `],
   ["i18n/surface/lingui/tanstack-start/src/components/i18n-demo.tsx.hbs", `import { useMemo, useState } from "react";
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
 
 import { LOCALE_COOKIE, locales, type Locale } from "@{{projectName}}/i18n/config";
 import { createFormatters } from "@{{projectName}}/i18n/format";
@@ -50365,7 +51427,7 @@ export function I18nDemo() {
     <section className="rounded-lg border p-4">
       <h2 className="mb-2 font-medium">{t\`Internationalization\`}</h2>
       <p>{t\`Hello \${name}, welcome back!\`}</p>
-      <p>{t\`{count, plural, one {# unread message} other {# unread messages}}\`}</p>
+      <p><Plural value={count} one="# unread message" other="# unread messages" /></p>
       <p>{formatters.currency(42.5, "EUR")}</p>
       <p>{formatters.date(referenceDate)}</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -50691,7 +51753,9 @@ export function resolveEmailLocale(locale?: string | null): Locale {
   return locale !== undefined && locale !== null && isLocale(locale) ? locale : sourceLocale;
 }
 `],
-  ["i18n/surface/paraglide/email/src/templates/reset-password.tsx.hbs", `import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
+  ["i18n/surface/paraglide/email/src/templates/reset-password.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -50706,20 +51770,20 @@ import { resolveEmailLocale } from "../i18n";
 
 import { m } from "@{{projectName}}/i18n/runtime";
 
-export type ResetPasswordEmailProps = {
+export interface ResetPasswordEmailProps {
   name: string;
   url: string;
   expiresIn?: string;
   /** Recipient locale from the Better Auth callback (user → request → source). */
   locale?: string;
-};
+}
 
 /** Localized subject line, rendered from the same catalog as the body. */
 export function resetPasswordSubject(locale?: string): string {
   return m.email_reset_subject({}, { locale: resolveEmailLocale(locale) });
 }
 
-export function ResetPasswordEmail({
+function ResetPasswordEmail({
   name,
   url,
   expiresIn = "1 hour",
@@ -50763,7 +51827,9 @@ export function ResetPasswordEmail({
 
 export default ResetPasswordEmail;
 `],
-  ["i18n/surface/paraglide/email/src/templates/verify-email.tsx.hbs", `import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
+  ["i18n/surface/paraglide/email/src/templates/verify-email.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -50778,25 +51844,25 @@ import { resolveEmailLocale } from "../i18n";
 
 import { m } from "@{{projectName}}/i18n/runtime";
 
-export type VerifyEmailProps = {
+export interface VerifyEmailProps {
   name: string;
   url: string;
   otp?: string;
   expiresIn?: string;
   /** Recipient locale from the Better Auth callback (user → request → source). */
   locale?: string;
-};
+}
 
 /** Localized subject line, rendered from the same catalog as the body. */
 export function verifyEmailSubject(locale?: string): string {
   return m.email_verify_subject({}, { locale: resolveEmailLocale(locale) });
 }
 
-export function VerifyEmail({
+function VerifyEmail({
   name,
   url,
   otp,
-  expiresIn = "10 minutes",
+  expiresIn = "24 hours",
   locale,
 }: VerifyEmailProps) {
   const active = resolveEmailLocale(locale);
@@ -51566,7 +52632,9 @@ export function createEmailI18n(locale?: string | null): EmailI18n {
 `],
   ["i18n/surface/wuchale/email/src/locales/_gitignore", `*
 `],
-  ["i18n/surface/wuchale/email/src/templates/reset-password.tsx.hbs", `import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
+  ["i18n/surface/wuchale/email/src/templates/reset-password.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -51579,13 +52647,13 @@ import {
 } from "../components/card";
 import { createEmailI18n } from "../i18n";
 
-export type ResetPasswordEmailProps = {
+export interface ResetPasswordEmailProps {
   name: string;
   url: string;
   expiresIn?: string;
   /** Recipient locale from the Better Auth callback (user → request → source). */
   locale?: string;
-};
+}
 
 /**
  * Subject for the resolved locale. The wuchale runtime transform only runs on
@@ -51596,7 +52664,7 @@ export function resetPasswordSubject(_locale?: string): string {
   return "Reset your password";
 }
 
-export function ResetPasswordEmail({
+function ResetPasswordEmail({
   name,
   url,
   expiresIn = "1 hour",
@@ -51641,7 +52709,9 @@ export function ResetPasswordEmail({
 
 export default ResetPasswordEmail;
 `],
-  ["i18n/surface/wuchale/email/src/templates/verify-email.tsx.hbs", `import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
+  ["i18n/surface/wuchale/email/src/templates/verify-email.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -51654,14 +52724,14 @@ import {
 } from "../components/card";
 import { createEmailI18n } from "../i18n";
 
-export type VerifyEmailProps = {
+export interface VerifyEmailProps {
   name: string;
   url: string;
   otp?: string;
   expiresIn?: string;
   /** Recipient locale from the Better Auth callback (user → request → source). */
   locale?: string;
-};
+}
 
 /**
  * Subject for the resolved locale. The wuchale runtime transform only runs on
@@ -51672,11 +52742,11 @@ export function verifyEmailSubject(_locale?: string): string {
   return "Verify your email address";
 }
 
-export function VerifyEmail({
+function VerifyEmail({
   name,
   url,
   otp,
-  expiresIn = "10 minutes",
+  expiresIn = "24 hours",
   locale,
 }: VerifyEmailProps) {
   const { locale: active } = createEmailI18n(locale);
@@ -52443,7 +53513,7 @@ export * from "./send";
 `],
   ["packages/email/deploy/cloudflare/src/send.ts.hbs", `export type EmailAddress = string | string[];
 
-export type EmailMessage = {
+export interface EmailMessage {
   from: string;
   to: EmailAddress;
   subject: string;
@@ -52452,19 +53522,19 @@ export type EmailMessage = {
   cc?: EmailAddress;
   bcc?: EmailAddress;
   replyTo?: string;
-};
+}
 
-export type CloudflareEmailBinding = {
+export interface CloudflareEmailBinding {
   send(message: EmailMessage): Promise<unknown>;
-};
+}
 
-export type CloudflareEmailEnv = {
+export interface CloudflareEmailEnv {
   EMAIL: CloudflareEmailBinding;
-};
+}
 
-export type CloudflareEmailSender = {
+export interface CloudflareEmailSender {
   send(message: EmailMessage): Promise<void>;
-};
+}
 
 export function createCloudflareEmailSender(env: CloudflareEmailEnv): CloudflareEmailSender {
   return {
@@ -52478,7 +53548,7 @@ export function createCloudflareEmailSender(env: CloudflareEmailEnv): Cloudflare
 
 export type EmailAddress = string | string[];
 
-export type SesEmailMessage = {
+export interface SesEmailMessage {
   from?: string;
   to: EmailAddress;
   subject: string;
@@ -52487,17 +53557,17 @@ export type SesEmailMessage = {
   cc?: EmailAddress;
   bcc?: EmailAddress;
   replyTo?: string;
-};
+}
 
-export type SesEmailSenderConfig = {
+export interface SesEmailSenderConfig {
   region?: string;
   from?: string;
   client?: SESv2Client;
-};
+}
 
-export type SesEmailSender = {
+export interface SesEmailSender {
   send(message: SesEmailMessage): Promise<void>;
-};
+}
 
 function readEnv(key: string): string | undefined {
   const runtime = globalThis as { process?: { env?: Record<string, string | undefined> } };
@@ -52565,16 +53635,16 @@ export function createSesEmailSender(config: SesEmailSenderConfig = {}): SesEmai
   "dependencies": {
 {{#if (eq emailRenderer "react-email")}}
     "react-email": "^6.11.0",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8"{{#if (eq emailDeploy "ses")}},{{/if}}
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"{{#if (eq emailDeploy "ses")}},{{/if}}
 {{/if}}{{#if (eq emailDeploy "ses")}}
     "@aws-sdk/client-sesv2": "^3.910.0"
 {{/if}}
   },
   "devDependencies": {
 {{#if (eq emailRenderer "react-email")}}
-    "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.7",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
 {{/if}}
     "typescript": "^6.0.3"
   },
@@ -52583,7 +53653,9 @@ export function createSesEmailSender(config: SesEmailSenderConfig = {}): SesEmai
   }
 }
 `],
-  ["packages/email/render/src/components/button.tsx.hbs", `import { Button as EmailButton } from "react-email";
+  ["packages/email/render/src/components/button.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Button as EmailButton } from "react-email";
 import type { CSSProperties, ReactNode } from "react";
 
 export type ButtonVariant = "default" | "secondary" | "outline" | "ghost" | "destructive" | "link";
@@ -52626,13 +53698,13 @@ const sizeStyles = {
   },
 } satisfies Record<ButtonSize, CSSProperties>;
 
-export type ButtonProps = {
+export interface ButtonProps {
   children: ReactNode;
   href?: string;
   variant?: ButtonVariant;
   size?: ButtonSize;
   style?: CSSProperties;
-};
+}
 
 export function Button({
   children,
@@ -52655,13 +53727,15 @@ export function Button({
   );
 }
 `],
-  ["packages/email/render/src/components/card.tsx.hbs", `import { Heading, Section, Text } from "react-email";
+  ["packages/email/render/src/components/card.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Heading, Section, Text } from "react-email";
 import type { CSSProperties, ReactNode } from "react";
 
-export type CardProps = {
+export interface CardProps {
   children: ReactNode;
   style?: CSSProperties;
-};
+}
 
 export function Card({ children, style }: CardProps) {
   const cardStyle = {
@@ -52715,20 +53789,16 @@ export function CardFooter({ children, style }: CardProps) {
   );
 }
 `],
-  ["packages/email/render/src/components/index.ts.hbs", `export * from "./button";
-export * from "./card";
-export * from "./input";
-export * from "./label";
-export * from "./textarea";
-`],
-  ["packages/email/render/src/components/input.tsx.hbs", `import { Section, Text } from "react-email";
+  ["packages/email/render/src/components/input.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Section, Text } from "react-email";
 import type { CSSProperties } from "react";
 
-export type InputProps = {
+export interface InputProps {
   value?: string;
   placeholder?: string;
   style?: CSSProperties;
-};
+}
 
 export function Input({ value, placeholder, style }: InputProps) {
   const inputStyle = {
@@ -52750,13 +53820,15 @@ export function Input({ value, placeholder, style }: InputProps) {
   );
 }
 `],
-  ["packages/email/render/src/components/label.tsx.hbs", `import { Text } from "react-email";
+  ["packages/email/render/src/components/label.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Text } from "react-email";
 import type { CSSProperties, ReactNode } from "react";
 
-export type LabelProps = {
+export interface LabelProps {
   children: ReactNode;
   style?: CSSProperties;
-};
+}
 
 export function Label({ children, style }: LabelProps) {
   const labelStyle = {
@@ -52770,15 +53842,17 @@ export function Label({ children, style }: LabelProps) {
   return <Text style={labelStyle}>{children}</Text>;
 }
 `],
-  ["packages/email/render/src/components/textarea.tsx.hbs", `import { Section, Text } from "react-email";
+  ["packages/email/render/src/components/textarea.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Section, Text } from "react-email";
 import type { CSSProperties } from "react";
 
-export type TextareaProps = {
+export interface TextareaProps {
   value?: string;
   placeholder?: string;
   rows?: number;
   style?: CSSProperties;
-};
+}
 
 export function Textarea({ value, placeholder, rows = 4, style }: TextareaProps) {
   const textareaStyle = {
@@ -52802,19 +53876,19 @@ export function Textarea({ value, placeholder, rows = 4, style }: TextareaProps)
   );
 }
 `],
-  ["packages/email/render/src/render.ts.hbs", `import { render, toPlainText } from "react-email";
+  ["packages/email/render/src/render.ts.hbs", `import { render } from "react-email";
 import { createElement, type ReactElement } from "react";
 
-import { ResetPasswordEmail, type ResetPasswordEmailProps } from "./templates/reset-password";
-import { VerifyEmail, type VerifyEmailProps } from "./templates/verify-email";
-import { WelcomeEmail } from "./templates/welcome";
+import ResetPasswordEmail, { type ResetPasswordEmailProps } from "./templates/reset-password";
+import VerifyEmail, { type VerifyEmailProps } from "./templates/verify-email";
+import WelcomeEmail from "./templates/welcome";
 
-export { render, toPlainText };
+export { render, toPlainText } from "react-email";
 
-export type RenderedEmail = {
+export interface RenderedEmail {
   html: string;
   text: string;
-};
+}
 
 export async function renderEmail(element: ReactElement): Promise<RenderedEmail> {
   const html = await render(element);
@@ -52849,11 +53923,9 @@ export const emailTemplates = [
 export type EmailTemplate = (typeof emailTemplates)[number];
 export type EmailTemplateId = EmailTemplate["id"];
 `],
-  ["packages/email/render/src/templates/index.ts.hbs", `export * from "./reset-password";
-export * from "./verify-email";
-export * from "./welcome";
-`],
-  ["packages/email/render/src/templates/reset-password.tsx.hbs", `import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
+  ["packages/email/render/src/templates/reset-password.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -52865,13 +53937,13 @@ import {
   CardTitle,
 } from "../components/card";
 
-export type ResetPasswordEmailProps = {
+export interface ResetPasswordEmailProps {
   name: string;
   url: string;
   expiresIn?: string;
-};
+}
 
-export function ResetPasswordEmail({
+function ResetPasswordEmail({
   name,
   url,
   expiresIn = "1 hour",
@@ -52911,7 +53983,9 @@ export function ResetPasswordEmail({
 
 export default ResetPasswordEmail;
 `],
-  ["packages/email/render/src/templates/verify-email.tsx.hbs", `import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
+  ["packages/email/render/src/templates/verify-email.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -52923,14 +53997,14 @@ import {
   CardTitle,
 } from "../components/card";
 
-export type VerifyEmailProps = {
+export interface VerifyEmailProps {
   name: string;
   url: string;
   otp?: string;
   expiresIn?: string;
-};
+}
 
-export function VerifyEmail({ name, url, otp, expiresIn = "10 minutes" }: VerifyEmailProps) {
+function VerifyEmail({ name, url, otp, expiresIn = "24 hours" }: VerifyEmailProps) {
   return (
     <Html>
       <Head />
@@ -52977,7 +54051,9 @@ export function VerifyEmail({ name, url, otp, expiresIn = "10 minutes" }: Verify
 
 export default VerifyEmail;
 `],
-  ["packages/email/render/src/templates/welcome.tsx.hbs", `import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
+  ["packages/email/render/src/templates/welcome.tsx.hbs", `/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+import { Body, Container, Head, Hr, Html, Preview, Text } from "react-email";
 
 import { Button } from "../components/button";
 import {
@@ -52989,13 +54065,13 @@ import {
   CardTitle,
 } from "../components/card";
 
-export type WelcomeEmailProps = {
+export interface WelcomeEmailProps {
   name: string;
   url: string;
   productName?: string;
-};
+}
 
-export function WelcomeEmail({ name, url, productName = "Better T Stack" }: WelcomeEmailProps) {
+function WelcomeEmail({ name, url, productName = "Better T Stack" }: WelcomeEmailProps) {
   return (
     <Html>
       <Head />
@@ -55448,7 +56524,7 @@ const ACTIVE_STATUSES = ["active", "trialing"];
 // Same origin: the web app serves the checkout route itself or proxies /api to the server.
 const COMMET_CHECKOUT_URL = "/api/payments/commet/checkout";
 {{else}}
-const COMMET_CHECKOUT_URL = \`\${ENV.PUBLIC_SERVER_URL.replace(/\\/$/, "")}/api/payments/commet/checkout\`;
+const COMMET_CHECKOUT_URL = \`\${ENV.PUBLIC_SERVER_URL.replace(/\\/$/u, "")}/api/payments/commet/checkout\`;
 {{/if}}
 
 export interface PaymentState {
@@ -55517,7 +56593,7 @@ export function usePayment(): {
   });
 
   const checkout = async () => {
-    const response = await fetch(\`\${serverUrl.replace(/\\/$/, "")}/api/payments/commet/checkout\`, {
+    const response = await fetch(\`\${serverUrl.replace(/\\/$/u, "")}/api/payments/commet/checkout\`, {
       method: "POST",
 {{#if (ne backend "self")}}
       // The server runs on another origin: send the session cookie with the request.
@@ -55563,7 +56639,7 @@ const COMMET_CHECKOUT_URL = "/api/payments/commet/checkout";
 {{else if (includes frontend "next")}}
 const COMMET_CHECKOUT_URL = \`\${process.env.NEXT_PUBLIC_SERVER_URL ?? ""}/api/payments/commet/checkout\`;
 {{else}}
-const COMMET_CHECKOUT_URL = \`\${ENV.VITE_SERVER_URL.replace(/\\/$/, "")}/api/payments/commet/checkout\`;
+const COMMET_CHECKOUT_URL = \`\${ENV.VITE_SERVER_URL.replace(/\\/$/u, "")}/api/payments/commet/checkout\`;
 {{/if}}
 
 export interface PaymentState {
@@ -55640,7 +56716,7 @@ const ACTIVE_STATUSES = ["active", "trialing"];
 // Same origin: the web app serves the checkout route itself or proxies /api to the server.
 const COMMET_CHECKOUT_URL = "/api/payments/commet/checkout";
 {{else}}
-const COMMET_CHECKOUT_URL = \`\${ENV.VITE_SERVER_URL.replace(/\\/$/, "")}/api/payments/commet/checkout\`;
+const COMMET_CHECKOUT_URL = \`\${ENV.VITE_SERVER_URL.replace(/\\/$/u, "")}/api/payments/commet/checkout\`;
 {{/if}}
 
 export interface PaymentState {
@@ -55706,7 +56782,7 @@ const ACTIVE_STATUSES = ["active", "trialing"];
 // Same origin: the web app serves the checkout route itself or proxies /api to the server.
 const COMMET_CHECKOUT_URL = "/api/payments/commet/checkout";
 {{else}}
-const COMMET_CHECKOUT_URL = \`\${ENV.PUBLIC_SERVER_URL.replace(/\\/$/, "")}/api/payments/commet/checkout\`;
+const COMMET_CHECKOUT_URL = \`\${ENV.PUBLIC_SERVER_URL.replace(/\\/$/u, "")}/api/payments/commet/checkout\`;
 {{/if}}
 
 export interface PaymentState {
@@ -55793,12 +56869,12 @@ const checkout_id = route.query.checkout_id as string
     searchParams: Promise<{ checkout_id: string }>
 }) {
     const params = await searchParams;
-    const checkout_id = params.checkout_id;
+    const { checkout_id } = params;
 
     return (
         <div className="px-4 py-8">
             <h1>Payment Successful!</h1>
-            {checkout_id && <p>Checkout ID: {checkout_id}</p>}
+            {checkout_id ? <p>Checkout ID: {checkout_id}</p> : null}
         </div>
     );
 }
@@ -55812,7 +56888,7 @@ export default function SuccessPage() {
     return (
         <div className="container mx-auto px-4 py-8">
             <h1>Payment Successful!</h1>
-            {checkout_id && <p>Checkout ID: {checkout_id}</p>}
+            {checkout_id ? <p>Checkout ID: {checkout_id}</p> : null}
         </div>
     );
 }
@@ -55832,7 +56908,7 @@ function SuccessPage() {
 	return (
 		<div className="container mx-auto px-4 py-8">
 			<h1>Payment Successful!</h1>
-			{checkout_id && <p>Checkout ID: {checkout_id}</p>}
+			{checkout_id ? <p>Checkout ID: {checkout_id}</p> : null}
 		</div>
 	);
 }
@@ -55852,7 +56928,7 @@ function SuccessPage() {
 	return (
 		<div className="container mx-auto px-4 py-8">
 			<h1>Payment Successful!</h1>
-			{checkout_id && <p>Checkout ID: {checkout_id}</p>}
+			{checkout_id ? <p>Checkout ID: {checkout_id}</p> : null}
 		</div>
 	);
 }
@@ -56390,6 +57466,7 @@ const { planLabel = "Free", isActive = false, pending = false } = Astro.props;
   >
     Upgrade to Pro
   </button>
+  <p id="payment-error" class="text-sm text-red-400" role="alert" hidden></p>
 </div>
 `],
   ["payments/generic/web/nuxt/app/components/PaymentActions.vue.hbs", `<script setup lang="ts">
@@ -56422,6 +57499,7 @@ const emit = defineEmits<{
 </template>
 `],
   ["payments/generic/web/react/base/src/components/payment-actions.tsx.hbs", `import { Button } from "@{{projectName}}/ui/components/button";
+import { useState } from "react";
 
 export interface PaymentActionsProps {
   isActive: boolean;
@@ -56438,23 +57516,39 @@ export function PaymentActions({
   onCheckout,
   onPortal,
 }: PaymentActionsProps) {
+  const [error, setError] = useState<string>();
+  // Checkout and the billing portal reject with the server's message; show it instead of dropping it.
+  const run = (action: () => Promise<void>) => {
+    setError(undefined);
+    action().catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : "Something went wrong. Please try again.");
+    });
+  };
+
   return (
     <div>
       <p>Plan: {planLabel}</p>
       {isActive ? (
-        <Button {{disabledProp @root.shadcn}}={pending} onClick={() => void onPortal()}>
+        <Button {{disabledProp @root.shadcn}}={pending} onClick={() => run(onPortal)}>
           Manage Subscription
         </Button>
       ) : (
-        <Button {{disabledProp @root.shadcn}}={pending} onClick={() => void onCheckout()}>
+        <Button {{disabledProp @root.shadcn}}={pending} onClick={() => run(onCheckout)}>
           Upgrade to Pro
         </Button>
       )}
+      {error ? (
+        <p className="text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }
 `],
-  ["payments/generic/web/solid/src/components/payment-actions.tsx.hbs", `export interface PaymentActionsProps {
+  ["payments/generic/web/solid/src/components/payment-actions.tsx.hbs", `import { Show, createSignal } from "solid-js";
+
+export interface PaymentActionsProps {
   isActive: boolean;
   planLabel: string;
   pending: boolean;
@@ -56463,18 +57557,34 @@ export function PaymentActions({
 }
 
 export function PaymentActions(props: PaymentActionsProps) {
+  const [error, setError] = createSignal<string>();
+  // Checkout and the billing portal reject with the server's message; show it instead of dropping it.
+  const run = (action: () => Promise<void>) => {
+    setError(undefined);
+    action().catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : "Something went wrong. Please try again.");
+    });
+  };
+
   return (
     <div>
       <p>Plan: {props.planLabel}</p>
       {props.isActive ? (
-        <button disabled={props.pending} onClick={() => void props.onPortal()}>
+        <button disabled={props.pending} onClick={() => run(props.onPortal)}>
           Manage Subscription
         </button>
       ) : (
-        <button disabled={props.pending} onClick={() => void props.onCheckout()}>
+        <button disabled={props.pending} onClick={() => run(props.onCheckout)}>
           Upgrade to Pro
         </button>
       )}
+      <Show when={error()}>
+        {(message) => (
+          <p class="text-sm text-red-600" role="alert">
+            {message()}
+          </p>
+        )}
+      </Show>
     </div>
   );
 }
@@ -56489,18 +57599,30 @@ export function PaymentActions(props: PaymentActionsProps) {
 	}
 
 	let { isActive, planLabel, pending, onCheckout, onPortal }: Props = $props();
+	let error = $state<string>();
+
+	// Checkout and the billing portal reject with the server's message; show it instead of dropping it.
+	function run(action: () => Promise<void>) {
+		error = undefined;
+		action().catch((cause: unknown) => {
+			error = cause instanceof Error ? cause.message : "Something went wrong. Please try again.";
+		});
+	}
 </script>
 
 <div>
 	<p>Plan: {planLabel}</p>
 	{#if isActive}
-		<button disabled={pending} onclick={() => void onPortal()}>
+		<button disabled={pending} onclick={() => run(onPortal)}>
 			Manage Subscription
 		</button>
 	{:else}
-		<button disabled={pending} onclick={() => void onCheckout()}>
+		<button disabled={pending} onclick={() => run(onCheckout)}>
 			Upgrade to Pro
 		</button>
+	{/if}
+	{#if error}
+		<p class="text-sm text-red-500" role="alert">{error}</p>
 	{/if}
 </div>
 `],
@@ -56625,14 +57747,14 @@ export async function checkout(): Promise<void> {
     successUrl: "/success",
     cancelUrl: "/dashboard",
   });
-  if (error) return;
+  if (error) throw new Error(error.message || "Could not start checkout. Please try again.");
 }
 
 export async function portal(): Promise<void> {
   const { error } = await authClient.subscription.billingPortal({
     returnUrl: "/dashboard",
   });
-  if (error) return;
+  if (error) throw new Error(error.message || "Could not open the billing portal. Please try again.");
 }
 `],
   ["payments/stripe/web/nuxt/app/lib/payments.ts.hbs", `import type { ComputedRef, Ref } from "vue";
@@ -56649,6 +57771,7 @@ export function usePayment(): {
   portal: () => Promise<void>;
 } {
   const { $authClient } = useNuxtApp();
+  const toast = useToast();
   const isActive = ref(false);
   const isLoading = ref(true);
 
@@ -56668,14 +57791,21 @@ export function usePayment(): {
       successUrl: "/success",
       cancelUrl: "/dashboard",
     });
-    if (error) return;
+    if (error) {
+      toast.add({ title: "Could not start checkout", description: error.message || "Please try again." });
+    }
   };
 
   const portal = async () => {
     const { error } = await $authClient.subscription.billingPortal({
       returnUrl: "/dashboard",
     });
-    if (error) return;
+    if (error) {
+      toast.add({
+        title: "Could not open the billing portal",
+        description: error.message || "Please try again.",
+      });
+    }
   };
 
   const state = computed<PaymentState>(() => ({
@@ -56762,7 +57892,7 @@ export function usePayment(): {
       successUrl: "/success",
       cancelUrl: "/dashboard",
     });
-    if (error) return;
+    if (error) throw new Error(error.message || "Could not start checkout. Please try again.");
   };
 
   const portal = async () => {
@@ -56776,7 +57906,7 @@ export function usePayment(): {
 {{/if}}
       returnUrl: "/dashboard",
     });
-    if (error) return;
+    if (error) throw new Error(error.message || "Could not open the billing portal. Please try again.");
   };
 
   return {
@@ -56826,14 +57956,14 @@ export function usePayment(): {
       successUrl: "/success",
       cancelUrl: "/dashboard",
     });
-    if (error) return;
+    if (error) throw new Error(error.message || "Could not start checkout. Please try again.");
   };
 
   const portal = async (): Promise<void> => {
     const { error } = await authClient.subscription.billingPortal({
       returnUrl: "/dashboard",
     });
-    if (error) return;
+    if (error) throw new Error(error.message || "Could not open the billing portal. Please try again.");
   };
 
   return { state, isLoading, checkout, portal };
@@ -56878,14 +58008,14 @@ async function checkout(): Promise<void> {
     successUrl: "/success",
     cancelUrl: "/dashboard",
   });
-  if (error) return;
+  if (error) throw new Error(error.message || "Could not start checkout. Please try again.");
 }
 
 async function portal(): Promise<void> {
   const { error } = await authClient.subscription.billingPortal({
     returnUrl: "/dashboard",
   });
-  if (error) return;
+  if (error) throw new Error(error.message || "Could not open the billing portal. Please try again.");
 }
 
 export function usePayment(): {
@@ -56900,4 +58030,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 970;
+export const TEMPLATE_COUNT = 978;
