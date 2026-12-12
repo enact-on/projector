@@ -1,126 +1,128 @@
-# Better-T-Stack
+# Projector
 
-A modern CLI tool for scaffolding end-to-end type-safe TypeScript projects with best practices and customizable configurations
+Projector is our team's project scaffolding CLI. It generates end-to-end type-safe TypeScript monorepos (web, server, mobile, and shared packages) from a stack you choose, with auth, multi-tenancy, permissions, and quality tooling already wired up.
 
-<br />
+> **Built on Better-T-Stack.** Projector is a fork of [Better-T-Stack](https://github.com/AmanVarshney01/create-better-t-stack) by [Aman Varshney](https://github.com/AmanVarshney01) and its contributors. The CLI, template engine, stack builder, and most of the templates are their work. We add the features our projects need and merge upstream releases regularly. If Better-T-Stack is useful to you, please star and [sponsor](https://github.com/sponsors/AmanVarshney01) the original project.
 
-<a href="https://vercel.com/oss">
-  <img alt="Vercel OSS Program" src="https://vercel.com/oss/program-badge.svg" />
-</a>
+## What Projector adds
 
-## Sponsors
+On top of upstream Better-T-Stack, Projector generates:
 
-<p align="center">
-<img src="https://sponsors.better-t-stack.dev/sponsors.png" alt="Sponsors">
-</p>
+- **Multi-tenancy and access control.** Better Auth user types (`--user-roles`), per-type app access enforced on the server, role and permission guards (`adminProcedure`, `orgProcedure`, `permissionProcedure`, `orgPermissionProcedure`) for tRPC and oRPC, and Postgres row-level security for Drizzle (`--rls`).
+- **Complete auth flows.** Email verification and password reset by link or code, two-factor, social sign-in, and account settings (change email, set a password, connect or disconnect providers, delete account) on web and Expo.
+- **Expo auth screens** for each styling kit (bare, Uniwind, Unistyles): sign-in, verification, password reset, two-factor, settings, and organizations.
+- **Several apps per kind** in one project (for example two web apps and an admin app), plus `generate app` and `generate package` to add them later.
+- **More addons**: Sentry, PostHog, OneSignal, Turnstile, reCAPTCHA, and more provider integrations.
+- **Hardened templates.** Fixes found by building real apps with the generator: consistent dependency versions across apps, typechecked tests and scripts, lint-clean output, and a `scripts/bootstrap.ts` that creates `.env` files and auth secrets and prepares the database.
+- **No referral links** in CLI output.
 
-https://github.com/user-attachments/assets/87b541ea-9d4d-4734-b383-00784b0b43ff
+Upstream's `examples` option (todo and AI demos) is removed.
 
-## Philosophy
+## Quick start
 
-- Roll your own stack: you pick only the parts you need, nothing extra.
-- Minimal templates: bare-bones scaffolds with zero bloat.
-- Latest dependencies: always use current, stable versions by default.
-- Free and open source: forever.
+Projector is not published to npm. Commands such as `npx create-better-t-stack` or `bun create better-t-stack` install **upstream** Better-T-Stack, not Projector. Run it from this repository instead.
 
-## Quick Start
+Requirements: Bun, Node.js 22 or later, and (for npm workspaces) npm 11.16 or later.
 
 ```bash
-# Using bun (recommended)
-bun create better-t-stack@latest
-
-# Using pnpm
-pnpm create better-t-stack@latest
-
-# Using npm
-npx create-better-t-stack@latest
+git clone https://github.com/enact-on/projector.git
 ```
+
+```bash
+cd projector && bun install && bun run build:cli
+```
+
+Then, from the folder where the new project should go:
+
+```bash
+node /path/to/projector/apps/cli/dist/cli.mjs my-app
+```
+
+The CLI asks for each choice. Run it with `--help` to see every flag, or `--yes` to accept the defaults.
 
 Add to an existing project:
 
 ```bash
-# Another web app sharing the project's API, auth, and UI packages (requires Turborepo, Nx, or Vite+)
-npx create-better-t-stack@latest generate app --kind frontend --name admin --frontend next
-
-# A new workspace package
-npx create-better-t-stack@latest generate package --name analytics --env-validation
+# Another app sharing the project's API, auth, and UI packages (requires Turborepo, Nx, or Vite+)
+node /path/to/projector/apps/cli/dist/cli.mjs generate app --kind frontend --name admin --frontend next
 ```
-
-## Claude Code plugin
-
-Want your AI assistant to scaffold and extend projects with Better-T-Stack? Install the plugin and it will plan a valid stack and generate it through the bundled MCP server instead of hand-rolling boilerplate.
 
 ```bash
-/plugin marketplace add AmanVarshney01/create-better-t-stack
-/plugin install better-t-stack@better-t-stack
+# A new workspace package
+node /path/to/projector/apps/cli/dist/cli.mjs generate package --name analytics --env-validation
 ```
 
-Then ask: _"create a fullstack app with Next, Hono, Postgres and Better Auth"_, or run `/better-t-stack:new <description>`. See [`plugin/`](plugin) and the [Agent Workflows docs](https://better-t-stack.dev/docs/cli/agent-workflows#claude-code-plugin).
+## Stack options
 
-## Features
+- **Frontend**: React (TanStack Router, React Router, TanStack Start), Next.js, Nuxt, Svelte, Solid, Astro, React Native (bare, Uniwind, Unistyles), or none
+- **Backend**: Hono, Express, Fastify, Elysia, Nitro, fullstack (self), Convex, or none
+- **API**: tRPC, oRPC, or none
+- **Runtime**: Bun, Node.js, Cloudflare Workers, or AWS Lambda
+- **Database and ORM**: SQLite, PostgreSQL, MySQL, or MongoDB, with Drizzle, Prisma, or Mongoose
+- **Database setup**: Turso, Neon, Supabase, Prisma Postgres, PlanetScale, MongoDB Atlas, Cloudflare D1, AWS Aurora, Fly, Railway, or Docker
+- **Auth**: Better Auth (with organizations, admin, two-factor, passkeys, magic links, email OTP, social sign-in, auth emails) or Clerk
+- **Payments**: Polar, Stripe, Autumn, Dodo, Creem, Chargebee, or Commet
+- **Email**: React Email, sent through Cloudflare Email Sending or AWS SES
+- **i18n**: Lingui, Paraglide, i18next, or wuchale
+- **UI**: shadcn/ui with theme presets and a choice of Base UI, Radix UI, or React Aria
+- **Monorepo and tooling**: Turborepo, Nx, Vite+, Biome, Oxlint, ESLint + Prettier, Ultracite, Lefthook, Husky, commitlint, dependency-cruiser, Knip, Vitest, Playwright
+- **Observability and product**: Sentry, PostHog, evlog, Axiom, OneSignal
+- **AI**: Mastra, assistant-ui, CopilotKit, MCP, Skills
+- **Desktop and other targets**: Tauri, Electrobun, PWA, WXT, OpenTUI, Starlight, Fumadocs
+- **Cloud provider addons**: Cloudflare (Durable Objects, R2, KV, Queues, Workers AI, and more), AWS (S3, Bedrock, SQS, SNS, EventBridge, and more), Fly, Railway, Neon
+- **Deploy**: Cloudflare, AWS, Vercel, Prisma, Hetzner, Fly, Railway, Neon Functions, or Docker
 
-- Frontend: React (TanStack Router, React Router, TanStack Start), Next.js, Nuxt, Svelte, Solid, Astro, React Native (Bare, Uniwind, Unistyles), or none
-- Backend: Hono, Express, Fastify, Elysia, Nitro, Self (fullstack web app), Convex, or none
-- API: tRPC or oRPC (or none)
-- Runtime: Bun, Node.js, Cloudflare Workers, or AWS Lambda (AWS server compute: Fargate, Lambda, EC2, EKS)
-- Databases: SQLite, PostgreSQL, MySQL, MongoDB (or none)
-- ORMs: Drizzle, Prisma, Mongoose (or none)
-- Auth: Better Auth or Clerk (optional), with optional Cloudflare Turnstile on Better Auth forms
-- Payments: Polar, Stripe, Autumn, Dodo, Creem, Chargebee, Commet (optional)
-- Email: React Email rendering, sent through Cloudflare Email Sending or AWS SES (optional)
-- i18n: Lingui, Paraglide, i18next, or wuchale, with cookie, prefix, or domain locale routing (optional)
-- UI: shadcn/ui with theme presets, component base (Base UI, Radix UI, React Aria), RTL, and pointer options
-- Addons: Turborepo, Nx, Vite+, PWA, Tauri, Electrobun, Biome, Oxlint, ESLint + Prettier, Ultracite, Lefthook, Husky, commitlint, JS Boundaries, dependency-cruiser, Knip, Bundle Analyzer, Vitest, Playwright, Starlight, Fumadocs, MCP, OpenTUI, WXT, Skills, evlog, Axiom, Sentry, PostHog, OneSignal, Mastra, assistant-ui, CopilotKit, Turnstile, reCAPTCHA, Better Auth plugins (organizations, admin, two-factor, passkeys, magic links, email OTP, social login, auth emails), Varlock and Env check (opt-in)
-- Provider addons: Cloudflare (Durable Objects, Containers, Sandboxes, R2, KV, Queues, Workers AI, AI Search, Flagship, Pipelines, Stream, RealtimeKit), AWS (Lambda MicroVM, S3, Bedrock, SNS, SQS, Kinesis, EventBridge, Scheduler, CloudFront, ElastiCache), Fly, Railway, Neon (AI Gateway, Buckets), Prisma Buckets
-- DB Setup: Turso, Neon, Supabase, Prisma Postgres, PlanetScale, MongoDB Atlas, Cloudflare D1, AWS Aurora, Fly, Railway, Docker
-- Web Deploy: Cloudflare, AWS, Vercel, Prisma, Hetzner, Docker
-- Server Deploy: Cloudflare, AWS, Vercel, Prisma, Hetzner, Fly, Railway, Neon Functions, Docker
-- Generators: add workspace packages and extra frontend, backend, or mobile apps to an existing project with `generate package` / `generate app`
-- Experimental portless dev mode (`--portless`)
+The upstream [Better-T-Stack documentation](https://better-t-stack.dev/docs) describes the shared options. Features listed under [What Projector adds](#what-projector-adds) are documented only in this repository.
 
-Type safety end-to-end, clean monorepo layout, and zero lock-in: you choose only what you need.
+## Repository layout
 
-## Repository Structure
-
-This repository is organized as a monorepo containing:
-
-- **CLI**: [`apps/cli`](apps/cli) - The scaffolding CLI tool
-- **Documentation**: [`apps/web`](apps/web) - Official website and documentation
-- **Plugin**: [`plugin`](plugin) - Claude Code plugin (MCP server + skills + commands + agent)
-
-## Documentation
-
-Visit [better-t-stack.dev](https://better-t-stack.dev) for full documentation, guides, and examples. You can also use the visual Stack Builder at `https://better-t-stack.dev/new` to generate a command for your stack.
+| Path                          | Contents                                                    |
+| ----------------------------- | ----------------------------------------------------------- |
+| `apps/cli`                    | The CLI: prompts, validation, project creation, setup steps |
+| `packages/template-generator` | Template engine and the Handlebars templates                |
+| `packages/types`              | Shared schemas and types                                    |
+| `apps/web`                    | Upstream documentation site and stack builder               |
+| `plugin`                      | Claude Code and Codex plugin (skills, commands, MCP wiring) |
+| `docs`                        | Internal notes and follow-up task lists                     |
 
 ## Development
 
 ```bash
-# Clone the repository
-git clone https://github.com/AmanVarshney01/create-better-t-stack.git
-
-# Install dependencies
 bun install
-
-# Start CLI development
-bun dev:cli
-
-# Start website development
-bun dev:web
 ```
 
-## Want to contribute?
+```bash
+bun dev:cli
+```
 
-Please read the Contribution Guide first and open an issue before starting new features to ensure alignment with project goals.
+Before committing, run formatting, lint, and the CLI tests:
 
-- Docs: [`./apps/web/content/docs/contributing.mdx`](./apps/web/content/docs/contributing.mdx)
-- Repo guide: [`./.github/CONTRIBUTING.md`](./.github/CONTRIBUTING.md)
+```bash
+bun run check
+```
 
-## Star History
+```bash
+cd apps/cli && bun run test
+```
 
-<a href="https://www.star-history.com/#AmanVarshney01/create-better-t-stack&Date">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=AmanVarshney01/create-better-t-stack&type=Date&theme=dark" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=AmanVarshney01/create-better-t-stack&type=Date" />
-   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=AmanVarshney01/create-better-t-stack&type=Date" />
- </picture>
-</a>
+When a push changes templates or generator code, the pre-push hook installs and builds three generated sample projects, including Postgres checks. Copy `.env.example` to `.env` and set `BTS_POSTGRES_URL` to a Postgres user that can create databases. Run the same checks by hand with `bun run test:samples`.
+
+See [`AGENTS.md`](AGENTS.md) for coding conventions, template authoring rules, and commit style.
+
+## Syncing with upstream
+
+We merge upstream Better-T-Stack releases into `main`. When a merge conflicts with our changes, keep the dependency versions and template fixes that we verified by building real apps, and drop upstream changes we don't want (such as referral links).
+
+```bash
+git remote add upstream https://github.com/AmanVarshney01/create-better-t-stack.git
+```
+
+```bash
+git fetch upstream main && git merge upstream/main
+```
+
+## Credits and license
+
+Projector exists because of [Better-T-Stack](https://better-t-stack.dev), created by [Aman Varshney](https://github.com/AmanVarshney01) and built by its [contributors](https://github.com/AmanVarshney01/create-better-t-stack/graphs/contributors). Thank you.
+
+Projector is released under the [MIT License](LICENSE), the same license as Better-T-Stack. The original copyright notice is kept in `LICENSE`, as the license requires.
