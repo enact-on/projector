@@ -571,6 +571,7 @@ const buildSamples: BuildSample[] = [
         "auth-emails",
         "auth-two-factor",
         "vitest",
+        "stryker",
         "playwright",
         "knip",
         "env-check",

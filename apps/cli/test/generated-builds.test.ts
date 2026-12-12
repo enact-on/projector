@@ -41,6 +41,7 @@ import {
   validateBundleAnalyzer,
   validateDependencyCruiser,
   validateKnip,
+  validateMutationTesting,
   validateLintClean,
 } from "./generated-builds/quality-tooling";
 import { getSelectedBuildSamples } from "./generated-builds/samples";
@@ -121,6 +122,7 @@ describe.skipIf(!shouldRunBuildSamples)("Generated project install/build samples
           await validateArchitectureLint(sample, projectDir);
           await validateDependencyCruiser(sample, projectDir);
           await validateKnip(sample, projectDir);
+          await validateMutationTesting(sample, projectDir);
           await validateBundleAnalyzer(sample, projectDir);
           const build = getPackageManagerCommand(sample.packageManager, "build");
           const envKey = prismaNextEnvKey(sample);

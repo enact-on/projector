@@ -45,7 +45,7 @@ The hosted MCP server can't change an existing project.
 
 ## What can be added
 
-Addons: `pwa`, `tauri`, `electrobun`, `starlight`, `fumadocs`, `biome`, `oxlint`, `ultracite`, `husky`, `lefthook`, `commitlint` (needs `husky` or `lefthook`), `boundaries`, `dependency-cruiser`, `knip`, `bundle-analyzer`, `turborepo`, `nx`, `vite-plus`, `vitest`, `playwright`, `mcp`, `skills`, `opentui`, `wxt`, `evlog`.
+Addons: `pwa`, `tauri`, `electrobun`, `starlight`, `fumadocs`, `biome`, `oxlint`, `eslint`, `ultracite`, `husky`, `lefthook`, `commitlint` (needs `husky` or `lefthook`), `boundaries`, `dependency-cruiser`, `knip`, `bundle-analyzer`, `turborepo`, `nx`, `vite-plus`, `vitest`, `playwright`, `stryker` (needs `vitest`), `mcp`, `skills`, `opentui`, `wxt`, `evlog`.
 
 - `turborepo`, `nx` and `vite-plus` are task runners. A project can have one.
 - Choose `axiom`, `sentry`, `posthog`, `onesignal`, `mastra`, `assistant-ui`, `copilotkit`, `turnstile`, `recaptcha`, the Better Auth plugin addons (`auth-organization`, `auth-admin`, `auth-two-factor`, `auth-passkey`, `auth-magic-link`, `auth-email-otp`, `auth-social`, `auth-emails`), `varlock`, and `env-check` during project creation. They wire app entry points, auth screens, server endpoints, deployment infrastructure or environment loading. Direct users to the scaffold flow for these choices.

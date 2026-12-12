@@ -14,6 +14,7 @@ import {
   processTurboConfig,
   processVitePlusConfig,
   patchTestingTaskRunnerConfig,
+  processMutationTesting,
   processTestingAddons,
   processTemplateString,
   VirtualFileSystem,
@@ -43,6 +44,7 @@ import {
   TASK_RUNNER_ADDONS,
   isBetterAuthPluginAddon,
   validateAddonsAgainstConfig,
+  validateStrykerCompatibility,
 } from "../../utils/compatibility-rules";
 import { isSilent, resolveInvocationMode, runWithContextAsync } from "../../utils/context";
 import { errorClass, failureStage, reportDiagnostic, scrubReason } from "../../utils/diagnostics";
@@ -174,6 +176,8 @@ const ADD_TEXT_FILE_PATHS = [
   "packages/api/src/routers/index.ts",
   "packages/api/src/context.ts",
   "packages/api/tsconfig.json",
+  // read by the stryker addon, which needs the vitest addon's API test config
+  "packages/api/vitest.config.ts",
   "knip.json",
 ];
 
@@ -550,6 +554,14 @@ async function addHandlerInternal(
     );
   }
 
+  const stryker = validateStrykerCompatibility({
+    addons: [...existingConfig.addons, ...addonsToAdd],
+    api: existingConfig.api,
+  });
+  if (!stryker.isCompatible) {
+    return Result.err(new CLIError({ message: stryker.reason }));
+  }
+
   if (addonsToAdd.includes("pwa") && existingConfig.addons.includes("onesignal")) {
     return Result.err(
       new CLIError({
@@ -786,6 +798,12 @@ async function addHandlerInternal(
 
     if (addonsToAdd.includes("vitest") || addonsToAdd.includes("playwright")) {
       processTestingAddons(vfs, updatedConfig, addonsToAdd);
+    }
+    if (addonsToAdd.includes("stryker")) {
+      processMutationTesting(vfs, updatedConfig);
+    }
+    const testingAddons: readonly Addons[] = ["vitest", "playwright", "stryker"];
+    if (testingAddons.some((addon) => addonsToAdd.includes(addon))) {
       patchTestingTaskRunnerConfig(vfs, addonsToAdd);
     }
 

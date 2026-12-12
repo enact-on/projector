@@ -478,6 +478,7 @@ Additional features to include:
 - `vite-plus`: Vite+ unified toolchain, workspace task runner, linting, formatting, and optional native Git hooks
 - `vitest`: Vitest unit tests with V8 coverage for the API server and API package, plus component tests for the web app (Testing Library for React, Solid and Svelte, `@nuxt/test-utils` for Nuxt, the Container API for Astro) (mutually exclusive with `vite-plus`, which runs tests through `vp test`)
 - `playwright`: Playwright end-to-end tests for the web app, started against its dev server (requires a web frontend)
+- `stryker`: Stryker mutation testing for `packages/api`, run weekly by a GitHub workflow that keeps one pull request open with the mutants no test caught (requires `vitest` and `--api trpc` or `--api orpc`)
 - `ultracite`: Ultracite configuration
 - `oxlint`: Oxlint + Oxfmt (linting & formatting)
 - `eslint`: ESLint + Prettier (oxlint, Vite+, or Biome preferred; mutually exclusive with `vite-plus`)

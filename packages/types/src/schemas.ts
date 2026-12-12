@@ -60,6 +60,7 @@ export const AddonsSchema = z
     "vite-plus",
     "vitest",
     "playwright",
+    "stryker",
     "fumadocs",
     "ultracite",
     "oxlint",

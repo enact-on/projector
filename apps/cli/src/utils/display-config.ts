@@ -89,6 +89,7 @@ const VALUE_LABELS = {
   "vite-plus": "Vite+",
   vitest: "Vitest",
   playwright: "Playwright",
+  stryker: "Stryker",
   starlight: "Starlight",
   fumadocs: "Fumadocs",
   opentui: "OpenTUI",

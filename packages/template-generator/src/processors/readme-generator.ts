@@ -774,6 +774,8 @@ function generateFeaturesList(
     nx: "- **Nx** - Smart monorepo task orchestration and caching",
     vitest: "- **Vitest** - Unit and component tests with coverage",
     playwright: "- **Playwright** - Browser end-to-end tests",
+    stryker:
+      "- **Stryker** - Weekly mutation testing of the API package, reported in a pull request",
     "vite-plus":
       "- **Vite+** - Unified Vite toolchain, workspace task runner, linting, and formatting",
     turnstile: "- **Cloudflare Turnstile** - CAPTCHA on Better Auth sign-in/sign-up",
@@ -1256,6 +1258,11 @@ function generateScriptsList(
 - \`${packageManagerRunCmd} test:e2e\`: Run Playwright end-to-end tests against the web dev server`;
   }
 
+  if (addons.includes("stryker")) {
+    scripts += `\n- \`${packageManagerRunCmd} test:mutation\`: Run Stryker mutation testing on \`packages/api\`
+- \`${packageManagerRunCmd} test:mutation:report\`: Summarize the mutants no test caught in \`reports/mutation-summary.md\``;
+  }
+
   if (addons.includes("pwa")) {
     scripts += `\n- \`cd apps/web && ${packageManagerRunCmd} generate-pwa-assets\`: Generate PWA assets`;
   }
@@ -1629,6 +1636,18 @@ It also warns when a package is listed in more than one dependency section. The 
     sections.push(`## Unused Code
 
 \`${runCmd} lint:unused\` runs [Knip](https://knip.dev) across every workspace. It fails on unused files and exports, on packages imported without being declared, and on imports that do not resolve. Unused dependencies, unused exported types and duplicate exports are reported as warnings. The configuration lives in \`knip.json\`.
+
+`);
+  }
+  if (addons.includes("stryker")) {
+    sections.push(`## Mutation Testing
+
+[Stryker](https://stryker-mutator.io) checks that the tests of \`packages/api\` would catch real bugs. It makes small changes to the code (mutants), such as flipping a condition or removing a statement, and runs the Vitest suite against each one. A mutant that no test notices marks code that could break without a failing test.
+
+- \`.github/workflows/mutation-testing.yml\` runs every Monday and on demand. It keeps one pull request open from the \`chore/mutation-report\` branch with \`reports/mutation-summary.md\`: the mutation score and the mutants no test caught. The full HTML report is attached to each run as the \`mutation-report\` artifact.
+- A repository admin must enable **Settings > Actions > General > Allow GitHub Actions to create and approve pull requests**, or the workflow cannot open the pull request.
+- Run it locally with \`${runCmd} test:mutation\`, then open \`packages/api/reports/mutation/mutation.html\`.
+- Write tests until the listed mutants fail, then merge the pull request to record the new score. The score is reported, never enforced, and 100% is not the goal: some mutants change nothing observable.
 
 `);
   }

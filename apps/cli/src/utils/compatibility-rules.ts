@@ -52,6 +52,8 @@ export {
   validateTurnstileCompatibility,
   validateAiAgentDeployCompatibility,
   validateBetterAuthPluginDatabase,
+  validateStrykerCompatibility,
+  STRYKER_APIS,
   CAPTCHA_ADDONS,
   BETTER_AUTH_PLUGIN_ADDONS,
   isBetterAuthPluginAddon,

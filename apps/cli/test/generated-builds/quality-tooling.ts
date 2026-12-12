@@ -111,6 +111,22 @@ export async function validateKnip(sample: SelectedBuildSample, projectDir: stri
 }
 
 /**
+ * stryker: the API suite runs against every mutant, the report script summarizes the run,
+ * and the scaffold's tests catch some mutants.
+ */
+export async function validateMutationTesting(sample: SelectedBuildSample, projectDir: string) {
+  if (!sample.config.addons?.includes("stryker")) return;
+
+  await runCommand(sample.name, projectDir, sample.packageManager, ["run", "test:mutation"]);
+  expect(
+    await fs.pathExists(path.join(projectDir, "packages/api/reports/mutation/mutation.html")),
+  ).toBe(true);
+  await runCommand(sample.name, projectDir, sample.packageManager, ["run", "test:mutation:report"]);
+  const summary = await fs.readFile(path.join(projectDir, "reports/mutation-summary.md"), "utf8");
+  expect(summary).toMatch(/\| packages\/api \| \d+\.\d% \| [1-9]\d* \|/);
+}
+
+/**
  * bundle-analyzer: the scaffold fits its client JS budget, `analyze` writes a report, and
  * an incompressible payload pulled into the client entry breaks the budget.
  */

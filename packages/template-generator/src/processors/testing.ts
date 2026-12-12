@@ -722,7 +722,7 @@ interface WorkspaceRunners {
   one: RunOne;
 }
 
-function getRunners(config: ProjectConfig): WorkspaceRunners {
+export function getRunners(config: ProjectConfig): WorkspaceRunners {
   if (config.addons.includes("turborepo")) {
     return {
       all: (script) => `turbo run ${script}`,
@@ -806,6 +806,11 @@ const PLAYWRIGHT_TURBO_TASKS = {
   "test:e2e": { cache: false },
 } satisfies Record<string, TestingTask>;
 
+// Mutation runs are long and write their reports for the weekly pull request; never replay them.
+const STRYKER_TASKS = {
+  "test:mutation": { cache: false },
+} satisfies Record<string, TestingTask>;
+
 const VITEST_NX_TARGETS = {
   test: { inputs: ["default", "^default"], cache: true },
   "test:coverage": {
@@ -826,12 +831,14 @@ interface TestingTasks {
   "test:coverage"?: TestingTask;
   "test:watch"?: TestingTask;
   "test:e2e"?: TestingTask;
+  "test:mutation"?: TestingTask;
 }
 
 export function getTestingTurboTasks(addons: readonly string[]): TestingTasks {
   const tasks: TestingTasks = {};
   if (addons.includes("vitest")) Object.assign(tasks, VITEST_TURBO_TASKS);
   if (addons.includes("playwright")) Object.assign(tasks, PLAYWRIGHT_TURBO_TASKS);
+  if (addons.includes("stryker")) Object.assign(tasks, STRYKER_TASKS);
   return tasks;
 }
 
@@ -839,6 +846,7 @@ export function getTestingNxTargets(addons: readonly string[]): TestingTasks {
   const targets: TestingTasks = {};
   if (addons.includes("vitest")) Object.assign(targets, VITEST_NX_TARGETS);
   if (addons.includes("playwright")) Object.assign(targets, PLAYWRIGHT_NX_TARGETS);
+  if (addons.includes("stryker")) Object.assign(targets, STRYKER_TASKS);
   return targets;
 }
 
@@ -854,7 +862,11 @@ function hasDependency(vfs: VirtualFileSystem, packagePath: string, name: string
   return Boolean(pkg?.dependencies?.[name] || pkg?.devDependencies?.[name]);
 }
 
-function appendGitignoreEntries(vfs: VirtualFileSystem, path: string, entries: string[]): void {
+export function appendGitignoreEntries(
+  vfs: VirtualFileSystem,
+  path: string,
+  entries: string[],
+): void {
   const content = vfs.readFile(path);
   if (content === undefined) return;
   const existing = new Set(content.split("\n").map((line) => line.trim()));
