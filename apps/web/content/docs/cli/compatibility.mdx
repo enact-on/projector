@@ -311,6 +311,7 @@ create-better-t-stack --addons eslint
 
 - `vitest` and `vite-plus` are mutually exclusive, because Vite+ already runs Vitest through `vp test`
 - `playwright` requires a web frontend
+- `stryker` requires `vitest` and a tRPC or oRPC API: it mutation-tests the `packages/api` suite
 
 ### Code Quality and Architecture
 

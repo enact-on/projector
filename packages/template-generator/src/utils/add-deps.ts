@@ -269,7 +269,7 @@ export const dependencyVersionMap = {
   "@varlock/cloudflare-integration": "1.6.4",
   tsdown: "^0.23.7",
 
-  // Testing addons (vitest, playwright)
+  // Testing addons (vitest, playwright, stryker)
   vitest: "^5.1.2",
   "@vitest/coverage-v8": "^5.1.2",
   "@testing-library/react": "^16.3.3",
@@ -283,6 +283,8 @@ export const dependencyVersionMap = {
   "@vue/test-utils": "^2.6.0",
   "happy-dom": "^21.0.4",
   "@playwright/test": "^1.65.2",
+  "@stryker-mutator/core": "^10.1.1",
+  "@stryker-mutator/vitest-runner": "^10.1.1",
   zod: "^4.6.7",
 
   "@polar-sh/better-auth": "^3.0.0",

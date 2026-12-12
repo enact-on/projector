@@ -50,6 +50,7 @@ import {
   validateTurnstileCompatibility,
   validateAiAgentDeployCompatibility,
   validateBetterAuthPluginDatabase,
+  validateStrykerCompatibility,
 } from "./compatibility-rules";
 import { CLIError, ValidationError } from "./errors";
 import { validateI18nConfig } from "./i18n-cli";
@@ -77,6 +78,8 @@ function addonDeployError(config: Partial<ProjectConfig>): ValidationResult | un
     });
     if (!analyzer.isCompatible) return validationErr(analyzer.reason);
   }
+  const stryker = validateStrykerCompatibility({ addons: config.addons, api: config.api });
+  if (!stryker.isCompatible) return validationErr(stryker.reason);
   const aiAgent = validateAiAgentDeployCompatibility({
     addons: config.addons,
     backend: config.backend,

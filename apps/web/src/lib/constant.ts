@@ -843,6 +843,14 @@ export const TECH_OPTIONS: TechOptions = {
       default: false,
     },
     {
+      id: "stryker",
+      name: "Stryker",
+      description: "Weekly mutation testing of the API package, reported in a pull request",
+      icon: "",
+      color: "from-rose-500 to-red-700",
+      default: false,
+    },
+    {
       id: "ultracite",
       name: "Ultracite",
       description:

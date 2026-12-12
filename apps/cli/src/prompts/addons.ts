@@ -2,6 +2,7 @@ import { DEFAULT_CONFIG } from "../constants";
 import {
   type Addons,
   AddonsSchema,
+  type API,
   type Auth,
   type Backend,
   type Frontend,
@@ -15,6 +16,7 @@ import {
   ROOT_SERVICE_WORKER_ADDONS,
   AI_CHAT_UI_ADDONS,
   TASK_RUNNER_ADDONS,
+  STRYKER_APIS,
   isBetterAuthPluginAddon,
   getCompatibleAddons,
   validateAddonCompatibility,
@@ -35,8 +37,13 @@ interface AddonDisplay {
 
 type AddonProjectConfig = Pick<
   ProjectConfig,
-  "frontend" | "addons" | "auth" | "backend" | "runtime"
+  "frontend" | "addons" | "auth" | "backend" | "runtime" | "api"
 >;
+
+/** Stryker mutation-tests packages/api, which only tRPC and oRPC projects have. */
+function supportsStryker(api: API | undefined): boolean {
+  return api === undefined || STRYKER_APIS.some((value) => value === api);
+}
 
 function getAddonDisplay(addon: Addons): AddonDisplay {
   let label: string;
@@ -62,6 +69,10 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
     case "playwright":
       label = "Playwright";
       hint = "Browser end-to-end tests for the web app";
+      break;
+    case "stryker":
+      label = "Stryker";
+      hint = "Weekly mutation testing of the API package, reported in a pull request";
       break;
     case "pwa":
       label = "PWA";
@@ -250,7 +261,7 @@ const ADDON_GROUPS = {
     "knip",
     "bundle-analyzer",
   ],
-  Testing: ["vitest", "playwright"],
+  Testing: ["vitest", "playwright", "stryker"],
   Documentation: ["starlight", "fumadocs"],
   "Platform Extensions": ["pwa", "tauri", "electrobun", "opentui", "wxt"],
   Observability: ["evlog", "axiom", "sentry"],
@@ -303,7 +314,10 @@ function sortAndPruneGroupedOptions(groupedOptions: Record<string, AddonOption[]
   });
 }
 
-function validateAddonSelection(selected: Addons[] | undefined) {
+function validateAddonSelection(
+  selected: Addons[] | undefined,
+  existingAddons: readonly Addons[] = [],
+) {
   const selectedTaskRunners = selected?.filter((addon) => TASK_RUNNER_ADDONS.includes(addon)) ?? [];
   if (selectedTaskRunners.length > 1) {
     return "Choose Turborepo, Nx, or Vite+ as your task runner, not more than one.";
@@ -315,6 +329,14 @@ function validateAddonSelection(selected: Addons[] | undefined) {
 
   if (selected?.includes("vitest") && selected.includes("vite-plus")) {
     return "Choose Vitest or Vite+, not both. Vite+ already runs Vitest through `vp test`.";
+  }
+
+  if (
+    selected?.includes("stryker") &&
+    !selected.includes("vitest") &&
+    !existingAddons.includes("vitest")
+  ) {
+    return "Stryker needs Vitest: select Vitest too, since Stryker runs its tests against each mutant.";
   }
 
   if (ROOT_SERVICE_WORKER_ADDONS.every((addon) => selected?.includes(addon))) {
@@ -345,6 +367,7 @@ export async function getAddonsChoice(
   backend?: Backend,
   runtime?: Runtime,
   previousValue?: Addons[],
+  api?: API,
 ) {
   if (addons !== undefined) return addons;
 
@@ -356,6 +379,7 @@ export async function getAddonsChoice(
   const frontendsArray = frontends || [];
 
   for (const addon of allAddons) {
+    if (addon === "stryker" && !supportsStryker(api)) continue;
     const { isCompatible } = validateAddonCompatibility(
       addon,
       frontendsArray,
@@ -421,7 +445,8 @@ export async function getAddonsToAdd(config: AddonProjectConfig) {
         addon !== "varlock" &&
         addon !== "env-check" &&
         addon !== "recaptcha" &&
-        !isBetterAuthPluginAddon(addon),
+        !isBetterAuthPluginAddon(addon) &&
+        (addon !== "stryker" || supportsStryker(config.api)),
     ),
     frontendArray,
     config.addons,
@@ -455,7 +480,7 @@ export async function getAddonsToAdd(config: AddonProjectConfig) {
       AI_CHAT_UI_ADDONS,
       CAPTCHA_ADDONS,
     ],
-    validate: validateAddonSelection,
+    validate: (selected) => validateAddonSelection(selected, config.addons),
   });
 
   if (!Array.isArray(response)) throw new UserCancelledError({ message: "Operation cancelled" });

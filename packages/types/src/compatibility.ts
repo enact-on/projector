@@ -291,6 +291,7 @@ export const ADDON_COMPATIBILITY = {
   "vite-plus": [],
   vitest: [],
   playwright: [...webFrontends],
+  stryker: [],
   starlight: [],
   ultracite: [],
   mcp: [],
@@ -661,6 +662,36 @@ export function validateBundleAnalyzerCompatibility(config: {
     return {
       isCompatible: false,
       reason: `The bundle-analyzer addon does not support Astro with '--web-deploy ${config.webDeploy}': Alchemy builds the site during deploy, so there is no local client build to measure.`,
+    };
+  }
+  return { isCompatible: true };
+}
+
+/** APIs whose shared `packages/api` workspace the stryker addon mutation-tests. */
+export const STRYKER_APIS = ["trpc", "orpc"] as const satisfies readonly API[];
+
+/**
+ * Stryker mutates `packages/api` and runs its Vitest suite against each mutant, so it needs the
+ * vitest addon and a tRPC or oRPC API. The server and web workspaces are left out: their tests
+ * need a database or a browser-like runtime that a scheduled CI job does not have.
+ */
+export function validateStrykerCompatibility(config: {
+  addons?: readonly Addons[];
+  api?: API;
+}): AddonCompatibility {
+  if (!config.addons?.includes("stryker")) return { isCompatible: true };
+  if (!config.addons.includes("vitest")) {
+    return {
+      isCompatible: false,
+      reason:
+        "The stryker addon requires the vitest addon: Stryker runs the Vitest suite against each mutant.",
+    };
+  }
+  if (config.api !== undefined && !STRYKER_APIS.some((api) => api === config.api)) {
+    return {
+      isCompatible: false,
+      reason:
+        "The stryker addon requires '--api trpc' or '--api orpc': it mutation-tests the shared packages/api workspace.",
     };
   }
   return { isCompatible: true };

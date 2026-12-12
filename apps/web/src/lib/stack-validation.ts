@@ -20,6 +20,7 @@ import {
   isFrontendAllowedWithBackend,
   validateAddonCompatibility,
   validateBundleAnalyzerCompatibility,
+  validateStrykerCompatibility,
   validateSentryCompatibility,
   validateTurnstileCompatibility,
   ROOT_SERVICE_WORKER_ADDONS,
@@ -173,6 +174,11 @@ function getAddonIssue(stack: StackState, addon: StackState["addons"][number]) {
     !stack.addons.includes("lefthook")
   ) {
     return "commitlint runs from a commit-msg hook: select Husky or Lefthook first";
+  }
+
+  if (addon === "stryker") {
+    const strykerResult = validateStrykerCompatibility({ addons: stack.addons, api: stack.api });
+    if (!strykerResult.isCompatible) return strykerResult.reason ?? "Incompatible addon";
   }
 
   if (addon === "bundle-analyzer") {

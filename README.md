@@ -13,6 +13,7 @@ On top of upstream Better-T-Stack, Projector generates:
 - **Expo auth screens** for each styling kit (bare, Uniwind, Unistyles): sign-in, verification, password reset, two-factor, settings, and organizations.
 - **Several apps per kind** in one project (for example two web apps and an admin app), plus `generate app` and `generate package` to add them later.
 - **More addons**: Sentry, PostHog, OneSignal, Turnstile, reCAPTCHA, and more provider integrations.
+- **Weekly mutation testing** (`stryker` addon): a scheduled GitHub workflow runs Stryker on the API package and keeps one pull request open listing the code changes no test caught.
 - **Hardened templates.** Fixes found by building real apps with the generator: consistent dependency versions across apps, typechecked tests and scripts, lint-clean output, and a `scripts/bootstrap.ts` that creates `.env` files and auth secrets and prepares the database.
 - **No referral links** in CLI output.
 

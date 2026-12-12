@@ -16,6 +16,7 @@ import { processEnvVariables } from "./env-vars";
 import { processFrontendDeps } from "./frontend-deps";
 import { processI18nDeps } from "./i18n-deps";
 import { processInfraDeps } from "./infra-deps";
+import { processMutationTesting } from "./mutation-testing";
 import { processNxConfig } from "./nx-generator";
 import { processOneSignalDeps } from "./onesignal";
 import { processOxlintConfig } from "./oxlint-generator";
@@ -53,6 +54,7 @@ export function processDependencies(vfs: VirtualFileSystem, config: ProjectConfi
   processVitePlusConfig(vfs, config);
   processOxlintConfig(vfs, config);
   processTestingAddons(vfs, config);
+  if (config.addons.includes("stryker")) processMutationTesting(vfs, config);
 }
 
 export {
