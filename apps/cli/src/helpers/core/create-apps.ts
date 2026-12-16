@@ -15,6 +15,8 @@ interface AppsInput {
   runtime?: ProjectConfig["runtime"];
 }
 
+type SplitInput<T> = Omit<T, "apps"> & Pick<AppsInput, "frontend" | "backend" | "runtime">;
+
 /**
  * Turns `apps` into the single-app fields the rest of `create` uses (the first
  * app of each kind) plus the extra apps generated after it. Input without
@@ -22,7 +24,7 @@ interface AppsInput {
  */
 export function splitCreateApps<T extends AppsInput>(
   input: T,
-): Result<{ input: Omit<T, "apps">; extraApps: ExtraApp[] }, CLIError> {
+): Result<{ input: SplitInput<T>; extraApps: ExtraApp[] }, CLIError> {
   const { apps, ...rest } = input;
   if (apps === undefined) return Result.ok({ input: rest, extraApps: [] });
   if (input.template !== undefined && input.template !== "none") {
@@ -47,7 +49,7 @@ export function splitCreateApps<T extends AppsInput>(
     );
   }
   const { frontend, backend, runtime, extraApps } = normalized.value;
-  const split: Omit<T, "apps"> = { ...rest, frontend, backend };
+  const split: SplitInput<T> = { ...rest, frontend, backend };
   if (runtime !== undefined) split.runtime = runtime;
   return Result.ok({ input: split, extraApps });
 }

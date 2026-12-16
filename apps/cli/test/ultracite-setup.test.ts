@@ -93,14 +93,19 @@ describe("getUltraciteFrameworks", () => {
       addons: ["vitest", "playwright", "turborepo"],
       orm: "drizzle",
     });
-    expect(frameworks.toSorted()).toEqual(
-      ["drizzle", "next", "playwright", "react", "tanstack", "vitest"].toSorted(),
-    );
+    expect([...frameworks].sort()).toEqual([
+      "drizzle",
+      "next",
+      "playwright",
+      "react",
+      "tanstack",
+      "vitest",
+    ]);
   });
 
   it("adds no tool presets the project does not use", () => {
-    expect(
-      getUltraciteFrameworks({ frontend: ["svelte"], addons: [], orm: "prisma" }).toSorted(),
-    ).toEqual(["svelte"]);
+    expect(getUltraciteFrameworks({ frontend: ["svelte"], addons: [], orm: "prisma" })).toEqual([
+      "svelte",
+    ]);
   });
 });

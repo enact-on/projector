@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test";
 
 import { withoutRetiredSelections } from "../src/utils/retired-selections";
 
+type Selections = Parameters<typeof withoutRetiredSelections>[0];
+
 describe("withoutRetiredSelections", () => {
   it("keeps supported selections untouched", () => {
     const config = {
@@ -18,13 +20,14 @@ describe("withoutRetiredSelections", () => {
   });
 
   it("folds deploy targets and db setups that generate nothing to none", () => {
-    const result = withoutRetiredSelections({
+    const selections: Selections = {
       addons: ["turborepo", "fly-redis"],
       backend: "hono",
       webDeploy: "none",
       serverDeploy: "fly",
       dbSetup: "fly",
-    });
+    };
+    const result = withoutRetiredSelections(selections);
     expect(result.config.serverDeploy).toBe("none");
     expect(result.config.dbSetup).toBe("none");
     expect(result.config.addons).toEqual(["turborepo"]);
@@ -32,13 +35,14 @@ describe("withoutRetiredSelections", () => {
   });
 
   it("drops provider addons whose platform is no longer selected", () => {
-    const result = withoutRetiredSelections({
+    const selections: Selections = {
       addons: ["biome", "cloudflare-kv"],
       backend: "hono",
-      webDeploy: "railway",
+      webDeploy: "hetzner",
       serverDeploy: "none",
       dbSetup: "none",
-    });
+    };
+    const result = withoutRetiredSelections(selections);
     expect(result.config.webDeploy).toBe("none");
     expect(result.config.addons).toEqual(["biome"]);
     expect(result.retired).toContain('addon "cloudflare-kv"');

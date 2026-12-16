@@ -816,19 +816,23 @@ export type TypeBoundaryProbeClient = RouterClient<typeof typeBoundaryProbe>;\n`
     const authSource = await fs.readFile(authFile, "utf8");
     originals.set(authFile, authSource);
     const role = `role: { type: "string", required: true, defaultValue: "member", input: false }`;
-    // i18n already declares `user.additionalFields` (the locale field); extend it.
+    // i18n already declares `user.additionalFields` (the locale field); extend it. Without it,
+    // an existing `user` object (account deletion) gets the field: a second `user:` key would
+    // not compile.
     const withRole = authSource.includes("    user: {\n      additionalFields: {")
       ? authSource.replace(
           "    user: {\n      additionalFields: {",
           `    user: {\n      additionalFields: {\n        ${role},`,
         )
-      : authSource.replace(
-          "emailAndPassword:",
-          `user: {
+      : authSource.includes("    user: {\n")
+        ? authSource.replace("    user: {\n", `    user: {\n      additionalFields: { ${role} },\n`)
+        : authSource.replace(
+            "emailAndPassword:",
+            `user: {
       additionalFields: { ${role} },
     },
     emailAndPassword:`,
-        );
+          );
     await fs.writeFile(authFile, withRole);
     checks.push(
       "  const privateData = await client.privateData();",
