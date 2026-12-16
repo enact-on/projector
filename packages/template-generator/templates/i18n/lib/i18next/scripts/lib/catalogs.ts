@@ -94,7 +94,7 @@ export function writeCatalog(
 ): void {
   const path = catalogPath(root, locale, namespace);
   mkdirSync(dirname(path), { recursive: true });
-  const sorted: Catalog = {};
+  const sorted: Record<string, string> = {};
   for (const id of Object.keys(catalog).sort()) {
     const value = catalog[id];
     if (value !== undefined) sorted[id] = value;

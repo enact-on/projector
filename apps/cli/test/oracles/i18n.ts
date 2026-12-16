@@ -58,7 +58,16 @@ export const ORACLE_LABELS = {
 
 const ORACLE_UNSUPPORTED = {
   lingui: ["svelte", "wxt-svelte"],
-  paraglide: [],
+  paraglide: [
+    "opentui-core",
+    "opentui-react",
+    "opentui-solid",
+    "wxt-vanilla",
+    "wxt-react",
+    "wxt-solid",
+    "wxt-vue",
+    "wxt-svelte",
+  ],
   i18next: [],
   wuchale: ["nuxt", "native", "wxt-vue"],
 } as const satisfies Record<OracleLibrary, readonly OracleSurface[]>;
@@ -70,13 +79,24 @@ const ORACLE_PARTIAL = {
   wuchale: ["email", "opentui-react", "opentui-solid"],
 } as const satisfies Record<OracleLibrary, readonly OracleSurface[]>;
 
+const PARAGLIDE_NO_SURFACE = "No Paraglide template for this surface yet; use i18next or Lingui.";
+
 const ORACLE_NOTES = {
   lingui: {
     svelte: "No Svelte template support.",
     "wxt-svelte": "No Svelte template support.",
     astro: "Macros work only in frontmatter and islands, not in `.astro` markup.",
   },
-  paraglide: {},
+  paraglide: {
+    "opentui-core": PARAGLIDE_NO_SURFACE,
+    "opentui-react": PARAGLIDE_NO_SURFACE,
+    "opentui-solid": PARAGLIDE_NO_SURFACE,
+    "wxt-vanilla": PARAGLIDE_NO_SURFACE,
+    "wxt-react": PARAGLIDE_NO_SURFACE,
+    "wxt-solid": PARAGLIDE_NO_SURFACE,
+    "wxt-vue": PARAGLIDE_NO_SURFACE,
+    "wxt-svelte": PARAGLIDE_NO_SURFACE,
+  },
   i18next: {},
   wuchale: {
     nuxt: "No Vue adapter.",

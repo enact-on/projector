@@ -30,7 +30,7 @@ async function generate(orm: "drizzle" | "prisma") {
   return {
     rootScripts: json("package.json").scripts as Record<string, string>,
     dbScripts: json("packages/db/package.json").scripts as Record<string, string>,
-    tasks: json("turbo.json").tasks as Record<string, { interactive?: boolean }>,
+    tasks: json("turbo.json").tasks as Record<string, { interactive?: boolean; cache?: boolean }>,
   };
 }
 

@@ -1,5 +1,6 @@
 import type { I18nLibrary, ProjectConfig } from "@better-t-stack/types";
 
+import type { JsonValue } from "../core/json-types";
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { addPackageDependency } from "../utils/add-deps";
 import { getI18nextDeps } from "./i18n/i18next";
@@ -35,6 +36,7 @@ export function processI18nDeps(vfs: VirtualFileSystem, config: ProjectConfig): 
   processI18nRouting(vfs, config);
   processI18nIntegrations(vfs, config);
   useNodeScriptRunner(vfs, config);
+  addBunTestTypes(vfs, config);
 }
 
 const I18N_PACKAGE = "packages/i18n/package.json";
@@ -57,4 +59,26 @@ function useNodeScriptRunner(vfs: VirtualFileSystem, config: ProjectConfig): voi
   pkg.scripts = scripts;
   vfs.writeJson(I18N_PACKAGE, pkg);
   addPackageDependency({ vfs, packagePath: I18N_PACKAGE, devDependencies: ["tsx", "vitest"] });
+}
+
+const I18N_TSCONFIG = "packages/i18n/tsconfig.json";
+const BASE_TSCONFIG = "packages/config/tsconfig.base.json";
+
+/**
+ * On Bun the package tests import `bun:test`, and `check-types` covers `test/` too. The shared
+ * base tsconfig loads Bun's types only for the Bun runtime, so on any other runtime the package
+ * adds them to the base's `types`.
+ */
+function addBunTestTypes(vfs: VirtualFileSystem, config: ProjectConfig): void {
+  if (config.packageManager !== "bun") return;
+  const baseTypes = vfs.readJson<{ compilerOptions?: { types?: string[] } }>(BASE_TSCONFIG)
+    ?.compilerOptions?.types;
+  if (!baseTypes || baseTypes.includes("bun")) return;
+  const tsconfig = vfs.readJson<{ compilerOptions?: Record<string, JsonValue | undefined> }>(
+    I18N_TSCONFIG,
+  );
+  if (!tsconfig) return;
+  tsconfig.compilerOptions = { ...tsconfig.compilerOptions, types: [...baseTypes, "bun"] };
+  vfs.writeJson(I18N_TSCONFIG, tsconfig as JsonValue);
+  addPackageDependency({ vfs, packagePath: I18N_PACKAGE, devDependencies: ["@types/bun"] });
 }

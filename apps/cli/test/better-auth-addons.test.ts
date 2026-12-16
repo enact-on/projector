@@ -457,6 +457,18 @@ describe("Better Auth plugin addons", () => {
     );
   });
 
+  it("reads the session refetch and linked-account reload only where a section uses them", async () => {
+    const path = "apps/web/src/components/auth/account-settings.tsx";
+    const without = (await generate({ addons: ["auth-organization"] })).get(path) ?? "";
+    expect(without).toContain("authClient.deleteUser(");
+    expect(without).toContain("const { data: session, isPending } = authClient.useSession();");
+    expect(without).toContain("const { accounts } = useLinkedAccounts();");
+
+    const withAll = (await generate({ addons: ["auth-emails", "auth-social"] })).get(path) ?? "";
+    expect(withAll).toContain("isPending, refetch } = authClient.useSession();");
+    expect(withAll).toContain("const { accounts, reload } = useLinkedAccounts();");
+  });
+
   it("changes the email by code with auth-email-otp alone", async () => {
     const files = await generate({ addons: ["auth-email-otp"] });
     const auth = files.get("packages/auth/src/index.ts") ?? "";

@@ -141,12 +141,13 @@ export async function validateBundleAnalyzer(sample: SelectedBuildSample, projec
   const entry = path.join(projectDir, "apps/web/src/main.tsx");
   const probe = path.join(projectDir, "apps/web/src/size-probe.ts");
   const original = await fs.readFile(entry, "utf8");
-  // Random bytes do not compress, so 600 kB of them exceeds any scaffold budget.
+  // Random bytes do not compress, so 600 kB of them exceeds any scaffold budget. The entry
+  // logs the payload itself: the minifier folds `payload.length` to a constant and drops it.
   const payload = randomBytes(450_000).toString("base64");
   await fs.outputFile(probe, `export const payload = "${payload}";\n`);
   await fs.writeFile(
     entry,
-    `import { payload } from "./size-probe";\nconsole.debug(payload.length);\n${original}`,
+    `import { payload } from "./size-probe";\nconsole.debug(payload);\n${original}`,
   );
   try {
     const output = await runScriptExpectingFailure(sample, projectDir, "size");

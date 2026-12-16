@@ -190,11 +190,12 @@ function addLinguiDependencies(
     });
   }
   if (hasBunHost) {
-    // Peer of @lingui/babel-plugin-lingui-macro, used by bun-preload.ts.
+    // Peer of @lingui/babel-plugin-lingui-macro, used by bun-preload.ts; check-types covers the
+    // preload, so it needs the Babel types too.
     addPackageDependency({
       vfs,
       packagePath: i18nPackage,
-      customDevDependencies: { "@babel/core": "^7.29.0" },
+      customDevDependencies: { "@babel/core": "^7.29.0", "@types/babel__core": "^7.20.5" },
     });
     addPlan(vfs, i18nPackage, {
       dependencies: [],
