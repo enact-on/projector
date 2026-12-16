@@ -8792,8 +8792,8 @@ function DeleteAccountSection({ hasPassword }: { hasPassword: boolean }) {
 }
 
 export function AccountSettings() {
-  const { data: session, isPending, refetch } = authClient.useSession();
-  const { accounts, reload } = useLinkedAccounts();
+  const { data: session, isPending{{#if (verifiesEmail addons)}}, refetch{{/if}} } = authClient.useSession();
+  const { accounts{{#if (includes addons "auth-social")}}, reload{{/if}} } = useLinkedAccounts();
 
   if (isPending || (session && !accounts)) {
     return <p className="text-muted-foreground p-6">Loading...</p>;
@@ -41485,7 +41485,7 @@ if (!file) {
   process.exit(1);
 }
 
-const payload = JSON.parse(readFileSync(file, "utf8")) as readonly ApplyItem[] | ApplyPayload;
+const payload = JSON.parse(readFileSync(file, "utf8")) as ApplyItem[] | ApplyPayload;
 const candidates = Array.isArray(payload) ? payload : (payload.items ?? []);
 // Decode at the file boundary: an item is usable only with all three fields.
 const items = candidates.filter(
@@ -41921,7 +41921,7 @@ export function writeCatalog(
 ): void {
   const path = catalogPath(root, locale, namespace);
   mkdirSync(dirname(path), { recursive: true });
-  const sorted: Catalog = {};
+  const sorted: Record<string, string> = {};
   for (const id of Object.keys(catalog).sort()) {
     const value = catalog[id];
     if (value !== undefined) sorted[id] = value;
@@ -46014,7 +46014,7 @@ for (const read of catalogs) {
   byLocale.set(read.source.locale, group);
 }
 
-const outcome: ApplyOutcome = { applied: 0, rejected: [] };
+const outcome = { applied: 0, rejected: [] as ApplyOutcome["rejected"] };
 const touched = new Set<CatalogRead>();
 
 for (const entry of entries) {

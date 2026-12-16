@@ -22,7 +22,7 @@ if (!file) {
   process.exit(1);
 }
 
-const payload = JSON.parse(readFileSync(file, "utf8")) as readonly ApplyItem[] | ApplyPayload;
+const payload = JSON.parse(readFileSync(file, "utf8")) as ApplyItem[] | ApplyPayload;
 const candidates = Array.isArray(payload) ? payload : (payload.items ?? []);
 // Decode at the file boundary: an item is usable only with all three fields.
 const items = candidates.filter(

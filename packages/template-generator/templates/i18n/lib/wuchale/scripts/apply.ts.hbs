@@ -57,7 +57,7 @@ for (const read of catalogs) {
   byLocale.set(read.source.locale, group);
 }
 
-const outcome: ApplyOutcome = { applied: 0, rejected: [] };
+const outcome = { applied: 0, rejected: [] as ApplyOutcome["rejected"] };
 const touched = new Set<CatalogRead>();
 
 for (const entry of entries) {
