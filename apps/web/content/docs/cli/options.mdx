@@ -592,7 +592,7 @@ The rules fail on chained type assertions, values widened only to be asserted ba
 
 The config file is separate, so the `oxlint`, `eslint`, `biome` and `ultracite` addons keep their own configs. With `knip`, `knip.json` ignores unused exports in the vendored rules.
 
-The generated code passes the rules, with or without an `--i18n` library. Some addons still have findings: the `turnstile` widget and the `posthog` addon's `src/lib/posthog.ts` use `typeof` checks.
+The generated code passes the rules, with or without an `--i18n` library, and with the `sentry`, `posthog`, `turnstile` and `onesignal` addons. Addons and stacks the tests do not cover can still have findings. A fullstack SvelteKit app (`--backend self`) does: its oRPC client uses `typeof` checks.
 
 ### Bundle Analyzer
 
