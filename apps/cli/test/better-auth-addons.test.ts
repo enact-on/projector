@@ -473,24 +473,21 @@ describe("Better Auth plugin addons", () => {
   });
 
   // The eslint addon's `recommended` preset errors on prefer-const; oxlint runs the same rule.
-  it.each([
+  it.each<[string, Partial<CreateOptions>]>([
     ["organizations", { addons: ["auth-organization", "auth-admin", "auth-emails"] }],
     ["Stripe", { payments: "stripe", addons: ["auth-two-factor"] }],
-  ] as const)(
-    "declares the deferred auth adapter so prefer-const passes (%s)",
-    async (name, overrides) => {
-      const auth = (await generate(overrides)).get("packages/auth/src/index.ts") ?? "";
-      expect(auth).toContain("beforeDelete: async");
-      const dir = join(SMOKE_DIR, `auth-lint-${name}`);
-      await fs.outputFile(join(dir, "index.ts"), auth);
-      // Its own config, so the repository's lint plugins stay out of it.
-      await fs.outputJson(join(dir, "oxlintrc.json"), { rules: { "prefer-const": "error" } });
-      const oxlint = join(import.meta.dir, "../../../node_modules/.bin/oxlint");
-      const lint = Bun.spawnSync([oxlint, "-c", join(dir, "oxlintrc.json"), join(dir, "index.ts")]);
-      expect(lint.stdout.toString()).not.toContain("eslint(prefer-const)");
-      expect(lint.exitCode).toBe(0);
-    },
-  );
+  ])("declares the deferred auth adapter so prefer-const passes (%s)", async (name, overrides) => {
+    const auth = (await generate(overrides)).get("packages/auth/src/index.ts") ?? "";
+    expect(auth).toContain("beforeDelete: async");
+    const dir = join(SMOKE_DIR, `auth-lint-${name}`);
+    await fs.outputFile(join(dir, "index.ts"), auth);
+    // Its own config, so the repository's lint plugins stay out of it.
+    await fs.outputJson(join(dir, "oxlintrc.json"), { rules: { "prefer-const": "error" } });
+    const oxlint = join(import.meta.dir, "../../../node_modules/.bin/oxlint");
+    const lint = Bun.spawnSync([oxlint, "-c", join(dir, "oxlintrc.json"), join(dir, "index.ts")]);
+    expect(lint.stdout.toString()).not.toContain("eslint(prefer-const)");
+    expect(lint.exitCode).toBe(0);
+  });
 
   it("changes the email by code with auth-email-otp alone", async () => {
     const files = await generate({ addons: ["auth-email-otp"] });
