@@ -472,6 +472,7 @@ Additional features to include:
 - `boundaries`: JS Boundaries architecture rules for the monorepo, run with `lint:architecture`
 - `dependency-cruiser`: Circular, unresolvable and undeclared imports per workspace, run with `lint:deps`
 - `knip`: Unused files, exports and dependencies, run with `lint:unused`
+- `anti-slop`: Oxlint rules against type casts, unknown inputs and widened types, run with `lint:slop` and `lint`
 - `bundle-analyzer`: Client bundle reports with `analyze` and a size budget with `size`
 - `turborepo`: Turborepo monorepo setup
 - `nx`: Nx monorepo setup
@@ -576,6 +577,17 @@ The generated config fills the gaps in Knip's framework plugins:
 - Each web app's `src/env.ts` is an entry.
 - Expo's optional `expo-updates` is ignored.
 - `prisma.config.ts` is read as a plain file, so Knip runs without a `DATABASE_URL`.
+
+### Anti-slop rules
+
+The `anti-slop` addon copies ten [Oxlint](https://oxc.rs/docs/guide/usage/linter) rules from [dmmulroy/anti-slop](https://github.com/dmmulroy/anti-slop) (MIT) into `tools/oxlint/anti-slop/`, with their licence. `.oxlintrc.anti-slop.json` turns nine of them on as errors, and the root gets:
+
+- `lint:slop`: `oxlint -c .oxlintrc.anti-slop.json`, which runs only these rules;
+- `lint`: runs `lint:slop`, after the existing `lint` script if there is one (Vite+).
+
+The rules fail on chained type assertions, values widened only to be asserted back, runtime `typeof` checks, `unknown` parameters and type aliases, dictionary types with `unknown`, `any`, `object` or `{}` values, annotations that discard a known type, conditional empty-object spreads, and the word "shape" in names. `no-object-parameters` is off, because a cap on parameter counts such as ESLint's `max-params` calls for an options object.
+
+The config file is separate, so the `oxlint`, `eslint`, `biome` and `ultracite` addons keep their own configs. With `knip`, `knip.json` ignores unused exports in the vendored rules.
 
 ### Bundle Analyzer
 

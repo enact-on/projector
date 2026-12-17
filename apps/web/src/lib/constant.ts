@@ -969,6 +969,15 @@ export const TECH_OPTIONS: TechOptions = {
       default: false,
     },
     {
+      id: "anti-slop",
+      name: "Anti-slop rules",
+      description:
+        "Oxlint rules against type casts, unknown inputs and widened types, with lint:slop",
+      icon: "",
+      color: "from-rose-500 to-red-700",
+      default: false,
+    },
+    {
       id: "bundle-analyzer",
       name: "Bundle Analyzer",
       description: "Client bundle treemaps with analyze and size budgets with size",

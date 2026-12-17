@@ -356,6 +356,7 @@ export const ADDON_COMPATIBILITY = {
   boundaries: [],
   "dependency-cruiser": [],
   knip: [],
+  "anti-slop": [],
   "bundle-analyzer": [
     "tanstack-router",
     "react-router",
