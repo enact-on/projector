@@ -66,7 +66,7 @@ node /path/to/projector/apps/cli/dist/cli.mjs generate package --name analytics 
 - **Email**: React Email, sent through Cloudflare Email Sending or AWS SES
 - **i18n**: Lingui, Paraglide, i18next, or wuchale
 - **UI**: shadcn/ui with theme presets and a choice of Base UI, Radix UI, or React Aria
-- **Monorepo and tooling**: Turborepo, Nx, Vite+, Biome, Oxlint, ESLint + Prettier, Ultracite, Lefthook, Husky, commitlint, dependency-cruiser, Knip, Vitest, Playwright
+- **Monorepo and tooling**: Turborepo, Nx, Vite+, Biome, Oxlint, ESLint + Prettier, Ultracite, Lefthook, Husky, commitlint, dependency-cruiser, Knip, anti-slop Oxlint rules, Vitest, Playwright
 - **Observability and product**: Sentry, PostHog, evlog, Axiom, OneSignal
 - **AI**: Mastra, assistant-ui, CopilotKit, MCP, Skills
 - **Desktop and other targets**: Tauri, Electrobun, PWA, WXT, OpenTUI, Starlight, Fumadocs

@@ -192,6 +192,14 @@ For staff-only apps: `emailAndPassword.disableSignUp: true`, no sign-up form and
 
 `/` and `/dashboard` are placeholders that no requirement asks for. Factory marks them `// factory:starter-page`, and its QA lists the ones still live before a milestone. Generate them with a marker comment, or offer `--no-starter-pages`.
 
+### G15 [x] anti-slop addon
+
+Status: done in 4be56214 (tests de729055), template fixes in 9d2816a0 (tests 4b8f84e1, 56cc1b92). Factory passes `--addons anti-slop` instead of adding the rules itself.
+
+`--addons anti-slop` copies the ten anti-slop Oxlint rules Projector vendors (dmmulroy/anti-slop, MIT) into `tools/oxlint/anti-slop/` with their licence, and writes `.oxlintrc.anti-slop.json`: nine rules as errors, `no-object-parameters` off (it conflicts with ESLint's `max-params`), Oxlint's default rules off. The root gets `lint:slop` (`oxlint -c .oxlintrc.anti-slop.json`), root `lint` runs it, and `oxlint` and `@oxlint/plugins` are devDependencies. With knip, `knip.json` ignores unused exports in the vendored helpers. The config is a file of its own, so it works with or without the `eslint` and `oxlint` addons.
+
+Checked: `anti-slop-scaffold.test.ts` runs the rules on fifteen generated stacks (the factory stack, the factory stack with Projector's quality addons, RLS and user roles, and the common frontends, APIs, payments and native apps), and the `factory-next-apps-anti-slop` build sample installs the factory stack, runs `lint`, type-checks and builds. Still flagged: the i18n package and its app wiring with any `--i18n` library other than `none`.
+
 ---
 
 ## Kept in factory (not for Projector)

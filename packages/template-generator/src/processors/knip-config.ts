@@ -42,6 +42,7 @@ type KnipWorkspaces = {
 type KnipConfig = {
   $schema: string;
   ignoreExportsUsedInFile: boolean;
+  ignoreIssues?: Record<string, string[]>;
   ignoreUnresolved?: string[];
   rules: Record<string, "error" | "warn" | "off">;
   workspaces?: KnipWorkspaces;
@@ -189,6 +190,26 @@ export function addKnipAppWorkspace(
  * warnings: apps declare the dependencies of the workspace packages they bundle, and
  * scaffolded modules export types and aliases on purpose.
  */
+/**
+ * The anti-slop addon's vendored Oxlint plugin. Knip follows `lint:slop` into it, and the
+ * vendored helpers export more than the shipped rules use.
+ */
+const ANTI_SLOP_PLUGIN_GLOB = "tools/oxlint/anti-slop/**";
+
+function hasAntiSlopPlugin(vfs: VirtualFileSystem, config: ProjectConfig): boolean {
+  return config.addons.includes("anti-slop") || vfs.exists("tools/oxlint/anti-slop/index.ts");
+}
+
+/** Adds the anti-slop plugin's exception to an existing `knip.json` (`add anti-slop`). */
+export function addAntiSlopToKnipConfig(vfs: VirtualFileSystem): void {
+  const knip = vfs.readJson<{ ignoreIssues?: Record<string, string[]> }>(KNIP_CONFIG_FILE);
+  if (!knip || knip.ignoreIssues?.[ANTI_SLOP_PLUGIN_GLOB]) return;
+  vfs.writeJson(KNIP_CONFIG_FILE, {
+    ...knip,
+    ignoreIssues: { ...knip.ignoreIssues, [ANTI_SLOP_PLUGIN_GLOB]: ["exports"] },
+  });
+}
+
 export function writeKnipConfig(vfs: VirtualFileSystem, config: ProjectConfig): void {
   const knip: KnipConfig = {
     $schema: "https://unpkg.com/knip@6/schema.json",
@@ -197,6 +218,7 @@ export function writeKnipConfig(vfs: VirtualFileSystem, config: ProjectConfig): 
   };
   const ignoreUnresolved = getGeneratedModules(config);
   if (ignoreUnresolved.length > 0) knip.ignoreUnresolved = ignoreUnresolved;
+  if (hasAntiSlopPlugin(vfs, config)) knip.ignoreIssues = { [ANTI_SLOP_PLUGIN_GLOB]: ["exports"] };
   const workspaces = getWorkspaces(vfs, config);
   if (Object.keys(workspaces).length > 0) knip.workspaces = workspaces;
   vfs.writeJson("knip.json", knip);

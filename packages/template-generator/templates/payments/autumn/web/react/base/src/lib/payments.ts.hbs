@@ -5,12 +5,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What `usePayment` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: PaymentState;
   isLoading: boolean;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const { data, isLoading, attach, openCustomerPortal } = useCustomer();
 
   const isActive =

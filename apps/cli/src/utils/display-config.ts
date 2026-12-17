@@ -117,6 +117,7 @@ const VALUE_LABELS = {
   varlock: "Varlock",
   "bundle-analyzer": "Bundle Analyzer",
   knip: "knip",
+  "anti-slop": "Anti-slop rules",
   "dependency-cruiser": "dependency-cruiser",
   boundaries: "JS Boundaries",
   commitlint: "commitlint",

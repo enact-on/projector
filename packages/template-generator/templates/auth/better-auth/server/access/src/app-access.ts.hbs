@@ -1,7 +1,11 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import z from "zod";
 
 import { APPS, type AppName, canUseApp } from "./permissions";
+
+/** The part of a `/get-session` response the app check reads; null when signed out. */
+const sessionResponse = z.object({ user: z.object({ role: z.string().nullish() }).nullable() });
 
 /** Origin of each app, so a request can be traced to the app that sent it. */
 export type AppOrigins = ReadonlyMap<string, AppName>;
@@ -97,12 +101,11 @@ export function appAccess(options: AppAccessOptions) {
         {
           matcher: (ctx) => ctx.path === "/get-session",
           handler: createAuthMiddleware(async (ctx) => {
-            const returned: unknown = ctx.context.returned;
-            if (typeof returned !== "object" || returned === null || !("user" in returned)) return;
+            const session = sessionResponse.safeParse(ctx.context.returned);
+            if (!session.success) return;
             const app = appFor(ctx.request?.headers ?? ctx.headers);
             if (app === undefined) return;
-            const role = (returned.user as { role?: string | null } | null)?.role;
-            if (!canUseApp(role, app)) return ctx.json(null);
+            if (!canUseApp(session.data.user?.role, app)) return ctx.json(null);
           }),
         },
       ],

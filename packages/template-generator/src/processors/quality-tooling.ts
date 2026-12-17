@@ -22,6 +22,18 @@ function addRootScripts(vfs: VirtualFileSystem, scripts: Record<string, string>)
  */
 const LEFTHOOK_INSTALL = "lefthook install || exit 0";
 
+/** The Oxlint config the anti-slop addon writes; it holds only the anti-slop rules. */
+export const ANTI_SLOP_CONFIG_FILE = ".oxlintrc.anti-slop.json";
+
+/** Runs `step` as part of the root `lint` script, after whatever `lint` already runs. */
+function addLintStep(vfs: VirtualFileSystem, step: string): void {
+  const pkg = vfs.readJson<RootPackageJson>("package.json");
+  if (!pkg) return;
+  const current = pkg.scripts?.lint;
+  if (current?.includes(step)) return;
+  addRootScripts(vfs, { lint: current ? `${current} && ${step}` : step });
+}
+
 function addPrepareStep(vfs: VirtualFileSystem, step: string): void {
   const pkg = vfs.readJson<RootPackageJson>("package.json");
   if (!pkg) return;
@@ -32,7 +44,7 @@ function addPrepareStep(vfs: VirtualFileSystem, step: string): void {
 
 /**
  * Dependencies and scripts for the code-quality addons (lefthook, commitlint, JS Boundaries,
- * dependency-cruiser, knip, bundle analysis). Runs on project creation and on `add`,
+ * dependency-cruiser, knip, anti-slop, bundle analysis). Runs on project creation and on `add`,
  * where `config.addons` holds only the addons being added.
  */
 export function processQualityToolingDeps(vfs: VirtualFileSystem, config: ProjectConfig): void {
@@ -62,6 +74,18 @@ export function processQualityToolingDeps(vfs: VirtualFileSystem, config: Projec
   if (config.addons.includes("knip")) {
     addPackageDependency({ vfs, packagePath: "package.json", devDependencies: ["knip"] });
     addRootScripts(vfs, { "lint:unused": "knip" });
+  }
+
+  if (config.addons.includes("anti-slop")) {
+    // The rules load as an Oxlint JS plugin, which imports @oxlint/plugins at runtime.
+    addPackageDependency({
+      vfs,
+      packagePath: "package.json",
+      devDependencies: ["oxlint", "@oxlint/plugins"],
+    });
+    // Its own config file, so the oxlint addon's `.oxlintrc.json` and Ultracite's stay untouched.
+    addRootScripts(vfs, { "lint:slop": `oxlint -c ${ANTI_SLOP_CONFIG_FILE}` });
+    addLintStep(vfs, `${config.packageManager} run lint:slop`);
   }
 
   if (config.addons.includes("boundaries")) {

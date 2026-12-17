@@ -121,6 +121,7 @@ export const dependencyVersionMap = {
   "@biomejs/biome": "^2.6.10",
 
   oxlint: "^1.97.0",
+  "@oxlint/plugins": "^1.97.0",
   oxfmt: "^0.82.0",
   "@shadcn/lint": "^0.2.5",
   "@google/design.md": "^0.4.0",

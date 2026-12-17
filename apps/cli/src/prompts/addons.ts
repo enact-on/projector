@@ -190,6 +190,10 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
       label = "knip";
       hint = "Find unused files, exports and dependencies with lint:unused";
       break;
+    case "anti-slop":
+      label = "Anti-slop rules";
+      hint = "Oxlint rules against type casts, unknown inputs and widened types, with lint:slop";
+      break;
     case "bundle-analyzer":
       label = "Bundle Analyzer";
       hint = "Client bundle treemaps with analyze and size budgets with size";
@@ -259,6 +263,7 @@ const ADDON_GROUPS = {
     "boundaries",
     "dependency-cruiser",
     "knip",
+    "anti-slop",
     "bundle-analyzer",
   ],
   Testing: ["vitest", "playwright", "stryker"],

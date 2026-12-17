@@ -37,6 +37,7 @@ import {
 } from "./generated-builds/probes";
 import {
   setupUltraciteForSample,
+  validateAntiSlop,
   validateArchitectureLint,
   validateBundleAnalyzer,
   validateDependencyCruiser,
@@ -80,6 +81,7 @@ describe.skipIf(!shouldRunBuildSamples)("Generated project install/build samples
           const install = getPackageManagerCommand(sample.packageManager, "install");
           await runInstall(sample.name, projectDir, install.command, install.args);
           await validateLintClean(sample, projectDir);
+          await validateAntiSlop(sample, projectDir);
           await validateBiomeConfig(sample, projectDir);
           await validateVercelServerEnv(sample, projectDir);
           if (await fs.pathExists(path.join(projectDir, "packages/infra/alchemy.run.ts"))) {

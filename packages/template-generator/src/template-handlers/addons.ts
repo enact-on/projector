@@ -12,7 +12,7 @@ import {
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { writeArchitectureLintConfig } from "../processors/architecture-lint";
 import { writeBundleAnalysis } from "../processors/bundle-analysis";
-import { writeKnipConfig } from "../processors/knip-config";
+import { addAntiSlopToKnipConfig, writeKnipConfig } from "../processors/knip-config";
 import { type TemplateData, processTemplatesFromPrefix } from "./utils";
 
 export async function processAddonTemplates(
@@ -87,6 +87,13 @@ export async function processAddonTemplates(
 
     if (addon === "bundle-analyzer") {
       writeBundleAnalysis(vfs, config);
+      continue;
+    }
+
+    if (addon === "anti-slop") {
+      processTemplatesFromPrefix(vfs, templates, "addons/anti-slop", "", config);
+      // Knip reads the vendored plugin through `lint:slop`; on `add`, knip.json already exists.
+      addAntiSlopToKnipConfig(vfs);
       continue;
     }
 

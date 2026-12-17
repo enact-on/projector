@@ -25,7 +25,8 @@ export default defineNuxtPlugin(() => {
 {{#if (and i18n (ne i18n "none"))}}
       ...localeHeader(),
 {{/if}}
-      ...(import.meta.server ? useRequestHeaders(["cookie"]) : {}),
+      // During server rendering, forward the visitor's cookie; the browser sends its own.
+      cookie: import.meta.server ? useRequestHeaders(["cookie"]).cookie : undefined,
     }),
     {{#if (eq auth "better-auth")}}
 {{#if (and i18n (ne i18n "none"))}}
