@@ -143,7 +143,7 @@ export const client: AppRouterClient = createORPCClient(link);
 {{else}}
 export const link = new RPCLink({
 {{#if (and (eq backend "self") (includes frontend "next"))}}
-	url: `${typeof window !== "undefined" ? window.location.origin : "http://localhost:3001"}/api/rpc`,
+	url: `${environmentManager.isServer() ? "http://localhost:3001" : window.location.origin}/api/rpc`,
 {{else if (includes frontend "next")}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 	url: `${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL)}/rpc`,
@@ -163,7 +163,7 @@ export const link = new RPCLink({
 {{#if (eq auth "clerk")}}
 	headers: async () => {
 		{{#if (includes frontend "next")}}
-		if (typeof window !== "undefined") {
+		if (!environmentManager.isServer()) {
 			const token = await getClerkAuthToken();
 			return token ? { Authorization: `Bearer ${token}` } : {};
 		}
@@ -195,7 +195,7 @@ export const link = new RPCLink({
 {{/if}}
 {{#if (includes frontend "next")}}
 	headers: async () => {
-		if (typeof window !== "undefined") {
+		if (!environmentManager.isServer()) {
 			return {}
 		}
 

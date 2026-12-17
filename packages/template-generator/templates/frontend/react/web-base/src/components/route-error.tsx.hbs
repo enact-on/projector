@@ -15,22 +15,18 @@ interface RouteErrorProps {
   onRetry?: () => void;
 }
 
-function describeError(error: unknown) {
-  if (error instanceof Error) return error.message;
-  if (typeof error === "string") return error;
-  return "An unexpected error occurred.";
-}
-
 /** Fallback UI rendered by the router's error boundary when a route throws. */
 {{#unless (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}export {{/unless}}function RouteError({ error, onRetry }: RouteErrorProps) {
   const isDev = {{#if (includes frontend "next")}}process.env.NODE_ENV !== "production"{{else}}import.meta.env.DEV{{/if}};
-  const stack = isDev && error instanceof Error ? error.stack : undefined;
+  // Error details are only shown in development.
+  const details = isDev && error instanceof Error ? error : undefined;
+  const stack = details?.stack;
 
   return (
     <main role="alert" className="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
       <h1 className="text-2xl font-semibold">Something went wrong</h1>
       <p className="text-muted-foreground">
-        {isDev ? describeError(error) : "An unexpected error occurred. Please try again."}
+        {details?.message ?? "An unexpected error occurred. Please try again."}
       </p>
       {stack ? (
         <pre className="overflow-x-auto rounded-md border p-4 text-xs">

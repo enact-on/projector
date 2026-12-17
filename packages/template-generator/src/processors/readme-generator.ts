@@ -1605,12 +1605,12 @@ Run \`${runCmd} env:check\` to validate every app's resolved environment against
   return `
 ### Env check
 
-Each app declares its variables in \`src/env.schema.ts\`, a Zod object. Server code reads them through \`src/env.runtime.ts\`, which validates each variable the first time it is used.
+Each app declares its variables as Zod fields in \`src/env.schema.ts\`. Server code reads them through \`src/env.runtime.ts\`, which validates each variable the first time it is used.
 
 - \`${runCmd} env:check\` lints \`.env\`, \`.env.local\` and \`.env.example\`. It reports missing, undeclared, malformed or duplicate variables, and secrets committed to \`.env.example\`.
 - \`${runCmd} env:check:examples\` checks only \`.env.example\` and formatting, so it runs where \`.env\` is absent (git hooks and CI).
 
-When you add a variable, declare it in \`src/env.schema.ts\` and add it to \`.env.example\` with an empty value.
+When you add a variable, declare it in the \`fields\` of \`src/env.schema.ts\` and add it to \`.env.example\` with an empty value.
 `;
 }
 

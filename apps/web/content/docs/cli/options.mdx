@@ -589,6 +589,8 @@ The rules fail on chained type assertions, values widened only to be asserted ba
 
 The config file is separate, so the `oxlint`, `eslint`, `biome` and `ultracite` addons keep their own configs. With `knip`, `knip.json` ignores unused exports in the vendored rules.
 
+The generated code passes the rules, except the shared i18n package and its app wiring (`--i18n` other than `none`), which still have findings.
+
 ### Bundle Analyzer
 
 The `bundle-analyzer` addon adds two root scripts for the web app:

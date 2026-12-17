@@ -259,7 +259,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
   // Callbacks without an endpoint context ({{#if (hasOrgBilling addons payments)}}organization limits, {{/if}}account deletion) read
   // through the auth adapter once the instance exists.
   // A const holder, not a `let` assigned once below: ESLint's prefer-const rejects that.
-  const authAdapter: { current?: Promise<Pick<AuthContext["adapter"], "findMany">> } = {};
+  type AuthAdapterHolder = { current?: Promise<Pick<AuthContext["adapter"], "findMany">> };
+  const authAdapter: AuthAdapterHolder = {};
 {{/if}}
 {{#if (guardsAccountDeletion addons payments)}}
   const auth = betterAuth({
@@ -349,22 +350,15 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
 {{#if (includes addons "auth-social")}}
     socialProviders: {
-      ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
-        ? {
-            google: {
-              clientId: env.GOOGLE_CLIENT_ID,
-              clientSecret: env.GOOGLE_CLIENT_SECRET,
-            },
-          }
-        : {}),
-      ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
-        ? {
-            github: {
-              clientId: env.GITHUB_CLIENT_ID,
-              clientSecret: env.GITHUB_CLIENT_SECRET,
-            },
-          }
-        : {}),
+      // A provider stays off until both of its keys are set.
+      google:
+        env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+          ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
+          : undefined,
+      github:
+        env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+          ? { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET }
+          : undefined,
     },
     account: {
       accountLinking: {

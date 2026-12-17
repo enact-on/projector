@@ -49,7 +49,10 @@ export function AdminUsers() {
         offset: page * PAGE_SIZE,
         sortBy: "createdAt",
         sortDirection: "desc",
-        ...(search ? { searchValue: search, searchField: "email", searchOperator: "contains" } : {}),
+        // Better Auth skips the search while the value is empty.
+        searchValue: search,
+        searchField: "email",
+        searchOperator: "contains",
       },
     });
     if (error) {

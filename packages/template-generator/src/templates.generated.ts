@@ -6625,7 +6625,8 @@ export default defineNuxtPlugin(() => {
 {{#if (and i18n (ne i18n "none"))}}
       ...localeHeader(),
 {{/if}}
-      ...(import.meta.server ? useRequestHeaders(["cookie"]) : {}),
+      // During server rendering, forward the visitor's cookie; the browser sends its own.
+      cookie: import.meta.server ? useRequestHeaders(["cookie"]).cookie : undefined,
     }),
     {{#if (eq auth "better-auth")}}
 {{#if (and i18n (ne i18n "none"))}}
@@ -6853,7 +6854,7 @@ export const client: AppRouterClient = createORPCClient(link);
 {{else}}
 export const link = new RPCLink({
 {{#if (and (eq backend "self") (includes frontend "next"))}}
-	url: \`\${typeof window !== "undefined" ? window.location.origin : "http://localhost:3001"}/api/rpc\`,
+	url: \`\${environmentManager.isServer() ? "http://localhost:3001" : window.location.origin}/api/rpc\`,
 {{else if (includes frontend "next")}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
 	url: \`\${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL)}/rpc\`,
@@ -6873,7 +6874,7 @@ export const link = new RPCLink({
 {{#if (eq auth "clerk")}}
 	headers: async () => {
 		{{#if (includes frontend "next")}}
-		if (typeof window !== "undefined") {
+		if (!environmentManager.isServer()) {
 			const token = await getClerkAuthToken();
 			return token ? { Authorization: \`Bearer \${token}\` } : {};
 		}
@@ -6905,7 +6906,7 @@ export const link = new RPCLink({
 {{/if}}
 {{#if (includes frontend "next")}}
 	headers: async () => {
-		if (typeof window !== "undefined") {
+		if (!environmentManager.isServer()) {
 			return {}
 		}
 
@@ -7711,12 +7712,19 @@ import type { Context } from "./context";
 export const t = initTRPC.context<Context>().create({
   // tRPC adds stack traces unless NODE_ENV is "production", and unexpected errors carry their
   // original message (SQL errors, file paths). Neither belongs in a response to the client.
+{{#if (includes addons "anti-slop")}}
+  // tRPC names the default error response \`shape\`, a word the anti-slop rules reserve.
+  // oxlint-disable anti-slop/no-shape-in-symbol-names
+{{/if}}
   errorFormatter({ shape, error }) {
     const { stack: _stack, ...data } = shape.data;
     const message =
       error.code === "INTERNAL_SERVER_ERROR" ? "Internal server error" : shape.message;
     return { ...shape, message, data };
   },
+{{#if (includes addons "anti-slop")}}
+  // oxlint-enable anti-slop/no-shape-in-symbol-names
+{{/if}}
 });
 
 export const { router } = t;
@@ -7972,7 +7980,7 @@ export function makeTRPCClient() {
 {{/if}}
 {{#if (eq auth "clerk")}}
 				headers: async () => {
-					if (typeof window !== "undefined") {
+					if (!environmentManager.isServer()) {
 						const token = await getClerkAuthToken();
 						return token ? { Authorization: \`Bearer \${token}\` } : {};
 					}
@@ -8326,7 +8334,10 @@ export function AdminUsers() {
         offset: page * PAGE_SIZE,
         sortBy: "createdAt",
         sortDirection: "desc",
-        ...(search ? { searchValue: search, searchField: "email", searchOperator: "contains" } : {}),
+        // Better Auth skips the search while the value is empty.
+        searchValue: search,
+        searchField: "email",
+        searchOperator: "contains",
       },
     });
     if (error) {
@@ -11181,31 +11192,9 @@ const signInSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 function SignIn() {
@@ -11409,31 +11398,9 @@ const signUpSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 function SignUp() {
@@ -11679,31 +11646,9 @@ const signInSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 export function SignIn() {
@@ -11888,31 +11833,9 @@ const signUpSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 export function SignUp() {
@@ -12113,31 +12036,9 @@ const signInSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 export function SignIn() {
@@ -12276,31 +12177,9 @@ const signUpSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 export function SignUp() {
@@ -17515,31 +17394,9 @@ const signInSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 function SignIn() {
@@ -17755,31 +17612,9 @@ const signUpSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 function SignUp() {
@@ -18344,31 +18179,9 @@ const signInSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 export function SignIn() {
@@ -18565,31 +18378,9 @@ const signUpSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 export function SignUp() {
@@ -18993,31 +18784,9 @@ const signInSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 function SignIn() {
@@ -19170,31 +18939,9 @@ const signUpSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 export function SignUp() {
@@ -19346,8 +19093,12 @@ export function SignUp() {
 `],
   ["auth/better-auth/server/access/src/app-access.ts.hbs", `import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import z from "zod";
 
 import { APPS, type AppName, canUseApp } from "./permissions";
+
+/** The part of a \`/get-session\` response the app check reads; null when signed out. */
+const sessionResponse = z.object({ user: z.object({ role: z.string().nullish() }).nullable() });
 
 /** Origin of each app, so a request can be traced to the app that sent it. */
 export type AppOrigins = ReadonlyMap<string, AppName>;
@@ -19443,12 +19194,11 @@ export function appAccess(options: AppAccessOptions) {
         {
           matcher: (ctx) => ctx.path === "/get-session",
           handler: createAuthMiddleware(async (ctx) => {
-            const returned: unknown = ctx.context.returned;
-            if (typeof returned !== "object" || returned === null || !("user" in returned)) return;
+            const session = sessionResponse.safeParse(ctx.context.returned);
+            if (!session.success) return;
             const app = appFor(ctx.request?.headers ?? ctx.headers);
             if (app === undefined) return;
-            const role = (returned.user as { role?: string | null } | null)?.role;
-            if (!canUseApp(role, app)) return ctx.json(null);
+            if (!canUseApp(session.data.user?.role, app)) return ctx.json(null);
           }),
         },
       ],
@@ -20116,7 +19866,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
   // Callbacks without an endpoint context ({{#if (hasOrgBilling addons payments)}}organization limits, {{/if}}account deletion) read
   // through the auth adapter once the instance exists.
   // A const holder, not a \`let\` assigned once below: ESLint's prefer-const rejects that.
-  const authAdapter: { current?: Promise<Pick<AuthContext["adapter"], "findMany">> } = {};
+  type AuthAdapterHolder = { current?: Promise<Pick<AuthContext["adapter"], "findMany">> };
+  const authAdapter: AuthAdapterHolder = {};
 {{/if}}
 {{#if (guardsAccountDeletion addons payments)}}
   const auth = betterAuth({
@@ -20206,22 +19957,15 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
 {{#if (includes addons "auth-social")}}
     socialProviders: {
-      ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
-        ? {
-            google: {
-              clientId: env.GOOGLE_CLIENT_ID,
-              clientSecret: env.GOOGLE_CLIENT_SECRET,
-            },
-          }
-        : {}),
-      ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
-        ? {
-            github: {
-              clientId: env.GITHUB_CLIENT_ID,
-              clientSecret: env.GITHUB_CLIENT_SECRET,
-            },
-          }
-        : {}),
+      // A provider stays off until both of its keys are set.
+      google:
+        env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+          ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
+          : undefined,
+      github:
+        env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+          ? { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET }
+          : undefined,
     },
     account: {
       accountLinking: {
@@ -41668,22 +41412,18 @@ interface RouteErrorProps {
   onRetry?: () => void;
 }
 
-function describeError(error: unknown) {
-  if (error instanceof Error) return error.message;
-  if (typeof error === "string") return error;
-  return "An unexpected error occurred.";
-}
-
 /** Fallback UI rendered by the router's error boundary when a route throws. */
 {{#unless (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}export {{/unless}}function RouteError({ error, onRetry }: RouteErrorProps) {
   const isDev = {{#if (includes frontend "next")}}process.env.NODE_ENV !== "production"{{else}}import.meta.env.DEV{{/if}};
-  const stack = isDev && error instanceof Error ? error.stack : undefined;
+  // Error details are only shown in development.
+  const details = isDev && error instanceof Error ? error : undefined;
+  const stack = details?.stack;
 
   return (
     <main role="alert" className="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
       <h1 className="text-2xl font-semibold">Something went wrong</h1>
       <p className="text-muted-foreground">
-        {isDev ? describeError(error) : "An unexpected error occurred. Please try again."}
+        {details?.message ?? "An unexpected error occurred. Please try again."}
       </p>
       {stack ? (
         <pre className="overflow-x-auto rounded-md border p-4 text-xs">
@@ -57763,12 +57503,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: PaymentState;
   isLoading: boolean;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const { data, isLoading, attach, openCustomerPortal } = useCustomer();
 
   const isActive =
@@ -57842,12 +57585,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: ComputedRef<PaymentState>;
   isLoading: Ref<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const { $authClient } = useNuxtApp();
   const isActive = ref(false);
   const isLoading = ref(true);
@@ -57895,12 +57641,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: PaymentState;
   isLoading: boolean;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const [isActive, setIsActive] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -57959,12 +57708,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: Accessor<PaymentState>;
   isLoading: Accessor<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const [isActive, setIsActive] = createSignal(false);
   const [isLoading, setIsLoading] = createSignal(true);
 
@@ -58051,12 +57803,15 @@ async function portal(): Promise<void> {
   window.location.href = data.url;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: Readable<PaymentState>;
   isLoading: Readable<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   ensureLoaded();
   return { state, isLoading, checkout, portal };
 }
@@ -58404,12 +58159,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: ComputedRef<PaymentState>;
   isLoading: Ref<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const { $authClient } = useNuxtApp();
 {{#if (or (eq backend "self") (and (eq webDeploy "vercel") (eq serverDeploy "vercel")))}}
   // Same origin: the web app serves the checkout route itself or proxies /api to the server.
@@ -58481,12 +58239,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: PaymentState;
   isLoading: boolean;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const [isActive, setIsActive] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -58558,12 +58319,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: Accessor<PaymentState>;
   isLoading: Accessor<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const [isActive, setIsActive] = createSignal(false);
   const [isLoading, setIsLoading] = createSignal(true);
 
@@ -58666,12 +58430,15 @@ async function portal(): Promise<void> {
   window.location.href = data.url;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: Readable<PaymentState>;
   isLoading: Readable<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   ensureLoaded();
   return { state, isLoading, checkout, portal };
 }
@@ -58833,12 +58600,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: ComputedRef<PaymentState>;
   isLoading: Ref<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const { $authClient } = useNuxtApp();
   const isActive = ref(false);
   const isLoading = ref(true);
@@ -58881,12 +58651,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: PaymentState;
   isLoading: boolean;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const [isActive, setIsActive] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -58939,12 +58712,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: Accessor<PaymentState>;
   isLoading: Accessor<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const [isActive, setIsActive] = createSignal(false);
   const [isLoading, setIsLoading] = createSignal(true);
 
@@ -59022,12 +58798,15 @@ async function portal(): Promise<void> {
   window.location.href = data.url;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: Readable<PaymentState>;
   isLoading: Readable<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   ensureLoaded();
   return { state, isLoading, checkout, portal };
 }
@@ -59079,12 +58858,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: ComputedRef<PaymentState>;
   isLoading: Ref<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const { $authClient } = useNuxtApp();
   const isActive = ref(false);
   const isLoading = ref(true);
@@ -59125,12 +58907,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: PaymentState;
   isLoading: boolean;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const [isActive, setIsActive] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -59181,12 +58966,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: Accessor<PaymentState>;
   isLoading: Accessor<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const [isActive, setIsActive] = createSignal(false);
   const [isLoading, setIsLoading] = createSignal(true);
 
@@ -59260,12 +59048,15 @@ async function portal(): Promise<void> {
   window.location.href = data.url;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: Readable<PaymentState>;
   isLoading: Readable<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   ensureLoaded();
   return { state, isLoading, checkout, portal };
 }
@@ -59598,12 +59389,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: ComputedRef<PaymentState>;
   isLoading: Ref<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const { $authClient } = useNuxtApp();
   const toast = useToast();
   const isActive = ref(false);
@@ -59658,12 +59452,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: PaymentState;
   isLoading: boolean;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const [isActive, setIsActive] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 {{#if (hasOrgBilling addons payments)}}
@@ -59759,12 +59556,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: Accessor<PaymentState>;
   isLoading: Accessor<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const [isActive, setIsActive] = createSignal(false);
   const [isLoading, setIsLoading] = createSignal(true);
 
@@ -59852,12 +59652,15 @@ async function portal(): Promise<void> {
   if (error) throw new Error(error.message || "Could not open the billing portal. Please try again.");
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: Readable<PaymentState>;
   isLoading: Readable<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   ensureLoaded();
   return { state, isLoading, checkout, portal };
 }
