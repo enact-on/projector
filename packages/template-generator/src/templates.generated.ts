@@ -19944,7 +19944,9 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
   // Callbacks without an endpoint context ({{#if (hasOrgBilling addons payments)}}organization limits, {{/if}}account deletion) read
   // through the auth adapter once the instance exists.
   // A const holder, not a \`let\` assigned once below: ESLint's prefer-const rejects that.
-  type AuthAdapterHolder = { current?: Promise<Pick<AuthContext["adapter"], "findMany">> };
+  interface AuthAdapterHolder {
+    current?: Promise<Pick<AuthContext["adapter"], "findMany">>;
+  }
   const authAdapter: AuthAdapterHolder = {};
 {{/if}}
 {{#if (guardsAccountDeletion addons payments)}}

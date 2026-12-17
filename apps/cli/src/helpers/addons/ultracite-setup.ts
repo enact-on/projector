@@ -399,6 +399,8 @@ export async function pinLatestDependencies(projectDir: string): Promise<void> {
  *   callbacks, namespace imports and re-export modules, which these rules ban;
  * - shadcn components in packages/ui come from the shadcn registry and are kept
  *   as published, so they are not linted;
+ * - the anti-slop addon's rules in tools/oxlint/anti-slop are vendored from upstream
+ *   and kept as published, so they are neither linted nor formatted;
  * - OneSignal loads its service workers by these exact file names;
  * - test regexes run once, and async mocks implement async interfaces without awaiting.
  */
@@ -410,6 +412,12 @@ export const SCAFFOLD_BIOME_SETTINGS = {
     {
       includes: ["packages/ui/src/components/**"],
       linter: { enabled: false },
+      assist: { enabled: false },
+    },
+    {
+      includes: ["tools/oxlint/anti-slop/**"],
+      linter: { enabled: false },
+      formatter: { enabled: false },
       assist: { enabled: false },
     },
     {
@@ -425,7 +433,12 @@ export const SCAFFOLD_BIOME_SETTINGS = {
   ],
 } as const;
 
-type BiomeOverride = { includes?: readonly string[]; linter?: object; assist?: object };
+type BiomeOverride = {
+  includes?: readonly string[];
+  linter?: object;
+  formatter?: object;
+  assist?: object;
+};
 
 export async function adaptBiomeConfigToScaffold(projectDir: string): Promise<void> {
   const configPath = path.join(projectDir, "biome.jsonc");
