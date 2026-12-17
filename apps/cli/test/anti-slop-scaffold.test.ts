@@ -136,8 +136,109 @@ const STACKS: [name: string, config: Partial<CreateOptions>][] = [
   ],
 ];
 
+const I18N_LIBRARIES = ["lingui", "paraglide", "i18next", "wuchale"] as const;
+
+/** Each i18n library on the common frontends, then the surfaces and integrations only some emit. */
+const I18N_STACKS: [name: string, config: Partial<CreateOptions>][] = [
+  ...I18N_LIBRARIES.flatMap((library): [string, Partial<CreateOptions>][] => [
+    [
+      `i18n-${library}-tanstack-router`,
+      { ...authed, frontend: ["tanstack-router"], i18n: library },
+    ],
+    [`i18n-${library}-next`, { ...authed, frontend: ["next"], i18n: library }],
+  ]),
+  // The stack the factory plugin generates, with i18next.
+  [
+    "i18n-factory-i18next",
+    {
+      ...data,
+      apps: factoryApps,
+      database: "postgres",
+      addons: ["boundaries", "auth-organization", "auth-admin"],
+      i18n: "i18next",
+    },
+  ],
+  ["i18n-lingui-solid", { ...authed, frontend: ["solid"], i18n: "lingui" }],
+  ["i18n-lingui-nuxt", { ...authed, frontend: ["nuxt"], i18n: "lingui" }],
+  ["i18n-paraglide-svelte", { ...authed, frontend: ["svelte"], i18n: "paraglide" }],
+  ["i18n-wuchale-svelte", { ...authed, frontend: ["svelte"], i18n: "wuchale" }],
+  ["i18n-wuchale-react-router", { ...authed, frontend: ["react-router"], i18n: "wuchale" }],
+  [
+    "i18n-lingui-tanstack-start-native",
+    {
+      ...authed,
+      frontend: ["tanstack-start", "native-bare"],
+      backend: "self",
+      runtime: "none",
+      i18n: "lingui",
+    },
+  ],
+  [
+    "i18n-paraglide-next-clerk",
+    { ...authed, frontend: ["next"], auth: "clerk", database: "postgres", i18n: "paraglide" },
+  ],
+  [
+    "i18n-i18next-tanstack-router-clerk",
+    { ...authed, frontend: ["tanstack-router"], auth: "clerk", i18n: "i18next" },
+  ],
+  [
+    "i18n-lingui-next-prefix",
+    {
+      ...authed,
+      frontend: ["next"],
+      i18n: "lingui",
+      i18nOptions: {
+        sourceLocale: "en",
+        locales: ["en", "fr"],
+        routing: { strategy: "prefix", prefixDefaultLocale: false },
+        translateSkill: false,
+      },
+    },
+  ],
+  [
+    "i18n-i18next-next-domain",
+    {
+      ...authed,
+      frontend: ["next"],
+      i18n: "i18next",
+      i18nOptions: {
+        sourceLocale: "en",
+        locales: ["en", "fr"],
+        routing: {
+          strategy: "domain",
+          prefixDefaultLocale: false,
+          domains: { en: "example.com", fr: "example.fr" },
+        },
+        translateSkill: false,
+      },
+    },
+  ],
+  [
+    "i18n-wuchale-emails-shadcn",
+    {
+      ...authed,
+      frontend: ["tanstack-router"],
+      database: "postgres",
+      emailRenderer: "react-email",
+      shadcn: { preset: "nova" },
+      addons: ["auth-emails"],
+      i18n: "wuchale",
+    },
+  ],
+  [
+    "i18n-lingui-wxt",
+    {
+      ...authed,
+      frontend: ["tanstack-router"],
+      addons: ["wxt"],
+      addonOptions: { wxt: { template: "react" } },
+      i18n: "lingui",
+    },
+  ],
+];
+
 describe("anti-slop rules on a fresh project", () => {
-  it.each(STACKS)(
+  it.each([...STACKS, ...I18N_STACKS])(
     "%s passes lint:slop",
     async (name, config) => {
       const projectDir = join(SMOKE_DIR, `anti-slop-${name}`);
