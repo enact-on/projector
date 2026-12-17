@@ -1,10 +1,10 @@
+import { setupTakesDefaults } from "../../prompts/missing-choices";
 import {
   supportsAlchemyManagedDatabase,
   type DatabaseSetup,
   type DbSetupOptions,
   type ProjectConfig,
 } from "../../types";
-import { isSilent } from "../../utils/context";
 
 export interface DatabaseSetupCliOptions {
   manualDb?: boolean;
@@ -56,7 +56,7 @@ export function resolveDbSetupMode(
     return "manual";
   }
 
-  if (isSilent() && requiresProvisioningGuardrails(dbSetup)) {
+  if (setupTakesDefaults() && requiresProvisioningGuardrails(dbSetup)) {
     return "manual";
   }
 

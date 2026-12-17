@@ -77,7 +77,9 @@ Found while checking B1. Sample A, `pnpm check-types`: `packages/api`'s `tsc -p 
 
 Status: fixed in d07861e2 (test e04e10a8). Checked: `turbo run check-types --force` passes in all nine workspaces of Sample A.
 
-### B8 [ ] Non-interactive gaps left after B5
+### B8 [x] Non-interactive gaps left after B5
+
+Status: fixed in 332fbc63 (tests 1be136b1). Checked against the built CLI with stdin an open pipe: at db41a013 `--yes --frontend next` exited 1 ("Cannot combine --yes with core stack configuration flags"), a full set of flags with `--db-setup neon` wrote the project and then waited at "Neon setup: choose mode", and `generate package` / `generate app` without a name waited at their prompts. Now `--yes --frontend next --database mongodb` creates the project with Prisma and the default stack for the rest (`--yes --frontend tanstack-router` plans the same config as `--yes`), the Neon run exits 2 naming `--manual-db` before writing anything, `--yes` with Neon takes manual setup, `--yes --addons turborepo ultracite` runs Ultracite with its defaults, and both `generate` commands exit 2 listing the missing flags. A terminal run still opens the Neon prompts and the `generate` prompt. Addon setup prompts (Ultracite, MCP, Skills, Fumadocs, OpenTUI, WXT) take their `create-json` defaults without a terminal instead of exiting 2, because `create` has no flag for addon options and the files are already written at that point.
 
 - `--yes` cannot be combined with any stack flag, so there is no way to say "these flags, defaults for the rest" (moved from B5).
 - Without a terminal, prompts that run while the project is written (database provider setup, ultracite, mcp, skills and the other addon setups) and `generate` prompts for a missing name or kind still wait for input.

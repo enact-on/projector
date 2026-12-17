@@ -3,11 +3,11 @@ import { $ } from "execa";
 import pc from "picocolors";
 import z from "zod";
 
+import { setupTakesDefaults } from "../../prompts/missing-choices";
 import { navigableMultiselect, navigableSelect } from "../../prompts/navigable";
 import { navigableGroup } from "../../prompts/navigable-group";
 import type { AddonOptions, ProjectConfig } from "../../types";
 import { readBtsConfig } from "../../utils/bts-config";
-import { isSilent } from "../../utils/context";
 import { AddonSetupError, UserCancelledError } from "../../utils/errors";
 import { shouldSkipExternalCommands } from "../../utils/external-commands";
 import { getPackageRunnerPrefix } from "../../utils/package-runner";
@@ -523,7 +523,7 @@ export async function setupSkills(
   let selectedSkills: string[];
   let selectedAgents: SkillAgent[];
 
-  if (isSilent()) {
+  if (setupTakesDefaults()) {
     scope = configuredScope ?? DEFAULT_SCOPE;
     selectedSkills =
       configuredSelections !== undefined

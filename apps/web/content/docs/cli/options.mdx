@@ -7,11 +7,14 @@ description: Complete reference for all CLI options and flags
 
 ### `--yes, -y`
 
-Use default configuration and skip interactive prompts.
+Use default configuration and skip interactive prompts. Stack flags given with `--yes` are kept, and every other choice takes the default that fits them (for example `--database mongodb` gets an ORM that supports MongoDB).
 
 ```bash
 create-better-t-stack --yes
+create-better-t-stack my-app --yes --frontend next --database postgres
 ```
+
+Without a terminal (an agent, CI, a pipe), a run without `--yes` that would have to ask for a choice exits with code 2 before writing any files and lists the flags that answer it. Addon setup steps that run after the files are written (for example Ultracite, MCP or Skills) take their defaults instead.
 
 ### `--template <type>`
 

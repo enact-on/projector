@@ -9,7 +9,13 @@ import { getDefaultConfig } from "../../constants";
 import { promptAccess } from "../../prompts/access";
 import { gatherConfig } from "../../prompts/config-prompts";
 import { promptExtraApps } from "../../prompts/extra-apps";
-import { takeMissingChoices, withMissingChoices } from "../../prompts/missing-choices";
+import {
+  CREATE_STEP_FLAGS,
+  skipPromptWithoutTerminal,
+  takeMissingChoices,
+  withMissingChoices,
+  withPromptDefaults,
+} from "../../prompts/missing-choices";
 import { getProjectName } from "../../prompts/project-name";
 import type { AnalyticsMode, CreateInput, DirectoryConflict, ProjectConfig } from "../../types";
 import { trackProjectCreation } from "../../utils/analytics";
@@ -55,6 +61,7 @@ import { checkBaselineRequirements, checkLocalRequirements } from "../../utils/r
 import { getTemplateConfig, getTemplateDescription } from "../../utils/templates";
 import {
   getProvidedFlags,
+  hasCoreStackFlags,
   processAndValidateFlags,
   processProvidedFlagsWithoutValidation,
   validateConfigCompatibility,
@@ -63,6 +70,7 @@ import {
 import { validateAccessSettings, withUserRolesAddon } from "./access-config";
 import { splitCreateApps, validateExtraApps } from "./create-apps";
 import { createProject } from "./create-project";
+import { dbSetupWouldAskForMode } from "./db-setup";
 import { resolveProjectDbSetupOptions } from "./db-setup-options";
 
 export interface CreateHandlerOptions {
@@ -330,11 +338,6 @@ async function createProjectHandlerInternal(
     const originalInput = i18nFlagsResult.value;
 
     const providedFlags = getProvidedFlags(originalInput);
-    // Fields derived from `apps` are not stack flags the user typed, so `--yes`
-    // still fills in the rest of the stack around the given apps.
-    if (rawInput.apps !== undefined && input.yes) {
-      for (const flag of ["frontend", "backend", "runtime"]) providedFlags.delete(flag);
-    }
 
     let cliInput = originalInput;
 
@@ -361,9 +364,19 @@ async function createProjectHandlerInternal(
       }
     }
 
+    // `--yes` with stack flags (or --apps): the flags as given and, for the rest, the default
+    // stack's choice where it fits them, else the default its prompt offers after them.
+    // `--yes` alone keeps the default stack as is.
+    const isTemplateSetup = input.template !== undefined && input.template !== "none";
+    const yesWithStackFlags =
+      cliInput.yes === true &&
+      !isSilent() &&
+      !isTemplateSetup &&
+      (hasCoreStackFlags(providedFlags) || rawInput.apps !== undefined);
+
     // Build config
     let config: ProjectConfig;
-    if (cliInput.yes) {
+    if (cliInput.yes && !yesWithStackFlags) {
       const flagConfigResult = processProvidedFlagsWithoutValidation(cliInput, finalBaseName);
       if (flagConfigResult.isErr()) {
         return Result.err(
@@ -403,19 +416,22 @@ async function createProjectHandlerInternal(
       const flagConfig = flagConfigResult.value;
       const { projectName: _projectNameFromFlags, ...otherFlags } = flagConfig;
 
-      const isTemplateSetup = input.template && input.template !== "none";
-      if (!isSilent() && !isTemplateSetup && Object.keys(otherFlags).length > 0) {
+      if (yesWithStackFlags) {
+        log.info(pc.dim("Quick setup selected — using provided flags and defaults that fit them."));
+      } else if (!isSilent() && !isTemplateSetup && Object.keys(otherFlags).length > 0) {
         log.info(pc.dim("Command-line options applied."));
       }
 
+      const gather = () =>
+        gatherConfig(flagConfig, finalBaseName, finalResolvedPath, finalPathInput, {
+          skipCompatibilityChecks: cliInput.yolo,
+          manualDb: cliInput.manualDb ?? input.manualDb,
+          preferDefaultStack: yesWithStackFlags,
+        });
       // gatherConfig may throw UserCancelledError
       const gatherResult = yield* Result.await(
         Result.tryPromise({
-          try: async () =>
-            gatherConfig(flagConfig, finalBaseName, finalResolvedPath, finalPathInput, {
-              skipCompatibilityChecks: cliInput.yolo,
-              manualDb: cliInput.manualDb ?? input.manualDb,
-            }),
+          try: async () => (yesWithStackFlags ? withPromptDefaults(gather) : gather()),
           catch: (cause: unknown) => {
             if (cause instanceof UserCancelledError) return cause;
             return new CLIError({
@@ -488,8 +504,15 @@ async function createProjectHandlerInternal(
     }
     config = withUserRolesAddon(config);
 
-    // Stop before anything is written when a prompt had no one to answer it.
-    const missingFlags = takeMissingChoices();
+    // The provider's setup step asks how to provision it once the files are written; ask
+    // for the flag now, while the run can still stop cleanly. `--yes` takes manual setup.
+    if (!input.yes && dbSetupWouldAskForMode(config)) {
+      skipPromptWithoutTerminal(CREATE_STEP_FLAGS.dbSetupMode);
+    }
+
+    // Stop before anything is written when a prompt had no one to answer it. From here on,
+    // setup prompts take their defaults under `--yes` or when no one could answer.
+    const missingFlags = takeMissingChoices(input.yes === true);
     if (missingFlags.length > 0) {
       return Result.err(new MissingChoicesError({ flags: missingFlags }));
     }

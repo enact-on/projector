@@ -5,9 +5,9 @@ import { $ } from "execa";
 import fs from "fs-extra";
 import pc from "picocolors";
 
+import { setupTakesDefaults } from "../../prompts/missing-choices";
 import { isCancel, navigableSelect, setIsFirstPrompt } from "../../prompts/navigable";
 import type { ProjectConfig } from "../../types";
-import { isSilent } from "../../utils/context";
 import { AddonSetupError, UserCancelledError, userCancelled } from "../../utils/errors";
 import { shouldSkipExternalCommands } from "../../utils/external-commands";
 import { getPackageExecutionArgs } from "../../utils/package-runner";
@@ -56,7 +56,7 @@ export async function setupWxt(config: ProjectConfig): Promise<WxtSetupResult> {
   let template = configuredOptions?.template;
 
   if (!template) {
-    if (isSilent()) {
+    if (setupTakesDefaults()) {
       template = DEFAULT_TEMPLATE;
     } else {
       setIsFirstPrompt(true);

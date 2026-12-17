@@ -7,9 +7,9 @@ import fs from "fs-extra";
 import pc from "picocolors";
 import { z } from "zod";
 
+import { setupTakesDefaults } from "../../prompts/missing-choices";
 import { DbSetupModeSchema } from "../../types";
 import type { PackageManager, ProjectConfig } from "../../types";
-import { isSilent } from "../../utils/context";
 import { addEnvVariablesToFile, type EnvVariable } from "../../utils/env-utils";
 import { DatabaseSetupError, UserCancelledError, userCancelled } from "../../utils/errors";
 import { getPackageRunnerPrefix } from "../../utils/package-runner";
@@ -58,7 +58,7 @@ async function setupWithCreateDb(
   let selectedRegion = regionId;
 
   if (!selectedRegion) {
-    if (isSilent()) {
+    if (setupTakesDefaults()) {
       selectedRegion = "ap-southeast-1";
     } else {
       const promptedRegion = await select({
@@ -218,7 +218,7 @@ export async function setupPrismaPostgres(
   let selectedSetupMode: DbSetupMode | undefined = setupMode;
 
   if (!selectedSetupMode) {
-    if (isSilent()) {
+    if (setupTakesDefaults()) {
       selectedSetupMode = "manual";
     } else {
       const promptedSetupMode = await select<DbSetupMode>({

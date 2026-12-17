@@ -35,6 +35,11 @@ export interface NavigablePromptGroupOptions<T> {
   preselected?: Partial<PromptGroupAwaitedReturn<T>>;
   /** Called before each prompt resolver runs, with its name. */
   onStep?: (name: keyof T) => void;
+  /**
+   * Answers to start from, passed as `previousAnswer` until the user answers that prompt.
+   * Prompts preselect them where they are still valid.
+   */
+  initialAnswers?: Partial<PromptGroupAwaitedReturn<T>>;
 }
 
 export type NavigablePromptGroup<T> = {
@@ -96,7 +101,7 @@ export async function navigableGroup<T>(
           ? presetResult
           : await prompt({
               results,
-              previousAnswer: previousAnswers[name],
+              previousAnswer: previousAnswers[name] ?? opts?.initialAnswers?.[name],
             });
 
       if (isGoBack(result)) {

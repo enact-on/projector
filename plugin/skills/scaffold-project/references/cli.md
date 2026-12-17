@@ -53,7 +53,8 @@ bun create better-t-stack@latest my-app \
 
 - Turn a boolean off with `--no-git` or `--no-install`.
 - `--dry-run` validates without writing files.
-- `--yes` accepts every default.
+- `--yes` accepts every default; stack flags given with it are kept and the rest default to choices that fit them.
+- Without a terminal, a run that would have to ask for a choice exits with code 2, before writing files, and lists the missing flags. Addon setup steps take their defaults.
 - `--template mern`, `pern`, `t3` or `uniwind` starts from a preset.
 - `--directory-conflict` sets what happens when the folder exists: `merge`, `overwrite`, `increment` or `error`.
 - `pnpm create better-t-stack@latest` and `npx create-better-t-stack@latest` work the same way.

@@ -27,31 +27,9 @@ const coreStackFlags = new Set([
   "serverDeploy",
 ]);
 
-function validateYesFlagCombination(
-  options: CLIInput,
-  providedFlags: Set<string>,
-): ValidationResult<void> {
-  if (!options.yes) return Result.ok(undefined);
-
-  if (options.template && options.template !== "none") {
-    return Result.ok(undefined);
-  }
-
-  const coreStackFlagsProvided = Array.from(providedFlags).filter((flag) =>
-    coreStackFlags.has(flag),
-  );
-
-  if (coreStackFlagsProvided.length > 0) {
-    return Result.err(
-      new ValidationError({
-        message:
-          `Cannot combine --yes with core stack configuration flags: ${coreStackFlagsProvided.map((f) => `--${f}`).join(", ")}. ` +
-          "The --yes flag uses default configuration. Remove these flags or use --yes without them.",
-      }),
-    );
-  }
-
-  return Result.ok(undefined);
+/** True when any flag that picks the core stack was given (`--yes` then fills in the rest). */
+export function hasCoreStackFlags(providedFlags: Set<string>): boolean {
+  return [...providedFlags].some((flag) => coreStackFlags.has(flag));
 }
 
 export function processAndValidateFlags(
@@ -69,11 +47,6 @@ export function processAndValidateFlags(
       cfg.projectName = validatedProjectNameResult.value;
     }
     return Result.ok(cfg);
-  }
-
-  const yesFlagResult = validateYesFlagCombination(options, providedFlags);
-  if (yesFlagResult.isErr()) {
-    return Result.err(yesFlagResult.error);
   }
 
   const arrayOptionsResult = validateArrayOptions(options);
@@ -106,14 +79,6 @@ export function processProvidedFlagsWithoutValidation(
   options: CLIInput,
   projectName?: string,
 ): ValidationResult<Partial<ProjectConfig>> {
-  if (!options.yolo) {
-    const providedFlags = getProvidedFlags(options);
-    const yesFlagResult = validateYesFlagCombination(options, providedFlags);
-    if (yesFlagResult.isErr()) {
-      return Result.err(yesFlagResult.error);
-    }
-  }
-
   const config = processFlags(options, projectName);
 
   const validatedProjectNameResult = extractAndValidateProjectName(
