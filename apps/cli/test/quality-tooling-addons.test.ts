@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { validateBundleAnalyzerCompatibility } from "@better-t-stack/types";
 import fs from "fs-extra";
 
+import { generateAppHandler as generateApp } from "../src/helpers/core/generate-handler";
 import { add, create, createVirtual } from "../src/index";
 import { collectFiles, SMOKE_DIR } from "./setup";
 
@@ -397,6 +398,55 @@ describe("knip addon", () => {
 
     const varlock = await knipConfig({ addons: ["turborepo", "knip", "env-check", "varlock"] });
     expect(varlock.workspaces?.["apps/server"]).toBeUndefined();
+  });
+
+  it("gives each app after the first its own workspace, like the first of its kind", async () => {
+    const config = await knipConfig({
+      frontend: ["next"],
+      extraApps: [
+        { kind: "frontend", name: "admin", frontend: "next" },
+        { kind: "frontend", name: "site", frontend: "tanstack-router" },
+        { kind: "backend", name: "worker", backend: "hono" },
+      ],
+      addons: ["turborepo", "knip", "env-check"],
+    });
+    const web = config.workspaces?.["apps/web"];
+    expect(web?.ignoreDependencies).toEqual(["@swc/helpers"]);
+    expect(config.workspaces?.["apps/admin"]).toEqual(web);
+    expect(config.workspaces?.["apps/site"]?.entry).toEqual([
+      "src/env.ts",
+      "src/env.schema.ts",
+      "src/routes/**/*.{ts,tsx}",
+    ]);
+    expect(config.workspaces?.["apps/worker"]).toEqual(config.workspaces?.["apps/server"]);
+  });
+
+  it("adds a workspace for an app that generate app adds later", async () => {
+    const projectDir = await createOnDisk("knip-generate-app", ["turborepo", "knip"]);
+    const generated = await generateApp(
+      { projectDir, kind: "frontend", name: "admin", frontend: "tanstack-router", install: false },
+      { silent: true },
+    );
+    expect(generated?.success).toBe(true);
+    const config = (await fs.readJson(join(projectDir, "knip.json"))) as KnipConfig;
+    expect(config.workspaces?.["apps/admin"]).toEqual(config.workspaces?.["apps/web"]);
+  });
+
+  it("lists i18next's CLI config and the unrouted server demo as entries", async () => {
+    const files = await generate({
+      frontend: ["next"],
+      addons: ["turborepo", "knip"],
+      i18n: "i18next",
+      i18nOptions: { sourceLocale: "en", locales: ["en", "fr"], translateSkill: false },
+    });
+    const config = JSON.parse(file(files, "knip.json")) as KnipConfig;
+    expect(config.workspaces?.["packages/i18n"]?.entry).toContain("i18next.config.ts");
+    // The app's i18n module re-exports only what the app imports from it; knip fails the rest.
+    expect(file(files, "apps/web/src/i18n.ts")).not.toContain("currentLocale");
+    expect(config.workspaces?.["apps/server"]?.entry).toContain("src/i18n-demo.ts");
+    // Lingui serves its demo from a server route, so nothing needs listing.
+    const lingui = await knipConfig({ frontend: ["next"], i18n: "lingui" });
+    expect(lingui.workspaces?.["apps/server"]).toBeUndefined();
   });
 
   it("lists OneSignal's service worker as an entry, because the browser loads it by URL", async () => {

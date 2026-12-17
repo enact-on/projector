@@ -605,6 +605,27 @@ const buildSamples: BuildSample[] = [
     },
   },
   {
+    // Two Next.js apps and i18next: knip needs a workspace for every app (factory-gaps B3).
+    name: "next-apps-i18next-knip",
+    packageManagers: ["pnpm"],
+    config: {
+      ...baseConfig,
+      apps: [
+        { kind: "frontend", frontend: "next" },
+        { kind: "frontend", name: "admin", frontend: "next" },
+        { kind: "backend", backend: "hono", runtime: "node" },
+      ],
+      database: "sqlite",
+      orm: "drizzle",
+      api: "orpc",
+      auth: "better-auth",
+      payments: "none",
+      i18n: "i18next",
+      i18nOptions: { sourceLocale: "en", locales: ["en", "fr"], translateSkill: false },
+      addons: ["turborepo", "knip", "env-check", "auth-organization", "auth-admin"],
+    },
+  },
+  {
     name: "next-self-prisma",
     checks: ["auth-generate"],
     config: {
