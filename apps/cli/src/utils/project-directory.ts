@@ -5,6 +5,7 @@ import { Result } from "better-result";
 import fs from "fs-extra";
 import pc from "picocolors";
 
+import { skipPromptWithoutTerminal } from "../prompts/missing-choices";
 import { getProjectName } from "../prompts/project-name";
 import { isSilent } from "./context";
 import { CLIError, UserCancelledError } from "./errors";
@@ -89,6 +90,11 @@ export async function handleDirectoryConflict(currentPathInput: string): Promise
     }
 
     options.push({ value: "cancel", label: "Cancel", hint: "Leave everything unchanged" });
+
+    // Nothing is written before the run stops on the missing flag.
+    if (skipPromptWithoutTerminal("--directory-conflict")) {
+      return { finalPathInput: currentPathInput, shouldClearDirectory: false };
+    }
 
     const action = await select<DirectoryConflictAction>({
       message: "How should we continue?",

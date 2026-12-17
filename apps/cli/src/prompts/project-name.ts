@@ -10,6 +10,7 @@ import { markPromptShown } from "../utils/context";
 import { UserCancelledError } from "../utils/errors";
 import { isMissingPathError } from "../utils/fs-error";
 import { cliConsola } from "../utils/terminal-output";
+import { skipPromptWithoutTerminal } from "./missing-choices";
 
 function isPathWithinCwd(targetPath: string) {
   const resolved = path.resolve(targetPath);
@@ -64,6 +65,8 @@ export async function getProjectName(initialName?: string): Promise<string> {
     defaultName = `${DEFAULT_CONFIG.projectName}-${counter}`;
     counter++;
   }
+
+  if (skipPromptWithoutTerminal("a project name (the first argument)")) return defaultName;
 
   while (!isValid) {
     markPromptShown();

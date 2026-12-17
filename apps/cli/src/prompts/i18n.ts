@@ -16,6 +16,7 @@ import {
   buildI18nRoutingOptions,
   validateI18nLocalesInput,
 } from "./i18n-options";
+import { skipPromptWithoutTerminal } from "./missing-choices";
 import {
   isCancel,
   isGoBack,
@@ -46,6 +47,7 @@ export async function getI18nLibraryChoice(
 }
 
 async function askLocales(initial: string[]): Promise<string[]> {
+  if (skipPromptWithoutTerminal()) return initial;
   const response = await text({
     message: "Locales (comma-separated)",
     placeholder: initial.join(", "),
@@ -82,6 +84,10 @@ async function askDomains(
   for (const locale of locales) {
     const suggested =
       initial?.[locale] ?? (locale === sourceLocale ? "example.com" : `${locale}.example.com`);
+    if (skipPromptWithoutTerminal("--i18n-domain")) {
+      domains[locale] = suggested;
+      continue;
+    }
     const response = await text({
       message: `Domain for ${locale}`,
       placeholder: suggested,

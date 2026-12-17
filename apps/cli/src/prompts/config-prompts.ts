@@ -37,6 +37,7 @@ import { getGitChoice } from "./git";
 import { getI18nLibraryChoice, getI18nOptionsChoice } from "./i18n";
 import { buildI18nPromptContext } from "./i18n-options";
 import { getinstallChoice } from "./install";
+import { CREATE_STEP_FLAGS, setMissingChoiceFlag } from "./missing-choices";
 import { navigableGroup } from "./navigable-group";
 import { getORMChoice } from "./orm";
 import { getPackageManagerChoice } from "./package-manager";
@@ -245,8 +246,10 @@ export async function gatherConfig(
       onCancel: () => {
         throw new UserCancelledError({ message: "Operation cancelled" });
       },
+      onStep: (name) => setMissingChoiceFlag(CREATE_STEP_FLAGS[name]),
     },
   );
+  setMissingChoiceFlag(undefined);
 
   return {
     projectName: projectName,

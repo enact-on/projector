@@ -229,13 +229,17 @@ const generate = os.router({
   package: command
     .meta({
       description: "Generate a new workspace package in an existing Better-T-Stack monorepo",
+      negateBooleans: true,
     })
     .input(ScaffoldPackageCommandInputSchema)
     .handler(async ({ input }) => {
       await runGeneratePackageCommand(input);
     }),
   app: command
-    .meta({ description: "Generate a new app in an existing Better-T-Stack monorepo" })
+    .meta({
+      description: "Generate a new app in an existing Better-T-Stack monorepo",
+      negateBooleans: true,
+    })
     .input(ScaffoldAppInputPartialSchema)
     .handler(async ({ input }) => {
       await runGenerateAppCommand(input);

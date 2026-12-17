@@ -9,6 +9,7 @@ import { getDefaultConfig } from "../../constants";
 import { promptAccess } from "../../prompts/access";
 import { gatherConfig } from "../../prompts/config-prompts";
 import { promptExtraApps } from "../../prompts/extra-apps";
+import { takeMissingChoices, withMissingChoices } from "../../prompts/missing-choices";
 import { getProjectName } from "../../prompts/project-name";
 import type { AnalyticsMode, CreateInput, DirectoryConflict, ProjectConfig } from "../../types";
 import { trackProjectCreation } from "../../utils/analytics";
@@ -20,6 +21,7 @@ import {
   type AppError,
   CLIError,
   DirectoryConflictError,
+  MissingChoicesError,
   ProjectCreationError,
   UserCancelledError,
   displayError,
@@ -135,6 +137,7 @@ function createEmptyResult(
 export type CreateHandlerError =
   | UserCancelledError
   | CLIError
+  | MissingChoicesError
   | DirectoryConflictError
   | ProjectCreationError
   | UnhandledException;
@@ -156,7 +159,14 @@ async function executeCreateProjectHandler(
     async () => {
       const startTime = Date.now();
       const timeScaffolded = new Date().toISOString();
-      const result = await createProjectHandlerInternal(input, startTime, timeScaffolded);
+      // Without a terminal nobody can answer a prompt: collect what they would ask instead.
+      const collected = await withMissingChoices(!silent && process.stdin.isTTY !== true, () =>
+        createProjectHandlerInternal(input, startTime, timeScaffolded),
+      );
+      const result =
+        collected.missingFlags.length > 0
+          ? Result.err(new MissingChoicesError({ flags: collected.missingFlags }))
+          : collected.value;
       await reportCreateOutcome(input, result);
 
       return { result, startTime, timeScaffolded };
@@ -223,9 +233,9 @@ export async function createProjectHandler(
     return createEmptyResult(timeScaffolded, elapsedTimeMs, error.message);
   }
 
-  // In CLI mode, display error and exit
+  // In CLI mode, display error and exit; a missing choice is a usage error.
   displayError(error as AppError);
-  process.exit(1);
+  process.exit(MissingChoicesError.is(error) ? 2 : 1);
 }
 
 async function createProjectHandlerInternal(
@@ -477,6 +487,12 @@ async function createProjectHandlerInternal(
       );
     }
     config = withUserRolesAddon(config);
+
+    // Stop before anything is written when a prompt had no one to answer it.
+    const missingFlags = takeMissingChoices();
+    if (missingFlags.length > 0) {
+      return Result.err(new MissingChoicesError({ flags: missingFlags }));
+    }
 
     const localRequirements = yield* Result.await(checkLocalRequirements(config));
     if (!isSilent()) {

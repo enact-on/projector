@@ -33,6 +33,8 @@ export interface NavigablePromptGroupOptions<T> {
   }>;
   /** Values to accept without invoking their prompt resolvers. */
   preselected?: Partial<PromptGroupAwaitedReturn<T>>;
+  /** Called before each prompt resolver runs, with its name. */
+  onStep?: (name: keyof T) => void;
 }
 
 export type NavigablePromptGroup<T> = {
@@ -88,6 +90,7 @@ export async function navigableGroup<T>(
 
       const presetResult = opts?.preselected?.[name];
       if (presetResult === undefined) markPromptShown();
+      opts?.onStep?.(name);
       const result =
         presetResult !== undefined
           ? presetResult

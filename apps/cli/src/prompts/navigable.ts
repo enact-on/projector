@@ -39,6 +39,7 @@ import {
   S_STEP_SUBMIT,
 } from "../utils/glyphs";
 import { GO_BACK_SYMBOL } from "../utils/navigation";
+import { skipPromptWithoutTerminal } from "./missing-choices";
 
 const promptsNavigatingBack = new WeakSet<object>();
 
@@ -160,6 +161,12 @@ export interface NavigableSelectOptions<T> extends NavigableCommonOptions {
 }
 
 export async function navigableSelect<T>(opts: NavigableSelectOptions<T>): Promise<T | symbol> {
+  if (!opts.input && skipPromptWithoutTerminal()) {
+    const fallback = opts.initialValue ?? opts.options.find((option) => !option.disabled)?.value;
+    // The run stops on the recorded flag either way; this only ends the prompt walk.
+    if (fallback === undefined) throw new Error(`"${opts.message}" has no default`);
+    return fallback;
+  }
   const opt = (
     option: SelectOption<T> | undefined,
     state: "inactive" | "active" | "selected" | "cancelled" | "disabled",
@@ -228,6 +235,7 @@ export interface NavigableMultiselectOptions<T> extends NavigableCommonOptions {
 export async function navigableMultiselect<T>(
   opts: NavigableMultiselectOptions<T>,
 ): Promise<T[] | symbol> {
+  if (!opts.input && skipPromptWithoutTerminal()) return opts.initialValues ?? [];
   const required = opts.required ?? true;
 
   const opt = (
@@ -355,6 +363,7 @@ export interface NavigableConfirmOptions extends NavigableCommonOptions {
 }
 
 export async function navigableConfirm(opts: NavigableConfirmOptions): Promise<boolean | symbol> {
+  if (!opts.input && skipPromptWithoutTerminal()) return opts.initialValue ?? true;
   const active = opts.active ?? "Yes";
   const inactive = opts.inactive ?? "No";
 
@@ -429,6 +438,7 @@ export function resolveExclusiveSelection<T>(
 export async function navigableGroupMultiselect<T>(
   opts: NavigableGroupMultiselectOptions<T>,
 ): Promise<T[] | symbol> {
+  if (!opts.input && skipPromptWithoutTerminal()) return opts.initialValues ?? [];
   const required = opts.required ?? true;
   const exclusive = opts.exclusive ?? [];
   const exclusiveValues = new Set(exclusive.flat());
