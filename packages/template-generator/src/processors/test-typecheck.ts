@@ -131,6 +131,10 @@ export function processTestTypecheck(vfs: VirtualFileSystem): void {
       },
       include,
       exclude: [...new Set(["node_modules", "dist", ...keptExclude])],
+      // `extends` does not carry references. Without them tsc reads other workspace packages
+      // from source (and their .tsx imports, compiled without JSX here) instead of the
+      // declarations `tsc -b` just built. JSON leaves it out when the package has none.
+      references: tsconfig.references,
     });
     pkg.scripts = { ...pkg.scripts, "check-types": `${checkTypes} && tsc -p ${TEST_TSCONFIG}` };
     vfs.writeJson(`${dir}/package.json`, pkg as JsonValue);
