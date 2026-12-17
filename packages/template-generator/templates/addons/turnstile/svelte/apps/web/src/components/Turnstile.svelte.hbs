@@ -30,7 +30,7 @@
 	// A component script cannot augment `Window` (`declare global` is module-level),
 	// so read the widget API through a typed accessor.
 	function turnstileApi(): TurnstileApi | undefined {
-		if (typeof window === 'undefined') return undefined;
+		if (!('window' in globalThis)) return undefined;
 		return (window as Window & { turnstile?: TurnstileApi }).turnstile;
 	}
 
@@ -42,7 +42,7 @@
 	let widgetId: string | undefined = undefined;
 
 	function loadScript(): Promise<void> {
-		if (typeof window === 'undefined') return Promise.resolve();
+		if (!('window' in globalThis)) return Promise.resolve();
 		if (turnstileApi()) return Promise.resolve();
 		if (scriptPromise) return scriptPromise;
 
@@ -69,7 +69,7 @@
 
 {{#if (and i18n (ne i18n "none"))}}
 	function turnstileLanguage(): string {
-		if (typeof window === 'undefined') return 'auto';
+		if (!('window' in globalThis)) return 'auto';
 		return getTurnstileLanguage(
 			negotiateLocale({
 				pathname: window.location.pathname,

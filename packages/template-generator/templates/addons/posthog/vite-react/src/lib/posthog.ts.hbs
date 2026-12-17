@@ -7,7 +7,7 @@ import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 const token = {{#if (includes addons "varlock")}}import.meta.env.VITE_POSTHOG_PROJECT_TOKEN{{else}}ENV.VITE_POSTHOG_PROJECT_TOKEN{{/if}};
 
 // PostHog runs in the browser only and stays disabled until VITE_POSTHOG_PROJECT_TOKEN is set.
-if (typeof window !== "undefined" && token) {
+if ("window" in globalThis && token) {
   posthog.init(token, {
     api_host: {{#if (includes addons "varlock")}}import.meta.env.VITE_POSTHOG_HOST{{else}}ENV.VITE_POSTHOG_HOST{{/if}},
     defaults: "2026-08-30",

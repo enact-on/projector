@@ -11,7 +11,7 @@ import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/unless}}
 
 // The app renders on the server too; monitoring and analytics only run in the browser.
-if (typeof window !== "undefined") {
+if ("window" in globalThis) {
 {{#if (includes addons "sentry")}}
   // Sentry stays disabled until VITE_SENTRY_DSN is set.
   Sentry.init({

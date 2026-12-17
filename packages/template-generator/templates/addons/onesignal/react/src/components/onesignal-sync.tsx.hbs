@@ -46,9 +46,9 @@ let ready: Promise<boolean> | undefined;
 function initOneSignal(id: string) {
   ready ??= OneSignal.init({ appId: id, allowLocalhostAsSecureOrigin: isDev }).then(
     () => true,
-    (error: unknown) => {
+    (cause: unknown) => {
       // Rejects in browsers without web push support, such as Safari on iOS outside a home screen app.
-      console.warn("OneSignal is unavailable", error);
+      console.warn("OneSignal is unavailable", cause);
       return false;
     },
   );
@@ -96,8 +96,8 @@ export function OneSignalSync() {
       void initOneSignal(appId);
       return;
     }
-    syncOneSignalUser(appId, userId).catch((error: unknown) => {
-      console.error("OneSignal failed to sync the signed-in user", error);
+    syncOneSignalUser(appId, userId).catch((cause: unknown) => {
+      console.error("OneSignal failed to sync the signed-in user", cause);
     });
   }, [userId]);
 {{else}}

@@ -33,8 +33,8 @@ async function importOneSignal(id: string): Promise<OneSignalApi | undefined> {
   }
   OneSignal.initialize(id);
   // Shows the system prompt once; later calls resolve with the saved choice.
-  OneSignal.Notifications.requestPermission(true).catch((error: unknown) => {
-    console.error("OneSignal could not request notification permission", error);
+  OneSignal.Notifications.requestPermission(true).catch((cause: unknown) => {
+    console.error("OneSignal could not request notification permission", cause);
   });
   return OneSignal;
 }
@@ -76,8 +76,8 @@ export function OneSignalSync() {
       void loadOneSignal(appId);
       return;
     }
-    syncOneSignalUser(appId, userId).catch((error: unknown) => {
-      console.error("OneSignal failed to sync the signed-in user", error);
+    syncOneSignalUser(appId, userId).catch((cause: unknown) => {
+      console.error("OneSignal failed to sync the signed-in user", cause);
     });
   }, [userId]);
 {{else}}

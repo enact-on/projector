@@ -20,7 +20,7 @@ let started = false;
 
 /** Loads the SDK once. OneSignal stays disabled until the app ID is set. */
 export function initOneSignal(appId: string | undefined) {
-  if (started || !appId || typeof window === "undefined") return;
+  if (started || !appId || !("window" in globalThis)) return;
   started = true;
 
   window.OneSignalDeferred ??= [];

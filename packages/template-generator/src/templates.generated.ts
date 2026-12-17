@@ -3555,8 +3555,8 @@ async function importOneSignal(id: string): Promise<OneSignalApi | undefined> {
   }
   OneSignal.initialize(id);
   // Shows the system prompt once; later calls resolve with the saved choice.
-  OneSignal.Notifications.requestPermission(true).catch((error: unknown) => {
-    console.error("OneSignal could not request notification permission", error);
+  OneSignal.Notifications.requestPermission(true).catch((cause: unknown) => {
+    console.error("OneSignal could not request notification permission", cause);
   });
   return OneSignal;
 }
@@ -3598,8 +3598,8 @@ export function OneSignalSync() {
       void loadOneSignal(appId);
       return;
     }
-    syncOneSignalUser(appId, userId).catch((error: unknown) => {
-      console.error("OneSignal failed to sync the signed-in user", error);
+    syncOneSignalUser(appId, userId).catch((cause: unknown) => {
+      console.error("OneSignal failed to sync the signed-in user", cause);
     });
   }, [userId]);
 {{else}}
@@ -3679,9 +3679,9 @@ let ready: Promise<boolean> | undefined;
 function initOneSignal(id: string) {
   ready ??= OneSignal.init({ appId: id, allowLocalhostAsSecureOrigin: isDev }).then(
     () => true,
-    (error: unknown) => {
+    (cause: unknown) => {
       // Rejects in browsers without web push support, such as Safari on iOS outside a home screen app.
-      console.warn("OneSignal is unavailable", error);
+      console.warn("OneSignal is unavailable", cause);
       return false;
     },
   );
@@ -3729,8 +3729,8 @@ export function OneSignalSync() {
       void initOneSignal(appId);
       return;
     }
-    syncOneSignalUser(appId, userId).catch((error: unknown) => {
-      console.error("OneSignal failed to sync the signed-in user", error);
+    syncOneSignalUser(appId, userId).catch((cause: unknown) => {
+      console.error("OneSignal failed to sync the signed-in user", cause);
     });
   }, [userId]);
 {{else}}
@@ -3759,7 +3759,7 @@ import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/unless}}
 
 // The app renders on the server too; push notifications only run in the browser.
-if (typeof window !== "undefined") {
+if ("window" in globalThis) {
   // OneSignal stays disabled until VITE_ONESIGNAL_APP_ID is set.
   initOneSignal({{#if (includes addons "varlock")}}import.meta.env.VITE_ONESIGNAL_APP_ID{{else}}ENV.VITE_ONESIGNAL_APP_ID{{/if}});
 {{#if (eq auth "better-auth")}}
@@ -3825,7 +3825,7 @@ let started = false;
 
 /** Loads the SDK once. OneSignal stays disabled until the app ID is set. */
 export function initOneSignal(appId: string | undefined) {
-  if (started || !appId || typeof window === "undefined") return;
+  if (started || !appId || !("window" in globalThis)) return;
   started = true;
 
   window.OneSignalDeferred ??= [];
@@ -3903,7 +3903,7 @@ import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 const token = {{#if (includes addons "varlock")}}import.meta.env.VITE_POSTHOG_PROJECT_TOKEN{{else}}ENV.VITE_POSTHOG_PROJECT_TOKEN{{/if}};
 
 // PostHog runs in the browser only and stays disabled until VITE_POSTHOG_PROJECT_TOKEN is set.
-if (typeof window !== "undefined" && token) {
+if ("window" in globalThis && token) {
   posthog.init(token, {
     api_host: {{#if (includes addons "varlock")}}import.meta.env.VITE_POSTHOG_HOST{{else}}ENV.VITE_POSTHOG_HOST{{/if}},
     defaults: "2026-08-30",
@@ -4450,7 +4450,7 @@ import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/unless}}
 
 // The app renders on the server too; monitoring and analytics only run in the browser.
-if (typeof window !== "undefined") {
+if ("window" in globalThis) {
 {{#if (includes addons "sentry")}}
   // Sentry stays disabled until VITE_SENTRY_DSN is set.
   Sentry.init({
@@ -4603,7 +4603,7 @@ const { action } = Astro.props;
 
 {{#if (and i18n (ne i18n "none"))}}
   function turnstileLanguage(): string {
-    if (typeof window === "undefined") {
+    if (!("window" in globalThis)) {
       return "auto";
     }
     return getTurnstileLanguage(
@@ -4726,7 +4726,7 @@ const TURNSTILE_SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api
 let turnstileScriptPromise: Promise<void> | null = null
 
 function getTurnstile(): TurnstileApi | undefined {
-  if (typeof window === "undefined") {
+  if (!("window" in globalThis)) {
     return undefined
   }
 
@@ -4734,7 +4734,7 @@ function getTurnstile(): TurnstileApi | undefined {
 }
 
 function loadTurnstileScript(): Promise<void> {
-  if (typeof window === "undefined") {
+  if (!("window" in globalThis)) {
     return Promise.reject(new Error("Turnstile can only load in the browser"))
   }
 
@@ -4777,7 +4777,7 @@ function loadTurnstileScript(): Promise<void> {
 
 {{#if (and i18n (ne i18n "none"))}}
 function turnstileLanguage(): string {
-  if (typeof window === "undefined") {
+  if (!("window" in globalThis)) {
     return "auto"
   }
   return getTurnstileLanguage(
@@ -4898,7 +4898,7 @@ interface TurnstileWidgetProps {
 let turnstileScriptPromise: Promise<void> | null = null;
 
 function loadTurnstileScript(): Promise<void> {
-  if (typeof window === "undefined") {
+  if (!("window" in globalThis)) {
     return Promise.resolve();
   }
 
@@ -4941,7 +4941,7 @@ function loadTurnstileScript(): Promise<void> {
 
 {{#if (and i18n (ne i18n "none"))}}
 function turnstileLanguage(): string {
-  if (typeof window === "undefined") {
+  if (!("window" in globalThis)) {
     return "auto";
   }
   return getTurnstileLanguage(
@@ -4968,7 +4968,7 @@ export function TurnstileWidget({ siteKey, action, onToken, resetKey }: Turnstil
   useEffect(() => {
     let cancelled = false;
 
-    if (typeof window === "undefined") {
+    if (!("window" in globalThis)) {
       return;
     }
 
@@ -5053,7 +5053,7 @@ const SCRIPT_URL = "https://challenges.cloudflare.com/turnstile/v0/api.js?render
 let scriptPromise: Promise<void> | null = null;
 
 function loadScript(): Promise<void> {
-  if (typeof window === "undefined") return Promise.resolve();
+  if (!("window" in globalThis)) return Promise.resolve();
   if (window.turnstile) return Promise.resolve();
   if (scriptPromise) return scriptPromise;
 
@@ -5080,7 +5080,7 @@ function loadScript(): Promise<void> {
 
 {{#if (and i18n (ne i18n "none"))}}
 function turnstileLanguage(): string {
-  if (typeof window === "undefined") return "auto";
+  if (!("window" in globalThis)) return "auto";
   return getTurnstileLanguage(
     negotiateLocale({
       pathname: window.location.pathname,
@@ -5105,7 +5105,7 @@ export default function Turnstile(props: {
   onSettled(() => {
     loadScript()
       .then(() => {
-        if (disposed || !container || typeof window === "undefined" || !window.turnstile) {
+        if (disposed || !container || !("window" in globalThis) || !window.turnstile) {
           return;
         }
         widgetId = window.turnstile.render(container, {
@@ -5124,7 +5124,7 @@ export default function Turnstile(props: {
 
   onCleanup(() => {
     disposed = true;
-    if (widgetId && typeof window !== "undefined" && window.turnstile) {
+    if (widgetId && "window" in globalThis && window.turnstile) {
       window.turnstile.remove(widgetId);
     }
   });
@@ -5136,7 +5136,7 @@ export default function Turnstile(props: {
     (resetKey) => {
       if (resetKey === lastResetKey) return;
       lastResetKey = resetKey;
-      if (!widgetId || typeof window === "undefined" || !window.turnstile) return;
+      if (!widgetId || !("window" in globalThis) || !window.turnstile) return;
       props.onToken(null);
       window.turnstile.reset(widgetId);
     },
@@ -5177,7 +5177,7 @@ export default function Turnstile(props: {
 	// A component script cannot augment \`Window\` (\`declare global\` is module-level),
 	// so read the widget API through a typed accessor.
 	function turnstileApi(): TurnstileApi | undefined {
-		if (typeof window === 'undefined') return undefined;
+		if (!('window' in globalThis)) return undefined;
 		return (window as Window & { turnstile?: TurnstileApi }).turnstile;
 	}
 
@@ -5189,7 +5189,7 @@ export default function Turnstile(props: {
 	let widgetId: string | undefined = undefined;
 
 	function loadScript(): Promise<void> {
-		if (typeof window === 'undefined') return Promise.resolve();
+		if (!('window' in globalThis)) return Promise.resolve();
 		if (turnstileApi()) return Promise.resolve();
 		if (scriptPromise) return scriptPromise;
 
@@ -5216,7 +5216,7 @@ export default function Turnstile(props: {
 
 {{#if (and i18n (ne i18n "none"))}}
 	function turnstileLanguage(): string {
-		if (typeof window === 'undefined') return 'auto';
+		if (!('window' in globalThis)) return 'auto';
 		return getTurnstileLanguage(
 			negotiateLocale({
 				pathname: window.location.pathname,
@@ -34075,7 +34075,8 @@ function getCloudflareEnvSync() {
 function createEnvProxy(getValue: (key: keyof Env & string) => unknown) {
 	return new Proxy({} as Env, {
 		get(_target, prop) {
-			if (typeof prop !== "string") {
+			// Symbol keys (such as Symbol.toPrimitive) are not environment variables.
+			if (prop !== String(prop)) {
 				return undefined;
 			}
 
@@ -34119,11 +34120,12 @@ export { env as ENV } from "cloudflare:workers";
 import type { CloudflareEnv } from "../cloudflare-env.d.ts";
 export type { CloudflareEnv } from "../cloudflare-env.d.ts";
 
-const runtimeEnv = typeof process === "undefined" ? {} : process.env;
+const runtimeEnv = "process" in globalThis ? process.env : {};
 
 export const ENV = new Proxy({} as CloudflareEnv, {
 	get(_target, prop) {
-		if (typeof prop !== "string") {
+		// Symbol keys (such as Symbol.toPrimitive) are not environment variables.
+		if (prop !== String(prop)) {
 			return undefined;
 		}
 
