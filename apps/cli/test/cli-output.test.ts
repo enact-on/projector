@@ -75,6 +75,9 @@ test("create ends with Projector commands, not upstream Better-T-Stack", async (
   const { stdout } = await runCli([
     "end-of-run-output",
     "--yes",
+    // Bun, so the default npm toolchain check does not apply.
+    "--package-manager",
+    "bun",
     "--no-install",
     "--no-git",
     "--no-render-title",
@@ -144,6 +147,9 @@ test("generate accepts --no-install as well as --install false", async () => {
   await runCli([
     "generate-no-install",
     "--yes",
+    // Bun, so the default npm toolchain check does not apply.
+    "--package-manager",
+    "bun",
     "--no-install",
     "--no-git",
     "--no-render-title",
