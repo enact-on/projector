@@ -67,6 +67,37 @@ describe("architecture lint packages around ultracite init", () => {
     });
   });
 
+  it("puts back the anti-slop addon's Oxlint, which ultracite init removes", async () => {
+    const dir = await project({
+      devDependencies: {
+        "@oxlint/plugins": "^1.97.0",
+        oxlint: "^1.97.0",
+        typescript: "^6.0.0",
+      },
+    });
+    const before = await readArchitectureLintPackages(dir);
+
+    // What `ultracite init --linter biome` leaves behind (8.3.2).
+    await writeFile(
+      path.join(dir, "package.json"),
+      JSON.stringify({
+        devDependencies: {
+          "@oxlint/plugins": "^1.97.0",
+          typescript: "^6.0.0",
+          ultracite: "8.3.2",
+        },
+      }),
+    );
+    await restoreArchitectureLintPackages(dir, before);
+
+    expect(await devDependencies(dir)).toEqual({
+      "@oxlint/plugins": "^1.97.0",
+      typescript: "^6.0.0",
+      ultracite: "8.3.2",
+      oxlint: "^1.97.0",
+    });
+  });
+
   it("adds nothing when the boundaries addon is not selected", async () => {
     const dir = await project({ devDependencies: { typescript: "^6.0.0" } });
     const before = await readArchitectureLintPackages(dir);
