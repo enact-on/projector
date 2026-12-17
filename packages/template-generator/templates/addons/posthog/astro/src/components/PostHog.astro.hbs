@@ -4,13 +4,16 @@
 
 <script>
   import posthog from "posthog-js";
+{{#unless (includes addons "varlock")}}
+  import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
-  const token = import.meta.env.PUBLIC_POSTHOG_PROJECT_TOKEN;
+  const token = {{#if (includes addons "varlock")}}import.meta.env.PUBLIC_POSTHOG_PROJECT_TOKEN{{else}}ENV.PUBLIC_POSTHOG_PROJECT_TOKEN{{/if}};
 
   // PostHog stays disabled until PUBLIC_POSTHOG_PROJECT_TOKEN is set.
   if (token && !posthog.__loaded) {
     posthog.init(token, {
-      api_host: import.meta.env.PUBLIC_POSTHOG_HOST,
+      api_host: {{#if (includes addons "varlock")}}import.meta.env.PUBLIC_POSTHOG_HOST{{else}}ENV.PUBLIC_POSTHOG_HOST{{/if}},
       defaults: "2026-08-30",
     });
   }

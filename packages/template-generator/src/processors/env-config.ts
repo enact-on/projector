@@ -5,12 +5,13 @@ import type { VirtualFileSystem } from "../core/virtual-fs";
 import { processSingleTemplate, type TemplateData } from "../template-handlers/utils";
 import { addPackageDependency, dependencyVersionMap } from "../utils/add-deps";
 import { getOptionalAuthEnvKeys } from "./auth-env";
+import { writeDefaultPublicEnv, writeDefaultServerEnv } from "./default-env";
 import {
+  hasEnvCheck,
   isOptionalTelemetryEnvKey,
-  writeDefaultPublicEnv,
-  writeDefaultServerEnv,
-} from "./default-env";
-import { hasEnvCheck, writeEnvCheckScripts, writeEnvSpec } from "./env-check";
+  writeEnvCheckScripts,
+  writeEnvSpec,
+} from "./env-check";
 
 type Package = {
   scripts?: Record<string, string>;

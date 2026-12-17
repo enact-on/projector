@@ -26,7 +26,7 @@ import { routeTree } from "./routeTree.gen";
   import { QueryClientProvider } from "@tanstack/react-query";
   import { queryClient, trpc } from "./utils/trpc";
 {{/if}}
-{{#if (or (eq backend "convex") (eq auth "clerk"))}}
+{{#if (or (eq backend "convex") (eq auth "clerk") (and (includes addons "sentry") (not (includes addons "varlock"))))}}
   import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/if}}
 {{#if (eq auth "clerk")}}
@@ -136,7 +136,7 @@ const router = createRouter({
 {{#if (includes addons "sentry")}}
 // Sentry stays disabled until VITE_SENTRY_DSN is set.
 Sentry.init({
-  dsn: import.meta.env.VITE_SENTRY_DSN,
+  dsn: {{#if (includes addons "varlock")}}import.meta.env.VITE_SENTRY_DSN{{else}}ENV.VITE_SENTRY_DSN{{/if}},
   integrations: [
     Sentry.tanstackRouterBrowserTracingIntegration(router),
     Sentry.replayIntegration(),

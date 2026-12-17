@@ -20,6 +20,9 @@ import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
 {{else}}
 import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{/if}}
 
 export default function SignUpForm({
@@ -180,9 +183,17 @@ export default function SignUpForm({
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
         <CaptchaWidget
 {{#if (includes addons "turnstile")}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
 {{else}}
+          siteKey={ENV.VITE_TURNSTILE_SITE_KEY}
+{{/if}}
+{{else}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{else}}
+          siteKey={ENV.VITE_RECAPTCHA_SITE_KEY}
+{{/if}}
 {{/if}}
           action="sign-up"
           onToken={setCaptchaToken}

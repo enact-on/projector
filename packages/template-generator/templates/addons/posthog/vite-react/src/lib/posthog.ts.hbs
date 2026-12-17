@@ -1,11 +1,15 @@
 import posthog from "posthog-js";
+{{#unless (includes addons "varlock")}}
 
-const token = import.meta.env.VITE_POSTHOG_PROJECT_TOKEN;
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+const token = {{#if (includes addons "varlock")}}import.meta.env.VITE_POSTHOG_PROJECT_TOKEN{{else}}ENV.VITE_POSTHOG_PROJECT_TOKEN{{/if}};
 
 // PostHog runs in the browser only and stays disabled until VITE_POSTHOG_PROJECT_TOKEN is set.
 if (typeof window !== "undefined" && token) {
   posthog.init(token, {
-    api_host: import.meta.env.VITE_POSTHOG_HOST,
+    api_host: {{#if (includes addons "varlock")}}import.meta.env.VITE_POSTHOG_HOST{{else}}ENV.VITE_POSTHOG_HOST{{/if}},
     defaults: "2026-08-30",
   });
 }

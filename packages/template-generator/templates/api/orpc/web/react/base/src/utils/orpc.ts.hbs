@@ -24,7 +24,7 @@ import { getClerkAuthToken } from "@/utils/clerk-auth";
 {{/if}}
 {{else}}
 import type { AppRouterClient } from "@{{projectName}}/api/routers/index";
-{{#unless (or (eq backend "self") (includes frontend "next"))}}
+{{#unless (or (eq backend "self") (and (includes frontend "next") (includes addons "varlock")))}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/unless}}
 {{#if (eq auth "clerk")}}
@@ -146,9 +146,13 @@ export const link = new RPCLink({
 	url: `${typeof window !== "undefined" ? window.location.origin : "http://localhost:3001"}/api/rpc`,
 {{else if (includes frontend "next")}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
-	url: `${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL)}/rpc`,
+	url: `${getServerUrl({{#if (includes addons "varlock")}}process.env.NEXT_PUBLIC_SERVER_URL{{else}}ENV.NEXT_PUBLIC_SERVER_URL{{/if}})}/rpc`,
 {{else}}
+{{#if (includes addons "varlock")}}
 	url: `${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\/$/u, "")}/rpc`,
+{{else}}
+	url: `${ENV.NEXT_PUBLIC_SERVER_URL.replace(/\/$/u, "")}/rpc`,
+{{/if}}
 {{/if}}
 {{else}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}

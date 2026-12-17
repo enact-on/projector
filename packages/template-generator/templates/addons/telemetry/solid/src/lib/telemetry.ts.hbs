@@ -5,13 +5,17 @@ import * as Sentry from "@sentry/solid/solid2";
 {{#if (includes addons "posthog")}}
 import posthog from "posthog-js";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 // The app renders on the server too; monitoring and analytics only run in the browser.
 if (typeof window !== "undefined") {
 {{#if (includes addons "sentry")}}
   // Sentry stays disabled until VITE_SENTRY_DSN is set.
   Sentry.init({
-    dsn: import.meta.env.VITE_SENTRY_DSN,
+    dsn: {{#if (includes addons "varlock")}}import.meta.env.VITE_SENTRY_DSN{{else}}ENV.VITE_SENTRY_DSN{{/if}},
     integrations: [Sentry.browserTracingIntegration(), Sentry.replayIntegration()],
     // Capture every trace in development; sample in production.
     tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
@@ -22,11 +26,11 @@ if (typeof window !== "undefined") {
 {{/if}}
 {{#if (includes addons "posthog")}}
 
-  const posthogToken = import.meta.env.VITE_POSTHOG_PROJECT_TOKEN;
+  const posthogToken = {{#if (includes addons "varlock")}}import.meta.env.VITE_POSTHOG_PROJECT_TOKEN{{else}}ENV.VITE_POSTHOG_PROJECT_TOKEN{{/if}};
   // PostHog stays disabled until VITE_POSTHOG_PROJECT_TOKEN is set.
   if (posthogToken) {
     posthog.init(posthogToken, {
-      api_host: import.meta.env.VITE_POSTHOG_HOST,
+      api_host: {{#if (includes addons "varlock")}}import.meta.env.VITE_POSTHOG_HOST{{else}}ENV.VITE_POSTHOG_HOST{{/if}},
       defaults: "2026-08-30",
     });
   }

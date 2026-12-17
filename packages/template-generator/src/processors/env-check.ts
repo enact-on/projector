@@ -3,7 +3,14 @@ import type { ProjectConfig } from "@better-t-stack/types";
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { addPackageDependency } from "../utils/add-deps";
 import { getOptionalAuthEnvKeys } from "./auth-env";
-import { isOptionalTelemetryEnvKey } from "./default-env";
+
+/**
+ * Sentry DSNs, PostHog settings and the OneSignal app ID are optional: the SDKs stay
+ * disabled until they are set.
+ */
+export function isOptionalTelemetryEnvKey(key: string): boolean {
+  return /(^|_)SENTRY_DSN$|(^|_)POSTHOG_(PROJECT_TOKEN|HOST)$|(^|_)ONESIGNAL_APP_ID$/.test(key);
+}
 
 /** Prefixes frameworks use to expose a variable to browser or mobile bundles. */
 export const PUBLIC_ENV_PREFIX = /^(VITE_|NEXT_PUBLIC_|NUXT_PUBLIC_|PUBLIC_|EXPO_PUBLIC_)/;
@@ -20,7 +27,7 @@ function usesVercelOrigin(config: ProjectConfig): boolean {
  * Zod expression for one variable. Mirrors the types the varlock schema assigns, so both
  * env setups accept the same values.
  */
-function zodTypeFor(key: string, config: ProjectConfig): string {
+export function zodTypeFor(key: string, config: ProjectConfig): string {
   if (key.startsWith("AXIOM_")) {
     return key === "AXIOM_EDGE_URL" ? "z.url().optional()" : "z.string().min(1).optional()";
   }
