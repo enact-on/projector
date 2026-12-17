@@ -237,8 +237,112 @@ const I18N_STACKS: [name: string, config: Partial<CreateOptions>][] = [
   ],
 ];
 
+/** Web frontends that take the Sentry, PostHog and OneSignal addons, each with its own backend. */
+const ADDON_WEB_FRONTENDS: [frontend: string, config: Partial<CreateOptions>][] = [
+  ["next", { ...authed, frontend: ["next"] }],
+  ["tanstack-start", { ...authed, frontend: ["tanstack-start"], backend: "self", runtime: "none" }],
+  ["tanstack-router", { ...authed, frontend: ["tanstack-router"] }],
+  ["react-router", { ...authed, frontend: ["react-router"] }],
+  ["nuxt", { ...authed, frontend: ["nuxt"] }],
+  ["svelte", { ...authed, frontend: ["svelte"] }],
+  ["solid", { ...authed, frontend: ["solid"] }],
+  ["astro", { ...authed, frontend: ["astro"] }],
+];
+
+/** A Hono server on Cloudflare Workers, with the web app on Cloudflare too. */
+const cloudflare = {
+  ...authed,
+  backend: "hono",
+  runtime: "workers",
+  webDeploy: "cloudflare",
+  serverDeploy: "cloudflare",
+} satisfies Partial<CreateOptions>;
+
+/** Turnstile needs Better Auth, the widget on Cloudflare, and a backend that can hold its secret. */
+const turnstile = { ...cloudflare, addons: ["turnstile"] } satisfies Partial<CreateOptions>;
+
+/** Sentry, PostHog (together the telemetry templates), Turnstile and OneSignal outputs. */
+const ADDON_STACKS: [name: string, config: Partial<CreateOptions>][] = [
+  ...ADDON_WEB_FRONTENDS.flatMap(([frontend, config]): [string, Partial<CreateOptions>][] => [
+    [`sentry-${frontend}`, { ...config, addons: ["sentry"] }],
+    [`posthog-${frontend}`, { ...config, addons: ["posthog"] }],
+    [`telemetry-${frontend}`, { ...config, addons: ["sentry", "posthog"] }],
+    [`onesignal-${frontend}`, { ...config, addons: ["onesignal"] }],
+  ]),
+  // The stack the factory plugin generates, with the telemetry addons it picks.
+  [
+    "telemetry-factory",
+    {
+      ...data,
+      apps: factoryApps,
+      database: "postgres",
+      addons: ["boundaries", "auth-organization", "auth-admin", "sentry", "posthog"],
+    },
+  ],
+  // Sentry's server SDK on the other standalone backends, and its Cloudflare entry points.
+  [
+    "sentry-express",
+    { ...authed, frontend: ["tanstack-router"], backend: "express", addons: ["sentry"] },
+  ],
+  [
+    "sentry-fastify",
+    { ...authed, frontend: ["tanstack-router"], backend: "fastify", addons: ["sentry"] },
+  ],
+  [
+    "sentry-elysia",
+    {
+      ...authed,
+      frontend: ["tanstack-router"],
+      backend: "elysia",
+      runtime: "bun",
+      addons: ["sentry"],
+    },
+  ],
+  [
+    "sentry-svelte-vercel",
+    { ...authed, frontend: ["svelte"], webDeploy: "vercel", addons: ["sentry"] },
+  ],
+  ...(["next", "tanstack-start", "nuxt", "svelte"] as const).map(
+    (frontend): [string, Partial<CreateOptions>] => [
+      `sentry-${frontend}-cloudflare`,
+      { ...cloudflare, frontend: [frontend], addons: ["sentry", "posthog"] },
+    ],
+  ),
+  [
+    "onesignal-native",
+    { ...authed, frontend: ["tanstack-router", "native-bare"], addons: ["onesignal"] },
+  ],
+  ...(["next", "tanstack-router", "svelte", "solid", "astro", "nuxt"] as const).map(
+    (frontend): [string, Partial<CreateOptions>] => [
+      `turnstile-${frontend}`,
+      { ...turnstile, frontend: [frontend] },
+    ],
+  ),
+  ...(["next", "tanstack-start", "nuxt"] as const).map(
+    (frontend): [string, Partial<CreateOptions>] => [
+      `turnstile-${frontend}-self`,
+      {
+        ...turnstile,
+        frontend: [frontend],
+        backend: "self",
+        runtime: "none",
+        serverDeploy: "none",
+      },
+    ],
+  ),
+  // The widget reads the negotiated locale for its language.
+  ...I18N_LIBRARIES.map((library): [string, Partial<CreateOptions>] => [
+    `turnstile-i18n-${library}`,
+    { ...turnstile, frontend: ["tanstack-router"], i18n: library },
+  ]),
+  ["turnstile-i18n-lingui-solid", { ...turnstile, frontend: ["solid"], i18n: "lingui" }],
+  ["turnstile-i18n-lingui-nuxt", { ...turnstile, frontend: ["nuxt"], i18n: "lingui" }],
+  ["turnstile-i18n-paraglide-svelte", { ...turnstile, frontend: ["svelte"], i18n: "paraglide" }],
+  ["turnstile-i18n-paraglide-astro", { ...turnstile, frontend: ["astro"], i18n: "paraglide" }],
+];
+
 describe("anti-slop rules on a fresh project", () => {
-  it.each([...STACKS, ...I18N_STACKS])(
+  it.each([...STACKS, ...I18N_STACKS, ...ADDON_STACKS])(
     "%s passes lint:slop",
     async (name, config) => {
       const projectDir = join(SMOKE_DIR, `anti-slop-${name}`);
