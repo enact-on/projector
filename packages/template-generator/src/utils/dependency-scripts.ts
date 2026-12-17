@@ -54,6 +54,11 @@ export function getAllowedDependencyScripts(config: ProjectConfig): AllowedDepen
     allowed.prisma = true;
   }
 
+  // i18next-cli, the i18next extractor, depends on @swc/core.
+  if (config.i18n === "i18next") {
+    allowed["@swc/core"] = true;
+  }
+
   if (config.addons.includes("lefthook")) {
     allowed.lefthook = true;
   }
