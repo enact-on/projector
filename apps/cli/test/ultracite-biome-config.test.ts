@@ -36,9 +36,26 @@ describe("adaptBiomeConfigToScaffold", () => {
     expect(config.overrides.map((o: { includes: string[] }) => o.includes)).toEqual([
       ["scripts/**"],
       ["packages/ui/src/components/**"],
+      ["tools/oxlint/anti-slop/**"],
       ["**/public/OneSignalSDK*.js"],
       ["**/test/**", "**/*.test.ts", "**/*.test.tsx", "**/e2e/**"],
     ]);
+  });
+
+  it("leaves the vendored anti-slop rules unlinted and unformatted, as published", async () => {
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, "biome.jsonc"), "{}\n");
+    await adaptBiomeConfigToScaffold(dir);
+    const config = parse(await readFile(path.join(dir, "biome.jsonc"), "utf8"));
+    const vendored = config.overrides.find((o: { includes: string[] }) =>
+      o.includes.includes("tools/oxlint/anti-slop/**"),
+    );
+    expect(vendored).toEqual({
+      includes: ["tools/oxlint/anti-slop/**"],
+      linter: { enabled: false },
+      formatter: { enabled: false },
+      assist: { enabled: false },
+    });
   });
 
   it("does nothing without a biome.jsonc", async () => {

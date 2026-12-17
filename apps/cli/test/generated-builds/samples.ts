@@ -566,6 +566,7 @@ const buildSamples: BuildSample[] = [
       addons: [
         "turborepo",
         "ultracite",
+        "anti-slop",
         "auth-organization",
         "auth-social",
         "auth-emails",
