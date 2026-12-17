@@ -18328,7 +18328,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{#if (guardsAccountDeletion addons payments)}}
   // Callbacks without an endpoint context ({{#if (hasOrgBilling addons payments)}}organization limits, {{/if}}account deletion) read
   // through the auth adapter once the instance exists.
-  let authAdapter: Promise<Pick<AuthContext["adapter"], "findMany">> | undefined;
+  // A const holder, not a \`let\` assigned once below: ESLint's prefer-const rejects that.
+  const authAdapter: { current?: Promise<Pick<AuthContext["adapter"], "findMany">> } = {};
 {{/if}}
 {{#if (guardsAccountDeletion addons payments)}}
   const auth = betterAuth({
@@ -18461,8 +18462,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         enabled: true,
 {{#if (guardsAccountDeletion addons payments)}}
         beforeDelete: async (user) => {
-          if (!authAdapter) throw new APIError("SERVICE_UNAVAILABLE");
-          const adapter = await authAdapter;
+          if (!authAdapter.current) throw new APIError("SERVICE_UNAVAILABLE");
+          const adapter = await authAdapter.current;
 {{#if (includes addons "auth-organization")}}
           // An organization must keep an owner: hand it over or delete it first.
           const memberships = await adapter.findMany<{ organizationId: string; role: string }>({
@@ -18746,8 +18747,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         requireEmailVerificationOnInvitation: {{#if (or (includes addons "auth-emails") (includes addons "auth-email-otp"))}}true{{else}}false{{/if}},
 {{#if (hasOrgBilling addons payments)}}
         membershipLimit: async (_user, { id: organizationId }) => {
-          if (!authAdapter) return PLANS.free.limits.members;
-          const plan = await getActivePlan(await authAdapter, organizationId);
+          if (!authAdapter.current) return PLANS.free.limits.members;
+          const plan = await getActivePlan(await authAdapter.current, organizationId);
           return plan.limits.members;
         },
 {{else}}
@@ -18924,7 +18925,7 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
     ],
   });
 {{#if (guardsAccountDeletion addons payments)}}
-  authAdapter = auth.$context.then((context) => context.adapter);
+  authAdapter.current = auth.$context.then((context) => context.adapter);
   return auth;
 {{/if}}
 }

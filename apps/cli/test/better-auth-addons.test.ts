@@ -125,7 +125,7 @@ describe("Better Auth plugin addons", () => {
     expect(auth).toContain("organization({");
     expect(auth).toContain("organization: { enabled: true }");
     expect(auth).toContain("authorizeReference");
-    expect(auth).toContain("getActivePlan(await authAdapter, organizationId)");
+    expect(auth).toContain("getActivePlan(await authAdapter.current, organizationId)");
     expect(auth).toContain("/accept-invitation/");
     expect(files.has("packages/auth/src/plans.ts")).toBe(true);
     expect(files.has("packages/auth/src/lib/email.ts")).toBe(true);
