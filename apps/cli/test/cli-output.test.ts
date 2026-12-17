@@ -70,3 +70,18 @@ test("default create respects negated flags and add-json creates a workspace pac
   expect(JSON.parse(stdout)).toMatchObject({ success: true });
   expect(await fs.pathExists(join(projectDir, "packages/shared/src/index.ts"))).toBe(true);
 });
+
+test("create ends with Projector commands, not upstream Better-T-Stack", async () => {
+  const { stdout } = await runCli([
+    "end-of-run-output",
+    "--yes",
+    "--no-install",
+    "--no-git",
+    "--no-render-title",
+    "--disable-analytics",
+  ]);
+  expect(stdout).toContain("node /path/to/projector/apps/cli/dist/cli.mjs history");
+  expect(stdout).not.toMatch(/create[- ]better-t-stack@latest/);
+  expect(stdout).not.toContain("Like Better T Stack?");
+  expect(stdout).not.toContain("Special sponsors");
+});
