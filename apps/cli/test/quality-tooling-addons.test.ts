@@ -322,6 +322,7 @@ type KnipWorkspace = {
   prisma?: boolean;
 };
 type KnipConfig = {
+  ignoreIssues?: Record<string, string[]>;
   ignoreUnresolved?: string[];
   rules: Record<string, string>;
   workspaces?: Record<string, KnipWorkspace>;
@@ -467,6 +468,94 @@ describe("knip addon", () => {
     expect(await fs.pathExists(join(projectDir, "knip.json"))).toBe(true);
     const pkg = await fs.readJson(join(projectDir, "package.json"));
     expect(pkg.scripts["lint:unused"]).toBe("knip");
+  });
+});
+
+/** Projector's own copy of the anti-slop rules, which the addon ships unchanged. */
+const VENDORED_ANTI_SLOP = join(import.meta.dir, "../../../tools/oxlint/anti-slop");
+
+type OxlintConfig = {
+  plugins: string[];
+  jsPlugins: { name: string; specifier: string }[];
+  rules: Record<string, string>;
+};
+
+describe("anti-slop addon", () => {
+  it("ships the rules with their licence, a config with nine errors, and lint:slop", async () => {
+    const files = await generate({ addons: ["turborepo", "anti-slop"] });
+    expect(file(files, "tools/oxlint/anti-slop/LICENSE")).toContain(
+      "Copyright (c) 2026 Dillon Mulroy",
+    );
+    const config = JSON.parse(file(files, ".oxlintrc.anti-slop.json")) as OxlintConfig;
+    // Only the anti-slop rules: Oxlint's default plugins and correctness rules stay off.
+    expect(config.plugins).toEqual([]);
+    expect(config.jsPlugins).toEqual([
+      { name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
+    ]);
+    const errors = Object.keys(config.rules).filter((rule) => config.rules[rule] === "error");
+    expect(errors).toHaveLength(9);
+    // It conflicts with ESLint's max-params cap, which calls for an options object.
+    expect(config.rules["anti-slop/no-object-parameters"]).toBe("off");
+    for (const rule of Object.keys(config.rules)) {
+      const name = rule.replace("anti-slop/", "");
+      expect(files.has(`tools/oxlint/anti-slop/rules/${name}.ts`), rule).toBe(true);
+    }
+
+    const pkg = JSON.parse(file(files, "package.json")) as Scripts;
+    expect(pkg.scripts["lint:slop"]).toBe("oxlint -c .oxlintrc.anti-slop.json");
+    expect(pkg.scripts.lint).toBe("bun run lint:slop");
+    expect(Object.keys(pkg.devDependencies ?? {})).toEqual(
+      expect.arrayContaining(["oxlint", "@oxlint/plugins"]),
+    );
+    expect(file(files, "README.md")).toContain("`bun run lint:slop`");
+  });
+
+  it("ships Projector's vendored rules unchanged", async () => {
+    const files = await generate({ addons: ["turborepo", "anti-slop"] });
+    const vendored = await Array.fromAsync(new Bun.Glob("**/*").scan(VENDORED_ANTI_SLOP));
+    expect(vendored.length).toBeGreaterThan(10);
+    for (const path of vendored) {
+      expect(file(files, `tools/oxlint/anti-slop/${path}`), path).toBe(
+        await fs.readFile(join(VENDORED_ANTI_SLOP, path), "utf8"),
+      );
+    }
+  });
+
+  it("runs after an existing lint script and leaves the other linters' configs alone", async () => {
+    const vitePlus = await generate({ addons: ["vite-plus", "anti-slop"] });
+    const pkg = JSON.parse(file(vitePlus, "package.json")) as Scripts;
+    expect(pkg.scripts.lint).toBe("vp lint && bun run lint:slop");
+
+    const oxlint = await generate({ addons: ["turborepo", "oxlint", "anti-slop"] });
+    expect(file(oxlint, ".oxlintrc.json")).not.toContain("anti-slop");
+    expect(oxlint.has(".oxlintrc.anti-slop.json")).toBe(true);
+
+    const eslint = await generate({
+      packageManager: "pnpm",
+      addons: ["turborepo", "eslint", "anti-slop"],
+    });
+    expect(file(eslint, "eslint.config.js")).not.toContain("anti-slop");
+    expect((JSON.parse(file(eslint, "package.json")) as Scripts).scripts.lint).toBe(
+      "pnpm run lint:slop",
+    );
+  });
+
+  it("keeps knip from failing on the vendored helpers' exports, on create and on add", async () => {
+    const config = await knipConfig({ addons: ["turborepo", "knip", "anti-slop"] });
+    expect(config.ignoreIssues).toEqual({ "tools/oxlint/anti-slop/**": ["exports"] });
+    expect((await knipConfig({})).ignoreIssues).toBeUndefined();
+
+    const projectDir = await createOnDisk("anti-slop-add-knip", ["turborepo", "knip"]);
+    const added = await add({ projectDir, addons: ["anti-slop"], install: false });
+    expect(added.success).toBe(true);
+    const patched = (await fs.readJson(join(projectDir, "knip.json"))) as KnipConfig;
+    expect(patched.ignoreIssues).toEqual({ "tools/oxlint/anti-slop/**": ["exports"] });
+    expect(await fs.pathExists(join(projectDir, ".oxlintrc.anti-slop.json"))).toBe(true);
+    expect(await fs.pathExists(join(projectDir, "tools/oxlint/anti-slop/index.ts"))).toBe(true);
+    const pkg = await fs.readJson(join(projectDir, "package.json"));
+    expect(pkg.scripts["lint:slop"]).toBe("oxlint -c .oxlintrc.anti-slop.json");
+    expect(pkg.scripts.lint).toBe("bun run lint:slop");
+    expect(pkg.devDependencies["@oxlint/plugins"]).toBeDefined();
   });
 });
 
