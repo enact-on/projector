@@ -16,6 +16,11 @@ import { Result } from "better-result";
 import { VirtualFileSystem } from "../core/virtual-fs";
 import { runProjectPipeline } from "../generator";
 import { processCatalogs } from "../post-process/catalogs";
+import {
+  addKnipAppWorkspace,
+  KNIP_CONFIG_FILE,
+  type KnipWorkspace,
+} from "../processors/knip-config";
 import { BOOTSTRAP_FILE, updateBootstrapDefaults } from "../utils/bootstrap-defaults";
 import { extractAndRenameSubtree } from "./extract-subtree";
 import { ALCHEMY_RUN_FILE, planAstroAlchemyApp } from "./workspace-app-alchemy";
@@ -519,6 +524,17 @@ export async function planWorkspaceApp(
       ? undefined
       : updateBootstrapDefaults(bootstrapScript, [...files, ...projectFileUpdates]);
   if (bootstrap !== undefined) projectFileUpdates.set(BOOTSTRAP_FILE, bootstrap);
+  // knip only applies settings to the workspaces knip.json names: give the new app the ones
+  // the first app of its kind gets (Next.js's @swc/helpers, env and route entries).
+  const plannedKnip = vfs.readJson<{ workspaces?: { [dir: string]: KnipWorkspace } }>(
+    KNIP_CONFIG_FILE,
+  );
+  const knip = addKnipAppWorkspace(
+    existingFiles.get(KNIP_CONFIG_FILE),
+    plannedKnip?.workspaces?.[canonicalPath],
+    appDir,
+  );
+  if (knip !== undefined) projectFileUpdates.set(KNIP_CONFIG_FILE, knip);
 
   const result: PlanWorkspaceAppResult = {
     files,

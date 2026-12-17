@@ -42269,7 +42269,12 @@ export function exportCatalogEntries(entries: readonly CatalogEntry[]): IcuMessa
   return [...families.entries()].map(([base, family]) => exportFamily(base, family));
 }
 
-/** Inverse of \`exportCatalogEntries\`, used by the ICU round-trip test. */
+/**
+ * Inverse of \`exportCatalogEntries\`, for importing ICU catalogs. No script calls it yet, so it is
+ * tagged for knip, which reports unused exports otherwise.
+ *
+ * @public
+ */
 export function importCatalogEntries(messages: readonly IcuMessage[]): CatalogEntry[] {
   const entries: CatalogEntry[] = [];
   for (const message of messages) {
@@ -49424,7 +49429,8 @@ import { initReactI18next, useTranslation } from "react-i18next";
 i18next.use(initReactI18next);
 initI18next();
 
-export { currentLocale, i18next, setLocale } from "@{{projectName}}/i18n/runtime";
+// Import the active locale and the i18next instance from "@{{projectName}}/i18n/runtime".
+export { setLocale } from "@{{projectName}}/i18n/runtime";
 
 /** Date, number and currency formatters for the active locale. */
 export function useFormat() {
@@ -49493,7 +49499,8 @@ import { initReactI18next, useTranslation } from "react-i18next";
 i18next.use(initReactI18next);
 initI18next();
 
-export { currentLocale, i18next, setLocale } from "@{{projectName}}/i18n/runtime";
+// Import the active locale and the i18next instance from "@{{projectName}}/i18n/runtime".
+export { setLocale } from "@{{projectName}}/i18n/runtime";
 
 /** Date, number, currency and list formatters for the active locale. */
 export function useFormat() {
@@ -49735,7 +49742,8 @@ import { initReactI18next, useTranslation } from "react-i18next";
 i18next.use(initReactI18next);
 initI18next();
 
-export { currentLocale, i18next, setLocale } from "@{{projectName}}/i18n/runtime";
+// Import the active locale and the i18next instance from "@{{projectName}}/i18n/runtime".
+export { setLocale } from "@{{projectName}}/i18n/runtime";
 
 /** Date, number, currency and list formatters for the active locale. */
 export function useFormat() {
@@ -49977,7 +49985,8 @@ import { initReactI18next, useTranslation } from "react-i18next";
 i18next.use(initReactI18next);
 initI18next();
 
-export { currentLocale, i18next, setLocale } from "@{{projectName}}/i18n/runtime";
+// Import the active locale and the i18next instance from "@{{projectName}}/i18n/runtime".
+export { setLocale } from "@{{projectName}}/i18n/runtime";
 
 /** Date, number, currency and list formatters for the active locale. */
 export function useFormat() {
@@ -50047,7 +50056,8 @@ import { initReactI18next, useTranslation } from "react-i18next";
 i18next.use(initReactI18next);
 initI18next();
 
-export { currentLocale, i18next, setLocale } from "@{{projectName}}/i18n/runtime";
+// Import the active locale and the i18next instance from "@{{projectName}}/i18n/runtime".
+export { setLocale } from "@{{projectName}}/i18n/runtime";
 
 /** Date, number, currency and list formatters for the active locale. */
 export function useFormat() {

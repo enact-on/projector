@@ -21,7 +21,9 @@ function getGeneratedModules(config: ProjectConfig): string[] {
   return patterns;
 }
 
-type KnipWorkspace = {
+export const KNIP_CONFIG_FILE = "knip.json";
+
+export type KnipWorkspace = {
   entry?: string[];
   ignoreDependencies?: string[];
   ignoreIssues?: Record<string, string[]>;
@@ -46,6 +48,9 @@ type KnipConfig = {
 };
 
 const APPS = ["apps/web", "apps/server", "apps/native"] as const;
+
+/** i18n libraries whose server demo (`apps/server/src/i18n-demo.ts`) no route serves. */
+const UNROUTED_SERVER_DEMO = new Set<ProjectConfig["i18n"]>(["i18next", "wuchale"]);
 
 /**
  * Apps with an env-check spec. `scripts/check-env.ts` loads each `src/env.schema.ts` through
@@ -122,7 +127,13 @@ function getWorkspaces(vfs: VirtualFileSystem, config: ProjectConfig): KnipWorks
     if (envSpecApps.has("apps/native")) workspaces["apps/native"].entry = ["src/env.schema.ts"];
   }
 
-  if (envSpecApps.has("apps/server")) workspaces["apps/server"] = { entry: ["src/env.schema.ts"] };
+  const serverEntry: string[] = [];
+  if (envSpecApps.has("apps/server")) serverEntry.push("src/env.schema.ts");
+  if (UNROUTED_SERVER_DEMO.has(config.i18n) && vfs.exists("apps/server/src/i18n-demo.ts")) {
+    // These libraries leave the server's demo for the app to route; nothing imports it yet.
+    serverEntry.push("src/i18n-demo.ts");
+  }
+  if (serverEntry.length > 0) workspaces["apps/server"] = { entry: serverEntry };
 
   if (config.i18n !== "none" || vfs.exists("packages/i18n/package.json")) {
     // Every i18n library ships the translation scripts. Most run from package.json, but
@@ -135,6 +146,8 @@ function getWorkspaces(vfs: VirtualFileSystem, config: ProjectConfig): KnipWorks
     ) {
       entry.push("project.inlang/paraglide.config.mjs");
     }
+    // i18next-cli reads its config from the package root (`i18n:extract`); nothing imports it.
+    if (vfs.exists("packages/i18n/i18next.config.ts")) entry.push("i18next.config.ts");
     workspaces["packages/i18n"] = { entry };
   }
 
@@ -145,6 +158,29 @@ function getWorkspaces(vfs: VirtualFileSystem, config: ProjectConfig): KnipWorks
   }
 
   return workspaces;
+}
+
+/**
+ * `knip.json` with a workspace for a new app (`appDir`), the one the first app of its kind
+ * gets (`workspace`, planned for apps/web, apps/server or apps/native). Undefined when the
+ * project has no knip.json, the kind needs no settings, or the app already has a workspace.
+ */
+export function addKnipAppWorkspace(
+  knipRaw: string | undefined,
+  workspace: KnipWorkspace | undefined,
+  appDir: string,
+): string | undefined {
+  if (knipRaw === undefined || workspace === undefined) return undefined;
+  let knip: { workspaces?: { [dir: string]: KnipWorkspace } };
+  try {
+    knip = JSON.parse(knipRaw) as typeof knip;
+  } catch {
+    return undefined;
+  }
+  if (knip.workspaces?.[appDir] !== undefined) return undefined;
+  knip.workspaces = { ...knip.workspaces, [appDir]: workspace };
+  const indent = /^[ \t]+(?=")/m.exec(knipRaw)?.[0] ?? "  ";
+  return `${JSON.stringify(knip, null, indent)}${knipRaw.endsWith("\n") ? "\n" : ""}`;
 }
 
 /**

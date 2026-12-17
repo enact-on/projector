@@ -142,7 +142,12 @@ export function exportCatalogEntries(entries: readonly CatalogEntry[]): IcuMessa
   return [...families.entries()].map(([base, family]) => exportFamily(base, family));
 }
 
-/** Inverse of `exportCatalogEntries`, used by the ICU round-trip test. */
+/**
+ * Inverse of `exportCatalogEntries`, for importing ICU catalogs. No script calls it yet, so it is
+ * tagged for knip, which reports unused exports otherwise.
+ *
+ * @public
+ */
 export function importCatalogEntries(messages: readonly IcuMessage[]): CatalogEntry[] {
   const entries: CatalogEntry[] = [];
   for (const message of messages) {
