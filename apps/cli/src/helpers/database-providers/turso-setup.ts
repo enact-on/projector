@@ -7,10 +7,10 @@ import { $ } from "execa";
 import pc from "picocolors";
 import { z } from "zod";
 
+import { setupTakesDefaults } from "../../prompts/missing-choices";
 import { DbSetupModeSchema } from "../../types";
 import type { ProjectConfig } from "../../types";
 import { commandExists } from "../../utils/command-exists";
-import { isSilent } from "../../utils/context";
 import { addEnvVariablesToFile, type EnvVariable } from "../../utils/env-utils";
 import { DatabaseSetupError, UserCancelledError, userCancelled } from "../../utils/errors";
 import { cliLog, createSpinner } from "../../utils/terminal-output";
@@ -297,7 +297,7 @@ export async function setupTurso(
   let mode: DbSetupMode | undefined = setupMode;
 
   if (!mode) {
-    if (isSilent()) {
+    if (setupTakesDefaults()) {
       mode = "manual";
     } else {
       const promptedMode = await select<DbSetupMode>({
@@ -358,7 +358,7 @@ export async function setupTurso(
     let shouldInstall = cliInput?.dbSetupOptions?.turso?.installCli;
 
     if (shouldInstall === undefined) {
-      if (isSilent()) {
+      if (setupTakesDefaults()) {
         shouldInstall = false;
       } else {
         const promptedInstall = await confirm({
@@ -397,7 +397,7 @@ export async function setupTurso(
 
   const isLoggedIn = await isTursoLoggedIn();
   if (!isLoggedIn) {
-    if (isSilent()) {
+    if (setupTakesDefaults()) {
       cliLog.warn(pc.yellow("Turso CLI is not logged in. Falling back to manual setup."));
       const envResult = await writeEnvFile(projectDir, backend);
       if (envResult.isErr()) {
@@ -423,7 +423,7 @@ export async function setupTurso(
     cliInput?.dbSetupOptions?.turso?.groupName ?? config.dbSetupOptions?.turso?.groupName ?? null;
 
   if (!selectedGroup) {
-    if (isSilent()) {
+    if (setupTakesDefaults()) {
       const groups = await getTursoGroups();
       selectedGroup = groups[0]?.name ?? null;
     } else {
@@ -440,7 +440,7 @@ export async function setupTurso(
     config.dbSetupOptions?.turso?.databaseName ??
     path.basename(projectDir);
 
-  if (isSilent()) {
+  if (setupTakesDefaults()) {
     const createResult = await createTursoDatabase(suggestedName, selectedGroup);
     if (createResult.isErr()) {
       cliLog.error(pc.red(createResult.error.message));

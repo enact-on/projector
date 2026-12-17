@@ -7,10 +7,10 @@ import { applyEdits, modify, parse } from "jsonc-parser";
 import pc from "picocolors";
 
 import { type AvailableDependencies, dependencyVersionMap } from "../../constants";
+import { setupTakesDefaults } from "../../prompts/missing-choices";
 import { navigableMultiselect, navigableSelect } from "../../prompts/navigable";
 import { navigableGroup } from "../../prompts/navigable-group";
 import type { ProjectConfig } from "../../types";
-import { isSilent } from "../../utils/context";
 import { AddonSetupError, UserCancelledError, userCancelled } from "../../utils/errors";
 import { shouldSkipExternalCommands } from "../../utils/external-commands";
 import { getPackageRunnerPrefix } from "../../utils/package-runner";
@@ -238,7 +238,7 @@ export async function setupUltracite(
   let hooks = configuredOptions?.hooks;
 
   if (!linter || !editors || !agents || !hooks) {
-    if (isSilent()) {
+    if (setupTakesDefaults()) {
       linter = linter ?? DEFAULT_LINTER;
       editors = editors ?? [...DEFAULT_EDITORS];
       agents = agents ?? [...DEFAULT_AGENTS];

@@ -7,9 +7,9 @@ import fs from "fs-extra";
 import pc from "picocolors";
 import { z } from "zod";
 
+import { setupTakesDefaults } from "../../prompts/missing-choices";
 import { DbSetupModeSchema, NeonSetupMethodSchema } from "../../types";
 import type { PackageManager, ProjectConfig } from "../../types";
-import { isSilent } from "../../utils/context";
 import { addEnvVariablesToFile, type EnvVariable } from "../../utils/env-utils";
 import {
   DatabaseSetupError,
@@ -258,7 +258,7 @@ export async function setupNeonPostgres(
   let selectedMode: DbSetupMode | undefined = setupMode;
 
   if (!selectedMode) {
-    if (isSilent()) {
+    if (setupTakesDefaults()) {
       selectedMode = "manual";
     } else {
       const promptedMode = await select<DbSetupMode>({
@@ -299,7 +299,7 @@ export async function setupNeonPostgres(
     cliInput?.dbSetupOptions?.neon?.method ?? config.dbSetupOptions?.neon?.method;
 
   if (!setupMethod) {
-    if (isSilent()) {
+    if (setupTakesDefaults()) {
       setupMethod = "neon-new";
     } else {
       const promptedSetupMethod = await select<"neon-new" | "neon">({
@@ -347,7 +347,7 @@ export async function setupNeonPostgres(
     cliInput?.dbSetupOptions?.neon?.projectName ?? config.dbSetupOptions?.neon?.projectName;
 
   if (!projectName) {
-    if (isSilent()) {
+    if (setupTakesDefaults()) {
       projectName = suggestedProjectName;
     } else {
       const promptedProjectName = await text({
@@ -367,7 +367,7 @@ export async function setupNeonPostgres(
   let regionId = cliInput?.dbSetupOptions?.neon?.regionId ?? config.dbSetupOptions?.neon?.regionId;
 
   if (!regionId) {
-    if (isSilent()) {
+    if (setupTakesDefaults()) {
       regionId = NEON_REGIONS[0]!.value;
     } else {
       const promptedRegionId = await select({

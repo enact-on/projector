@@ -10,8 +10,9 @@ import { usesAlchemyManagedDatabase } from "@better-t-stack/types";
 import { Result } from "better-result";
 import fs from "fs-extra";
 
-import type { ProjectConfig } from "../../types";
+import type { DatabaseSetup, ProjectConfig } from "../../types";
 import { DatabaseSetupError, UserCancelledError } from "../../utils/errors";
+import { shouldSkipExternalCommands } from "../../utils/external-commands";
 import { runOptionalStep } from "../../utils/optional-step";
 import { setupCloudflareD1 } from "../database-providers/d1-setup";
 import { setupDockerCompose } from "../database-providers/docker-compose-setup";
@@ -21,7 +22,34 @@ import { setupPlanetScale } from "../database-providers/planetscale-setup";
 import { setupPrismaPostgres } from "../database-providers/prisma-postgres-setup";
 import { setupSupabase } from "../database-providers/supabase-setup";
 import { setupTurso } from "../database-providers/turso-setup";
-import { type DatabaseSetupCliOptions, mergeResolvedDbSetupOptions } from "./db-setup-options";
+import {
+  type DatabaseSetupCliOptions,
+  mergeResolvedDbSetupOptions,
+  resolveDbSetupMode,
+} from "./db-setup-options";
+
+/** The database each remote provider's setup step runs for (see `setupDatabase`). */
+const PROVIDER_DATABASE = new Map<DatabaseSetup, ProjectConfig["database"]>([
+  ["turso", "sqlite"],
+  ["neon", "postgres"],
+  ["prisma-postgres", "postgres"],
+  ["supabase", "postgres"],
+  ["mongodb-atlas", "mongodb"],
+]);
+
+/**
+ * True when `setupDatabase` would ask how to provision the provider (automatic or manual):
+ * a remote provider and no setup mode given. That prompt opens after the files are written,
+ * so `create` checks this first.
+ */
+export function dbSetupWouldAskForMode(config: ProjectConfig): boolean {
+  const { backend, database, dbSetup } = config;
+  if (backend === "convex" || PROVIDER_DATABASE.get(dbSetup) !== database) return false;
+  if (usesAlchemyManagedDatabase(config)) return false;
+  if (resolveDbSetupMode(dbSetup, { dbSetupOptions: config.dbSetupOptions })) return false;
+  // Without external commands, Neon writes the manual setup without asking.
+  return !(dbSetup === "neon" && shouldSkipExternalCommands());
+}
 
 export async function setupDatabase(
   config: ProjectConfig,

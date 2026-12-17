@@ -7,6 +7,7 @@ import fs from "fs-extra";
 import pc from "picocolors";
 import { z } from "zod";
 
+import { setupTakesDefaults } from "../../prompts/missing-choices";
 import { DbSetupModeSchema } from "../../types";
 import type { PackageManager, ProjectConfig } from "../../types";
 import { isSilent } from "../../utils/context";
@@ -244,7 +245,7 @@ export async function setupSupabase(
   let mode: DbSetupMode | undefined = setupMode;
 
   if (!mode) {
-    if (isSilent()) {
+    if (setupTakesDefaults()) {
       mode = "manual";
     } else {
       const promptedMode = await select<DbSetupMode>({

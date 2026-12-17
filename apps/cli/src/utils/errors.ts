@@ -44,12 +44,17 @@ export class MissingChoicesError extends TaggedError("MissingChoicesError")<{
   flags: string[];
   message: string;
 }> {
-  constructor(args: { flags: string[] }) {
+  /** `dependent`: some flags follow from earlier choices (create), so the list may change. */
+  constructor(args: { flags: string[]; dependent?: boolean }) {
+    const note =
+      args.dependent === false
+        ? ""
+        : "\nSome follow from earlier choices; the list assumes the defaults for those.";
     super({
       flags: args.flags,
       message: `stdin is not a terminal, so these choices cannot be asked. Pass them as flags:\n${args.flags
         .map((flag) => `  ${flag}`)
-        .join("\n")}\nSome follow from earlier choices; the list assumes the defaults for those.`,
+        .join("\n")}${note}`,
     });
   }
 }

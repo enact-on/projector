@@ -6,10 +6,10 @@ import { $ } from "execa";
 import fs from "fs-extra";
 import pc from "picocolors";
 
+import { setupTakesDefaults } from "../../prompts/missing-choices";
 import { DbSetupModeSchema } from "../../types";
 import type { ProjectConfig } from "../../types";
 import { commandExists } from "../../utils/command-exists";
-import { isSilent } from "../../utils/context";
 import { addEnvVariablesToFile, type EnvVariable } from "../../utils/env-utils";
 import {
   DatabaseSetupError,
@@ -177,21 +177,22 @@ export async function setupMongoDBAtlas(
 
   let mode: DbSetupMode | undefined = setupMode;
 
-  if (!mode) {
-    if (isSilent()) {
-      cliLog.warn(
-        pc.yellow(
-          "MongoDB Atlas automatic setup requires interactive input. Falling back to manual setup.",
-        ),
-      );
-      const envResult = await writeEnvFile(projectDir, backend);
-      if (envResult.isErr()) {
-        return envResult;
-      }
-      displayManualSetupInstructions();
-      return Result.ok(undefined);
+  // `atlas setup` and the connection string prompt both need someone at a terminal.
+  if (setupTakesDefaults()) {
+    cliLog.warn(
+      pc.yellow(
+        "MongoDB Atlas automatic setup requires interactive input. Falling back to manual setup.",
+      ),
+    );
+    const envResult = await writeEnvFile(projectDir, backend);
+    if (envResult.isErr()) {
+      return envResult;
     }
+    displayManualSetupInstructions();
+    return Result.ok(undefined);
+  }
 
+  if (!mode) {
     const promptedMode = await select<DbSetupMode>({
       message: "MongoDB Atlas setup: choose mode",
       options: [
