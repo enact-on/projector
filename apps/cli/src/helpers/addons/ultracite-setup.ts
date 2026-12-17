@@ -185,15 +185,18 @@ async function removeHuskySampleHook(projectDir: string): Promise<void> {
 }
 
 /**
- * Packages the boundaries addon's `lint:architecture` runs on. `ultracite init` uninstalls ESLint
- * packages when it moves a project to its own linter, so any of these that were in the root
- * package.json before init are put back; the dependency install that follows reinstalls them.
+ * Packages that addon lint scripts run on: the boundaries addon's `lint:architecture` (ESLint)
+ * and the anti-slop addon's `lint:slop` (Oxlint). `ultracite init` uninstalls ESLint and Oxlint
+ * when it moves a project to its own linter, so any of these that were in the root package.json
+ * before init are put back; the dependency install that follows reinstalls them.
  */
 const ARCHITECTURE_LINT_PACKAGES = [
   "eslint",
   "@typescript-eslint/parser",
   "eslint-plugin-boundaries",
   "eslint-import-resolver-typescript",
+  "oxlint",
+  "@oxlint/plugins",
 ] as const;
 
 type RootPackageJson = { devDependencies?: Record<string, string> };
