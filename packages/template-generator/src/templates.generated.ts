@@ -4680,13 +4680,16 @@ import { hasRole, ORGANIZATION_MANAGER_ROLES } from "../access";
 {{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}
 import { hasOrganizationPermission } from "@{{projectName}}/auth/permissions";
 {{/if}}
-import { {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgPermissionProcedure, orgProcedure, {{/if}}{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}publicProcedure } from "../index";
+{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
+import { {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgPermissionProcedure, orgProcedure, {{/if}}protectedProcedure } from "../index";
+{{/if}}
 import type { RouterClient } from "@orpc/server";
 
+import { publicProcedures } from "./public";
+
 export const appRouter = {
-  healthCheck: publicProcedure.handler(() => {
-    return "OK";
-  }),
+  // Public procedures live in ./public, the one list of procedures anyone may call.
+  ...publicProcedures,
   {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
   privateData: protectedProcedure.handler(({ context }) => {
     return {
@@ -4724,6 +4727,23 @@ export const appRouter = {
 };
 export type AppRouter = typeof appRouter;
 export type AppRouterClient = RouterClient<typeof appRouter>;
+`],
+  ["api/orpc/server/src/routers/public.ts.hbs", `import { publicProcedure } from "../index";
+
+{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
+/**
+ * Procedures anyone may call without signing in. Every other procedure uses a guarded
+ * procedure from ../index. Keep this list short and say why each entry is public.
+ */
+{{else}}
+/** Procedures anyone may call without signing in. */
+{{/if}}
+export const publicProcedures = {
+  // Uptime checks and load balancers call this without a session.
+  healthCheck: publicProcedure.handler(() => {
+    return "OK";
+  }),
+};
 `],
   ["api/orpc/server/tsconfig.json.hbs", `{
   "extends": "@{{projectName}}/config/tsconfig.base.json",
@@ -6029,14 +6049,13 @@ import { hasRole, ORGANIZATION_MANAGER_ROLES } from "../access";
 import { hasOrganizationPermission } from "@{{projectName}}/auth/permissions";
 {{/if}}
 import {
-  {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgPermissionProcedure, orgProcedure, {{/if}}{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}publicProcedure,
-  router,
+  {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgPermissionProcedure, orgProcedure, {{/if}}{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}router,
 } from "../index";
+import { publicProcedures } from "./public";
 
 export const appRouter = router({
-  healthCheck: publicProcedure.query(() => {
-    return "OK";
-  }),
+  // Public procedures live in ./public, the one list of procedures anyone may call.
+  ...publicProcedures,
   {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
   privateData: protectedProcedure.query(({ ctx }) => {
     return {
@@ -6073,6 +6092,23 @@ export const appRouter = router({
   {{/if}}
 });
 export type AppRouter = typeof appRouter;
+`],
+  ["api/trpc/server/src/routers/public.ts.hbs", `import { publicProcedure } from "../index";
+
+{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
+/**
+ * Procedures anyone may call without signing in. Every other procedure uses a guarded
+ * procedure from ../index. Keep this list short and say why each entry is public.
+ */
+{{else}}
+/** Procedures anyone may call without signing in. */
+{{/if}}
+export const publicProcedures = {
+  // Uptime checks and load balancers call this without a session.
+  healthCheck: publicProcedure.query(() => {
+    return "OK";
+  }),
+};
 `],
   ["api/trpc/server/tsconfig.json.hbs", `{
   "extends": "@{{projectName}}/config/tsconfig.base.json",
@@ -58030,4 +58066,4 @@ export function usePayment(): {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 978;
+export const TEMPLATE_COUNT = 980;

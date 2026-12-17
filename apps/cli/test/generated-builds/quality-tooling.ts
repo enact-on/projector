@@ -67,6 +67,22 @@ export async function validateArchitectureLint(sample: SelectedBuildSample, proj
   } finally {
     await fs.remove(probe);
   }
+
+  // With auth, publicProcedure is allowed only in routers/public.ts.
+  const { api, auth } = sample.config;
+  if ((api !== "orpc" && api !== "trpc") || (auth !== "better-auth" && auth !== "clerk")) return;
+  const guardProbe = path.join(projectDir, "packages/api/src/routers/guard-probe.ts");
+  await fs.outputFile(
+    guardProbe,
+    `import { publicProcedure } from "../index";\nexport const probe = publicProcedure;\n`,
+  );
+  try {
+    const output = await runScriptExpectingFailure(sample, projectDir, "lint:architecture");
+    expect(output).toContain("publicProcedure skips the sign-in check");
+    expect(output).toContain("guard-probe.ts");
+  } finally {
+    await fs.remove(guardProbe);
+  }
 }
 
 /**

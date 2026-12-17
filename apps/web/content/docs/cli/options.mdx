@@ -543,6 +543,7 @@ The `boundaries` addon writes `eslint.architecture.config.js` and a `lint:archit
 - Packages are layered: `ui` and `db` are leaves, `auth` may use `db`, `api` may use `auth` and `db`, and server packages never import `ui`.
 - Code that runs on the client imports `api`, `auth`, `db` and `email` with `import type` only. Runtime imports are allowed only from client-safe entries: `api/schemas/*` for the shared Zod schemas and `auth/client`. Client code means the web app when the backend is separate, the native app, and components of a fullstack web app.
 - Inside an app, components never import route modules, and `lib/`, `utils/` and `hooks/` import neither.
+- With an oRPC or tRPC API and auth (Better Auth or Clerk), procedures check the caller. `publicProcedure` may be used only in `packages/api/src/routers/public.ts`, the one list of procedures anyone may call, and in `packages/api/src/index.ts`, where the guards are built. Elsewhere in `packages/api/src`, importing `publicProcedure` or a raw procedure builder (`o` or `os` for oRPC, `t` or `initTRPC` for tRPC) fails with a message that names the project's guarded procedures (`protectedProcedure`, plus `orgProcedure`, `adminProcedure` and their permission variants with the organization and admin addons).
 
 The config is standalone and runs next to Biome, Oxlint, Ultracite or the ESLint addon without changing their setup. It checks TypeScript files; `.vue`, `.svelte` and `.astro` files are not parsed.
 

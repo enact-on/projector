@@ -4,13 +4,16 @@ import { hasRole, ORGANIZATION_MANAGER_ROLES } from "../access";
 {{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}
 import { hasOrganizationPermission } from "@{{projectName}}/auth/permissions";
 {{/if}}
-import { {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgPermissionProcedure, orgProcedure, {{/if}}{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}publicProcedure } from "../index";
+{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
+import { {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgPermissionProcedure, orgProcedure, {{/if}}protectedProcedure } from "../index";
+{{/if}}
 import type { RouterClient } from "@orpc/server";
 
+import { publicProcedures } from "./public";
+
 export const appRouter = {
-  healthCheck: publicProcedure.handler(() => {
-    return "OK";
-  }),
+  // Public procedures live in ./public, the one list of procedures anyone may call.
+  ...publicProcedures,
   {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
   privateData: protectedProcedure.handler(({ context }) => {
     return {

@@ -15,6 +15,88 @@ export function getClientApps(config: ProjectConfig): string[] {
   return apps;
 }
 
+/**
+ * The guarded procedures packages/api/src/index.ts exports for this config, or none when the
+ * project has no RPC API or no auth (then every procedure is public by design).
+ */
+function getProcedureGuards(config: ProjectConfig): string[] {
+  if (config.api !== "orpc" && config.api !== "trpc") return [];
+  if (config.auth !== "better-auth" && config.auth !== "clerk") return [];
+  const guards = ["protectedProcedure"];
+  if (config.auth === "better-auth" && config.addons.includes("auth-organization")) {
+    guards.push("orgProcedure", "orgPermissionProcedure");
+  }
+  if (config.auth === "better-auth" && config.addons.includes("auth-admin")) {
+    guards.push("adminProcedure", "permissionProcedure");
+  }
+  return guards;
+}
+
+function listWords(values: string[]): string {
+  if (values.length <= 1) return values.join("");
+  return `${values.slice(0, -1).join(", ")} or ${values.at(-1)}`;
+}
+
+interface ProcedureGuardLint {
+  /** Message constants for the top of the generated file. */
+  constants: string;
+  /** The flat-config entry. */
+  entry: string;
+  /** The header comment line. */
+  summary: string;
+}
+
+/**
+ * Keeps `publicProcedure` and the raw procedure builders out of the API package, except in
+ * index.ts (where the guards are built) and routers/public.ts (the list of public procedures).
+ * Undefined when the project has no guards to enforce.
+ */
+function procedureGuardLint(config: ProjectConfig): ProcedureGuardLint | undefined {
+  const guards = getProcedureGuards(config);
+  if (!guards.length) return undefined;
+  const builder = config.api === "orpc" ? "o" : "t";
+  const library =
+    config.api === "orpc"
+      ? { source: "@orpc/server", name: "os" }
+      : { source: "@trpc/server", name: "initTRPC" };
+  const publicMessage = `publicProcedure skips the sign-in check. Use ${listWords(guards)} from packages/api/src/index.ts. A procedure that must stay public (a health check, a webhook, a sign-up step) goes in packages/api/src/routers/public.ts, the list of public procedures.`;
+  const builderMessage = `Build procedures from the guarded procedures in packages/api/src/index.ts (${listWords(guards)}): a raw procedure builder has no sign-in check.`;
+  return {
+    summary:
+      "// - API procedures check the caller: publicProcedure is allowed only in\n//   packages/api/src/routers/public.ts, the list of procedures anyone may call.\n",
+    constants: `const PUBLIC_PROCEDURE_MESSAGE =\n  ${JSON.stringify(publicMessage)};\nconst RAW_BUILDER_MESSAGE =\n  ${JSON.stringify(builderMessage)};\n`,
+    entry: `
+  // Access control: API procedures check the caller. publicProcedure and the raw builders are
+  // allowed only where the guards are built (index.ts) and in routers/public.ts.
+  {
+    files: ["packages/api/src/**/*.{ts,tsx,mts,cts}"],
+    ignores: ["packages/api/src/index.ts", "packages/api/src/routers/public.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "ImportSpecifier[imported.name='publicProcedure']",
+          message: PUBLIC_PROCEDURE_MESSAGE,
+        },
+        {
+          selector: "MemberExpression[property.name='publicProcedure']",
+          message: PUBLIC_PROCEDURE_MESSAGE,
+        },
+        {
+          selector: "ImportDeclaration[source.value=/^[.]/] > ImportSpecifier[imported.name='${builder}']",
+          message: RAW_BUILDER_MESSAGE,
+        },
+        {
+          selector:
+            "ImportDeclaration[source.value='${library.source}'] > ImportSpecifier[imported.name='${library.name}']",
+          message: RAW_BUILDER_MESSAGE,
+        },
+      ],
+    },
+  },`,
+  };
+}
+
 function micromatchSet(values: string[]): string {
   return values.length === 1 ? values[0]! : `{${values.join(",")}}`;
 }
@@ -27,6 +109,7 @@ function micromatchSet(values: string[]): string {
 export function writeArchitectureLintConfig(vfs: VirtualFileSystem, config: ProjectConfig): void {
   const clientApps = getClientApps(config);
   const fullstackWeb = config.backend === "self";
+  const guardLint = procedureGuardLint(config);
 
   const clientPolicies = clientApps.length
     ? `
@@ -68,7 +151,7 @@ export function writeArchitectureLintConfig(vfs: VirtualFileSystem, config: Proj
 //   limited to client-safe entries (api/schemas, auth/client).
 // - Inside an app: routes may use components and lib; components may use lib; lib, utils
 //   and hooks import neither.
-//
+${guardLint?.summary ?? ""}//
 // Placeholders such as {{ from.element.captured.app }} are filled in by the plugin.
 import boundaries from "eslint-plugin-boundaries";
 import tsParser from "@typescript-eslint/parser";
@@ -78,7 +161,7 @@ ${clientApps.length ? `const CLIENT_APPS = "${micromatchSet(clientApps)}";\n` : 
 const APP_TYPES = ["app", "app-routes", "app-components", "app-shared"];
 const CLIENT_MESSAGE =
   "{{ from.element.captured.app }} code runs on the client: import {{ dependency.source }} with \`import type\`, or use a client-safe entry (api/schemas, auth/client).";
-
+${guardLint?.constants ?? ""}
 /** Matches imports of the named workspace packages and their subpaths. */
 const workspace = (names) => \`\${SCOPE}/\${names}{,/**}\`;
 
@@ -255,7 +338,7 @@ export default [
         },
       ],
     },
-  },
+  },${guardLint?.entry ?? ""}
 ];
 `;
 

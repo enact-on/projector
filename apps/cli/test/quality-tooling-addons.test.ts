@@ -225,6 +225,47 @@ describe("boundaries addon", () => {
     expect(withNative).toContain('const CLIENT_APPS = "{web,native}";');
   });
 
+  it("allows publicProcedure only in routers/public.ts and names the project's guards", async () => {
+    const files = await generate({
+      addons: ["turborepo", "boundaries", "auth-organization", "auth-admin"],
+    });
+    const architecture = file(files, "eslint.architecture.config.js");
+    expect(architecture).toContain('files: ["packages/api/src/**/*.{ts,tsx,mts,cts}"]');
+    expect(architecture).toContain(
+      'ignores: ["packages/api/src/index.ts", "packages/api/src/routers/public.ts"]',
+    );
+    expect(architecture).toContain("ImportSpecifier[imported.name='publicProcedure']");
+    expect(architecture).toContain(
+      "ImportDeclaration[source.value='@orpc/server'] > ImportSpecifier[imported.name='os']",
+    );
+    expect(architecture).toContain(
+      "Use protectedProcedure, orgProcedure, orgPermissionProcedure, adminProcedure or permissionProcedure",
+    );
+
+    const publicRouter = file(files, "packages/api/src/routers/public.ts");
+    expect(publicRouter).toContain("healthCheck: publicProcedure.handler(");
+    const router = file(files, "packages/api/src/routers/index.ts");
+    expect(router).toContain("...publicProcedures,");
+    expect(router).not.toContain("publicProcedure ");
+    expect(router).not.toContain("publicProcedure.");
+  });
+
+  it("names the tRPC builders and skips the guard rule without auth", async () => {
+    const trpc = file(
+      await generate({ api: "trpc", auth: "clerk", addons: ["turborepo", "boundaries"] }),
+      "eslint.architecture.config.js",
+    );
+    expect(trpc).toContain(
+      "ImportDeclaration[source.value='@trpc/server'] > ImportSpecifier[imported.name='initTRPC']",
+    );
+    expect(trpc).toContain("ImportSpecifier[imported.name='t']");
+    expect(trpc).toContain("Use protectedProcedure from packages/api/src/index.ts.");
+
+    const noAuth = await generate({ auth: "none", addons: ["turborepo", "boundaries"] });
+    expect(file(noAuth, "eslint.architecture.config.js")).not.toContain("PUBLIC_PROCEDURE_MESSAGE");
+    expect(file(noAuth, "packages/api/src/routers/public.ts")).toContain("healthCheck");
+  });
+
   it("is added to an existing project with the right client apps", async () => {
     const projectDir = await createOnDisk("boundaries-add", ["turborepo"]);
     const added = await add({ projectDir, addons: ["boundaries"], install: false });
