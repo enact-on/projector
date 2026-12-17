@@ -74,15 +74,16 @@ export function makeTRPCClient() {
 {{/if}}
 {{#if (eq auth "clerk")}}
 				headers: async () => {
-					if (!environmentManager.isServer()) {
-						const token = await getClerkAuthToken();
+					// Next.js sets NEXT_RUNTIME at build time and leaves it empty in browser
+					// bundles, so the server-only Clerk import stays out of client code.
+					if (process.env.NEXT_RUNTIME) {
+						const { auth } = await import("@clerk/nextjs/server");
+						const clerkAuth = await auth();
+						const token = await clerkAuth.getToken();
 						return token ? { Authorization: `Bearer ${token}` } : {};
 					}
 
-					const { auth } = await import("@clerk/nextjs/server");
-					const clerkAuth = await auth();
-					const token = await clerkAuth.getToken();
-
+					const token = await getClerkAuthToken();
 					return token ? { Authorization: `Bearer ${token}` } : {};
 				},
 {{/if}}
