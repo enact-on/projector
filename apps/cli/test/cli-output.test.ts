@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { execa } from "execa";
 import fs from "fs-extra";
+import { parse } from "jsonc-parser";
 
 import { SMOKE_DIR } from "./setup";
 
@@ -191,4 +192,90 @@ test("generate accepts --no-install as well as --install false", async () => {
   ]);
   expect(await fs.pathExists(join(projectDir, "apps/worker/package.json"))).toBe(true);
   expect(await fs.pathExists(join(projectDir, "node_modules"))).toBe(false);
+});
+
+// Like runCli, but a failed or hung run is returned instead of thrown.
+function runWithoutTerminal(args: string[]) {
+  return execa("node", [cliPath, ...args], {
+    cwd: SMOKE_DIR,
+    timeout: 20_000,
+    reject: false,
+    env: { BTS_TELEMETRY: "0", BTS_SKIP_EXTERNAL_COMMANDS: "0", BTS_TEST_MODE: "0" },
+  });
+}
+
+const QUIET_RUN_FLAGS = [
+  // Bun, so the default npm toolchain check does not apply.
+  "--package-manager",
+  "bun",
+  "--no-install",
+  "--no-git",
+  "--no-render-title",
+  "--disable-analytics",
+];
+
+test("--yes takes the given stack flags and defaults that fit them for the rest", async () => {
+  const projectDir = join(SMOKE_DIR, "yes-with-flags");
+  // The default ORM (drizzle) does not support MongoDB, so the ORM default must follow it.
+  const result = await runWithoutTerminal([
+    "yes-with-flags",
+    "--yes",
+    "--frontend",
+    "next",
+    "--database",
+    "mongodb",
+    ...QUIET_RUN_FLAGS,
+  ]);
+  expect(result.timedOut).toBe(false);
+  expect(result.exitCode).toBe(0);
+  const config = parse(await fs.readFile(join(projectDir, "bts.jsonc"), "utf8"));
+  expect(config).toMatchObject({ frontend: ["next"], database: "mongodb", backend: "hono" });
+  expect(config.orm).not.toBe("drizzle");
+});
+
+test("create without a terminal exits 2 before writing when database setup would ask", async () => {
+  const result = await runWithoutTerminal([
+    "neon-mode-missing",
+    // Every create step answered; only the provider's setup mode is left to ask.
+    ..."--frontend tanstack-router --backend hono --runtime bun --api trpc --auth none".split(" "),
+    ..."--payments none --email-renderer none --email-deploy none --addons turborepo".split(" "),
+    ..."--i18n none --web-deploy none --server-deploy none --shadcn-preset nova".split(" "),
+    ..."--no-portless --database postgres --orm drizzle --db-setup neon".split(" "),
+    ...QUIET_RUN_FLAGS,
+  ]);
+  expect(result.timedOut).toBe(false);
+  expect(result.exitCode).toBe(2);
+  expect(result.stderr).toContain("--manual-db");
+  expect(await fs.pathExists(join(SMOKE_DIR, "neon-mode-missing"))).toBe(false);
+});
+
+test("create --yes without a terminal takes manual database setup instead of asking", async () => {
+  const projectDir = join(SMOKE_DIR, "neon-yes");
+  const result = await runWithoutTerminal([
+    "neon-yes",
+    "--yes",
+    "--database",
+    "postgres",
+    "--db-setup",
+    "neon",
+    ...QUIET_RUN_FLAGS,
+  ]);
+  expect(result.timedOut).toBe(false);
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout).not.toContain("choose mode");
+  expect(await fs.pathExists(join(projectDir, "bts.jsonc"))).toBe(true);
+});
+
+test("generate without a terminal exits 2 and lists the missing flags", async () => {
+  const pkg = await runWithoutTerminal(["generate", "package", "--project-dir", SMOKE_DIR]);
+  expect(pkg.timedOut).toBe(false);
+  expect(pkg.exitCode).toBe(2);
+  expect(pkg.stderr).toContain("--name");
+
+  const app = await runWithoutTerminal(["generate", "app", "--project-dir", SMOKE_DIR]);
+  expect(app.timedOut).toBe(false);
+  expect(app.exitCode).toBe(2);
+  for (const flag of ["--kind", "--name", "--frontend", "--backend"]) {
+    expect(app.stderr).toContain(flag);
+  }
 });
