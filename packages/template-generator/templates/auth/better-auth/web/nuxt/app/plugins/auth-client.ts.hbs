@@ -37,10 +37,9 @@ export default defineNuxtPlugin(() => {
     fetchOptions: {
 {{#if (and i18n (ne i18n "none"))}}
       customFetchImpl: localeFetch,
-      headers: {
-        ...localeHeader(),
-        ...(import.meta.server ? useRequestHeaders(["cookie"]) : {}),
-      },
+      headers: import.meta.server
+        ? { ...localeHeader(), ...useRequestHeaders(["cookie"]) }
+        : localeHeader(),
 {{else}}
       headers: import.meta.server ? useRequestHeaders(["cookie"]) : undefined,
 {{/if}}

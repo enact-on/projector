@@ -21,7 +21,7 @@ import catalog2 from "../locales/fr/common.json";
 {{/if}}
 
 import { isLocale, LOCALE_COOKIE, locales, negotiateLocale, sourceLocale } from "./config";
-import type { Locale } from "./config";
+import type { Locale, NegotiateLocaleInput } from "./config";
 
 export const resources = {
 {{#if i18nOptions.locales}}
@@ -60,7 +60,7 @@ interface BrowserGlobals {
 const browser = globalThis as BrowserGlobals;
 
 /** The locale a previous visit chose in this browser: cookie first, then localStorage. */
-function persistedLocaleInput(): { cookie: string | undefined; stored: string | undefined } {
+function persistedLocaleInput(): NegotiateLocaleInput {
   const cookie = browser.document?.cookie
     .split(";")
     .map((entry) => entry.trim().split("="))

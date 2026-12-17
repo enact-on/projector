@@ -59,6 +59,9 @@ import { passkey } from "@better-auth/passkey";
 {{#if (hasAuthEmail addons)}}
 import { sendAuthEmail, type AuthEmailConfig } from "./lib/email";
 {{/if}}
+{{#if (and (includes addons "auth-emails") (localizesEmails @root))}}
+import z from "zod";
+{{/if}}
 {{#if (hasOrgBilling addons payments)}}
 import { canManageBilling, getActivePlan, PLANS } from "./plans";
 {{/if}}
@@ -187,9 +190,13 @@ const WEB_SCHEME = /^https?:/iu;
 
 {{/if}}
 {{#if (and (includes addons "auth-emails") (localizesEmails @root))}}
-/** The locale the user saved (the i18n integration's `user.locale` field), if any. */
+/** The i18n integration's `user.locale` field. */
+const savedLocaleField = z.object({ locale: z.string() });
+
+/** The locale the user saved, if any. */
 function savedLocale(user: object): string | undefined {
-  return "locale" in user && typeof user.locale === "string" ? user.locale : undefined;
+  const parsed = savedLocaleField.safeParse(user);
+  return parsed.success ? parsed.data.locale : undefined;
 }
 
 {{/if}}

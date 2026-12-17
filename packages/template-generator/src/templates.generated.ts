@@ -19744,6 +19744,9 @@ import { passkey } from "@better-auth/passkey";
 {{#if (hasAuthEmail addons)}}
 import { sendAuthEmail, type AuthEmailConfig } from "./lib/email";
 {{/if}}
+{{#if (and (includes addons "auth-emails") (localizesEmails @root))}}
+import z from "zod";
+{{/if}}
 {{#if (hasOrgBilling addons payments)}}
 import { canManageBilling, getActivePlan, PLANS } from "./plans";
 {{/if}}
@@ -19872,9 +19875,13 @@ const WEB_SCHEME = /^https?:/iu;
 
 {{/if}}
 {{#if (and (includes addons "auth-emails") (localizesEmails @root))}}
-/** The locale the user saved (the i18n integration's \`user.locale\` field), if any. */
+/** The i18n integration's \`user.locale\` field. */
+const savedLocaleField = z.object({ locale: z.string() });
+
+/** The locale the user saved, if any. */
 function savedLocale(user: object): string | undefined {
-  return "locale" in user && typeof user.locale === "string" ? user.locale : undefined;
+  const parsed = savedLocaleField.safeParse(user);
+  return parsed.success ? parsed.data.locale : undefined;
 }
 
 {{/if}}
@@ -23552,10 +23559,9 @@ export default defineNuxtPlugin(() => {
     fetchOptions: {
 {{#if (and i18n (ne i18n "none"))}}
       customFetchImpl: localeFetch,
-      headers: {
-        ...localeHeader(),
-        ...(import.meta.server ? useRequestHeaders(["cookie"]) : {}),
-      },
+      headers: import.meta.server
+        ? { ...localeHeader(), ...useRequestHeaders(["cookie"]) }
+        : localeHeader(),
 {{else}}
       headers: import.meta.server ? useRequestHeaders(["cookie"]) : undefined,
 {{/if}}
@@ -42582,9 +42588,9 @@ export function ClerkLocalizationProvider({ children, ...props }: ClerkProviderP
 
   useEffect(() => {
     const stored =
-      typeof window === "undefined"
-        ? undefined
-        : (window.localStorage.getItem(LOCALE_COOKIE) ?? undefined);
+      "window" in globalThis
+        ? (window.localStorage.getItem(LOCALE_COOKIE) ?? undefined)
+        : undefined;
     let cancelled = false;
     void loadClerkLocalization(negotiateLocale({ stored })).then((next) => {
       if (!cancelled && next !== undefined) setLocalization(next);
@@ -42892,7 +42898,7 @@ import { getLocaleDirection } from "@{{projectName}}/i18n/integrations/shadcn-di
 import { DirectionProvider } from "@{{projectName}}/ui/components/direction";
 
 function storedLocale(): Locale {
-  if (typeof window === "undefined") return sourceLocale;
+  if (!("window" in globalThis)) return sourceLocale;
   const stored = window.localStorage.getItem(LOCALE_COOKIE) ?? undefined;
   return negotiateLocale({ stored, system: window.navigator.language });
 }
@@ -43021,7 +43027,19 @@ interface Catalog {
   readonly messages: Readonly<Record<string, CatalogMessage>>;
 }
 
-type YamlValue = string | { readonly [key: string]: YamlValue };
+/** One YAML mapping level: string leaves and nested mappings, in insertion order. */
+class YamlMapping {
+  readonly entries = new Map<string, YamlMapping | string>();
+
+  /** The nested mapping under \`key\`; a missing key or a string leaf becomes a new mapping. */
+  child(key: string): YamlMapping {
+    const existing = this.entries.get(key);
+    if (existing instanceof YamlMapping) return existing;
+    const next = new YamlMapping();
+    this.entries.set(key, next);
+    return next;
+  }
+}
 
 const EXTENSION_PREFIX = "extension.";
 const packageRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -43037,40 +43055,33 @@ function readCatalog(): Catalog | undefined {
 }
 
 /** \`extension.popup.title\` → \`{ popup: { title: ... } }\`. */
-function assignNested(root: Record<string, YamlValue>, key: string, value: string): void {
+function assignNested(root: YamlMapping, key: string, value: string): void {
   const segments = key.split(".");
-  let cursor: Record<string, YamlValue> = root;
+  let cursor = root;
   for (const segment of segments.slice(0, -1)) {
-    const existing = cursor[segment];
-    if (typeof existing === "object" && existing !== null) {
-      cursor = existing as Record<string, YamlValue>;
-    } else {
-      const next: Record<string, YamlValue> = {};
-      cursor[segment] = next;
-      cursor = next;
-    }
+    cursor = cursor.child(segment);
   }
   const last = segments[segments.length - 1];
-  if (last !== undefined) cursor[last] = value;
+  if (last !== undefined) cursor.entries.set(last, value);
 }
 
 function quoteKey(key: string): string {
   return /^[A-Za-z0-9_.-]+$/.test(key) ? key : JSON.stringify(key);
 }
 
-function toYaml(value: YamlValue, indent = 0): string {
+function toYaml(mapping: YamlMapping, indent = 0): string {
   const padding = "  ".repeat(indent);
-  if (typeof value === "string") return \`\${padding}\${JSON.stringify(value)}\\n\`;
-  return Object.entries(value)
-    .map(([key, child]) => {
-      if (typeof child === "string") return \`\${padding}\${quoteKey(key)}: \${JSON.stringify(child)}\\n\`;
-      return \`\${padding}\${quoteKey(key)}:\\n\${toYaml(child, indent + 1)}\`;
-    })
+  return [...mapping.entries]
+    .map(([key, child]) =>
+      child instanceof YamlMapping
+        ? \`\${padding}\${quoteKey(key)}:\\n\${toYaml(child, indent + 1)}\`
+        : \`\${padding}\${quoteKey(key)}: \${JSON.stringify(child)}\\n\`,
+    )
     .join("");
 }
 
-function extensionMessages(catalog: Catalog, locale: string): Record<string, YamlValue> {
-  const root: Record<string, YamlValue> = {};
+function extensionMessages(catalog: Catalog, locale: string): YamlMapping {
+  const root = new YamlMapping();
   for (const [id, message] of Object.entries(catalog.messages)) {
     if (!id.startsWith(EXTENSION_PREFIX)) continue;
     const value = message.translations?.[locale] ?? message.source;
@@ -44139,7 +44150,7 @@ import catalog2 from "../locales/fr/common.json";
 {{/if}}
 
 import { isLocale, LOCALE_COOKIE, locales, negotiateLocale, sourceLocale } from "./config";
-import type { Locale } from "./config";
+import type { Locale, NegotiateLocaleInput } from "./config";
 
 export const resources = {
 {{#if i18nOptions.locales}}
@@ -44178,7 +44189,7 @@ interface BrowserGlobals {
 const browser = globalThis as BrowserGlobals;
 
 /** The locale a previous visit chose in this browser: cookie first, then localStorage. */
-function persistedLocaleInput(): { cookie: string | undefined; stored: string | undefined } {
+function persistedLocaleInput(): NegotiateLocaleInput {
   const cookie = browser.document?.cookie
     .split(";")
     .map((entry) => entry.trim().split("="))
@@ -45636,7 +45647,7 @@ export { i18n } from "@lingui/core";
 export type { I18n, Messages } from "@lingui/core";
 
 /** One static loader per configured locale: \`locales/<locale>/messages.ts\`. */
-const catalogLoaders: Record<Locale, () => Promise<{ messages: Messages }>> = {
+const catalogLoaders = {
 {{#if i18nOptions.locales}}
 {{#each i18nOptions.locales}}  "{{this}}": () => import(\`../locales/{{this}}/messages\`),
 {{/each}}
@@ -45645,7 +45656,7 @@ const catalogLoaders: Record<Locale, () => Promise<{ messages: Messages }>> = {
   "es": () => import("../locales/es/messages"),
   "fr": () => import("../locales/fr/messages"),
 {{/if}}
-};
+} satisfies Record<Locale, () => Promise<{ messages: Messages }>>;
 
 export function hasCatalogLoader(locale: string): locale is Locale {
   return Object.prototype.hasOwnProperty.call(catalogLoaders, locale);
@@ -49374,7 +49385,7 @@ function readBrowserStorage(key: string): string | undefined {
 
 /** The current locale on the client: cookie → \`localStorage\` → browser language. */
 export function getClientLocale(): Locale {
-  if (typeof (globalThis as { window?: unknown }).window === "undefined") return sourceLocale;
+  if (!("window" in globalThis)) return sourceLocale;
 
   const cookieHeader = browserCookieHeader();
   const cookie = cookieHeader
@@ -49394,7 +49405,7 @@ export function getClientLocale(): Locale {
 }
 
 /** \`x-app-locale\` for the current client locale. */
-export function localeHeader(): Record<string, string> {
+export function localeHeader() {
   return { [LOCALE_HEADER]: getClientLocale() };
 }
 
@@ -49448,7 +49459,13 @@ function isExternalHref(href: string): boolean {
   return URL_SCHEME.test(href) || href.startsWith("//");
 }
 
-function splitHref(href: string): { path: string; suffix: string } {
+/** An href split before its query string or hash fragment. */
+interface HrefParts {
+  readonly path: string;
+  readonly suffix: string;
+}
+
+function splitHref(href: string): HrefParts {
   const index = href.search(QUERY_OR_HASH);
   if (index === -1) return { path: href, suffix: "" };
   return { path: href.slice(0, index), suffix: href.slice(index) };
@@ -49503,7 +49520,7 @@ export function stripLocalePrefix(pathname: string): string {
  * \`<locale>.<app>.localhost\`, so this is the fallback for plain localhost.
  */
 export function localeOverrideFromUrl(url: string | URL): Locale | undefined {
-  const parsed = typeof url === "string" ? new URL(url, "http://localhost") : url;
+  const parsed = new URL(url, "http://localhost");
   if (!isLocalHostname(parsed.hostname)) return undefined;
   const override = parsed.searchParams.get("locale");
   return override && isLocale(override) ? override : undefined;
@@ -49519,7 +49536,7 @@ export function negotiateRequestLocale(sources: {
   readonly cookieHeader?: string | null;
   readonly acceptLanguage?: string | null;
 }): Locale {
-  const parsed = typeof sources.url === "string" ? new URL(sources.url, "http://localhost") : sources.url;
+  const parsed = new URL(sources.url, "http://localhost");
 
   const override = localeOverrideFromUrl(parsed);
   if (override) return override;
@@ -49849,7 +49866,7 @@ export const i18nRewrite = {
   },
   output: ({ url }: { url: URL }): URL => {
     const current =
-      typeof window === "undefined" ? undefined : localeFromPathname(window.location.pathname);
+      "window" in globalThis ? localeFromPathname(window.location.pathname) : undefined;
     const next = new URL(url);
     next.pathname = localizeHref(url.pathname, current ?? sourceLocale);
     return next;
@@ -49865,7 +49882,7 @@ import { isLocale, sourceLocale } from "@{{projectName}}/i18n/config";
 import { localizeHref } from "@{{projectName}}/i18n/routing";
 
 export function localeHref(href: string): string {
-  if (typeof window === "undefined") return localizeHref(href, sourceLocale);
+  if (!("window" in globalThis)) return localizeHref(href, sourceLocale);
 
   const [first] = window.location.pathname.split("/").filter((segment) => segment.length > 0);
   return localizeHref(href, first && isLocale(first) ? first : sourceLocale);
@@ -49961,7 +49978,9 @@ export const routingStrategy: RoutingStrategy = {{#if i18nOptions.routing.strate
 export const prefixDefaultLocale = {{#if i18nOptions.routing.prefixDefaultLocale}}true{{else}}false{{/if}};
 
 /** Locale → host map. Only populated for the \`domain\` routing strategy. */
-export const localeDomains: Readonly<Record<string, string>> = {
+export type LocaleDomains = Readonly<Record<string, string>>;
+
+export const localeDomains: LocaleDomains = {
 {{#if i18nOptions.routing.domains}}
 {{#each i18nOptions.routing.domains}}  "{{@key}}": "{{this}}",
 {{/each}}
@@ -50308,7 +50327,7 @@ export const betterAuthTranslations: BetterAuthTranslations = {};
  */
 
 /** \`@clerk/localizations\` export names, keyed by canonical BCP-47 tag. */
-export const clerkLocalizationExportNames: Readonly<Record<string, string>> = {
+export const clerkLocalizationExportNames = {
   "ar-SA": "arSA",
   "be-BY": "beBY",
   "bg-BG": "bgBG",
@@ -50359,7 +50378,14 @@ export const clerkLocalizationExportNames: Readonly<Record<string, string>> = {
   "vi-VN": "viVN",
   "zh-CN": "zhCN",
   "zh-TW": "zhTW",
-};
+} as const satisfies Readonly<Record<string, string>>;
+
+/** A tag with its own \`@clerk/localizations\` bundle. */
+export type ClerkLocalizationTag = keyof typeof clerkLocalizationExportNames;
+
+function isClerkLocalizationTag(tag: string): tag is ClerkLocalizationTag {
+  return Object.prototype.hasOwnProperty.call(clerkLocalizationExportNames, tag);
+}
 
 /**
  * Export name for a BCP-47 tag. Clerk only ships region-qualified locale
@@ -50368,14 +50394,15 @@ export const clerkLocalizationExportNames: Readonly<Record<string, string>> = {
  */
 export function clerkLocalizationExportName(tag: string): string | undefined {
   const canonical = tag.trim();
-  const exact = clerkLocalizationExportNames[canonical];
-  if (exact !== undefined) return exact;
+  if (isClerkLocalizationTag(canonical)) return clerkLocalizationExportNames[canonical];
   const [language = ""] = canonical.split("-");
-  const primary = PRIMARY_REGION_LOCALES[language.toLowerCase()];
-  return primary === undefined ? undefined : clerkLocalizationExportNames[primary];
+  const primary = language.toLowerCase();
+  return hasPrimaryRegion(primary)
+    ? clerkLocalizationExportNames[PRIMARY_REGION_LOCALES[primary]]
+    : undefined;
 }
 
-const PRIMARY_REGION_LOCALES: Readonly<Record<string, string>> = {
+const PRIMARY_REGION_LOCALES = {
   ar: "ar-SA",
   be: "be-BY",
   bg: "bg-BG",
@@ -50420,7 +50447,11 @@ const PRIMARY_REGION_LOCALES: Readonly<Record<string, string>> = {
   ua: "uk-UA",
   vi: "vi-VN",
   zh: "zh-CN",
-};
+} as const satisfies Readonly<Record<string, ClerkLocalizationTag>>;
+
+function hasPrimaryRegion(language: string): language is keyof typeof PRIMARY_REGION_LOCALES {
+  return Object.prototype.hasOwnProperty.call(PRIMARY_REGION_LOCALES, language);
+}
 
 export const CLERK_LOCALIZATION_NOTE =
   "Clerk localization is experimental and the hosted Account Portal stays in English.";
@@ -50438,7 +50469,7 @@ export const CLERK_LOCALIZATION_NOTE =
  */
 
 /** Zod locale export names, keyed by canonical BCP-47 tag. */
-export const zodLocaleExportNames: Readonly<Record<string, string>> = {
+export const zodLocaleExportNames = {
   "ar": "ar",
   "az": "az",
   "be": "be",
@@ -50501,7 +50532,14 @@ export const zodLocaleExportNames: Readonly<Record<string, string>> = {
   "zh-CN": "zhCN",
   "zh-TW": "zhTW",
   "yo": "yo",
-};
+} as const satisfies Readonly<Record<string, string>>;
+
+/** A tag with its own Zod locale module. */
+export type ZodLocaleTag = keyof typeof zodLocaleExportNames;
+
+function isZodLocaleTag(tag: string): tag is ZodLocaleTag {
+  return Object.prototype.hasOwnProperty.call(zodLocaleExportNames, tag);
+}
 
 /** A Zod issue, structurally typed so the shared package needs no Zod dependency. */
 export interface ZodIssueLike {
@@ -50516,10 +50554,9 @@ export interface ZodIssueLike {
  */
 export function zodLocaleExportName(tag: string): string | undefined {
   const canonical = tag.trim();
-  const exact = zodLocaleExportNames[canonical];
-  if (exact !== undefined) return exact;
-  const [language = ""] = canonical.split("-");
-  return zodLocaleExportNames[language.toLowerCase()];
+  if (isZodLocaleTag(canonical)) return zodLocaleExportNames[canonical];
+  const language = (canonical.split("-")[0] ?? "").toLowerCase();
+  return isZodLocaleTag(language) ? zodLocaleExportNames[language] : undefined;
 }
 
 /**
@@ -52608,7 +52645,7 @@ const unread = computed(() =>
 
 function switchLocale(event: Event) {
   const next = (event.target as HTMLSelectElement).value as Locale;
-  if (typeof window !== "undefined") window.localStorage.setItem(LOCALE_COOKIE, next);
+  if ("window" in globalThis) window.localStorage.setItem(LOCALE_COOKIE, next);
   void activateLocale(next);
 }
 </script>
@@ -52640,9 +52677,10 @@ function switchLocale(event: Event) {
   </UCard>
 </template>
 `],
-  ["i18n/surface/lingui/nuxt/app/composables/useAppI18n.ts.hbs", `import { computed, getCurrentScope, onScopeDispose, ref } from "vue";
+  ["i18n/surface/lingui/nuxt/app/composables/useAppI18n.ts.hbs", `import { I18n } from "@lingui/core";
+import { computed, getCurrentScope, onScopeDispose, ref } from "vue";
 import { createFormatters } from "@{{projectName}}/i18n/format";
-import { i18n as sharedI18n, onLocaleChange, type I18n } from "@{{projectName}}/i18n/runtime";
+import { i18n as sharedI18n, onLocaleChange } from "@{{projectName}}/i18n/runtime";
 import type { Locale } from "@{{projectName}}/i18n/config";
 
 /**
@@ -52656,8 +52694,9 @@ import type { Locale } from "@{{projectName}}/i18n/config";
  * re-renders any template that reads them.
  */
 export function useAppI18n() {
-  const nuxtApp = useNuxtApp();
-  const i18n = (nuxtApp as unknown as { $i18n?: I18n }).$i18n ?? sharedI18n;
+  // \`@nuxtjs/i18n\` also declares \`$i18n\`, so check that this one is a Lingui instance.
+  const provided = useNuxtApp().$i18n;
+  const i18n = provided instanceof I18n ? provided : sharedI18n;
   const locale = ref(i18n.locale) as { value: Locale };
 
   const unsubscribe = onLocaleChange((next) => {
@@ -52700,6 +52739,11 @@ import {
   setupI18n,
 } from "@{{projectName}}/i18n/runtime";
 
+/** One header value; a repeated header (an array) counts as absent. */
+function singleHeader(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? undefined : value;
+}
+
 /**
  * Nuxt plugin: negotiates the locale through the shared contract and exposes an
  * instance to the app. Server rendering gets a request-scoped instance so
@@ -52716,12 +52760,12 @@ export default defineNuxtPlugin(async (nuxtApp) => {
     .find(([name]) => name === LOCALE_COOKIE)?.[1];
 
   const locale = negotiateLocale({
-    header: typeof headers?.[LOCALE_HEADER] === "string" ? headers[LOCALE_HEADER] : undefined,
+    header: singleHeader(headers?.[LOCALE_HEADER]),
     cookie: cookie === undefined ? undefined : decodeURIComponent(cookie),
-    acceptLanguage: typeof headers?.["accept-language"] === "string" ? headers["accept-language"] : undefined,
+    acceptLanguage: singleHeader(headers?.["accept-language"]),
     stored:
-      typeof window === "undefined" ? undefined : (window.localStorage.getItem(LOCALE_COOKIE) ?? undefined),
-    system: typeof navigator === "undefined" ? undefined : navigator.language,
+      "window" in globalThis ? (window.localStorage.getItem(LOCALE_COOKIE) ?? undefined) : undefined,
+    system: "navigator" in globalThis ? navigator.language : undefined,
   });
 
   if (event) {
@@ -52931,7 +52975,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const stored = window.localStorage.getItem(LOCALE_COOKIE);
     void initializeLocale({
       stored: stored ?? undefined,
-      acceptLanguage: typeof navigator === "undefined" ? undefined : navigator.languages.join(","),
+      acceptLanguage: "navigator" in globalThis ? navigator.languages.join(",") : undefined,
     }).then((locale) => {
       document.documentElement.lang = locale;
     });
@@ -53063,12 +53107,12 @@ import { i18n, initializeLocale } from "@{{projectName}}/i18n/runtime";
 export function I18nProvider(props: { children: JSX.Element }) {
   onSettled(() => {
     const stored =
-      typeof window === "undefined" ? undefined : window.localStorage.getItem(LOCALE_COOKIE);
+      "window" in globalThis ? window.localStorage.getItem(LOCALE_COOKIE) : undefined;
     void initializeLocale({
       stored: stored ?? undefined,
-      acceptLanguage: typeof navigator === "undefined" ? undefined : navigator.languages.join(","),
+      acceptLanguage: "navigator" in globalThis ? navigator.languages.join(",") : undefined,
     }).then((locale) => {
-      if (typeof document !== "undefined") document.documentElement.lang = locale;
+      if ("document" in globalThis) document.documentElement.lang = locale;
     });
   });
 
@@ -53150,7 +53194,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const stored = window.localStorage.getItem(LOCALE_COOKIE);
     void initializeLocale({
       stored: stored ?? undefined,
-      acceptLanguage: typeof navigator === "undefined" ? undefined : navigator.languages.join(","),
+      acceptLanguage: "navigator" in globalThis ? navigator.languages.join(",") : undefined,
     }).then((locale) => {
       document.documentElement.lang = locale;
     });
@@ -53234,7 +53278,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const stored = window.localStorage.getItem(LOCALE_COOKIE);
     void initializeLocale({
       stored: stored ?? undefined,
-      acceptLanguage: typeof navigator === "undefined" ? undefined : navigator.languages.join(","),
+      acceptLanguage: "navigator" in globalThis ? navigator.languages.join(",") : undefined,
     }).then((locale) => {
       document.documentElement.lang = locale;
     });
@@ -54126,11 +54170,16 @@ export function useFormat(): Accessor<Formatters> {
 
 import { getLocale } from "../paraglide/runtime.js";
 
+/** The formatter bundle for the current locale, read through \`current\`. */
+export interface FormatState {
+  readonly current: Formatters;
+}
+
 /**
  * Per-surface formatter glue (design D4): a \`$derived\` formatter bundle for
  * the current locale. Read it as \`useFormat().current\`.
  */
-export function useFormat(): { readonly current: Formatters } {
+export function useFormat(): FormatState {
   const formatters = $derived(createFormatters(getLocale()));
 
   return {
@@ -54569,7 +54618,7 @@ import {
 import { loadLocale, plural } from "@{{projectName}}/i18n/runtime";
 
 function initialLocale(): Locale {
-  if (typeof window === "undefined") return negotiateLocale();
+  if (!("window" in globalThis)) return negotiateLocale();
   // @wc-ignore
   const stored = window.localStorage.getItem(LOCALE_COOKIE) ?? undefined;
   return negotiateLocale({ stored, system: window.navigator.language });
@@ -54734,7 +54783,7 @@ import {
 import { loadLocale, plural } from "@{{projectName}}/i18n/runtime";
 
 function initialLocale(): Locale {
-  if (typeof window === "undefined") return negotiateLocale();
+  if (!("window" in globalThis)) return negotiateLocale();
   // @wc-ignore
   const stored = window.localStorage.getItem(LOCALE_COOKIE) ?? undefined;
   return negotiateLocale({ stored, system: window.navigator.language });
@@ -54822,7 +54871,7 @@ import {
 import { loadLocale, plural } from "@{{projectName}}/i18n/runtime";
 
 function initialLocale(): Locale {
-  if (typeof window === "undefined") return negotiateLocale();
+  if (!("window" in globalThis)) return negotiateLocale();
   // @wc-ignore
   const stored = window.localStorage.getItem(LOCALE_COOKIE) ?? undefined;
   return negotiateLocale({ stored, system: window.navigator.language });
@@ -54876,7 +54925,7 @@ export default function I18nDemo() {
   import { loadLocale, plural } from "@{{projectName}}/i18n/runtime";
 
   function initialLocale(): Locale {
-    if (typeof localStorage === "undefined") return negotiateLocale();
+    if (!("localStorage" in globalThis)) return negotiateLocale();
     // @wc-ignore
     const stored = localStorage.getItem(LOCALE_COOKIE) ?? undefined;
     return negotiateLocale({ stored, system: navigator.language });
@@ -54921,7 +54970,7 @@ import {
 import { loadLocale, plural } from "@{{projectName}}/i18n/runtime";
 
 function initialLocale(): Locale {
-  if (typeof window === "undefined") return negotiateLocale();
+  if (!("window" in globalThis)) return negotiateLocale();
   // @wc-ignore
   const stored = window.localStorage.getItem(LOCALE_COOKIE) ?? undefined;
   return negotiateLocale({ stored, system: window.navigator.language });
@@ -54981,7 +55030,7 @@ import {
 import { loadLocale, plural } from "@{{projectName}}/i18n/runtime";
 
 function initialLocale(): Locale {
-  if (typeof window === "undefined") return negotiateLocale();
+  if (!("window" in globalThis)) return negotiateLocale();
   // @wc-ignore
   const stored = window.localStorage.getItem(LOCALE_COOKIE) ?? undefined;
   return negotiateLocale({ stored, system: window.navigator.language });

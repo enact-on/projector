@@ -24,7 +24,9 @@ export const routingStrategy: RoutingStrategy = {{#if i18nOptions.routing.strate
 export const prefixDefaultLocale = {{#if i18nOptions.routing.prefixDefaultLocale}}true{{else}}false{{/if}};
 
 /** Locale → host map. Only populated for the `domain` routing strategy. */
-export const localeDomains: Readonly<Record<string, string>> = {
+export type LocaleDomains = Readonly<Record<string, string>>;
+
+export const localeDomains: LocaleDomains = {
 {{#if i18nOptions.routing.domains}}
 {{#each i18nOptions.routing.domains}}  "{{@key}}": "{{this}}",
 {{/each}}

@@ -2,11 +2,16 @@ import { createFormatters, type Formatters } from "@{{projectName}}/i18n";
 
 import { getLocale } from "../paraglide/runtime.js";
 
+/** The formatter bundle for the current locale, read through `current`. */
+export interface FormatState {
+  readonly current: Formatters;
+}
+
 /**
  * Per-surface formatter glue (design D4): a `$derived` formatter bundle for
  * the current locale. Read it as `useFormat().current`.
  */
-export function useFormat(): { readonly current: Formatters } {
+export function useFormat(): FormatState {
   const formatters = $derived(createFormatters(getLocale()));
 
   return {

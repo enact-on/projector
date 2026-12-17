@@ -22,7 +22,7 @@ export const i18nRewrite = {
   },
   output: ({ url }: { url: URL }): URL => {
     const current =
-      typeof window === "undefined" ? undefined : localeFromPathname(window.location.pathname);
+      "window" in globalThis ? localeFromPathname(window.location.pathname) : undefined;
     const next = new URL(url);
     next.pathname = localizeHref(url.pathname, current ?? sourceLocale);
     return next;

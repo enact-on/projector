@@ -12,12 +12,12 @@ import { i18n, initializeLocale } from "@{{projectName}}/i18n/runtime";
 export function I18nProvider(props: { children: JSX.Element }) {
   onSettled(() => {
     const stored =
-      typeof window === "undefined" ? undefined : window.localStorage.getItem(LOCALE_COOKIE);
+      "window" in globalThis ? window.localStorage.getItem(LOCALE_COOKIE) : undefined;
     void initializeLocale({
       stored: stored ?? undefined,
-      acceptLanguage: typeof navigator === "undefined" ? undefined : navigator.languages.join(","),
+      acceptLanguage: "navigator" in globalThis ? navigator.languages.join(",") : undefined,
     }).then((locale) => {
-      if (typeof document !== "undefined") document.documentElement.lang = locale;
+      if ("document" in globalThis) document.documentElement.lang = locale;
     });
   });
 

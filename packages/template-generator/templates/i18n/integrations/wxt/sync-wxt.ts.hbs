@@ -23,7 +23,19 @@ interface Catalog {
   readonly messages: Readonly<Record<string, CatalogMessage>>;
 }
 
-type YamlValue = string | { readonly [key: string]: YamlValue };
+/** One YAML mapping level: string leaves and nested mappings, in insertion order. */
+class YamlMapping {
+  readonly entries = new Map<string, YamlMapping | string>();
+
+  /** The nested mapping under `key`; a missing key or a string leaf becomes a new mapping. */
+  child(key: string): YamlMapping {
+    const existing = this.entries.get(key);
+    if (existing instanceof YamlMapping) return existing;
+    const next = new YamlMapping();
+    this.entries.set(key, next);
+    return next;
+  }
+}
 
 const EXTENSION_PREFIX = "extension.";
 const packageRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -39,40 +51,33 @@ function readCatalog(): Catalog | undefined {
 }
 
 /** `extension.popup.title` → `{ popup: { title: ... } }`. */
-function assignNested(root: Record<string, YamlValue>, key: string, value: string): void {
+function assignNested(root: YamlMapping, key: string, value: string): void {
   const segments = key.split(".");
-  let cursor: Record<string, YamlValue> = root;
+  let cursor = root;
   for (const segment of segments.slice(0, -1)) {
-    const existing = cursor[segment];
-    if (typeof existing === "object" && existing !== null) {
-      cursor = existing as Record<string, YamlValue>;
-    } else {
-      const next: Record<string, YamlValue> = {};
-      cursor[segment] = next;
-      cursor = next;
-    }
+    cursor = cursor.child(segment);
   }
   const last = segments[segments.length - 1];
-  if (last !== undefined) cursor[last] = value;
+  if (last !== undefined) cursor.entries.set(last, value);
 }
 
 function quoteKey(key: string): string {
   return /^[A-Za-z0-9_.-]+$/.test(key) ? key : JSON.stringify(key);
 }
 
-function toYaml(value: YamlValue, indent = 0): string {
+function toYaml(mapping: YamlMapping, indent = 0): string {
   const padding = "  ".repeat(indent);
-  if (typeof value === "string") return `${padding}${JSON.stringify(value)}\n`;
-  return Object.entries(value)
-    .map(([key, child]) => {
-      if (typeof child === "string") return `${padding}${quoteKey(key)}: ${JSON.stringify(child)}\n`;
-      return `${padding}${quoteKey(key)}:\n${toYaml(child, indent + 1)}`;
-    })
+  return [...mapping.entries]
+    .map(([key, child]) =>
+      child instanceof YamlMapping
+        ? `${padding}${quoteKey(key)}:\n${toYaml(child, indent + 1)}`
+        : `${padding}${quoteKey(key)}: ${JSON.stringify(child)}\n`,
+    )
     .join("");
 }
 
-function extensionMessages(catalog: Catalog, locale: string): Record<string, YamlValue> {
-  const root: Record<string, YamlValue> = {};
+function extensionMessages(catalog: Catalog, locale: string): YamlMapping {
+  const root = new YamlMapping();
   for (const [id, message] of Object.entries(catalog.messages)) {
     if (!id.startsWith(EXTENSION_PREFIX)) continue;
     const value = message.translations?.[locale] ?? message.source;

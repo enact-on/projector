@@ -20,7 +20,7 @@ export { i18n } from "@lingui/core";
 export type { I18n, Messages } from "@lingui/core";
 
 /** One static loader per configured locale: `locales/<locale>/messages.ts`. */
-const catalogLoaders: Record<Locale, () => Promise<{ messages: Messages }>> = {
+const catalogLoaders = {
 {{#if i18nOptions.locales}}
 {{#each i18nOptions.locales}}  "{{this}}": () => import(`../locales/{{this}}/messages`),
 {{/each}}
@@ -29,7 +29,7 @@ const catalogLoaders: Record<Locale, () => Promise<{ messages: Messages }>> = {
   "es": () => import("../locales/es/messages"),
   "fr": () => import("../locales/fr/messages"),
 {{/if}}
-};
+} satisfies Record<Locale, () => Promise<{ messages: Messages }>>;
 
 export function hasCatalogLoader(locale: string): locale is Locale {
   return Object.prototype.hasOwnProperty.call(catalogLoaders, locale);
