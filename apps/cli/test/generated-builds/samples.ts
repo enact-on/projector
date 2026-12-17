@@ -626,6 +626,26 @@ const buildSamples: BuildSample[] = [
     },
   },
   {
+    // The stack the factory plugin generates, with the anti-slop rules: the scaffold passes them.
+    name: "factory-next-apps-anti-slop",
+    packageManagers: ["pnpm"],
+    config: {
+      ...baseConfig,
+      apps: [
+        { kind: "frontend", frontend: "next" },
+        { kind: "frontend", name: "admin", frontend: "next" },
+        { kind: "backend", backend: "hono", runtime: "node" },
+      ],
+      database: "postgres",
+      orm: "drizzle",
+      api: "orpc",
+      auth: "better-auth",
+      payments: "none",
+      i18n: "none",
+      addons: ["turborepo", "boundaries", "anti-slop", "auth-organization", "auth-admin"],
+    },
+  },
+  {
     name: "next-self-prisma",
     checks: ["auth-generate"],
     config: {
