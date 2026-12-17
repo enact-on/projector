@@ -11,11 +11,16 @@ Each task stands alone; take them in any order. Status: `[ ]` open, `[x]` done. 
 project from passing its own checks. The feature tasks are gates factory adds today; once Projector generates one,
 factory can stop adding it (the factory side is in `plugins/factory/skills/scaffold/references/standard-layer.md`).
 
+The bugs were rechecked on 2026-12-17 against main at 4f368f4f: Sample A was generated again with pnpm (Sample B's stack
+for B6, without factory's layer) and the failing command was run; each status line says how.
+
 ---
 
 ## Bugs (a fresh project fails its own checks)
 
-### B1 [ ] `--i18n i18next`: `packages/i18n` fails `check-types`
+### B1 [x] `--i18n i18next`: `packages/i18n` fails `check-types`
+
+Status: fixed on main in 4f368f4f. Checked: `pnpm check-types` in a regenerated Sample A passes in `packages/i18n`, and the `next-apps-i18next-knip` build sample (added for B3, i18next, `BTS_BUILD_SAMPLES=1`) passes its workspace type checks. The i18next stacks were already in the build matrix (`gen-tooling-nx-i18next`, `gen-aws-i18next`, `gen-prisma-i18next`).
 
 Sample A, `pnpm check-types` (TypeScript 6):
 
@@ -25,11 +30,15 @@ Sample A, `pnpm check-types` (TypeScript 6):
 
 Factory keeps `--i18n none` and its own i18n package until this passes. Add the i18next stack to the build matrix that runs `check-types`.
 
-### B2 [ ] `eslint` addon: `prefer-const` error in `packages/auth/src/index.ts`
+### B2 [x] `eslint` addon: `prefer-const` error in `packages/auth/src/index.ts`
+
+Status: fixed in 9bc1b60f (test b4fb4d25). Checked: still failed at 4f368f4f (`eslint .` on Sample A, `70:7 'authAdapter' is never reassigned`); after the fix `eslint .` reports 0 errors. The unused `eslint-disable` in `packages/db/src/env.ts` (varlock codegen output) was no longer reported.
 
 Sample A, `eslint .`: `64:7 'authAdapter' is never reassigned. Use 'const' instead` (with organization, admin, auth emails and `--rls`). It is an error, so the first `pnpm run check` fails. The same run reports an unused `eslint-disable` directive in `packages/db/src/env.ts:4`.
 
-### B3 [ ] `knip` addon: the generated `knip.json` does not cover every app
+### B3 [x] `knip` addon: the generated `knip.json` does not cover every app
+
+Status: fixed in ea9b55d8 (tests 7ffd5fc6). Checked: still failed at 4f368f4f (`pnpm lint:unused` exit 1: 3 unused files, 5 unused exports); after the fix it exits 0 on Sample A, and the new `next-apps-i18next-knip` build sample runs `lint:unused` after install. Warning-level findings (unused dependencies, the `Context` type, the `o|publicProcedure` duplicate, the `packages/ui` hint) are left as they are.
 
 Sample A, `pnpm lint:unused` exits 1:
 
@@ -40,13 +49,17 @@ Sample A, `pnpm lint:unused` exits 1:
 
 Generate the knip config per app from the `--apps` list, and add a test that runs knip on a multi-app sample.
 
-### B4 [ ] Upstream names in output that should name Projector
+### B4 [x] Upstream names in output that should name Projector
+
+Status: fixed in 3da3e11b (tests f751cae3). Checked: still present at 4f368f4f (Sample A's `bts.jsonc` and end-of-run output); now `bts.jsonc`, the history hint and the "requires a task runner" error use the README's `node /path/to/projector/apps/cli/dist/cli.mjs`, and the star request and sponsor list are gone. Left alone: the `$schema` URL, the `sponsors` command, and the MCP addon's `create-better-t-stack@latest mcp` server entry, which needs a published package.
 
 - `bts.jsonc` `reproducibleCommand` is `pnpm create better-t-stack@latest …`. Rerunning it installs upstream, which silently drops every Projector feature. Print the Projector form, for example `node <projector>/apps/cli/dist/cli.mjs create …`, or a `projector` bin once one exists.
 - The `bts.jsonc` header comment says `Add addons: pnpm dlx create-better-t-stack@latest add`.
 - The end-of-run messages say `pnpm dlx create-better-t-stack@latest history`, "Like Better T Stack? Star the project on GitHub", and list the upstream sponsors.
 
-### B5 [ ] Non-interactive runs hang instead of failing
+### B5 [x] Non-interactive runs hang instead of failing
+
+Status: the first and third points are fixed in 0e55ed40 (tests 9987095c); the `--yes` point is still open and moved to B8. Checked: at 4f368f4f `create` without `--email-renderer` waited at the prompt on an open pipe, and without `--i18n-locales` it crashed on a closed stdin ("unsettled top-level await"); now both exit 2 and list the missing flags. `generate package` and `generate app` accept `--no-install`.
 
 - A choice left out (`--email-renderer`, `--email-deploy`, `--i18n`, `--shadcn-preset`) opens a prompt even when stdin is not a terminal. An agent or CI run then waits forever. When stdin is not a TTY, exit with code 2 and list the missing flags.
 - `--yes` cannot be combined with any stack flag, so there is no way to say "these flags, defaults for the rest".
@@ -54,11 +67,26 @@ Generate the knip config per app from the `--apps` list, and add a test that run
 
 ### B6 [ ] Without `varlock`, `apps/<app>/src/env.ts` is an unchecked cast that nothing imports
 
+Status: still open at 4f368f4f (checked on Sample B's stack, regenerated: `apps/web/src/env.ts` and `apps/admin/src/env.ts` are the casts above, and `auth-client.ts` and `utils/orpc.ts` read `process.env` directly; with `env-check` a zod `env.schema.ts` is generated but `env.ts` is still the cast). Not fixed here because it is not a contained change: `writeDefaultPublicEnv` writes six variants (Next.js, Vite, SvelteKit, Nuxt, Astro, Expo), 32 template files read public variables directly, and Next.js only inlines literal `process.env.NEXT_PUBLIC_*` reads, so the module and every caller change together.
+
 Sample B: `export const ENV = { NEXT_PUBLIC_SERVER_URL: process.env.NEXT_PUBLIC_SERVER_URL as string }`. Nothing validates it, and knip reports the file as unused. `apps/server/src/env.runtime.ts` reads `process.env` directly. Generate a validated module (for example zod or `@t3-oss/env-core`) and route every `process.env` read through it.
+
+### B7 [x] `check-types` fails in `packages/api` with auth emails and React Email
+
+Found while checking B1. Sample A, `pnpm check-types`: `packages/api`'s `tsc -p tsconfig.test.json` fails with TS6142 (`--jsx` is not set) on `packages/email`'s `.tsx` templates, because `extends` does not carry `references` and tsc reads `packages/auth` from source.
+
+Status: fixed in d07861e2 (test e04e10a8). Checked: `turbo run check-types --force` passes in all nine workspaces of Sample A.
+
+### B8 [ ] Non-interactive gaps left after B5
+
+- `--yes` cannot be combined with any stack flag, so there is no way to say "these flags, defaults for the rest" (moved from B5).
+- Without a terminal, prompts that run while the project is written (database provider setup, ultracite, mcp, skills and the other addon setups) and `generate` prompts for a missing name or kind still wait for input.
 
 ---
 
 ## Feature tasks: gates factory adds that Projector could generate
+
+None of G1–G14 was found on main at 4f368f4f. Checked in the regenerated Sample A: the base tsconfig flags (G1), the ESLint preset (G2), English literals in `sign-in-form.tsx` (G3), the membership query in `packages/api/src/access.ts` (G4), no `withSystem` or `FORCE ROW LEVEL SECURITY` (G5), only `mutation-testing.yml` (G6), Husky hooks (G7), no coverage thresholds (G8), no `packages/shared` (G9), no security headers (G10), the literal server port (G11), `check-types` without `next typegen` (G12), no `disableSignUp` (G13), no starter-page marker (G14).
 
 ### G1 [ ] Strictest TypeScript base, and every app extends it
 
