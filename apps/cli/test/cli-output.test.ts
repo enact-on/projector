@@ -85,3 +85,104 @@ test("create ends with Projector commands, not upstream Better-T-Stack", async (
   expect(stdout).not.toContain("Like Better T Stack?");
   expect(stdout).not.toContain("Special sponsors");
 });
+
+// execa leaves stdin an open pipe, as an agent or CI does: a prompt there waits forever.
+test("create without a terminal exits 2 and lists every missing flag", async () => {
+  const result = await execa(
+    "node",
+    [
+      cliPath,
+      "missing-flags",
+      "--frontend",
+      "tanstack-router",
+      "--backend",
+      "hono",
+      "--runtime",
+      "bun",
+      "--api",
+      "trpc",
+      "--database",
+      "none",
+      "--orm",
+      "none",
+      "--auth",
+      "none",
+      "--payments",
+      "none",
+      "--addons",
+      "turborepo",
+      "--db-setup",
+      "none",
+      "--web-deploy",
+      "none",
+      "--server-deploy",
+      "none",
+      "--package-manager",
+      "bun",
+      "--no-install",
+      "--no-git",
+      "--no-render-title",
+      "--disable-analytics",
+    ],
+    {
+      cwd: SMOKE_DIR,
+      timeout: 15_000,
+      reject: false,
+      env: { BTS_TELEMETRY: "0", BTS_SKIP_EXTERNAL_COMMANDS: "0", BTS_TEST_MODE: "0" },
+    },
+  );
+  expect(result.timedOut).toBe(false);
+  expect(result.exitCode).toBe(2);
+  for (const flag of ["--email-renderer", "--i18n", "--shadcn-preset"]) {
+    expect(result.stderr).toContain(flag);
+  }
+  expect(await fs.pathExists(join(SMOKE_DIR, "missing-flags"))).toBe(false);
+});
+
+test("generate accepts --no-install as well as --install false", async () => {
+  const projectDir = join(SMOKE_DIR, "generate-no-install");
+  await runCli([
+    "generate-no-install",
+    "--yes",
+    "--no-install",
+    "--no-git",
+    "--no-render-title",
+    "--disable-analytics",
+  ]);
+  await runCli([
+    "generate",
+    "package",
+    "--name",
+    "shared",
+    "--no-install",
+    "--project-dir",
+    projectDir,
+  ]);
+  expect(await fs.pathExists(join(projectDir, "packages/shared/package.json"))).toBe(true);
+  await runCli([
+    "generate",
+    "package",
+    "--name",
+    "utils",
+    "--install",
+    "false",
+    "--project-dir",
+    projectDir,
+  ]);
+  expect(await fs.pathExists(join(projectDir, "packages/utils/package.json"))).toBe(true);
+  await runCli([
+    "generate",
+    "app",
+    "--kind",
+    "backend",
+    "--name",
+    "worker",
+    "--backend",
+    "hono",
+    "--no-install",
+    "--project-dir",
+    projectDir,
+  ]);
+  expect(await fs.pathExists(join(projectDir, "apps/worker/package.json"))).toBe(true);
+  expect(await fs.pathExists(join(projectDir, "node_modules"))).toBe(false);
+});
