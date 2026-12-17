@@ -453,3 +453,13 @@ describe("uniform script contract", () => {
     });
   });
 });
+
+describe("i18next build scripts", () => {
+  test("allows @swc/core's install script, which i18next-cli depends on", async () => {
+    const { getAllowedDependencyScripts } = await import("../src/utils/dependency-scripts");
+    expect(getAllowedDependencyScripts(baseConfig({ packageManager: "pnpm" }))).toMatchObject({
+      "@swc/core": true,
+    });
+    expect(getAllowedDependencyScripts(baseConfig({ i18n: "none" }))["@swc/core"]).toBeUndefined();
+  });
+});
