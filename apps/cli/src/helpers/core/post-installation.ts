@@ -31,11 +31,6 @@ import {
   webFrontends,
 } from "../../types";
 import { getDockerStatus } from "../../utils/docker-utils";
-import {
-  fetchSponsorsQuietly,
-  formatPostInstallSpecialSponsorsSection,
-} from "../../utils/sponsors";
-import { cliLog } from "../../utils/terminal-output";
 
 function getEslintPreferenceNote(): string {
   return `${pc.yellow(
@@ -330,11 +325,6 @@ export async function displayPostInstallInstructions(
   if (eslintPreferenceNote) output += `\n${eslintPreferenceNote.trim()}\n`;
   if (bunWebNativeWarning) output += `\n${bunWebNativeWarning.trim()}\n`;
 
-  const sponsorsResult = await fetchSponsorsQuietly();
-  const specialSponsorsSection = sponsorsResult.isOk()
-    ? formatPostInstallSpecialSponsorsSection(sponsorsResult.value)
-    : "";
-
   log.message([], { spacing: 1 });
   box(output.trimEnd(), pc.bold("Next steps"), {
     contentPadding: 2,
@@ -342,16 +332,6 @@ export async function displayPostInstallInstructions(
     rounded: true,
     width: "auto",
   });
-
-  if (specialSponsorsSection) {
-    cliLog.message(specialSponsorsSection);
-  }
-
-  cliLog.message(
-    `${pc.bold("Like Better T Stack?")} ${pc.dim("Star the project on GitHub")}\n${pc.cyan(
-      "https://github.com/AmanVarshney01/create-better-t-stack",
-    )}`,
-  );
 }
 
 function getNativeInstructions(

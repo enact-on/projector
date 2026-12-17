@@ -575,7 +575,7 @@ async function createProjectHandlerInternal(
       log.warn(pc.yellow(historyResult.error.message));
       log.message(`${pc.dim("Recreate this stack")}\n${pc.cyan(reproducibleCommand)}`);
     } else if (!isSilent()) {
-      const historyCommand = getCliSubcommandCommand("history", config.packageManager);
+      const historyCommand = getCliSubcommandCommand("history");
       log.message(`${pc.dim("Setup saved to history")}\n${pc.cyan(historyCommand)}`);
     }
 

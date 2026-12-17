@@ -1,6 +1,7 @@
 import type { BetterTStackConfig, ProjectConfig } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "./core/virtual-fs";
+import { projectorCommand } from "./utils/projector-cli";
 
 const BTS_CONFIG_FILE = "bts.jsonc";
 
@@ -51,20 +52,12 @@ export function writeBtsConfigToVfs(
 
   const jsonContent = JSON.stringify(baseContent, null, 2);
 
-  const addCommand =
-    projectConfig.packageManager === "npm"
-      ? "npx create-better-t-stack@latest add"
-      : projectConfig.packageManager === "pnpm"
-        ? "pnpm dlx create-better-t-stack@latest add"
-        : "bunx create-better-t-stack@latest add";
-
-  const finalContent = `// Better-T-Stack project metadata
+  const finalContent = `// Projector project metadata
 //
 // Keep this file to use the \`add\` command.
-// Add addons: ${addCommand}
+// Add addons: ${projectorCommand("add")}
 //
-// Docs: https://better-t-stack.dev/docs
-// Stack Builder: https://better-t-stack.dev/new
+// Projector: https://github.com/enact-on/projector
 
 ${jsonContent}`;
 

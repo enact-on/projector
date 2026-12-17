@@ -152,7 +152,7 @@ describe("generateAppHandler", () => {
 
     expect(appResult?.success).toBe(false);
     expect(appResult?.error).toContain("task runner");
-    expect(appResult?.error).toContain("add turborepo");
+    expect(appResult?.error).toContain("add --addons turborepo");
 
     const packageResult = await generatePackageHandler(
       { projectDir, name: "ok", install: false },

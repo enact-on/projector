@@ -1,19 +1,6 @@
-import type { PackageManager } from "../types";
-import { getPackageExecutionCommand } from "./package-runner";
+import { projectorCommand } from "@better-t-stack/template-generator";
 
-export function getCliSubcommandCommand(
-  subcommand: string,
-  fallbackPackageManager: PackageManager,
-  userAgent = process.env.npm_config_user_agent,
-): string {
-  const normalizedUserAgent = userAgent?.toLowerCase();
-  const packageManager = normalizedUserAgent?.startsWith("bun")
-    ? "bun"
-    : normalizedUserAgent?.startsWith("pnpm")
-      ? "pnpm"
-      : normalizedUserAgent?.startsWith("npm")
-        ? "npm"
-        : fallbackPackageManager;
-
-  return getPackageExecutionCommand(packageManager, `create-better-t-stack@latest ${subcommand}`);
+/** A CLI subcommand as the user runs Projector (from a clone; it is not on npm). */
+export function getCliSubcommandCommand(subcommand: string): string {
+  return projectorCommand(subcommand);
 }
