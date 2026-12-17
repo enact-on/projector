@@ -57,6 +57,27 @@ describe("processTestTypecheck", () => {
     ]);
   });
 
+  test("keeps the project references, so tests see built packages as the build does", () => {
+    // Without them tsc follows imports into the sources of packages/auth and on into
+    // packages/email's .tsx templates, which the api package does not compile with JSX.
+    const vfs = vfsWith({
+      "packages/api/package.json": json({ scripts: { "check-types": "tsc -b" } }),
+      "packages/api/tsconfig.json": json({
+        compilerOptions: { composite: true, emitDeclarationOnly: true },
+        include: ["src/**/*.ts"],
+        references: [{ path: "../db" }, { path: "../auth" }],
+      }),
+      "packages/api/src/index.ts": "",
+      "packages/api/vitest.config.ts": "",
+    });
+    processTestTypecheck(vfs);
+
+    expect(
+      readJson<{ references?: { path: string }[] }>(vfs, "packages/api/tsconfig.test.json")
+        .references,
+    ).toEqual([{ path: "../db" }, { path: "../auth" }]);
+  });
+
   test("widens the include of a workspace that does not emit", () => {
     const vfs = vfsWith({
       "packages/i18n/package.json": json({ scripts: { "check-types": "tsc --noEmit" } }),
