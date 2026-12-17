@@ -24,7 +24,7 @@ import { getClerkAuthToken } from "@/utils/clerk-auth";
 {{/if}}
 {{else}}
 import type { AppRouterClient } from "@{{projectName}}/api/routers/index";
-{{#unless (or (eq backend "self") (includes frontend "next"))}}
+{{#unless (or (eq backend "self") (and (includes frontend "next") (includes addons "varlock")))}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/unless}}
 {{#if (eq auth "clerk")}}
@@ -143,12 +143,16 @@ export const client: AppRouterClient = createORPCClient(link);
 {{else}}
 export const link = new RPCLink({
 {{#if (and (eq backend "self") (includes frontend "next"))}}
-	url: `${typeof window !== "undefined" ? window.location.origin : "http://localhost:3001"}/api/rpc`,
+	url: `${environmentManager.isServer() ? "http://localhost:3001" : window.location.origin}/api/rpc`,
 {{else if (includes frontend "next")}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
-	url: `${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL)}/rpc`,
+	url: `${getServerUrl({{#if (includes addons "varlock")}}process.env.NEXT_PUBLIC_SERVER_URL{{else}}ENV.NEXT_PUBLIC_SERVER_URL{{/if}})}/rpc`,
 {{else}}
+{{#if (includes addons "varlock")}}
 	url: `${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\/$/u, "")}/rpc`,
+{{else}}
+	url: `${ENV.NEXT_PUBLIC_SERVER_URL.replace(/\/$/u, "")}/rpc`,
+{{/if}}
 {{/if}}
 {{else}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
@@ -163,15 +167,16 @@ export const link = new RPCLink({
 {{#if (eq auth "clerk")}}
 	headers: async () => {
 		{{#if (includes frontend "next")}}
-		if (typeof window !== "undefined") {
-			const token = await getClerkAuthToken();
+		// Next.js sets NEXT_RUNTIME at build time and leaves it empty in browser
+		// bundles, so the server-only Clerk import stays out of client code.
+		if (process.env.NEXT_RUNTIME) {
+			const { auth } = await import("@clerk/nextjs/server");
+			const clerkAuth = await auth();
+			const token = await clerkAuth.getToken();
 			return token ? { Authorization: `Bearer ${token}` } : {};
 		}
 
-		const { auth } = await import("@clerk/nextjs/server");
-		const clerkAuth = await auth();
-		const token = await clerkAuth.getToken();
-
+		const token = await getClerkAuthToken();
 		return token ? { Authorization: `Bearer ${token}` } : {};
 		{{else}}
 		const token = await getClerkAuthToken();
@@ -195,7 +200,7 @@ export const link = new RPCLink({
 {{/if}}
 {{#if (includes frontend "next")}}
 	headers: async () => {
-		if (typeof window !== "undefined") {
+		if (!environmentManager.isServer()) {
 			return {}
 		}
 

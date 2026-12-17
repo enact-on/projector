@@ -789,7 +789,9 @@ export async function writeOrpcInferenceChecks(sample: SelectedBuildSample, proj
   const probeFiles: string[] = [];
   await fs.appendFile(
     routerFile,
-    `\nexport const typeBoundaryProbe = {
+    // routers/index.ts no longer imports publicProcedure (public procedures live in
+    // routers/public.ts); the probe brings its own import, and is removed before lint runs.
+    `\nimport { publicProcedure } from "../index";\nexport const typeBoundaryProbe = {
   read: publicProcedure.handler(() => {
     const values: number[] = [];
     return values[0];

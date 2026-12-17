@@ -67,6 +67,22 @@ export async function validateArchitectureLint(sample: SelectedBuildSample, proj
   } finally {
     await fs.remove(probe);
   }
+
+  // With auth, publicProcedure is allowed only in routers/public.ts.
+  const { api, auth } = sample.config;
+  if ((api !== "orpc" && api !== "trpc") || (auth !== "better-auth" && auth !== "clerk")) return;
+  const guardProbe = path.join(projectDir, "packages/api/src/routers/guard-probe.ts");
+  await fs.outputFile(
+    guardProbe,
+    `import { publicProcedure } from "../index";\nexport const probe = publicProcedure;\n`,
+  );
+  try {
+    const output = await runScriptExpectingFailure(sample, projectDir, "lint:architecture");
+    expect(output).toContain("publicProcedure skips the sign-in check");
+    expect(output).toContain("guard-probe.ts");
+  } finally {
+    await fs.remove(guardProbe);
+  }
 }
 
 /**
@@ -107,6 +123,31 @@ export async function validateKnip(sample: SelectedBuildSample, projectDir: stri
     expect(output).toContain("knip-probe.ts");
   } finally {
     await fs.remove(orphan);
+  }
+}
+
+/**
+ * anti-slop: the scaffold passes `lint`, which runs `lint:slop`, and a chained type assertion
+ * fails it.
+ */
+export async function validateAntiSlop(sample: SelectedBuildSample, projectDir: string) {
+  if (!sample.config.addons?.includes("anti-slop")) return;
+
+  // Samples are generated without git inside Projector's checkout, whose .gitignore covers the
+  // smoke directory; Oxlint applies it unless the project is a repository of its own.
+  if (!(await fs.pathExists(path.join(projectDir, ".git")))) {
+    await execa("git", ["init", "--quiet"], { cwd: projectDir });
+  }
+  await runCommand(sample.name, projectDir, sample.packageManager, ["run", "lint"]);
+
+  const probe = path.join(projectDir, "packages/api/src/slop-probe.ts");
+  await fs.outputFile(probe, 'export const probe = ("1" as unknown as number) + 1;\n');
+  try {
+    const output = await runScriptExpectingFailure(sample, projectDir, "lint:slop");
+    expect(output).toContain("no-chained-type-assertions");
+    expect(output).toContain("slop-probe.ts");
+  } finally {
+    await fs.remove(probe);
   }
 }
 

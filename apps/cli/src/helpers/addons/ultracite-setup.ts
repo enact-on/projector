@@ -7,10 +7,10 @@ import { applyEdits, modify, parse } from "jsonc-parser";
 import pc from "picocolors";
 
 import { type AvailableDependencies, dependencyVersionMap } from "../../constants";
+import { setupTakesDefaults } from "../../prompts/missing-choices";
 import { navigableMultiselect, navigableSelect } from "../../prompts/navigable";
 import { navigableGroup } from "../../prompts/navigable-group";
 import type { ProjectConfig } from "../../types";
-import { isSilent } from "../../utils/context";
 import { AddonSetupError, UserCancelledError, userCancelled } from "../../utils/errors";
 import { shouldSkipExternalCommands } from "../../utils/external-commands";
 import { getPackageRunnerPrefix } from "../../utils/package-runner";
@@ -185,15 +185,18 @@ async function removeHuskySampleHook(projectDir: string): Promise<void> {
 }
 
 /**
- * Packages the boundaries addon's `lint:architecture` runs on. `ultracite init` uninstalls ESLint
- * packages when it moves a project to its own linter, so any of these that were in the root
- * package.json before init are put back; the dependency install that follows reinstalls them.
+ * Packages that addon lint scripts run on: the boundaries addon's `lint:architecture` (ESLint)
+ * and the anti-slop addon's `lint:slop` (Oxlint). `ultracite init` uninstalls ESLint and Oxlint
+ * when it moves a project to its own linter, so any of these that were in the root package.json
+ * before init are put back; the dependency install that follows reinstalls them.
  */
 const ARCHITECTURE_LINT_PACKAGES = [
   "eslint",
   "@typescript-eslint/parser",
   "eslint-plugin-boundaries",
   "eslint-import-resolver-typescript",
+  "oxlint",
+  "@oxlint/plugins",
 ] as const;
 
 type RootPackageJson = { devDependencies?: Record<string, string> };
@@ -238,7 +241,7 @@ export async function setupUltracite(
   let hooks = configuredOptions?.hooks;
 
   if (!linter || !editors || !agents || !hooks) {
-    if (isSilent()) {
+    if (setupTakesDefaults()) {
       linter = linter ?? DEFAULT_LINTER;
       editors = editors ?? [...DEFAULT_EDITORS];
       agents = agents ?? [...DEFAULT_AGENTS];
@@ -399,6 +402,8 @@ export async function pinLatestDependencies(projectDir: string): Promise<void> {
  *   callbacks, namespace imports and re-export modules, which these rules ban;
  * - shadcn components in packages/ui come from the shadcn registry and are kept
  *   as published, so they are not linted;
+ * - the anti-slop addon's rules in tools/oxlint/anti-slop are vendored from upstream
+ *   and kept as published, so they are neither linted nor formatted;
  * - OneSignal loads its service workers by these exact file names;
  * - test regexes run once, and async mocks implement async interfaces without awaiting.
  */
@@ -410,6 +415,12 @@ export const SCAFFOLD_BIOME_SETTINGS = {
     {
       includes: ["packages/ui/src/components/**"],
       linter: { enabled: false },
+      assist: { enabled: false },
+    },
+    {
+      includes: ["tools/oxlint/anti-slop/**"],
+      linter: { enabled: false },
+      formatter: { enabled: false },
       assist: { enabled: false },
     },
     {
@@ -425,7 +436,12 @@ export const SCAFFOLD_BIOME_SETTINGS = {
   ],
 } as const;
 
-type BiomeOverride = { includes?: readonly string[]; linter?: object; assist?: object };
+type BiomeOverride = {
+  includes?: readonly string[];
+  linter?: object;
+  formatter?: object;
+  assist?: object;
+};
 
 export async function adaptBiomeConfigToScaffold(projectDir: string): Promise<void> {
   const configPath = path.join(projectDir, "biome.jsonc");

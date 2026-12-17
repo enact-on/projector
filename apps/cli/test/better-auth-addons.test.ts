@@ -1,7 +1,10 @@
 import { describe, expect, it } from "bun:test";
+import { join } from "node:path";
+
+import fs from "fs-extra";
 
 import { createVirtual } from "../src/index";
-import { collectFiles } from "./setup";
+import { collectFiles, SMOKE_DIR } from "./setup";
 
 type CreateOptions = Parameters<typeof createVirtual>[0];
 type Addon = NonNullable<CreateOptions["addons"]>[number];
@@ -122,7 +125,7 @@ describe("Better Auth plugin addons", () => {
     expect(auth).toContain("organization({");
     expect(auth).toContain("organization: { enabled: true }");
     expect(auth).toContain("authorizeReference");
-    expect(auth).toContain("getActivePlan(await authAdapter, organizationId)");
+    expect(auth).toContain("getActivePlan(await authAdapter.current, organizationId)");
     expect(auth).toContain("/accept-invitation/");
     expect(files.has("packages/auth/src/plans.ts")).toBe(true);
     expect(files.has("packages/auth/src/lib/email.ts")).toBe(true);
@@ -467,6 +470,23 @@ describe("Better Auth plugin addons", () => {
     const withAll = (await generate({ addons: ["auth-emails", "auth-social"] })).get(path) ?? "";
     expect(withAll).toContain("isPending, refetch } = authClient.useSession();");
     expect(withAll).toContain("const { accounts, reload } = useLinkedAccounts();");
+  });
+
+  // The eslint addon's `recommended` preset errors on prefer-const; oxlint runs the same rule.
+  it.each<[string, Partial<CreateOptions>]>([
+    ["organizations", { addons: ["auth-organization", "auth-admin", "auth-emails"] }],
+    ["Stripe", { payments: "stripe", addons: ["auth-two-factor"] }],
+  ])("declares the deferred auth adapter so prefer-const passes (%s)", async (name, overrides) => {
+    const auth = (await generate(overrides)).get("packages/auth/src/index.ts") ?? "";
+    expect(auth).toContain("beforeDelete: async");
+    const dir = join(SMOKE_DIR, `auth-lint-${name}`);
+    await fs.outputFile(join(dir, "index.ts"), auth);
+    // Its own config, so the repository's lint plugins stay out of it.
+    await fs.outputJson(join(dir, "oxlintrc.json"), { rules: { "prefer-const": "error" } });
+    const oxlint = join(import.meta.dir, "../../../node_modules/.bin/oxlint");
+    const lint = Bun.spawnSync([oxlint, "-c", join(dir, "oxlintrc.json"), join(dir, "index.ts")]);
+    expect(lint.stdout.toString()).not.toContain("eslint(prefer-const)");
+    expect(lint.exitCode).toBe(0);
   });
 
   it("changes the email by code with auth-email-otp alone", async () => {

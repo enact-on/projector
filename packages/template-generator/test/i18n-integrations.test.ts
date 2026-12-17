@@ -257,9 +257,8 @@ describe("better-auth-i18n", () => {
 
     const server = vfs.readFile("packages/auth/src/index.ts") ?? "";
     expect(server).toContain('from "@better-auth/i18n"');
-    expect(server).toContain(
-      "const betterAuthI18nTranslations: Record<string, TranslationDictionary>",
-    );
+    expect(server).toContain("const betterAuthI18nTranslations = {");
+    expect(server).toContain("} satisfies Record<string, TranslationDictionary>;");
     expect(server).toContain("i18n({");
     expect(server).toContain("translations: betterAuthI18nTranslations,");
     expect(server).toContain('detection: ["callback", "session", "cookie", "header"]');

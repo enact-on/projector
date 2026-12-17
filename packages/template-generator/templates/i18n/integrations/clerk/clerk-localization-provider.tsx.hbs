@@ -32,9 +32,9 @@ export function ClerkLocalizationProvider({ children, ...props }: ClerkProviderP
 
   useEffect(() => {
     const stored =
-      typeof window === "undefined"
-        ? undefined
-        : (window.localStorage.getItem(LOCALE_COOKIE) ?? undefined);
+      "window" in globalThis
+        ? (window.localStorage.getItem(LOCALE_COOKIE) ?? undefined)
+        : undefined;
     let cancelled = false;
     void loadClerkLocalization(negotiateLocale({ stored })).then((next) => {
       if (!cancelled && next !== undefined) setLocalization(next);

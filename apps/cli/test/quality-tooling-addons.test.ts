@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { validateBundleAnalyzerCompatibility } from "@better-t-stack/types";
 import fs from "fs-extra";
 
+import { generateAppHandler as generateApp } from "../src/helpers/core/generate-handler";
 import { add, create, createVirtual } from "../src/index";
 import { collectFiles, SMOKE_DIR } from "./setup";
 
@@ -225,6 +226,47 @@ describe("boundaries addon", () => {
     expect(withNative).toContain('const CLIENT_APPS = "{web,native}";');
   });
 
+  it("allows publicProcedure only in routers/public.ts and names the project's guards", async () => {
+    const files = await generate({
+      addons: ["turborepo", "boundaries", "auth-organization", "auth-admin"],
+    });
+    const architecture = file(files, "eslint.architecture.config.js");
+    expect(architecture).toContain('files: ["packages/api/src/**/*.{ts,tsx,mts,cts}"]');
+    expect(architecture).toContain(
+      'ignores: ["packages/api/src/index.ts", "packages/api/src/routers/public.ts"]',
+    );
+    expect(architecture).toContain("ImportSpecifier[imported.name='publicProcedure']");
+    expect(architecture).toContain(
+      "ImportDeclaration[source.value='@orpc/server'] > ImportSpecifier[imported.name='os']",
+    );
+    expect(architecture).toContain(
+      "Use protectedProcedure, orgProcedure, orgPermissionProcedure, adminProcedure or permissionProcedure",
+    );
+
+    const publicRouter = file(files, "packages/api/src/routers/public.ts");
+    expect(publicRouter).toContain("healthCheck: publicProcedure.handler(");
+    const router = file(files, "packages/api/src/routers/index.ts");
+    expect(router).toContain("...publicProcedures,");
+    expect(router).not.toContain("publicProcedure ");
+    expect(router).not.toContain("publicProcedure.");
+  });
+
+  it("names the tRPC builders and skips the guard rule without auth", async () => {
+    const trpc = file(
+      await generate({ api: "trpc", auth: "clerk", addons: ["turborepo", "boundaries"] }),
+      "eslint.architecture.config.js",
+    );
+    expect(trpc).toContain(
+      "ImportDeclaration[source.value='@trpc/server'] > ImportSpecifier[imported.name='initTRPC']",
+    );
+    expect(trpc).toContain("ImportSpecifier[imported.name='t']");
+    expect(trpc).toContain("Use protectedProcedure from packages/api/src/index.ts.");
+
+    const noAuth = await generate({ auth: "none", addons: ["turborepo", "boundaries"] });
+    expect(file(noAuth, "eslint.architecture.config.js")).not.toContain("PUBLIC_PROCEDURE_MESSAGE");
+    expect(file(noAuth, "packages/api/src/routers/public.ts")).toContain("healthCheck");
+  });
+
   it("is added to an existing project with the right client apps", async () => {
     const projectDir = await createOnDisk("boundaries-add", ["turborepo"]);
     const added = await add({ projectDir, addons: ["boundaries"], install: false });
@@ -280,6 +322,7 @@ type KnipWorkspace = {
   prisma?: boolean;
 };
 type KnipConfig = {
+  ignoreIssues?: Record<string, string[]>;
   ignoreUnresolved?: string[];
   rules: Record<string, string>;
   workspaces?: Record<string, KnipWorkspace>;
@@ -358,6 +401,55 @@ describe("knip addon", () => {
     expect(varlock.workspaces?.["apps/server"]).toBeUndefined();
   });
 
+  it("gives each app after the first its own workspace, like the first of its kind", async () => {
+    const config = await knipConfig({
+      frontend: ["next"],
+      extraApps: [
+        { kind: "frontend", name: "admin", frontend: "next" },
+        { kind: "frontend", name: "site", frontend: "tanstack-router" },
+        { kind: "backend", name: "worker", backend: "hono" },
+      ],
+      addons: ["turborepo", "knip", "env-check"],
+    });
+    const web = config.workspaces?.["apps/web"];
+    expect(web?.ignoreDependencies).toEqual(["@swc/helpers"]);
+    expect(config.workspaces?.["apps/admin"]).toEqual(web);
+    expect(config.workspaces?.["apps/site"]?.entry).toEqual([
+      "src/env.ts",
+      "src/env.schema.ts",
+      "src/routes/**/*.{ts,tsx}",
+    ]);
+    expect(config.workspaces?.["apps/worker"]).toEqual(config.workspaces?.["apps/server"]);
+  });
+
+  it("adds a workspace for an app that generate app adds later", async () => {
+    const projectDir = await createOnDisk("knip-generate-app", ["turborepo", "knip"]);
+    const generated = await generateApp(
+      { projectDir, kind: "frontend", name: "admin", frontend: "tanstack-router", install: false },
+      { silent: true },
+    );
+    expect(generated?.success).toBe(true);
+    const config = (await fs.readJson(join(projectDir, "knip.json"))) as KnipConfig;
+    expect(config.workspaces?.["apps/admin"]).toEqual(config.workspaces?.["apps/web"]);
+  });
+
+  it("lists i18next's CLI config and the unrouted server demo as entries", async () => {
+    const files = await generate({
+      frontend: ["next"],
+      addons: ["turborepo", "knip"],
+      i18n: "i18next",
+      i18nOptions: { sourceLocale: "en", locales: ["en", "fr"], translateSkill: false },
+    });
+    const config = JSON.parse(file(files, "knip.json")) as KnipConfig;
+    expect(config.workspaces?.["packages/i18n"]?.entry).toContain("i18next.config.ts");
+    // The app's i18n module re-exports only what the app imports from it; knip fails the rest.
+    expect(file(files, "apps/web/src/i18n.ts")).not.toContain("currentLocale");
+    expect(config.workspaces?.["apps/server"]?.entry).toContain("src/i18n-demo.ts");
+    // Lingui serves its demo from a server route, so nothing needs listing.
+    const lingui = await knipConfig({ frontend: ["next"], i18n: "lingui" });
+    expect(lingui.workspaces?.["apps/server"]).toBeUndefined();
+  });
+
   it("lists OneSignal's service worker as an entry, because the browser loads it by URL", async () => {
     const config = await knipConfig({ addons: ["turborepo", "knip", "onesignal"] });
     expect(config.workspaces?.["apps/web"]?.entry).toContain("public/OneSignalSDKWorker.js");
@@ -376,6 +468,94 @@ describe("knip addon", () => {
     expect(await fs.pathExists(join(projectDir, "knip.json"))).toBe(true);
     const pkg = await fs.readJson(join(projectDir, "package.json"));
     expect(pkg.scripts["lint:unused"]).toBe("knip");
+  });
+});
+
+/** Projector's own copy of the anti-slop rules, which the addon ships unchanged. */
+const VENDORED_ANTI_SLOP = join(import.meta.dir, "../../../tools/oxlint/anti-slop");
+
+type OxlintConfig = {
+  plugins: string[];
+  jsPlugins: { name: string; specifier: string }[];
+  rules: Record<string, string>;
+};
+
+describe("anti-slop addon", () => {
+  it("ships the rules with their licence, a config with nine errors, and lint:slop", async () => {
+    const files = await generate({ addons: ["turborepo", "anti-slop"] });
+    expect(file(files, "tools/oxlint/anti-slop/LICENSE")).toContain(
+      "Copyright (c) 2026 Dillon Mulroy",
+    );
+    const config = JSON.parse(file(files, ".oxlintrc.anti-slop.json")) as OxlintConfig;
+    // Only the anti-slop rules: Oxlint's default plugins and correctness rules stay off.
+    expect(config.plugins).toEqual([]);
+    expect(config.jsPlugins).toEqual([
+      { name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
+    ]);
+    const errors = Object.keys(config.rules).filter((rule) => config.rules[rule] === "error");
+    expect(errors).toHaveLength(9);
+    // It conflicts with ESLint's max-params cap, which calls for an options object.
+    expect(config.rules["anti-slop/no-object-parameters"]).toBe("off");
+    for (const rule of Object.keys(config.rules)) {
+      const name = rule.replace("anti-slop/", "");
+      expect(files.has(`tools/oxlint/anti-slop/rules/${name}.ts`), rule).toBe(true);
+    }
+
+    const pkg = JSON.parse(file(files, "package.json")) as Scripts;
+    expect(pkg.scripts["lint:slop"]).toBe("oxlint -c .oxlintrc.anti-slop.json");
+    expect(pkg.scripts.lint).toBe("bun run lint:slop");
+    expect(Object.keys(pkg.devDependencies ?? {})).toEqual(
+      expect.arrayContaining(["oxlint", "@oxlint/plugins"]),
+    );
+    expect(file(files, "README.md")).toContain("`bun run lint:slop`");
+  });
+
+  it("ships Projector's vendored rules unchanged", async () => {
+    const files = await generate({ addons: ["turborepo", "anti-slop"] });
+    const vendored = await Array.fromAsync(new Bun.Glob("**/*").scan(VENDORED_ANTI_SLOP));
+    expect(vendored.length).toBeGreaterThan(10);
+    for (const path of vendored) {
+      expect(file(files, `tools/oxlint/anti-slop/${path}`), path).toBe(
+        await fs.readFile(join(VENDORED_ANTI_SLOP, path), "utf8"),
+      );
+    }
+  });
+
+  it("runs after an existing lint script and leaves the other linters' configs alone", async () => {
+    const vitePlus = await generate({ addons: ["vite-plus", "anti-slop"] });
+    const pkg = JSON.parse(file(vitePlus, "package.json")) as Scripts;
+    expect(pkg.scripts.lint).toBe("vp lint && bun run lint:slop");
+
+    const oxlint = await generate({ addons: ["turborepo", "oxlint", "anti-slop"] });
+    expect(file(oxlint, ".oxlintrc.json")).not.toContain("anti-slop");
+    expect(oxlint.has(".oxlintrc.anti-slop.json")).toBe(true);
+
+    const eslint = await generate({
+      packageManager: "pnpm",
+      addons: ["turborepo", "eslint", "anti-slop"],
+    });
+    expect(file(eslint, "eslint.config.js")).not.toContain("anti-slop");
+    expect((JSON.parse(file(eslint, "package.json")) as Scripts).scripts.lint).toBe(
+      "pnpm run lint:slop",
+    );
+  });
+
+  it("keeps knip from failing on the vendored helpers' exports, on create and on add", async () => {
+    const config = await knipConfig({ addons: ["turborepo", "knip", "anti-slop"] });
+    expect(config.ignoreIssues).toEqual({ "tools/oxlint/anti-slop/**": ["exports"] });
+    expect((await knipConfig({})).ignoreIssues).toBeUndefined();
+
+    const projectDir = await createOnDisk("anti-slop-add-knip", ["turborepo", "knip"]);
+    const added = await add({ projectDir, addons: ["anti-slop"], install: false });
+    expect(added.success).toBe(true);
+    const patched = (await fs.readJson(join(projectDir, "knip.json"))) as KnipConfig;
+    expect(patched.ignoreIssues).toEqual({ "tools/oxlint/anti-slop/**": ["exports"] });
+    expect(await fs.pathExists(join(projectDir, ".oxlintrc.anti-slop.json"))).toBe(true);
+    expect(await fs.pathExists(join(projectDir, "tools/oxlint/anti-slop/index.ts"))).toBe(true);
+    const pkg = await fs.readJson(join(projectDir, "package.json"));
+    expect(pkg.scripts["lint:slop"]).toBe("oxlint -c .oxlintrc.anti-slop.json");
+    expect(pkg.scripts.lint).toBe("bun run lint:slop");
+    expect(pkg.devDependencies["@oxlint/plugins"]).toBeDefined();
   });
 });
 

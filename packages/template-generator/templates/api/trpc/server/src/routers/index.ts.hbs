@@ -5,14 +5,13 @@ import { hasRole, ORGANIZATION_MANAGER_ROLES } from "../access";
 import { hasOrganizationPermission } from "@{{projectName}}/auth/permissions";
 {{/if}}
 import {
-  {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgPermissionProcedure, orgProcedure, {{/if}}{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}publicProcedure,
-  router,
+  {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgPermissionProcedure, orgProcedure, {{/if}}{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}router,
 } from "../index";
+import { publicProcedures } from "./public";
 
 export const appRouter = router({
-  healthCheck: publicProcedure.query(() => {
-    return "OK";
-  }),
+  // Public procedures live in ./public, the one list of procedures anyone may call.
+  ...publicProcedures,
   {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
   privateData: protectedProcedure.query(({ ctx }) => {
     return {

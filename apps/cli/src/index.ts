@@ -83,8 +83,10 @@ import { getProcessMode, isSilent } from "./utils/context";
 import {
   CLIError,
   DirectoryConflictError,
+  MissingChoicesError,
   ProjectCreationError,
   UserCancelledError,
+  displayError,
 } from "./utils/errors";
 import { getLatestCLIVersion } from "./utils/get-latest-cli-version";
 import { normalizeResolvedI18n, resolveI18nCliFlags, type I18nCliInput } from "./utils/i18n-cli";
@@ -162,6 +164,27 @@ function hasCompleteAppSelection(input: ScaffoldAppCommandInput): boolean {
   return input.frontend !== undefined;
 }
 
+/** Without a terminal nobody can answer the generate prompts: exit 2 naming their flags. */
+function exitIfNoTerminal(flags: string[]): void {
+  if (process.stdin.isTTY === true || flags.length === 0) return;
+  displayError(new MissingChoicesError({ flags, dependent: false }));
+  process.exit(2);
+}
+
+function missingAppFlags(input: ScaffoldAppCommandInput): string[] {
+  const flags: string[] = [];
+  if (input.kind === undefined) flags.push("--kind");
+  if (input.name === undefined) flags.push("--name");
+  if (input.frontend === undefined && input.backend === undefined) {
+    if (input.kind === undefined) {
+      flags.push("--frontend (frontend and mobile apps) or --backend (backend apps)");
+    } else {
+      flags.push(input.kind === "backend" ? "--backend" : "--frontend");
+    }
+  }
+  return flags;
+}
+
 async function resolveAppInput(input: ScaffoldAppCommandInput): Promise<ScaffoldAppInput> {
   if (hasCompleteAppSelection(input)) {
     return parseAppInput(input);
@@ -174,6 +197,8 @@ async function resolveAppInput(input: ScaffoldAppCommandInput): Promise<Scaffold
     });
   }
 
+  exitIfNoTerminal(missingAppFlags(input));
+
   const picked = await promptGenerateSelection();
   return parseAppInput({ ...picked, ...input });
 }
@@ -183,6 +208,7 @@ async function resolvePackageName(input: ScaffoldPackageCommandInput): Promise<s
   if (isSilent()) {
     throw new CLIError({ message: 'Silent mode requires "name" to generate a package.' });
   }
+  exitIfNoTerminal(["--name"]);
   return promptPackageName();
 }
 
@@ -229,13 +255,17 @@ const generate = os.router({
   package: command
     .meta({
       description: "Generate a new workspace package in an existing Better-T-Stack monorepo",
+      negateBooleans: true,
     })
     .input(ScaffoldPackageCommandInputSchema)
     .handler(async ({ input }) => {
       await runGeneratePackageCommand(input);
     }),
   app: command
-    .meta({ description: "Generate a new app in an existing Better-T-Stack monorepo" })
+    .meta({
+      description: "Generate a new app in an existing Better-T-Stack monorepo",
+      negateBooleans: true,
+    })
     .input(ScaffoldAppInputPartialSchema)
     .handler(async ({ input }) => {
       await runGenerateAppCommand(input);

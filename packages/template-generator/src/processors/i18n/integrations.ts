@@ -305,9 +305,9 @@ function betterAuthTranslationsConst(config: ProjectConfig): string {
   }
 
   return [
-    "const betterAuthI18nTranslations: Record<string, TranslationDictionary> = {",
+    "const betterAuthI18nTranslations = {",
     ...lines,
-    "};",
+    "} satisfies Record<string, TranslationDictionary>;",
     "",
     // The auth package emits declarations, and the plugin's hook type uses names
     // `@better-auth/i18n` does not export (TS4058). The plugin adds no endpoints or

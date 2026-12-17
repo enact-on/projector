@@ -87,7 +87,7 @@ const { action } = Astro.props;
 
 {{#if (and i18n (ne i18n "none"))}}
   function turnstileLanguage(): string {
-    if (typeof window === "undefined") {
+    if (!("window" in globalThis)) {
       return "auto";
     }
     return getTurnstileLanguage(

@@ -59,6 +59,9 @@ import { passkey } from "@better-auth/passkey";
 {{#if (hasAuthEmail addons)}}
 import { sendAuthEmail, type AuthEmailConfig } from "./lib/email";
 {{/if}}
+{{#if (and (includes addons "auth-emails") (localizesEmails @root))}}
+import z from "zod";
+{{/if}}
 {{#if (hasOrgBilling addons payments)}}
 import { canManageBilling, getActivePlan, PLANS } from "./plans";
 {{/if}}
@@ -187,9 +190,13 @@ const WEB_SCHEME = /^https?:/iu;
 
 {{/if}}
 {{#if (and (includes addons "auth-emails") (localizesEmails @root))}}
-/** The locale the user saved (the i18n integration's `user.locale` field), if any. */
+/** The i18n integration's `user.locale` field. */
+const savedLocaleField = z.object({ locale: z.string() });
+
+/** The locale the user saved, if any. */
 function savedLocale(user: object): string | undefined {
-  return "locale" in user && typeof user.locale === "string" ? user.locale : undefined;
+  const parsed = savedLocaleField.safeParse(user);
+  return parsed.success ? parsed.data.locale : undefined;
 }
 
 {{/if}}
@@ -258,7 +265,11 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{#if (guardsAccountDeletion addons payments)}}
   // Callbacks without an endpoint context ({{#if (hasOrgBilling addons payments)}}organization limits, {{/if}}account deletion) read
   // through the auth adapter once the instance exists.
-  let authAdapter: Promise<Pick<AuthContext["adapter"], "findMany">> | undefined;
+  // A const holder, not a `let` assigned once below: ESLint's prefer-const rejects that.
+  interface AuthAdapterHolder {
+    current?: Promise<Pick<AuthContext["adapter"], "findMany">>;
+  }
+  const authAdapter: AuthAdapterHolder = {};
 {{/if}}
 {{#if (guardsAccountDeletion addons payments)}}
   const auth = betterAuth({
@@ -348,22 +359,15 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
 {{#if (includes addons "auth-social")}}
     socialProviders: {
-      ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
-        ? {
-            google: {
-              clientId: env.GOOGLE_CLIENT_ID,
-              clientSecret: env.GOOGLE_CLIENT_SECRET,
-            },
-          }
-        : {}),
-      ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
-        ? {
-            github: {
-              clientId: env.GITHUB_CLIENT_ID,
-              clientSecret: env.GITHUB_CLIENT_SECRET,
-            },
-          }
-        : {}),
+      // A provider stays off until both of its keys are set.
+      google:
+        env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+          ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
+          : undefined,
+      github:
+        env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+          ? { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET }
+          : undefined,
     },
     account: {
       accountLinking: {
@@ -391,8 +395,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         enabled: true,
 {{#if (guardsAccountDeletion addons payments)}}
         beforeDelete: async (user) => {
-          if (!authAdapter) throw new APIError("SERVICE_UNAVAILABLE");
-          const adapter = await authAdapter;
+          if (!authAdapter.current) throw new APIError("SERVICE_UNAVAILABLE");
+          const adapter = await authAdapter.current;
 {{#if (includes addons "auth-organization")}}
           // An organization must keep an owner: hand it over or delete it first.
           const memberships = await adapter.findMany<{ organizationId: string; role: string }>({
@@ -676,8 +680,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         requireEmailVerificationOnInvitation: {{#if (or (includes addons "auth-emails") (includes addons "auth-email-otp"))}}true{{else}}false{{/if}},
 {{#if (hasOrgBilling addons payments)}}
         membershipLimit: async (_user, { id: organizationId }) => {
-          if (!authAdapter) return PLANS.free.limits.members;
-          const plan = await getActivePlan(await authAdapter, organizationId);
+          if (!authAdapter.current) return PLANS.free.limits.members;
+          const plan = await getActivePlan(await authAdapter.current, organizationId);
           return plan.limits.members;
         },
 {{else}}
@@ -854,7 +858,7 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
     ],
   });
 {{#if (guardsAccountDeletion addons payments)}}
-  authAdapter = auth.$context.then((context) => context.adapter);
+  authAdapter.current = auth.$context.then((context) => context.adapter);
   return auth;
 {{/if}}
 }

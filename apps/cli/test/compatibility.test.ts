@@ -225,11 +225,6 @@ const invalidStacks = [
     error: /Alchemy database provisioning requires/,
   },
   {
-    name: "yes-with-stack-flags",
-    options: { yes: true },
-    error: /Cannot combine --yes with core stack configuration flags/,
-  },
-  {
     name: "orm-without-database",
     options: { database: "none" },
     error: /ORM selection requires a database/,

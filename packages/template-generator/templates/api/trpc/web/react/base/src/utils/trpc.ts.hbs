@@ -16,6 +16,10 @@ import { localeInit } from "@{{projectName}}/i18n/client";
 {{#if (eq auth "clerk")}}
 import { getClerkAuthToken } from "@/utils/clerk-auth";
 {{/if}}
+{{#unless (or (eq backend "self") (includes addons "varlock"))}}
+
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 export const { TRPCProvider, useTRPC, useTRPCClient } =
 	createTRPCContext<AppRouter>();
@@ -56,9 +60,13 @@ export function makeTRPCClient() {
 				url: "/api/trpc",
 {{else}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
-				url: `${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL)}/trpc`,
+				url: `${getServerUrl({{#if (includes addons "varlock")}}process.env.NEXT_PUBLIC_SERVER_URL{{else}}ENV.NEXT_PUBLIC_SERVER_URL{{/if}})}/trpc`,
 {{else}}
+{{#if (includes addons "varlock")}}
 				url: `${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\/$/u, "")}/trpc`,
+{{else}}
+				url: `${ENV.NEXT_PUBLIC_SERVER_URL.replace(/\/$/u, "")}/trpc`,
+{{/if}}
 {{/if}}
 {{/if}}
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
@@ -66,15 +74,16 @@ export function makeTRPCClient() {
 {{/if}}
 {{#if (eq auth "clerk")}}
 				headers: async () => {
-					if (typeof window !== "undefined") {
-						const token = await getClerkAuthToken();
+					// Next.js sets NEXT_RUNTIME at build time and leaves it empty in browser
+					// bundles, so the server-only Clerk import stays out of client code.
+					if (process.env.NEXT_RUNTIME) {
+						const { auth } = await import("@clerk/nextjs/server");
+						const clerkAuth = await auth();
+						const token = await clerkAuth.getToken();
 						return token ? { Authorization: `Bearer ${token}` } : {};
 					}
 
-					const { auth } = await import("@clerk/nextjs/server");
-					const clerkAuth = await auth();
-					const token = await clerkAuth.getToken();
-
+					const token = await getClerkAuthToken();
 					return token ? { Authorization: `Bearer ${token}` } : {};
 				},
 {{/if}}

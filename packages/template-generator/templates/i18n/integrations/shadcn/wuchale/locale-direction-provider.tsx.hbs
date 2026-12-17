@@ -12,7 +12,7 @@ import { getLocaleDirection } from "@{{projectName}}/i18n/integrations/shadcn-di
 import { DirectionProvider } from "@{{projectName}}/ui/components/direction";
 
 function storedLocale(): Locale {
-  if (typeof window === "undefined") return sourceLocale;
+  if (!("window" in globalThis)) return sourceLocale;
   const stored = window.localStorage.getItem(LOCALE_COOKIE) ?? undefined;
   return negotiateLocale({ stored, system: window.navigator.language });
 }

@@ -25,6 +25,7 @@ import type {
   ScaffoldPackageInput,
 } from "../../types";
 import { readBtsConfig, updateBtsConfig } from "../../utils/bts-config";
+import { getCliSubcommandCommand } from "../../utils/cli-invocation";
 import { TASK_RUNNER_ADDONS } from "../../utils/compatibility-rules";
 import { isSilent, resolveInvocationMode, runWithContextAsync } from "../../utils/context";
 import { errorClass, failureStage, reportDiagnostic, scrubReason } from "../../utils/diagnostics";
@@ -531,8 +532,7 @@ async function generateAppInternal(
   if (taskRunners.length === 0) {
     return Result.err(
       new CLIError({
-        message:
-          'App generation requires a task runner (Turborepo, Nx, or Vite+). Run "create-better-t-stack add turborepo" first.',
+        message: `App generation requires a task runner (Turborepo, Nx, or Vite+). Run "${getCliSubcommandCommand("add --addons turborepo")}" first.`,
       }),
     );
   }

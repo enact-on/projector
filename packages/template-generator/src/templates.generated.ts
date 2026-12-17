@@ -141,6 +141,1793 @@ export const Route = createFileRoute("/api/chat")({
   },
 });
 `],
+  ["addons/anti-slop/.oxlintrc.anti-slop.json", `{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [],
+  "categories": {
+    "correctness": "off"
+  },
+  "ignorePatterns": [
+    "**/routeTree.gen.ts",
+    "**/convex/_generated/**",
+    "**/src-tauri/**",
+    "**/dev-dist/**",
+    "**/coverage/**",
+    "**/playwright-report/**",
+    "**/test-results/**"
+  ],
+  "jsPlugins": [
+    {
+      "name": "anti-slop",
+      "specifier": "./tools/oxlint/anti-slop/index.ts"
+    }
+  ],
+  "rules": {
+    "anti-slop/no-chained-type-assertions": "error",
+    "anti-slop/no-conditional-empty-object-spread": "error",
+    "anti-slop/no-known-value-widening": "error",
+    "anti-slop/no-object-parameters": "off",
+    "anti-slop/no-runtime-typeof": "error",
+    "anti-slop/no-shape-in-symbol-names": "error",
+    "anti-slop/no-unknown-parameters": "error",
+    "anti-slop/no-unknown-type-aliases": "error",
+    "anti-slop/no-unsafe-dictionary-type": "error",
+    "anti-slop/no-widen-then-assert": "error"
+  }
+}
+`],
+  ["addons/anti-slop/tools/oxlint/anti-slop/index.ts", `import { definePlugin } from "@oxlint/plugins";
+
+import { noChainedTypeAssertionsRule } from "./rules/no-chained-type-assertions.ts";
+import { noConditionalEmptyObjectSpreadRule } from "./rules/no-conditional-empty-object-spread.ts";
+import { noKnownValueWideningRule } from "./rules/no-known-value-widening.ts";
+import { noObjectParametersRule } from "./rules/no-object-parameters.ts";
+import { noRuntimeTypeofRule } from "./rules/no-runtime-typeof.ts";
+import { noForbiddenTermInSymbolNamesRule } from "./rules/no-shape-in-symbol-names.ts";
+import { noUnknownParametersRule } from "./rules/no-unknown-parameters.ts";
+import { noUnknownTypeAliasesRule } from "./rules/no-unknown-type-aliases.ts";
+import { noUnsafeDictionaryTypeRule } from "./rules/no-unsafe-dictionary-type.ts";
+import { noWidenThenAssertRule } from "./rules/no-widen-then-assert.ts";
+
+/** Generic Oxlint rules that reject low-evidence and low-signal implementation patterns. */
+const antiSlopPlugin = definePlugin({
+  meta: { name: "anti-slop" },
+  rules: {
+    "no-chained-type-assertions": noChainedTypeAssertionsRule,
+    "no-conditional-empty-object-spread": noConditionalEmptyObjectSpreadRule,
+    "no-known-value-widening": noKnownValueWideningRule,
+    "no-object-parameters": noObjectParametersRule,
+    "no-runtime-typeof": noRuntimeTypeofRule,
+    "no-unsafe-dictionary-type": noUnsafeDictionaryTypeRule,
+    "no-shape-in-symbol-names": noForbiddenTermInSymbolNamesRule,
+    "no-unknown-parameters": noUnknownParametersRule,
+    "no-unknown-type-aliases": noUnknownTypeAliasesRule,
+    "no-widen-then-assert": noWidenThenAssertRule,
+  },
+});
+
+export default antiSlopPlugin;
+`],
+  ["addons/anti-slop/tools/oxlint/anti-slop/LICENSE", `MIT License
+
+Copyright (c) 2026 Dillon Mulroy
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+`],
+  ["addons/anti-slop/tools/oxlint/anti-slop/package.json", `{
+  "private": true,
+  "type": "module"
+}
+`],
+  ["addons/anti-slop/tools/oxlint/anti-slop/rules/no-chained-type-assertions.ts", `import { defineRule } from "@oxlint/plugins";
+import type { ESTree } from "@oxlint/plugins";
+
+type TypeAssertionExpression = ESTree.TSAsExpression | ESTree.TSTypeAssertion;
+
+function isTypeAssertionExpression(node: ESTree.Node): node is TypeAssertionExpression {
+  return node.type === "TSAsExpression" || node.type === "TSTypeAssertion";
+}
+
+function unwrapParenthesizedExpression(expression: ESTree.Expression): ESTree.Expression {
+  let current = expression;
+  while (current.type === "ParenthesizedExpression") {
+    current = current.expression;
+  }
+  return current;
+}
+
+function isConstAssertion(node: TypeAssertionExpression): boolean {
+  const { typeAnnotation } = node;
+  return (
+    typeAnnotation.type === "TSTypeReference" &&
+    typeAnnotation.typeName.type === "Identifier" &&
+    typeAnnotation.typeName.name === "const"
+  );
+}
+
+function isOutermostAssertionInChain(node: TypeAssertionExpression): boolean {
+  let current: ESTree.Expression = node;
+  let parent = node.parent;
+
+  while (parent.type === "ParenthesizedExpression" && parent.expression === current) {
+    current = parent;
+    parent = parent.parent;
+  }
+
+  return !isTypeAssertionExpression(parent) || parent.expression !== current;
+}
+
+function isForbiddenAssertionChain(node: TypeAssertionExpression): boolean {
+  let assertionCount = 0;
+  let hasNonConstAssertion = false;
+  let current: ESTree.Expression = node;
+
+  while (isTypeAssertionExpression(current)) {
+    assertionCount += 1;
+    hasNonConstAssertion ||= !isConstAssertion(current);
+    current = unwrapParenthesizedExpression(current.expression);
+  }
+
+  return assertionCount > 1 && hasNonConstAssertion;
+}
+
+/** Disallow nested TypeScript type assertions, while permitting chains made only of const assertions. */
+export const noChainedTypeAssertionsRule = defineRule({
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "Disallow chained TypeScript as and angle-bracket assertions, including parenthesized chains.",
+    },
+    messages: {
+      chained:
+        "Chained type assertions discard existing type evidence and fabricate the target type without parsing. Preserve the value's original precise type, or parse genuinely unknown input at its boundary before using it.",
+    },
+  },
+  create(context) {
+    const checkTypeAssertion = (node: TypeAssertionExpression) => {
+      if (!isOutermostAssertionInChain(node) || !isForbiddenAssertionChain(node)) return;
+      context.report({ node, messageId: "chained" });
+    };
+
+    return {
+      TSAsExpression: checkTypeAssertion,
+      TSTypeAssertion: checkTypeAssertion,
+    };
+  },
+});
+`],
+  ["addons/anti-slop/tools/oxlint/anti-slop/rules/no-conditional-empty-object-spread.ts", `import { defineRule } from "@oxlint/plugins";
+import type { ESTree, SourceCode } from "@oxlint/plugins";
+
+type ConditionalEmptyObjectSpread = {
+  readonly conditional: ESTree.ConditionalExpression;
+  readonly property: ESTree.ObjectProperty | null;
+};
+
+type UndefinedCheckedExpression = {
+  readonly expression: ESTree.Expression;
+  readonly isDefinedWhenTrue: boolean;
+};
+
+function unwrapParentheses(node: ESTree.Expression): ESTree.Expression {
+  let current = node;
+  while (current.type === "ParenthesizedExpression") {
+    current = current.expression;
+  }
+  return current;
+}
+
+function isEmptyObjectExpression(node: ESTree.Expression): boolean {
+  return node.type === "ObjectExpression" && node.properties.length === 0;
+}
+
+function singleObjectProperty(node: ESTree.Expression): ESTree.ObjectProperty | null {
+  if (node.type !== "ObjectExpression" || node.properties.length !== 1) return null;
+
+  const [property] = node.properties;
+  if (
+    property?.type !== "Property" ||
+    property.kind !== "init" ||
+    property.method ||
+    property.computed
+  ) {
+    return null;
+  }
+
+  return property;
+}
+
+function conditionalEmptyObjectSpread(
+  node: ESTree.Expression,
+): ConditionalEmptyObjectSpread | null {
+  const conditional = unwrapParentheses(node);
+  if (conditional.type !== "ConditionalExpression") return null;
+
+  if (isEmptyObjectExpression(conditional.consequent)) {
+    return { conditional, property: singleObjectProperty(conditional.alternate) };
+  }
+
+  if (isEmptyObjectExpression(conditional.alternate)) {
+    return { conditional, property: singleObjectProperty(conditional.consequent) };
+  }
+
+  return null;
+}
+
+function undefinedCheckedExpression(test: ESTree.Expression): UndefinedCheckedExpression | null {
+  const binary = unwrapParentheses(test);
+  if (binary.type !== "BinaryExpression") return null;
+  if (binary.operator !== "===" && binary.operator !== "!==") return null;
+
+  const left = unwrapParentheses(binary.left);
+  const right = unwrapParentheses(binary.right);
+  const leftIsUndefined = left.type === "Identifier" && left.name === "undefined";
+  const rightIsUndefined = right.type === "Identifier" && right.name === "undefined";
+  if (leftIsUndefined === rightIsUndefined) return null;
+
+  return {
+    expression: leftIsUndefined ? right : left,
+    isDefinedWhenTrue: binary.operator === "!==",
+  };
+}
+
+function canAutofixConditionalEmptyObjectSpread(
+  sourceCode: SourceCode,
+  conditional: ESTree.ConditionalExpression,
+  property: ESTree.ObjectProperty,
+): boolean {
+  const checked = undefinedCheckedExpression(conditional.test);
+  if (checked === null) return false;
+
+  const propertyIsConsequent = conditional.consequent === property.parent;
+  if (propertyIsConsequent !== checked.isDefinedWhenTrue) return false;
+
+  return (
+    sourceCode.getText(unwrapParentheses(checked.expression)) === sourceCode.getText(property.value)
+  );
+}
+
+/** Ban conditional empty-object spreads and autofix equivalent direct property declarations. */
+export const noConditionalEmptyObjectSpreadRule = defineRule({
+  meta: {
+    type: "suggestion",
+    fixable: "code",
+    docs: {
+      description:
+        "Disallow object spreads that conditionally spread an empty object to omit fields.",
+    },
+    messages: {
+      avoid:
+        "Do not use conditional empty-object spreads. Prefer a direct property or build the object in separate statements.",
+    },
+  },
+  create(context) {
+    return {
+      SpreadElement(node) {
+        if (node.parent.type !== "ObjectExpression") return;
+
+        const match = conditionalEmptyObjectSpread(node.argument);
+        if (match === null) return;
+
+        const { conditional, property } = match;
+        if (
+          property !== null &&
+          canAutofixConditionalEmptyObjectSpread(context.sourceCode, conditional, property)
+        ) {
+          context.report({
+            node,
+            messageId: "avoid",
+            fix: (fixer) => fixer.replaceText(node, context.sourceCode.getText(property)),
+          });
+          return;
+        }
+
+        context.report({ node, messageId: "avoid" });
+      },
+    };
+  },
+});
+`],
+  ["addons/anti-slop/tools/oxlint/anti-slop/rules/no-known-value-widening.ts", `import { defineRule } from "@oxlint/plugins";
+import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
+
+import {
+  classifyWideningTarget,
+  createTypeEnvironment,
+  isKnownEvidenceExpression,
+  type TypeEnvironment,
+  type WideningTarget,
+} from "../shared/dictionary-types.ts";
+
+type FunctionExpression = ESTree.ArrowFunctionExpression | ESTree.Function;
+
+function unwrapExpression(expression: ESTree.Expression): ESTree.Expression {
+  let current = expression;
+  while (
+    current.type === "ParenthesizedExpression" ||
+    current.type === "TSAsExpression" ||
+    current.type === "TSSatisfiesExpression" ||
+    current.type === "TSTypeAssertion" ||
+    current.type === "TSNonNullExpression"
+  ) {
+    current = current.expression;
+  }
+  return current;
+}
+
+function resolveVariable(
+  sourceCode: SourceCode,
+  identifier: ESTree.IdentifierReference,
+): Variable | null {
+  let scope: Scope | null = sourceCode.getScope(identifier);
+  while (scope !== null) {
+    const variable = scope.set.get(identifier.name);
+    if (variable !== undefined) return variable;
+    scope = scope.upper;
+  }
+  return null;
+}
+
+function variableDeclarator(variable: Variable): ESTree.VariableDeclarator | null {
+  if (variable.defs.length !== 1) return null;
+  const [definition] = variable.defs;
+  return definition?.type === "Variable" && definition.node.type === "VariableDeclarator"
+    ? definition.node
+    : null;
+}
+
+function isStableConstVariable(variable: Variable, declarator: ESTree.VariableDeclarator): boolean {
+  return (
+    declarator.parent.type === "VariableDeclaration" &&
+    declarator.parent.kind === "const" &&
+    variable.references.every((reference) => reference.init || !reference.isWrite())
+  );
+}
+
+function hasKnownEvidence(
+  sourceCode: SourceCode,
+  expression: ESTree.Expression,
+  visitedVariables = new Set<Variable>(),
+): boolean {
+  if (isKnownEvidenceExpression(expression)) return true;
+  const unwrapped = unwrapExpression(expression);
+  if (unwrapped.type !== "Identifier") return false;
+  const variable = resolveVariable(sourceCode, unwrapped);
+  if (variable === null || visitedVariables.has(variable)) return false;
+  const declarator = variableDeclarator(variable);
+  if (
+    declarator === null ||
+    declarator.init === null ||
+    !isStableConstVariable(variable, declarator)
+  ) {
+    return false;
+  }
+  visitedVariables.add(variable);
+  return hasKnownEvidence(sourceCode, declarator.init, visitedVariables);
+}
+
+function annotationTarget(
+  annotation: ESTree.TSTypeAnnotation | null | undefined,
+  environment: TypeEnvironment,
+): WideningTarget | null {
+  return annotation === null || annotation === undefined
+    ? null
+    : classifyWideningTarget(annotation.typeAnnotation, environment);
+}
+
+function enclosingFunction(node: ESTree.Node): FunctionExpression | null {
+  let current: ESTree.Node | null = node.parent;
+  while (current !== null && current.type !== "Program") {
+    if (
+      current.type === "ArrowFunctionExpression" ||
+      current.type === "FunctionDeclaration" ||
+      current.type === "FunctionExpression"
+    ) {
+      return current;
+    }
+    current = current.parent;
+  }
+  return null;
+}
+
+function sourceKeyName(sourceCode: SourceCode, key: ESTree.PropertyKey): string {
+  if (key.type === "Identifier" || key.type === "PrivateIdentifier") return key.name;
+  if (key.type === "Literal") return String(key.value);
+  return sourceCode.getText(key);
+}
+
+function functionName(sourceCode: SourceCode, owner: FunctionExpression | null): string {
+  if (owner === null) return "anonymous function";
+  if (owner.id !== null) return owner.id.name;
+  const parent = owner.parent;
+  if (parent.type === "VariableDeclarator" && parent.id.type === "Identifier")
+    return parent.id.name;
+  if (parent.type === "MethodDefinition") return sourceKeyName(sourceCode, parent.key);
+  return "anonymous function";
+}
+
+function isEmptyObjectExpression(expression: ESTree.Expression): boolean {
+  const unwrapped = unwrapExpression(expression);
+  return unwrapped.type === "ObjectExpression" && unwrapped.properties.length === 0;
+}
+
+function isDictionaryAccumulatorTarget(destination: WideningTarget): boolean {
+  return destination.kind === "open dictionary" || destination.kind === "generic container";
+}
+
+function hasParentAssertion(node: ESTree.Node): boolean {
+  return node.parent?.type === "TSAsExpression" || node.parent?.type === "TSTypeAssertion";
+}
+
+/** Detect sound syntactic cases where a known value is explicitly widened and loses evidence. */
+export const noKnownValueWideningRule = defineRule({
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "Disallow syntactically established values from flowing into explicitly broad or anonymous target types that discard useful evidence.",
+    },
+    messages: {
+      widening:
+        "The known initializer supplying {{subject}} carries established type evidence, but the explicit {{target}} target type discards it. Preserve inference, use \`satisfies\`, or introduce/use a named owner contract; parse genuinely external data once at its boundary.",
+    },
+  },
+  createOnce(context) {
+    let environment: TypeEnvironment | null = null;
+
+    const reportFlow = (
+      expression: ESTree.Expression,
+      destination: WideningTarget | null,
+      subject: string,
+      options: Readonly<{ allowEmptyDictionaryAccumulator?: boolean }> = {},
+    ) => {
+      if (destination === null) return;
+      if (
+        options.allowEmptyDictionaryAccumulator === true &&
+        isDictionaryAccumulatorTarget(destination) &&
+        isEmptyObjectExpression(expression)
+      ) {
+        return;
+      }
+      if (!hasKnownEvidence(context.sourceCode, expression)) return;
+      context.report({
+        node: expression,
+        messageId: "widening",
+        data: { subject, target: destination.kind },
+      });
+    };
+
+    const targetFromAnnotation = (annotation: ESTree.TSTypeAnnotation | null | undefined) =>
+      environment === null ? null : annotationTarget(annotation, environment);
+
+    return {
+      Program(node) {
+        environment = createTypeEnvironment(node);
+      },
+      VariableDeclarator(node) {
+        if (node.init === null || node.id.type !== "Identifier") return;
+        reportFlow(
+          node.init,
+          targetFromAnnotation(node.id.typeAnnotation),
+          \`binding \\\`\${node.id.name}\\\`\`,
+          { allowEmptyDictionaryAccumulator: true },
+        );
+      },
+      PropertyDefinition(node) {
+        if (node.value === null) return;
+        reportFlow(
+          node.value,
+          targetFromAnnotation(node.typeAnnotation),
+          \`property \\\`\${sourceKeyName(context.sourceCode, node.key)}\\\`\`,
+        );
+      },
+      AccessorProperty(node) {
+        if (node.value === null) return;
+        reportFlow(
+          node.value,
+          targetFromAnnotation(node.typeAnnotation),
+          \`property \\\`\${sourceKeyName(context.sourceCode, node.key)}\\\`\`,
+        );
+      },
+      AssignmentExpression(node) {
+        if (node.operator !== "=" || node.left.type !== "Identifier") return;
+        const variable = resolveVariable(context.sourceCode, node.left);
+        if (variable === null) return;
+        const declarator = variableDeclarator(variable);
+        if (declarator === null || declarator.id.type !== "Identifier") return;
+        reportFlow(
+          node.right,
+          targetFromAnnotation(declarator.id.typeAnnotation),
+          \`binding \\\`\${declarator.id.name}\\\`\`,
+        );
+      },
+      ReturnStatement(node) {
+        if (node.argument === null) return;
+        const owner = enclosingFunction(node);
+        reportFlow(
+          node.argument,
+          targetFromAnnotation(owner?.returnType),
+          \`return value of \\\`\${functionName(context.sourceCode, owner)}\\\`\`,
+        );
+      },
+      ArrowFunctionExpression(node) {
+        if (node.body.type === "BlockStatement") return;
+        reportFlow(
+          node.body,
+          targetFromAnnotation(node.returnType),
+          \`return value of \\\`\${functionName(context.sourceCode, node)}\\\`\`,
+        );
+      },
+      TSAsExpression(node) {
+        if (environment === null || hasParentAssertion(node)) return;
+        reportFlow(
+          node.expression,
+          classifyWideningTarget(node.typeAnnotation, environment),
+          "assertion",
+        );
+      },
+      TSTypeAssertion(node) {
+        if (environment === null || hasParentAssertion(node)) return;
+        reportFlow(
+          node.expression,
+          classifyWideningTarget(node.typeAnnotation, environment),
+          "assertion",
+        );
+      },
+    };
+  },
+});
+`],
+  ["addons/anti-slop/tools/oxlint/anti-slop/rules/no-object-parameters.ts", `import { defineRule } from "@oxlint/plugins";
+import type { ESTree, SourceCode } from "@oxlint/plugins";
+
+type Parameter = ESTree.ParamPattern;
+type ParameterOwner =
+  | ESTree.ArrowFunctionExpression
+  | ESTree.Function
+  | ESTree.TSCallSignatureDeclaration
+  | ESTree.TSConstructSignatureDeclaration
+  | ESTree.TSConstructorType
+  | ESTree.TSFunctionType
+  | ESTree.TSMethodSignature;
+
+function parameterAnnotation(parameter: Parameter): ESTree.TSTypeAnnotation | null | undefined {
+  if (parameter.type === "TSParameterProperty") {
+    return parameterAnnotation(parameter.parameter);
+  }
+  if (parameter.type === "RestElement") {
+    return parameter.typeAnnotation ?? parameterAnnotation(parameter.argument);
+  }
+  if (parameter.type === "AssignmentPattern") {
+    return parameter.typeAnnotation ?? parameter.left.typeAnnotation;
+  }
+  return parameter.typeAnnotation;
+}
+
+function parameterName(parameter: Parameter, sourceCode: SourceCode): string {
+  return parameter.type === "Identifier"
+    ? parameter.name
+    : sourceCode.getText(parameter).replace(/\\s*:\\s*object\\s*$/u, "");
+}
+
+/** Ban the broad object type on function inputs, including local aliases to object. */
+export const noObjectParametersRule = defineRule({
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "Disallow object function parameters; inputs must use an owner-provided type and be parsed at their boundary.",
+    },
+    messages: {
+      objectParameter:
+        "Parameter \`{{parameter}}\` accepts the broad \`object\` type. Use the expected owner type or decode the external input at its boundary.",
+    },
+  },
+  create(context) {
+    const aliases = new Map<string, ESTree.TSType>();
+
+    const resolvesToObject = (type: ESTree.TSType, visited = new Set<string>()): boolean => {
+      if (type.type === "TSObjectKeyword") return true;
+      if (type.type === "TSParenthesizedType")
+        return resolvesToObject(type.typeAnnotation, visited);
+      if (type.type === "TSUnionType") {
+        return type.types.some((member) => resolvesToObject(member, visited));
+      }
+      if (
+        type.type !== "TSTypeReference" ||
+        type.typeName.type !== "Identifier" ||
+        (type.typeArguments !== null &&
+          type.typeArguments !== undefined &&
+          type.typeArguments.params.length > 0) ||
+        visited.has(type.typeName.name)
+      ) {
+        return false;
+      }
+      const alias = aliases.get(type.typeName.name);
+      if (alias === undefined) return false;
+      const nextVisited = new Set(visited);
+      nextVisited.add(type.typeName.name);
+      return resolvesToObject(alias, nextVisited);
+    };
+
+    const checkParameters = (node: ParameterOwner) => {
+      for (const parameter of node.params) {
+        const annotation = parameterAnnotation(parameter);
+        if (annotation === null || annotation === undefined) continue;
+        if (!resolvesToObject(annotation.typeAnnotation)) continue;
+        context.report({
+          node: annotation.typeAnnotation,
+          messageId: "objectParameter",
+          data: { parameter: parameterName(parameter, context.sourceCode) },
+        });
+      }
+    };
+
+    return {
+      Program(node) {
+        for (const statement of node.body) {
+          const declaration =
+            statement.type === "ExportNamedDeclaration" ? statement.declaration : statement;
+          if (
+            declaration?.type === "TSTypeAliasDeclaration" &&
+            (declaration.typeParameters === null || declaration.typeParameters === undefined)
+          ) {
+            aliases.set(declaration.id.name, declaration.typeAnnotation);
+          }
+        }
+      },
+      ArrowFunctionExpression: checkParameters,
+      FunctionDeclaration: checkParameters,
+      FunctionExpression: checkParameters,
+      TSCallSignatureDeclaration: checkParameters,
+      TSConstructSignatureDeclaration: checkParameters,
+      TSConstructorType: checkParameters,
+      TSDeclareFunction: checkParameters,
+      TSEmptyBodyFunctionExpression: checkParameters,
+      TSFunctionType: checkParameters,
+      TSMethodSignature: checkParameters,
+    };
+  },
+});
+`],
+  ["addons/anti-slop/tools/oxlint/anti-slop/rules/no-runtime-typeof.ts", `import { defineRule } from "@oxlint/plugins";
+
+/** Disallow runtime typeof checks that narrow unparsed values instead of decoding them. */
+export const noRuntimeTypeofRule = defineRule({
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "Disallow runtime typeof checks; external values must be decoded into meaningful types at their I/O boundary.",
+    },
+    messages: {
+      runtimeTypeof:
+        "A runtime \`typeof\` check only narrows an unparsed representation; it does not establish the expected contract. Parse the value into a strongly typed domain type at the earliest possible point, as close as possible to the I/O boundary where the data originated.",
+    },
+  },
+  create(context) {
+    return {
+      UnaryExpression(node) {
+        if (node.operator === "typeof") {
+          context.report({ node, messageId: "runtimeTypeof" });
+        }
+      },
+    };
+  },
+});
+`],
+  ["addons/anti-slop/tools/oxlint/anti-slop/rules/no-shape-in-symbol-names.ts", `import { defineRule } from "@oxlint/plugins";
+import type { ESTree } from "@oxlint/plugins";
+
+const FORBIDDEN_SYMBOL_NAME = "shape";
+
+function containsForbiddenSymbolName(name: string): boolean {
+  return name.toLowerCase().includes(FORBIDDEN_SYMBOL_NAME);
+}
+
+/** Ban the case-insensitive substring "shape" in every JavaScript and TypeScript symbol name. */
+export const noForbiddenTermInSymbolNamesRule = defineRule({
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        'Disallow the case-insensitive substring "shape" in JavaScript, TypeScript, private, and JSX symbol names.',
+    },
+    messages: {
+      forbiddenSymbolName:
+        'Do not use the case-insensitive substring "shape" in symbol names (found "{{name}}").',
+    },
+  },
+  create(context) {
+    const reportForbiddenSymbolName = (node: ESTree.Node & { name: string }) => {
+      if (!containsForbiddenSymbolName(node.name)) return;
+      context.report({
+        node,
+        messageId: "forbiddenSymbolName",
+        data: { name: node.name },
+      });
+    };
+
+    return {
+      Identifier: reportForbiddenSymbolName,
+      PrivateIdentifier: reportForbiddenSymbolName,
+      JSXIdentifier: reportForbiddenSymbolName,
+    };
+  },
+});
+`],
+  ["addons/anti-slop/tools/oxlint/anti-slop/rules/no-unknown-parameters.ts", `import { defineRule } from "@oxlint/plugins";
+import type { ESTree } from "@oxlint/plugins";
+
+type Parameter = ESTree.ParamPattern;
+type ParameterOwner =
+  | ESTree.ArrowFunctionExpression
+  | ESTree.Function
+  | ESTree.TSCallSignatureDeclaration
+  | ESTree.TSConstructSignatureDeclaration
+  | ESTree.TSConstructorType
+  | ESTree.TSFunctionType
+  | ESTree.TSMethodSignature;
+
+function parameterAnnotation(parameter: Parameter): ESTree.TSTypeAnnotation | null | undefined {
+  if (parameter.type === "TSParameterProperty") {
+    return parameterAnnotation(parameter.parameter);
+  }
+  if (parameter.type === "RestElement") {
+    return parameter.typeAnnotation ?? parameterAnnotation(parameter.argument);
+  }
+  if (parameter.type === "AssignmentPattern") {
+    return parameter.typeAnnotation ?? parameter.left.typeAnnotation;
+  }
+  return parameter.typeAnnotation;
+}
+
+function parameterName(parameter: Parameter, sourceText: string): string {
+  if (parameter.type === "TSParameterProperty") {
+    return parameterName(parameter.parameter, sourceText);
+  }
+  if (parameter.type === "AssignmentPattern") {
+    return parameterName(parameter.left, sourceText);
+  }
+  if (parameter.type === "RestElement") {
+    return parameterName(parameter.argument, sourceText);
+  }
+  return parameter.type === "Identifier"
+    ? parameter.name
+    : sourceText.replace(/\\s*:\\s*unknown\\s*$/u, "");
+}
+
+/** Disallow unknown inputs except explicitly named error-cause enrichment. */
+export const noUnknownParametersRule = defineRule({
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "Disallow explicitly unknown function parameters except \`cause\`; decode unknown input at its I/O boundary instead.",
+    },
+    messages: {
+      unknownParameter:
+        "Parameter \`{{parameter}}\` accepts \`unknown\` without establishing its contract. Define the expected schema or parser so the value becomes a strongly typed domain type at the earliest possible point, as close as possible to the I/O boundary where the data originated.",
+    },
+  },
+  create(context) {
+    const checkParameters = (node: ParameterOwner) => {
+      for (const parameter of node.params) {
+        const annotation = parameterAnnotation(parameter);
+        if (annotation?.typeAnnotation.type !== "TSUnknownKeyword") continue;
+        const name = parameterName(parameter, context.sourceCode.getText(parameter));
+        if (name === "cause") continue;
+        context.report({
+          node: annotation.typeAnnotation,
+          messageId: "unknownParameter",
+          data: { parameter: name },
+        });
+      }
+    };
+
+    return {
+      ArrowFunctionExpression: checkParameters,
+      FunctionDeclaration: checkParameters,
+      FunctionExpression: checkParameters,
+      TSCallSignatureDeclaration: checkParameters,
+      TSConstructSignatureDeclaration: checkParameters,
+      TSConstructorType: checkParameters,
+      TSDeclareFunction: checkParameters,
+      TSEmptyBodyFunctionExpression: checkParameters,
+      TSFunctionType: checkParameters,
+      TSMethodSignature: checkParameters,
+    };
+  },
+});
+`],
+  ["addons/anti-slop/tools/oxlint/anti-slop/rules/no-unknown-type-aliases.ts", `import { defineRule } from "@oxlint/plugins";
+import type { ESTree } from "@oxlint/plugins";
+
+function referencedAliasName(type: ESTree.TSType): string | null {
+  if (type.type === "TSParenthesizedType") return referencedAliasName(type.typeAnnotation);
+  if (type.type !== "TSTypeReference" || type.typeName.type !== "Identifier") return null;
+  return type.typeArguments === null ||
+    type.typeArguments === undefined ||
+    type.typeArguments.params.length === 0
+    ? type.typeName.name
+    : null;
+}
+
+/** Ban named aliases that merely conceal TypeScript's unknown top type. */
+export const noUnknownTypeAliasesRule = defineRule({
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "Disallow type aliases whose resolved type is unknown; unknown must remain visible at an allowed boundary.",
+    },
+    messages: {
+      unknownAlias:
+        "Type alias \`{{alias}}\` only renames \`unknown\`. Keep \`unknown\` explicit on an allowed \`cause\` field or replace it with the parsed owner type.",
+    },
+  },
+  create(context) {
+    const aliases = new Map<string, ESTree.TSTypeAliasDeclaration>();
+
+    const resolvesToUnknown = (type: ESTree.TSType, visited = new Set<string>()): boolean => {
+      if (type.type === "TSUnknownKeyword") return true;
+      if (type.type === "TSParenthesizedType")
+        return resolvesToUnknown(type.typeAnnotation, visited);
+      const name = referencedAliasName(type);
+      if (name === null || visited.has(name)) return false;
+      const alias = aliases.get(name);
+      if (
+        alias === undefined ||
+        (alias.typeParameters !== null && alias.typeParameters !== undefined)
+      ) {
+        return false;
+      }
+      const nextVisited = new Set(visited);
+      nextVisited.add(name);
+      return resolvesToUnknown(alias.typeAnnotation, nextVisited);
+    };
+
+    return {
+      Program(node) {
+        for (const statement of node.body) {
+          const declaration =
+            statement.type === "ExportNamedDeclaration" ? statement.declaration : statement;
+          if (declaration?.type === "TSTypeAliasDeclaration") {
+            aliases.set(declaration.id.name, declaration);
+          }
+        }
+        for (const alias of aliases.values()) {
+          if (!resolvesToUnknown(alias.typeAnnotation, new Set([alias.id.name]))) continue;
+          context.report({
+            node: alias.id,
+            messageId: "unknownAlias",
+            data: { alias: alias.id.name },
+          });
+        }
+      },
+    };
+  },
+});
+`],
+  ["addons/anti-slop/tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts", `import { defineRule } from "@oxlint/plugins";
+import type { ESTree } from "@oxlint/plugins";
+
+import {
+  classifyUnsafeDictionary,
+  classifyUnsafeDictionaryValue,
+  createTypeEnvironment,
+  type TypeEnvironment,
+} from "../shared/dictionary-types.ts";
+
+function isTypeNode(node: ESTree.Node): node is ESTree.TSType {
+  return node.type.startsWith("TS") && node.type !== "TSTypeAnnotation";
+}
+
+function typeReferenceName(type: ESTree.TSTypeReference): string | null {
+  return type.typeName.type === "Identifier" ? type.typeName.name : null;
+}
+
+function isInsideTypeAliasDeclaration(node: ESTree.Node): boolean {
+  let current: ESTree.Node | null = node.parent;
+  while (current !== null && current.type !== "Program") {
+    if (current.type === "TSTypeAliasDeclaration") return true;
+    current = current.parent;
+  }
+  return false;
+}
+
+function isPlainAliasConsumerUse(node: ESTree.TSType, environment: TypeEnvironment): boolean {
+  if (node.type !== "TSTypeReference" || node.typeArguments?.params.length) return false;
+  const name = typeReferenceName(node);
+  return name !== null && environment.aliases.has(name) && !isInsideTypeAliasDeclaration(node);
+}
+
+function shouldReportType(node: ESTree.TSType, environment: TypeEnvironment): boolean {
+  if (isPlainAliasConsumerUse(node, environment)) return false;
+  if (classifyUnsafeDictionary(node, environment) === null) return false;
+  let current: ESTree.Node | null = node.parent;
+  while (current !== null && current.type !== "Program") {
+    if (isTypeNode(current) && classifyUnsafeDictionary(current, environment) !== null)
+      return false;
+    current = current.parent;
+  }
+  return true;
+}
+
+/** Disallow object-dictionary contracts whose direct value type is an unsafe escape hatch. */
+export const noUnsafeDictionaryTypeRule = defineRule({
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "Disallow object-dictionary contracts whose direct value type is unknown, any, object, {}, or a union/alias containing one of those escape hatches.",
+    },
+    messages: {
+      unsafeDictionary:
+        "This object dictionary's direct value type is an unsafe {{value}} escape hatch. Replace it with a concrete owner/schema-derived value type and parse external data at its boundary.",
+    },
+  },
+  createOnce(context) {
+    let environment: TypeEnvironment | null = null;
+    const report = (node: ESTree.Node, value: string) => {
+      context.report({ node, messageId: "unsafeDictionary", data: { value } });
+    };
+    const reportIfUnsafe = (node: ESTree.TSType) => {
+      if (environment === null || !shouldReportType(node, environment)) return;
+      const unsafe = classifyUnsafeDictionary(node, environment);
+      if (unsafe === null) return;
+      report(node, unsafe.unsafeValue);
+    };
+
+    return {
+      Program(node) {
+        environment = createTypeEnvironment(node);
+      },
+      TSTypeReference: reportIfUnsafe,
+      TSTypeLiteral: reportIfUnsafe,
+      TSMappedType: reportIfUnsafe,
+      TSIndexSignature(node) {
+        if (
+          environment === null ||
+          node.typeAnnotation === null ||
+          node.parent.type === "TSTypeLiteral"
+        )
+          return;
+        const unsafe = classifyUnsafeDictionaryValue(
+          node.typeAnnotation.typeAnnotation,
+          environment,
+        );
+        if (unsafe !== null) report(node, unsafe.unsafeValue);
+      },
+    };
+  },
+});
+`],
+  ["addons/anti-slop/tools/oxlint/anti-slop/rules/no-widen-then-assert.ts", `import { defineRule } from "@oxlint/plugins";
+import type { ESTree, Variable } from "@oxlint/plugins";
+
+type BroadTypeKind = "top" | "object" | "record";
+
+type KnownValueEvidence = {
+  readonly type: ESTree.TSType | null;
+};
+
+const functionBoundaryTypes = new Set([
+  "ArrowFunctionExpression",
+  "FunctionDeclaration",
+  "FunctionExpression",
+  "TSDeclareFunction",
+  "TSEmptyBodyFunctionExpression",
+]);
+
+function unwrapExpressionParentheses(expression: ESTree.Expression): ESTree.Expression {
+  let current = expression;
+  while (current.type === "ParenthesizedExpression") current = current.expression;
+  return current;
+}
+
+function unwrapTypeParentheses(type: ESTree.TSType): ESTree.TSType {
+  let current = type;
+  while (current.type === "TSParenthesizedType") current = current.typeAnnotation;
+  return current;
+}
+
+function typeReferenceName(type: ESTree.TSTypeReference): string | null {
+  return type.typeName.type === "Identifier" ? type.typeName.name : null;
+}
+
+function isUnknownOrAnyType(type: ESTree.TSType): boolean {
+  const unwrapped = unwrapTypeParentheses(type);
+  return unwrapped.type === "TSUnknownKeyword" || unwrapped.type === "TSAnyKeyword";
+}
+
+function isBroadRecordKeyType(type: ESTree.TSType): boolean {
+  const unwrapped = unwrapTypeParentheses(type);
+  if (
+    unwrapped.type === "TSStringKeyword" ||
+    unwrapped.type === "TSNumberKeyword" ||
+    unwrapped.type === "TSSymbolKeyword"
+  ) {
+    return true;
+  }
+  if (unwrapped.type === "TSUnionType") return unwrapped.types.every(isBroadRecordKeyType);
+  return unwrapped.type === "TSTypeReference" && typeReferenceName(unwrapped) === "PropertyKey";
+}
+
+function isBroadRecordType(type: ESTree.TSType): boolean {
+  const unwrapped = unwrapTypeParentheses(type);
+
+  if (unwrapped.type === "TSTypeReference") {
+    if (typeReferenceName(unwrapped) === "Readonly") {
+      const [inner] = unwrapped.typeArguments?.params ?? [];
+      return inner !== undefined && isBroadRecordType(inner);
+    }
+
+    if (typeReferenceName(unwrapped) !== "Record") return false;
+    const parameters = unwrapped.typeArguments?.params ?? [];
+    return (
+      parameters.length === 2 &&
+      parameters[0] !== undefined &&
+      parameters[1] !== undefined &&
+      isBroadRecordKeyType(parameters[0]) &&
+      isUnknownOrAnyType(parameters[1])
+    );
+  }
+
+  if (unwrapped.type !== "TSTypeLiteral" || unwrapped.members.length !== 1) return false;
+  const [member] = unwrapped.members;
+  const [parameter] = member?.type === "TSIndexSignature" ? member.parameters : [];
+  return (
+    member?.type === "TSIndexSignature" &&
+    member.parameters.length === 1 &&
+    parameter !== undefined &&
+    isBroadRecordKeyType(parameter.typeAnnotation.typeAnnotation) &&
+    isUnknownOrAnyType(member.typeAnnotation.typeAnnotation)
+  );
+}
+
+function broadTypeKind(type: ESTree.TSType): BroadTypeKind | null {
+  const unwrapped = unwrapTypeParentheses(type);
+  if (unwrapped.type === "TSUnknownKeyword" || unwrapped.type === "TSAnyKeyword") return "top";
+  if (unwrapped.type === "TSObjectKeyword") return "object";
+  return isBroadRecordType(unwrapped) ? "record" : null;
+}
+
+function assertedExpression(
+  node: ESTree.TSAsExpression | ESTree.TSTypeAssertion,
+): ESTree.Expression {
+  return unwrapExpressionParentheses(node.expression);
+}
+
+function assertionFromExpression(
+  expression: ESTree.Expression,
+): ESTree.TSAsExpression | ESTree.TSTypeAssertion | null {
+  const unwrapped = unwrapExpressionParentheses(expression);
+  return unwrapped.type === "TSAsExpression" || unwrapped.type === "TSTypeAssertion"
+    ? unwrapped
+    : null;
+}
+
+function normalizedTypeText(sourceText: string, type: ESTree.TSType): string {
+  return sourceText.slice(type.start, type.end).replaceAll(/\\s+/gu, "");
+}
+
+function typesHaveSameSyntax(
+  sourceText: string,
+  left: ESTree.TSType | null,
+  right: ESTree.TSType,
+): boolean {
+  return (
+    left !== null &&
+    normalizedTypeText(sourceText, unwrapTypeParentheses(left)) ===
+      normalizedTypeText(sourceText, unwrapTypeParentheses(right))
+  );
+}
+
+function isDefinitelyObjectType(type: ESTree.TSType): boolean {
+  const unwrapped = unwrapTypeParentheses(type);
+  switch (unwrapped.type) {
+    case "TSArrayType":
+    case "TSConstructorType":
+    case "TSFunctionType":
+    case "TSMappedType":
+    case "TSObjectKeyword":
+    case "TSTupleType":
+      return true;
+    case "TSTypeLiteral":
+      return unwrapped.members.length > 0;
+    case "TSIntersectionType":
+      return unwrapped.types.every(isDefinitelyObjectType);
+    case "TSTypeOperator":
+      return unwrapped.operator === "readonly" && isDefinitelyObjectType(unwrapped.typeAnnotation);
+    default:
+      return false;
+  }
+}
+
+function isDefinitelyNarrowerRecordType(type: ESTree.TSType): boolean {
+  const unwrapped = unwrapTypeParentheses(type);
+  if (unwrapped.type === "TSTypeLiteral") {
+    return unwrapped.members.some((member) => member.type !== "TSIndexSignature");
+  }
+
+  if (unwrapped.type !== "TSTypeReference") return false;
+  if (typeReferenceName(unwrapped) === "Readonly") {
+    const [inner] = unwrapped.typeArguments?.params ?? [];
+    return inner !== undefined && isDefinitelyNarrowerRecordType(inner);
+  }
+  if (typeReferenceName(unwrapped) !== "Record") return false;
+
+  const parameters = unwrapped.typeArguments?.params ?? [];
+  return (
+    parameters.length === 2 && parameters[1] !== undefined && !isUnknownOrAnyType(parameters[1])
+  );
+}
+
+function functionBoundary(node: ESTree.Node): ESTree.Node | null {
+  let current = node.parent;
+  while (current !== null && current.type !== "Program") {
+    if (functionBoundaryTypes.has(current.type)) return current;
+    current = current.parent;
+  }
+  return null;
+}
+
+function resolvedVariableForIdentifier(
+  scopes: readonly {
+    readonly references: readonly {
+      readonly identifier: ESTree.Node;
+      readonly resolved: Variable | null;
+    }[];
+  }[],
+  identifier: ESTree.IdentifierReference,
+): Variable | null {
+  for (const scope of scopes) {
+    const reference = scope.references.find(
+      (candidate) =>
+        candidate.identifier.start === identifier.start &&
+        candidate.identifier.end === identifier.end,
+    );
+    if (reference !== undefined) return reference.resolved;
+  }
+  return null;
+}
+
+function variableDeclarator(variable: Variable): ESTree.VariableDeclarator | null {
+  for (const definition of variable.defs) {
+    if (definition.type === "Variable" && definition.node.type === "VariableDeclarator") {
+      return definition.node;
+    }
+  }
+  return null;
+}
+
+function knownValueEvidence(
+  expression: ESTree.Expression,
+  scopes: Parameters<typeof resolvedVariableForIdentifier>[0],
+  boundary: ESTree.Node | null,
+  visitedVariables: ReadonlySet<Variable>,
+): KnownValueEvidence | null {
+  const unwrapped = unwrapExpressionParentheses(expression);
+
+  if (unwrapped.type === "TSAsExpression" || unwrapped.type === "TSTypeAssertion") {
+    if (broadTypeKind(unwrapped.typeAnnotation) !== null) return null;
+    return { type: unwrapped.typeAnnotation };
+  }
+
+  if (unwrapped.type === "Literal" || unwrapped.type === "TemplateLiteral") {
+    return { type: null };
+  }
+
+  if (
+    unwrapped.type === "ArrayExpression" ||
+    unwrapped.type === "ArrowFunctionExpression" ||
+    unwrapped.type === "ClassExpression" ||
+    unwrapped.type === "FunctionExpression" ||
+    unwrapped.type === "NewExpression" ||
+    unwrapped.type === "ObjectExpression"
+  ) {
+    return { type: null };
+  }
+
+  if (unwrapped.type !== "Identifier") return null;
+  const variable = resolvedVariableForIdentifier(scopes, unwrapped);
+  if (variable === null || visitedVariables.has(variable)) return null;
+
+  const annotatedIdentifier = variable.identifiers.find(
+    (identifier) => identifier.typeAnnotation !== null && identifier.typeAnnotation !== undefined,
+  );
+  const annotation = annotatedIdentifier?.typeAnnotation?.typeAnnotation;
+  if (annotation !== undefined && annotatedIdentifier !== undefined) {
+    if (functionBoundary(annotatedIdentifier) !== boundary || broadTypeKind(annotation) !== null) {
+      return null;
+    }
+    return { type: annotation };
+  }
+
+  const declarator = variableDeclarator(variable);
+  if (
+    declarator === null ||
+    declarator.parent.type !== "VariableDeclaration" ||
+    declarator.parent.kind !== "const" ||
+    declarator.init === null ||
+    variable.references.some((reference) => reference.isWrite() && !reference.init) ||
+    functionBoundary(declarator) !== boundary
+  ) {
+    return null;
+  }
+
+  return knownValueEvidence(
+    declarator.init,
+    scopes,
+    boundary,
+    new Set([...visitedVariables, variable]),
+  );
+}
+
+function widenedBinding(
+  variable: Variable,
+  scopes: Parameters<typeof resolvedVariableForIdentifier>[0],
+): {
+  readonly broadKind: BroadTypeKind;
+  readonly evidence: KnownValueEvidence;
+  readonly declaredAt: number;
+  readonly boundary: ESTree.Node | null;
+} | null {
+  const declarator = variableDeclarator(variable);
+  if (
+    declarator === null ||
+    declarator.parent.type !== "VariableDeclaration" ||
+    declarator.parent.kind !== "const" ||
+    declarator.id.type !== "Identifier" ||
+    declarator.init === null ||
+    variable.references.some((reference) => reference.isWrite() && !reference.init)
+  ) {
+    return null;
+  }
+
+  const boundary = functionBoundary(declarator);
+  const declaredType = declarator.id.typeAnnotation?.typeAnnotation;
+  const initializerAssertion = assertionFromExpression(declarator.init);
+  const initializerBroadKind =
+    initializerAssertion === null ? null : broadTypeKind(initializerAssertion.typeAnnotation);
+  const declaredBroadKind = declaredType === undefined ? null : broadTypeKind(declaredType);
+  const broadKind = declaredBroadKind ?? initializerBroadKind;
+  if (broadKind === null) return null;
+
+  const originalExpression =
+    initializerAssertion !== null && initializerBroadKind !== null
+      ? assertedExpression(initializerAssertion)
+      : declarator.init;
+  const evidence = knownValueEvidence(originalExpression, scopes, boundary, new Set([variable]));
+  return evidence === null ? null : { broadKind, evidence, declaredAt: declarator.end, boundary };
+}
+
+function assertionIsNarrower(
+  sourceText: string,
+  broadKind: BroadTypeKind,
+  evidence: KnownValueEvidence,
+  assertedType: ESTree.TSType,
+): boolean {
+  if (broadTypeKind(assertedType) !== null) return false;
+  if (broadKind === "top") return true;
+  if (typesHaveSameSyntax(sourceText, evidence.type, assertedType)) return true;
+  if (broadKind === "object") return isDefinitelyObjectType(assertedType);
+  return isDefinitelyNarrowerRecordType(assertedType);
+}
+
+/** Detect immutable local bindings that erase a known type and are later asserted back to a narrower type. */
+export const noWidenThenAssertRule = defineRule({
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "Disallow local const flows that explicitly widen a known value before asserting the widened binding to a narrower type.",
+    },
+    messages: {
+      widenThenAssert:
+        'Binding "{{name}}" erases established type evidence by widening the value, then reconstructs that evidence with a type assertion. Preserve the precise type end-to-end; if the input is genuinely unknown, parse it once at the boundary instead.',
+    },
+  },
+  create(context) {
+    const scopes = context.sourceCode.scopeManager.scopes;
+
+    const checkAssertion = (node: ESTree.TSAsExpression | ESTree.TSTypeAssertion) => {
+      const expression = assertedExpression(node);
+      if (expression.type !== "Identifier") return;
+
+      const variable = resolvedVariableForIdentifier(scopes, expression);
+      if (variable === null) return;
+      const widened = widenedBinding(variable, scopes);
+      if (
+        widened === null ||
+        node.start <= widened.declaredAt ||
+        functionBoundary(node) !== widened.boundary ||
+        !assertionIsNarrower(
+          context.sourceCode.text,
+          widened.broadKind,
+          widened.evidence,
+          node.typeAnnotation,
+        )
+      ) {
+        return;
+      }
+
+      context.report({
+        node,
+        messageId: "widenThenAssert",
+        data: { name: expression.name },
+      });
+    };
+
+    return {
+      TSAsExpression: checkAssertion,
+      TSTypeAssertion: checkAssertion,
+    };
+  },
+});
+`],
+  ["addons/anti-slop/tools/oxlint/anti-slop/shared/dictionary-types.ts", `import type { ESTree } from "@oxlint/plugins";
+
+const BUILT_INS = new Set([
+  "Record",
+  "Readonly",
+  "Partial",
+  "Required",
+  "Pick",
+  "Omit",
+  "PropertyKey",
+  "NonNullable",
+]);
+const TRANSPARENT_WRAPPERS = new Set(["Readonly", "Partial", "Required", "NonNullable"]);
+
+type TypeAliasEnvironment = ReadonlyMap<string, ESTree.TSType>;
+
+type ResolvedType = {
+  readonly type: ESTree.TSType;
+  readonly substitutions: TypeAliasEnvironment;
+};
+
+export type UnsafeDictionary = {
+  readonly kind: "unsafe-dictionary";
+  readonly unsafeValue: "any" | "empty-object" | "object" | "union" | "unknown";
+};
+
+export type WideningTargetKind =
+  | "anonymous object"
+  | "generic container"
+  | "object"
+  | "open dictionary"
+  | "unknown";
+
+export type WideningTarget = {
+  readonly kind: WideningTargetKind;
+};
+
+export type TypeEnvironment = {
+  readonly aliases: ReadonlyMap<string, ESTree.TSTypeAliasDeclaration>;
+  readonly interfaces: ReadonlyMap<string, readonly ESTree.TSInterfaceDeclaration[]>;
+  readonly shadowedBuiltIns: ReadonlySet<string>;
+};
+
+function declaredStatement(statement: ESTree.Statement): ESTree.Node | null {
+  return statement.type === "ExportNamedDeclaration" ||
+    statement.type === "ExportDefaultDeclaration"
+    ? (statement.declaration ?? null)
+    : statement;
+}
+
+export function createTypeEnvironment(program: ESTree.Program): TypeEnvironment {
+  const aliases = new Map<string, ESTree.TSTypeAliasDeclaration>();
+  const interfaces = new Map<string, ESTree.TSInterfaceDeclaration[]>();
+  const shadowedBuiltIns = new Set<string>();
+
+  for (const statement of program.body) {
+    const declaration = declaredStatement(statement);
+    if (declaration?.type === "ImportDeclaration") {
+      for (const specifier of declaration.specifiers) {
+        if (BUILT_INS.has(specifier.local.name)) shadowedBuiltIns.add(specifier.local.name);
+      }
+      continue;
+    }
+
+    if (declaration?.type === "TSTypeAliasDeclaration") {
+      const existing = aliases.get(declaration.id.name);
+      if (existing === undefined) aliases.set(declaration.id.name, declaration);
+      else shadowedBuiltIns.add(declaration.id.name);
+      if (BUILT_INS.has(declaration.id.name)) shadowedBuiltIns.add(declaration.id.name);
+      continue;
+    }
+
+    if (declaration?.type === "TSInterfaceDeclaration") {
+      const declarations = interfaces.get(declaration.id.name) ?? [];
+      declarations.push(declaration);
+      interfaces.set(declaration.id.name, declarations);
+      if (BUILT_INS.has(declaration.id.name)) shadowedBuiltIns.add(declaration.id.name);
+      continue;
+    }
+
+    if (declaration?.type === "TSEnumDeclaration") {
+      if (BUILT_INS.has(declaration.id.name)) shadowedBuiltIns.add(declaration.id.name);
+      continue;
+    }
+
+    if (
+      (declaration?.type === "ClassDeclaration" || declaration?.type === "FunctionDeclaration") &&
+      declaration.id !== null
+    ) {
+      if (BUILT_INS.has(declaration.id.name)) shadowedBuiltIns.add(declaration.id.name);
+    }
+  }
+
+  return { aliases, interfaces, shadowedBuiltIns };
+}
+
+function typeReferenceName(type: ESTree.TSTypeReference): string | null {
+  return type.typeName.type === "Identifier" ? type.typeName.name : null;
+}
+
+function isBuiltIn(name: string, environment: TypeEnvironment): boolean {
+  return BUILT_INS.has(name) && !environment.shadowedBuiltIns.has(name);
+}
+
+function isUnappliedReferenceTo(type: ESTree.TSType, name: string): boolean {
+  const unwrapped = unwrapTransparentType(type);
+  return (
+    unwrapped.type === "TSTypeReference" &&
+    typeReferenceName(unwrapped) === name &&
+    (unwrapped.typeArguments === null ||
+      unwrapped.typeArguments === undefined ||
+      unwrapped.typeArguments.params.length === 0)
+  );
+}
+
+function unwrapTransparentType(type: ESTree.TSType): ESTree.TSType {
+  let current = type;
+  while (
+    current.type === "TSParenthesizedType" ||
+    (current.type === "TSTypeOperator" && current.operator === "readonly")
+  ) {
+    current = current.typeAnnotation;
+  }
+  return current;
+}
+
+function isNeverType(type: ESTree.TSType): boolean {
+  return unwrapTransparentType(type).type === "TSNeverKeyword";
+}
+
+function isEffectivelyEmptyMember(member: ESTree.TSSignature): boolean {
+  return (
+    member.type === "TSPropertySignature" &&
+    member.optional === true &&
+    member.typeAnnotation !== null &&
+    member.typeAnnotation !== undefined &&
+    isNeverType(member.typeAnnotation.typeAnnotation)
+  );
+}
+
+function isEffectivelyEmptyTypeLiteral(type: ESTree.TSTypeLiteral): boolean {
+  return type.members.length === 0 || type.members.every(isEffectivelyEmptyMember);
+}
+
+function isEffectivelyEmptyInterface(
+  declarations: readonly ESTree.TSInterfaceDeclaration[],
+): boolean {
+  if (declarations.length !== 1) return false;
+  const [type] = declarations;
+  return (
+    type !== undefined &&
+    type.extends.length === 0 &&
+    (type.body.body.length === 0 || type.body.body.every(isEffectivelyEmptyMember))
+  );
+}
+
+function resolvedSubstitutionArgument(
+  type: ESTree.TSType,
+  base: TypeAliasEnvironment,
+): ESTree.TSType {
+  const unwrapped = unwrapTransparentType(type);
+  if (unwrapped.type !== "TSTypeReference") return type;
+  const name = typeReferenceName(unwrapped);
+  if (name === null) return type;
+  const substitution = base.get(name);
+  return substitution === undefined ? type : resolvedSubstitutionArgument(substitution, base);
+}
+
+function aliasSubstitution(
+  alias: ESTree.TSTypeAliasDeclaration,
+  type: ESTree.TSTypeReference,
+  base: TypeAliasEnvironment,
+): TypeAliasEnvironment | null {
+  const parameters = alias.typeParameters?.params ?? [];
+  const arguments_ = type.typeArguments?.params ?? [];
+  const next = new Map(base);
+  for (const [index, parameter] of parameters.entries()) {
+    const argument = arguments_[index] ?? parameter.default;
+    if (argument === null || argument === undefined) return null;
+    next.set(parameter.name.name, resolvedSubstitutionArgument(argument, next));
+  }
+  return next;
+}
+
+function unsafeDirectValue(
+  type: ESTree.TSType,
+  environment: TypeEnvironment,
+  substitutions: TypeAliasEnvironment,
+  resolvingAliases: ReadonlySet<string>,
+): UnsafeDictionary["unsafeValue"] | null {
+  const unwrapped = unwrapTransparentType(type);
+  if (unwrapped.type === "TSUnknownKeyword") return "unknown";
+  if (unwrapped.type === "TSAnyKeyword") return "any";
+  if (unwrapped.type === "TSObjectKeyword") return "object";
+  if (unwrapped.type === "TSTypeLiteral" && isEffectivelyEmptyTypeLiteral(unwrapped))
+    return "empty-object";
+  if (unwrapped.type === "TSUnionType") {
+    return unwrapped.types.some(
+      (member) => unsafeDirectValue(member, environment, substitutions, resolvingAliases) !== null,
+    )
+      ? "union"
+      : null;
+  }
+  if (unwrapped.type === "TSIntersectionType") {
+    const unsafeMembers = unwrapped.types.map((member) =>
+      unsafeDirectValue(member, environment, substitutions, resolvingAliases),
+    );
+    if (unsafeMembers.includes("any")) return "any";
+    return unsafeMembers.length > 0 && unsafeMembers.every((member) => member !== null)
+      ? unsafeMembers[0]
+      : null;
+  }
+  if (unwrapped.type !== "TSTypeReference") return null;
+  const name = typeReferenceName(unwrapped);
+  if (name === null) return null;
+  if (TRANSPARENT_WRAPPERS.has(name) && isBuiltIn(name, environment)) {
+    const wrapped = unwrapped.typeArguments?.params[0];
+    return wrapped === undefined
+      ? null
+      : unsafeDirectValue(wrapped, environment, substitutions, resolvingAliases);
+  }
+  const substitution = substitutions.get(name);
+  if (substitution !== undefined) {
+    return isUnappliedReferenceTo(substitution, name)
+      ? null
+      : unsafeDirectValue(substitution, environment, substitutions, resolvingAliases);
+  }
+  const interfaceDeclarations = environment.interfaces.get(name);
+  if (interfaceDeclarations !== undefined) {
+    return isEffectivelyEmptyInterface(interfaceDeclarations) ? "empty-object" : null;
+  }
+  const alias = environment.aliases.get(name);
+  if (alias === undefined || resolvingAliases.has(name)) return null;
+  const nextSubstitutions = aliasSubstitution(alias, unwrapped, substitutions);
+  if (nextSubstitutions === null) return null;
+  const nextResolving = new Set(resolvingAliases);
+  nextResolving.add(name);
+  return unsafeDirectValue(alias.typeAnnotation, environment, nextSubstitutions, nextResolving);
+}
+
+function dictionaryValueTypes(
+  type: ESTree.TSType,
+  environment: TypeEnvironment,
+  substitutions: TypeAliasEnvironment,
+  resolvingAliases: ReadonlySet<string>,
+): readonly ResolvedType[] {
+  const unwrapped = unwrapTransparentType(type);
+
+  if (unwrapped.type === "TSTypeLiteral") {
+    return unwrapped.members.flatMap((member): readonly ResolvedType[] =>
+      member.type === "TSIndexSignature" && member.typeAnnotation !== null
+        ? [{ type: member.typeAnnotation.typeAnnotation, substitutions }]
+        : [],
+    );
+  }
+
+  if (unwrapped.type === "TSMappedType") {
+    return unwrapped.typeAnnotation === null
+      ? []
+      : [{ type: unwrapped.typeAnnotation, substitutions }];
+  }
+
+  if (unwrapped.type !== "TSTypeReference") return [];
+  const name = typeReferenceName(unwrapped);
+  if (name === null) return [];
+
+  const substitution = substitutions.get(name);
+  if (substitution !== undefined) {
+    return isUnappliedReferenceTo(substitution, name)
+      ? []
+      : dictionaryValueTypes(substitution, environment, substitutions, resolvingAliases);
+  }
+
+  if (TRANSPARENT_WRAPPERS.has(name) && isBuiltIn(name, environment)) {
+    const wrapped = unwrapped.typeArguments?.params[0];
+    return wrapped === undefined
+      ? []
+      : dictionaryValueTypes(wrapped, environment, substitutions, resolvingAliases);
+  }
+
+  if (name === "Record" && isBuiltIn(name, environment)) {
+    const value = unwrapped.typeArguments?.params[1] ?? null;
+    return value === null ? [] : [{ type: value, substitutions }];
+  }
+
+  if ((name === "Pick" || name === "Omit") && isBuiltIn(name, environment)) {
+    const source = unwrapped.typeArguments?.params[0];
+    return source === undefined
+      ? []
+      : dictionaryValueTypes(source, environment, substitutions, resolvingAliases);
+  }
+
+  const alias = environment.aliases.get(name);
+  if (alias === undefined || resolvingAliases.has(name)) return [];
+  const nextSubstitutions = aliasSubstitution(alias, unwrapped, substitutions);
+  if (nextSubstitutions === null) return [];
+  const nextResolving = new Set(resolvingAliases);
+  nextResolving.add(name);
+  return dictionaryValueTypes(alias.typeAnnotation, environment, nextSubstitutions, nextResolving);
+}
+
+export function classifyUnsafeDictionaryValue(
+  valueType: ESTree.TSType,
+  environment: TypeEnvironment,
+): UnsafeDictionary | null {
+  const unsafeValue = unsafeDirectValue(valueType, environment, new Map(), new Set());
+  return unsafeValue === null ? null : { kind: "unsafe-dictionary", unsafeValue };
+}
+
+export function classifyUnsafeDictionary(
+  type: ESTree.TSType,
+  environment: TypeEnvironment,
+): UnsafeDictionary | null {
+  for (const valueType of dictionaryValueTypes(type, environment, new Map(), new Set())) {
+    const unsafeValue = unsafeDirectValue(
+      valueType.type,
+      environment,
+      valueType.substitutions,
+      new Set(),
+    );
+    if (unsafeValue !== null) return { kind: "unsafe-dictionary", unsafeValue };
+  }
+  return null;
+}
+
+function resolvesToDictionary(
+  type: ESTree.TSType,
+  environment: TypeEnvironment,
+  substitutions: TypeAliasEnvironment,
+  resolvingAliases: ReadonlySet<string>,
+): boolean {
+  return dictionaryValueTypes(type, environment, substitutions, resolvingAliases).length > 0;
+}
+
+export function classifyWideningTarget(
+  type: ESTree.TSType,
+  environment: TypeEnvironment,
+): WideningTarget | null {
+  const unwrapped = unwrapTransparentType(type);
+  if (unwrapped.type === "TSUnknownKeyword") return { kind: "unknown" };
+  if (unwrapped.type === "TSObjectKeyword") return { kind: "object" };
+  if (unwrapped.type === "TSTypeLiteral") {
+    return unwrapped.members.some((member) => member.type === "TSIndexSignature")
+      ? { kind: "open dictionary" }
+      : unwrapped.members.length > 0
+        ? { kind: "anonymous object" }
+        : null;
+  }
+  if (unwrapped.type === "TSMappedType") return { kind: "open dictionary" };
+  if (unwrapped.type !== "TSTypeReference") return null;
+  const name = typeReferenceName(unwrapped);
+  if (name === null) return null;
+  if (TRANSPARENT_WRAPPERS.has(name) && isBuiltIn(name, environment)) {
+    const wrapped = unwrapped.typeArguments?.params[0];
+    return wrapped === undefined ? null : classifyWideningTarget(wrapped, environment);
+  }
+  if (name === "Record" && isBuiltIn(name, environment)) return { kind: "open dictionary" };
+  const alias = environment.aliases.get(name);
+  if (alias === undefined) return null;
+  if ((alias.typeParameters?.params.length ?? 0) > 0) {
+    const substitutions = aliasSubstitution(alias, unwrapped, new Map());
+    return substitutions !== null &&
+      resolvesToDictionary(alias.typeAnnotation, environment, substitutions, new Set([name]))
+      ? { kind: "generic container" }
+      : null;
+  }
+  const substitutions = aliasSubstitution(alias, unwrapped, new Map());
+  if (substitutions === null) return null;
+  const resolved = classifyAliasBroadTarget(
+    alias.typeAnnotation,
+    environment,
+    substitutions,
+    new Set([name]),
+  );
+  return resolved;
+}
+
+function classifyAliasBroadTarget(
+  type: ESTree.TSType,
+  environment: TypeEnvironment,
+  substitutions: TypeAliasEnvironment,
+  resolvingAliases: ReadonlySet<string>,
+): WideningTarget | null {
+  const unwrapped = unwrapTransparentType(type);
+  if (unwrapped.type === "TSUnknownKeyword") return { kind: "unknown" };
+  if (unwrapped.type === "TSObjectKeyword") return { kind: "object" };
+  if (unwrapped.type !== "TSTypeReference") return null;
+  const name = typeReferenceName(unwrapped);
+  if (name === null) return null;
+  const substitution = substitutions.get(name);
+  if (substitution !== undefined) {
+    return classifyAliasBroadTarget(substitution, environment, substitutions, resolvingAliases);
+  }
+  const alias = environment.aliases.get(name);
+  if (alias === undefined || resolvingAliases.has(name)) return null;
+  const nextSubstitutions = aliasSubstitution(alias, unwrapped, substitutions);
+  if (nextSubstitutions === null) return null;
+  const nextResolving = new Set(resolvingAliases);
+  nextResolving.add(name);
+  return classifyAliasBroadTarget(
+    alias.typeAnnotation,
+    environment,
+    nextSubstitutions,
+    nextResolving,
+  );
+}
+
+export function isPopulatedObjectExpression(expression: ESTree.Expression): boolean {
+  let current = expression;
+  while (
+    current.type === "ParenthesizedExpression" ||
+    current.type === "TSAsExpression" ||
+    current.type === "TSTypeAssertion" ||
+    current.type === "TSNonNullExpression"
+  ) {
+    current = current.expression;
+  }
+  return current.type === "ObjectExpression" && current.properties.length > 0;
+}
+
+export function isKnownEvidenceExpression(expression: ESTree.Expression): boolean {
+  let current = expression;
+  while (
+    current.type === "ParenthesizedExpression" ||
+    current.type === "TSAsExpression" ||
+    current.type === "TSTypeAssertion" ||
+    current.type === "TSNonNullExpression" ||
+    current.type === "TSSatisfiesExpression"
+  ) {
+    current = current.expression;
+  }
+  if (current.type === "ObjectExpression") return true;
+  return (
+    current.type === "ArrayExpression" ||
+    current.type === "ArrowFunctionExpression" ||
+    current.type === "ClassExpression" ||
+    current.type === "FunctionExpression" ||
+    current.type === "NewExpression" ||
+    current.type === "Literal" ||
+    current.type === "TemplateLiteral" ||
+    current.type === "UnaryExpression"
+  );
+}
+`],
   ["addons/assistant-ui/next/src/app/assistant/page.tsx.hbs", `{{#if (and (eq auth "better-auth") (or (ne backend "self") (includes addons "tauri") (includes addons "electrobun")))}}
 "use client";
 
@@ -1713,9 +3500,12 @@ export function putAsset(key: string, value: string) {
 {{#if (and (eq auth "better-auth") (includes addons "posthog"))}}
   import posthog from "posthog-js";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+  import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
   // OneSignal stays disabled until PUBLIC_ONESIGNAL_APP_ID is set.
-  initOneSignal(import.meta.env.PUBLIC_ONESIGNAL_APP_ID);
+  initOneSignal({{#if (includes addons "varlock")}}import.meta.env.PUBLIC_ONESIGNAL_APP_ID{{else}}ENV.PUBLIC_ONESIGNAL_APP_ID{{/if}});
 {{#if (eq auth "better-auth")}}
 
   // Links push subscriptions to the signed-in user and unlinks them on sign-out.
@@ -1739,10 +3529,13 @@ import { authClient } from "@/lib/auth-client";
 {{else if (eq auth "clerk")}}
 import { useAuth } from "@clerk/expo";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../src/env";
+{{/unless}}
 
 type OneSignalApi = typeof import("react-native-onesignal").OneSignal;
 
-const appId = process.env.EXPO_PUBLIC_ONESIGNAL_APP_ID;
+const appId = {{#if (includes addons "varlock")}}process.env.EXPO_PUBLIC_ONESIGNAL_APP_ID{{else}}ENV.EXPO_PUBLIC_ONESIGNAL_APP_ID{{/if}};
 
 // OneSignal's native module only exists in development and production builds.
 // Expo Go and the web build cannot load it, so OneSignal stays off there.
@@ -1762,8 +3555,8 @@ async function importOneSignal(id: string): Promise<OneSignalApi | undefined> {
   }
   OneSignal.initialize(id);
   // Shows the system prompt once; later calls resolve with the saved choice.
-  OneSignal.Notifications.requestPermission(true).catch((error: unknown) => {
-    console.error("OneSignal could not request notification permission", error);
+  OneSignal.Notifications.requestPermission(true).catch((cause: unknown) => {
+    console.error("OneSignal could not request notification permission", cause);
   });
   return OneSignal;
 }
@@ -1805,8 +3598,8 @@ export function OneSignalSync() {
       void loadOneSignal(appId);
       return;
     }
-    syncOneSignalUser(appId, userId).catch((error: unknown) => {
-      console.error("OneSignal failed to sync the signed-in user", error);
+    syncOneSignalUser(appId, userId).catch((cause: unknown) => {
+      console.error("OneSignal failed to sync the signed-in user", cause);
     });
   }, [userId]);
 {{else}}
@@ -1861,12 +3654,22 @@ import { useAuth } from "@clerk/tanstack-react-start";
 import { useAuth } from "@clerk/react";
 {{/if}}
 {{/if}}
+{{#unless (includes addons "varlock")}}
 
-{{#if (includes frontend "next")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+{{#if (and (includes frontend "next") (includes addons "varlock"))}}
 const appId = process.env.NEXT_PUBLIC_ONESIGNAL_APP_ID;
 const isDev = process.env.NODE_ENV !== "production";
-{{else}}
+{{else if (includes addons "varlock")}}
 const appId = import.meta.env.VITE_ONESIGNAL_APP_ID as string | undefined;
+const isDev = import.meta.env.DEV;
+{{else if (includes frontend "next")}}
+const appId = ENV.NEXT_PUBLIC_ONESIGNAL_APP_ID;
+const isDev = ENV.NODE_ENV !== "production";
+{{else}}
+const appId = ENV.VITE_ONESIGNAL_APP_ID;
 const isDev = import.meta.env.DEV;
 {{/if}}
 
@@ -1876,9 +3679,9 @@ let ready: Promise<boolean> | undefined;
 function initOneSignal(id: string) {
   ready ??= OneSignal.init({ appId: id, allowLocalhostAsSecureOrigin: isDev }).then(
     () => true,
-    (error: unknown) => {
+    (cause: unknown) => {
       // Rejects in browsers without web push support, such as Safari on iOS outside a home screen app.
-      console.warn("OneSignal is unavailable", error);
+      console.warn("OneSignal is unavailable", cause);
       return false;
     },
   );
@@ -1926,8 +3729,8 @@ export function OneSignalSync() {
       void initOneSignal(appId);
       return;
     }
-    syncOneSignalUser(appId, userId).catch((error: unknown) => {
-      console.error("OneSignal failed to sync the signed-in user", error);
+    syncOneSignalUser(appId, userId).catch((cause: unknown) => {
+      console.error("OneSignal failed to sync the signed-in user", cause);
     });
   }, [userId]);
 {{else}}
@@ -1951,11 +3754,14 @@ import { initOneSignal{{#if (eq auth "better-auth")}}, syncOneSignalUser{{#if (i
 {{#if (and (eq auth "better-auth") (includes addons "posthog"))}}
 import posthog from "posthog-js";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 // The app renders on the server too; push notifications only run in the browser.
-if (typeof window !== "undefined") {
+if ("window" in globalThis) {
   // OneSignal stays disabled until VITE_ONESIGNAL_APP_ID is set.
-  initOneSignal(import.meta.env.VITE_ONESIGNAL_APP_ID);
+  initOneSignal({{#if (includes addons "varlock")}}import.meta.env.VITE_ONESIGNAL_APP_ID{{else}}ENV.VITE_ONESIGNAL_APP_ID{{/if}});
 {{#if (eq auth "better-auth")}}
 
   // Links push subscriptions to the signed-in user and unlinks them on sign-out.
@@ -2019,7 +3825,7 @@ let started = false;
 
 /** Loads the SDK once. OneSignal stays disabled until the app ID is set. */
 export function initOneSignal(appId: string | undefined) {
-  if (started || !appId || typeof window === "undefined") return;
+  if (started || !appId || !("window" in globalThis)) return;
   started = true;
 
   window.OneSignalDeferred ??= [];
@@ -2073,26 +3879,33 @@ importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");
 
 <script>
   import posthog from "posthog-js";
+{{#unless (includes addons "varlock")}}
+  import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
-  const token = import.meta.env.PUBLIC_POSTHOG_PROJECT_TOKEN;
+  const token = {{#if (includes addons "varlock")}}import.meta.env.PUBLIC_POSTHOG_PROJECT_TOKEN{{else}}ENV.PUBLIC_POSTHOG_PROJECT_TOKEN{{/if}};
 
   // PostHog stays disabled until PUBLIC_POSTHOG_PROJECT_TOKEN is set.
   if (token && !posthog.__loaded) {
     posthog.init(token, {
-      api_host: import.meta.env.PUBLIC_POSTHOG_HOST,
+      api_host: {{#if (includes addons "varlock")}}import.meta.env.PUBLIC_POSTHOG_HOST{{else}}ENV.PUBLIC_POSTHOG_HOST{{/if}},
       defaults: "2026-08-30",
     });
   }
 </script>
 `],
   ["addons/posthog/vite-react/src/lib/posthog.ts.hbs", `import posthog from "posthog-js";
+{{#unless (includes addons "varlock")}}
 
-const token = import.meta.env.VITE_POSTHOG_PROJECT_TOKEN;
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+const token = {{#if (includes addons "varlock")}}import.meta.env.VITE_POSTHOG_PROJECT_TOKEN{{else}}ENV.VITE_POSTHOG_PROJECT_TOKEN{{/if}};
 
 // PostHog runs in the browser only and stays disabled until VITE_POSTHOG_PROJECT_TOKEN is set.
-if (typeof window !== "undefined" && token) {
+if ("window" in globalThis && token) {
   posthog.init(token, {
-    api_host: import.meta.env.VITE_POSTHOG_HOST,
+    api_host: {{#if (includes addons "varlock")}}import.meta.env.VITE_POSTHOG_HOST{{else}}ENV.VITE_POSTHOG_HOST{{/if}},
     defaults: "2026-08-30",
   });
 }
@@ -2287,10 +4100,14 @@ export default defineConfig({
 });
 `],
   ["addons/sentry/astro/sentry.client.config.ts.hbs", `import * as Sentry from "@sentry/astro";
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "./src/env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 // Sentry stays disabled until PUBLIC_SENTRY_DSN is set.
 Sentry.init({
-  dsn: import.meta.env.PUBLIC_SENTRY_DSN,
+  dsn: {{#if (includes addons "varlock")}}import.meta.env.PUBLIC_SENTRY_DSN{{else}}ENV.PUBLIC_SENTRY_DSN{{/if}},
   integrations: [Sentry.browserTracingIntegration(), Sentry.replayIntegration()],
   // Capture every trace in development; sample in production.
   tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
@@ -2300,10 +4117,14 @@ Sentry.init({
 });
 `],
   ["addons/sentry/astro/sentry.server.config.ts.hbs", `import * as Sentry from "@sentry/astro";
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "./src/env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 // Sentry stays disabled until PUBLIC_SENTRY_DSN is set.
 Sentry.init({
-  dsn: import.meta.env.PUBLIC_SENTRY_DSN,
+  dsn: {{#if (includes addons "varlock")}}import.meta.env.PUBLIC_SENTRY_DSN{{else}}ENV.PUBLIC_SENTRY_DSN{{/if}},
   // Capture every trace in development; sample in production.
   tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
 });
@@ -2380,22 +4201,30 @@ export const onRequestError = Sentry.captureRequestError;
 `],
   ["addons/sentry/next/src/sentry.edge.config.ts.hbs", `// Sentry setup for the Next.js edge runtime, loaded from instrumentation.ts.
 import * as Sentry from "@sentry/nextjs";
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 // Sentry stays disabled until NEXT_PUBLIC_SENTRY_DSN is set.
 Sentry.init({
-  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  dsn: {{#if (includes addons "varlock")}}process.env.NEXT_PUBLIC_SENTRY_DSN{{else}}ENV.NEXT_PUBLIC_SENTRY_DSN{{/if}},
   // Capture every trace in development; sample in production.
-  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+  tracesSampleRate: {{#if (includes addons "varlock")}}process.env.NODE_ENV{{else}}ENV.NODE_ENV{{/if}} === "production" ? 0.1 : 1.0,
 });
 `],
   ["addons/sentry/next/src/sentry.server.config.ts.hbs", `// Sentry setup for the Next.js server runtime, loaded from instrumentation.ts.
 import * as Sentry from "@sentry/nextjs";
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 // Sentry stays disabled until NEXT_PUBLIC_SENTRY_DSN is set.
 Sentry.init({
-  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  dsn: {{#if (includes addons "varlock")}}process.env.NEXT_PUBLIC_SENTRY_DSN{{else}}ENV.NEXT_PUBLIC_SENTRY_DSN{{/if}},
   // Capture every trace in development; sample in production.
-  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+  tracesSampleRate: {{#if (includes addons "varlock")}}process.env.NODE_ENV{{else}}ENV.NODE_ENV{{/if}} === "production" ? 0.1 : 1.0,
 });
 `],
   ["addons/sentry/nuxt-cloudflare/sentry.cloudflare.config.ts.hbs", `import { defineCloudflareOptions } from "@sentry/cloudflare";
@@ -2470,12 +4299,16 @@ Sentry.init({
   ["addons/sentry/tanstack-start-cloudflare/src/server.ts.hbs", `import * as Sentry from "@sentry/cloudflare";
 import { wrapFetchWithSentry } from "@sentry/tanstackstart-react";
 import handler from "@tanstack/react-start/server-entry";
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 // The Cloudflare Worker entry: starts Sentry and traces requests and server functions.
 // Sentry stays disabled until VITE_SENTRY_DSN is set.
 export default Sentry.withSentry(
   () => ({
-    dsn: import.meta.env.VITE_SENTRY_DSN,
+    dsn: {{#if (includes addons "varlock")}}import.meta.env.VITE_SENTRY_DSN{{else}}ENV.VITE_SENTRY_DSN{{/if}},
     // Capture every trace in development; sample in production.
     tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
   }),
@@ -2499,10 +4332,14 @@ startTransition(() => {
 });
 `],
   ["addons/sentry/tanstack-start/src/instrument.client.ts.hbs", `import * as Sentry from "@sentry/tanstackstart-react";
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 // Sentry stays disabled until VITE_SENTRY_DSN is set.
 Sentry.init({
-  dsn: import.meta.env.VITE_SENTRY_DSN,
+  dsn: {{#if (includes addons "varlock")}}import.meta.env.VITE_SENTRY_DSN{{else}}ENV.VITE_SENTRY_DSN{{/if}},
   integrations: [Sentry.replayIntegration()],
   // Capture every trace in development; sample in production.
   tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
@@ -2519,14 +4356,18 @@ import * as Sentry from "@sentry/nextjs";
 {{#if (includes addons "posthog")}}
 import posthog from "posthog-js";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{#if (includes addons "sentry")}}
 
 // Sentry stays disabled until NEXT_PUBLIC_SENTRY_DSN is set.
 Sentry.init({
-  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  dsn: {{#if (includes addons "varlock")}}process.env.NEXT_PUBLIC_SENTRY_DSN{{else}}ENV.NEXT_PUBLIC_SENTRY_DSN{{/if}},
   integrations: [Sentry.replayIntegration()],
   // Capture every trace in development; sample in production.
-  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+  tracesSampleRate: {{#if (includes addons "varlock")}}process.env.NODE_ENV{{else}}ENV.NODE_ENV{{/if}} === "production" ? 0.1 : 1.0,
   // Record 10% of sessions, and every session that hits an error.
   replaysSessionSampleRate: 0.1,
   replaysOnErrorSampleRate: 1.0,
@@ -2537,12 +4378,12 @@ export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
 {{/if}}
 {{#if (includes addons "posthog")}}
 
-const posthogToken = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
+const posthogToken = {{#if (includes addons "varlock")}}process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN{{else}}ENV.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN{{/if}};
 
 // PostHog stays disabled until NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN is set.
 if (posthogToken) {
   posthog.init(posthogToken, {
-    api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST,
+    api_host: {{#if (includes addons "varlock")}}process.env.NEXT_PUBLIC_POSTHOG_HOST{{else}}ENV.NEXT_PUBLIC_POSTHOG_HOST{{/if}},
     defaults: "2026-08-30",
   });
 }
@@ -2557,6 +4398,10 @@ import { PostHogProvider } from "@posthog/react";
 import { StrictMode, startTransition } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { HydratedRouter } from "react-router/dom";
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{#if (includes addons "posthog")}}
 
 import { posthog } from "./lib/posthog";
@@ -2565,7 +4410,7 @@ import { posthog } from "./lib/posthog";
 
 // Sentry stays disabled until VITE_SENTRY_DSN is set.
 Sentry.init({
-  dsn: import.meta.env.VITE_SENTRY_DSN,
+  dsn: {{#if (includes addons "varlock")}}import.meta.env.VITE_SENTRY_DSN{{else}}ENV.VITE_SENTRY_DSN{{/if}},
   integrations: [Sentry.reactRouterTracingIntegration(), Sentry.replayIntegration()],
   // Capture every trace in development; sample in production.
   tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
@@ -2599,13 +4444,17 @@ import * as Sentry from "@sentry/solid/solid2";
 {{#if (includes addons "posthog")}}
 import posthog from "posthog-js";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 // The app renders on the server too; monitoring and analytics only run in the browser.
-if (typeof window !== "undefined") {
+if ("window" in globalThis) {
 {{#if (includes addons "sentry")}}
   // Sentry stays disabled until VITE_SENTRY_DSN is set.
   Sentry.init({
-    dsn: import.meta.env.VITE_SENTRY_DSN,
+    dsn: {{#if (includes addons "varlock")}}import.meta.env.VITE_SENTRY_DSN{{else}}ENV.VITE_SENTRY_DSN{{/if}},
     integrations: [Sentry.browserTracingIntegration(), Sentry.replayIntegration()],
     // Capture every trace in development; sample in production.
     tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
@@ -2616,11 +4465,11 @@ if (typeof window !== "undefined") {
 {{/if}}
 {{#if (includes addons "posthog")}}
 
-  const posthogToken = import.meta.env.VITE_POSTHOG_PROJECT_TOKEN;
+  const posthogToken = {{#if (includes addons "varlock")}}import.meta.env.VITE_POSTHOG_PROJECT_TOKEN{{else}}ENV.VITE_POSTHOG_PROJECT_TOKEN{{/if}};
   // PostHog stays disabled until VITE_POSTHOG_PROJECT_TOKEN is set.
   if (posthogToken) {
     posthog.init(posthogToken, {
-      api_host: import.meta.env.VITE_POSTHOG_HOST,
+      api_host: {{#if (includes addons "varlock")}}import.meta.env.VITE_POSTHOG_HOST{{else}}ENV.VITE_POSTHOG_HOST{{/if}},
       defaults: "2026-08-30",
     });
   }
@@ -2754,7 +4603,7 @@ const { action } = Astro.props;
 
 {{#if (and i18n (ne i18n "none"))}}
   function turnstileLanguage(): string {
-    if (typeof window === "undefined") {
+    if (!("window" in globalThis)) {
       return "auto";
     }
     return getTurnstileLanguage(
@@ -2877,7 +4726,7 @@ const TURNSTILE_SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api
 let turnstileScriptPromise: Promise<void> | null = null
 
 function getTurnstile(): TurnstileApi | undefined {
-  if (typeof window === "undefined") {
+  if (!("window" in globalThis)) {
     return undefined
   }
 
@@ -2885,7 +4734,7 @@ function getTurnstile(): TurnstileApi | undefined {
 }
 
 function loadTurnstileScript(): Promise<void> {
-  if (typeof window === "undefined") {
+  if (!("window" in globalThis)) {
     return Promise.reject(new Error("Turnstile can only load in the browser"))
   }
 
@@ -2928,7 +4777,7 @@ function loadTurnstileScript(): Promise<void> {
 
 {{#if (and i18n (ne i18n "none"))}}
 function turnstileLanguage(): string {
-  if (typeof window === "undefined") {
+  if (!("window" in globalThis)) {
     return "auto"
   }
   return getTurnstileLanguage(
@@ -3049,7 +4898,7 @@ interface TurnstileWidgetProps {
 let turnstileScriptPromise: Promise<void> | null = null;
 
 function loadTurnstileScript(): Promise<void> {
-  if (typeof window === "undefined") {
+  if (!("window" in globalThis)) {
     return Promise.resolve();
   }
 
@@ -3092,7 +4941,7 @@ function loadTurnstileScript(): Promise<void> {
 
 {{#if (and i18n (ne i18n "none"))}}
 function turnstileLanguage(): string {
-  if (typeof window === "undefined") {
+  if (!("window" in globalThis)) {
     return "auto";
   }
   return getTurnstileLanguage(
@@ -3119,7 +4968,7 @@ export function TurnstileWidget({ siteKey, action, onToken, resetKey }: Turnstil
   useEffect(() => {
     let cancelled = false;
 
-    if (typeof window === "undefined") {
+    if (!("window" in globalThis)) {
       return;
     }
 
@@ -3204,7 +5053,7 @@ const SCRIPT_URL = "https://challenges.cloudflare.com/turnstile/v0/api.js?render
 let scriptPromise: Promise<void> | null = null;
 
 function loadScript(): Promise<void> {
-  if (typeof window === "undefined") return Promise.resolve();
+  if (!("window" in globalThis)) return Promise.resolve();
   if (window.turnstile) return Promise.resolve();
   if (scriptPromise) return scriptPromise;
 
@@ -3231,7 +5080,7 @@ function loadScript(): Promise<void> {
 
 {{#if (and i18n (ne i18n "none"))}}
 function turnstileLanguage(): string {
-  if (typeof window === "undefined") return "auto";
+  if (!("window" in globalThis)) return "auto";
   return getTurnstileLanguage(
     negotiateLocale({
       pathname: window.location.pathname,
@@ -3256,7 +5105,7 @@ export default function Turnstile(props: {
   onSettled(() => {
     loadScript()
       .then(() => {
-        if (disposed || !container || typeof window === "undefined" || !window.turnstile) {
+        if (disposed || !container || !("window" in globalThis) || !window.turnstile) {
           return;
         }
         widgetId = window.turnstile.render(container, {
@@ -3275,7 +5124,7 @@ export default function Turnstile(props: {
 
   onCleanup(() => {
     disposed = true;
-    if (widgetId && typeof window !== "undefined" && window.turnstile) {
+    if (widgetId && "window" in globalThis && window.turnstile) {
       window.turnstile.remove(widgetId);
     }
   });
@@ -3287,7 +5136,7 @@ export default function Turnstile(props: {
     (resetKey) => {
       if (resetKey === lastResetKey) return;
       lastResetKey = resetKey;
-      if (!widgetId || typeof window === "undefined" || !window.turnstile) return;
+      if (!widgetId || !("window" in globalThis) || !window.turnstile) return;
       props.onToken(null);
       window.turnstile.reset(widgetId);
     },
@@ -3328,7 +5177,7 @@ export default function Turnstile(props: {
 	// A component script cannot augment \`Window\` (\`declare global\` is module-level),
 	// so read the widget API through a typed accessor.
 	function turnstileApi(): TurnstileApi | undefined {
-		if (typeof window === 'undefined') return undefined;
+		if (!('window' in globalThis)) return undefined;
 		return (window as Window & { turnstile?: TurnstileApi }).turnstile;
 	}
 
@@ -3340,7 +5189,7 @@ export default function Turnstile(props: {
 	let widgetId: string | undefined = undefined;
 
 	function loadScript(): Promise<void> {
-		if (typeof window === 'undefined') return Promise.resolve();
+		if (!('window' in globalThis)) return Promise.resolve();
 		if (turnstileApi()) return Promise.resolve();
 		if (scriptPromise) return scriptPromise;
 
@@ -3367,7 +5216,7 @@ export default function Turnstile(props: {
 
 {{#if (and i18n (ne i18n "none"))}}
 	function turnstileLanguage(): string {
-		if (typeof window === 'undefined') return 'auto';
+		if (!('window' in globalThis)) return 'auto';
 		return getTurnstileLanguage(
 			negotiateLocale({
 				pathname: window.location.pathname,
@@ -4680,13 +6529,16 @@ import { hasRole, ORGANIZATION_MANAGER_ROLES } from "../access";
 {{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}
 import { hasOrganizationPermission } from "@{{projectName}}/auth/permissions";
 {{/if}}
-import { {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgPermissionProcedure, orgProcedure, {{/if}}{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}publicProcedure } from "../index";
+{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
+import { {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgPermissionProcedure, orgProcedure, {{/if}}protectedProcedure } from "../index";
+{{/if}}
 import type { RouterClient } from "@orpc/server";
 
+import { publicProcedures } from "./public";
+
 export const appRouter = {
-  healthCheck: publicProcedure.handler(() => {
-    return "OK";
-  }),
+  // Public procedures live in ./public, the one list of procedures anyone may call.
+  ...publicProcedures,
   {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
   privateData: protectedProcedure.handler(({ context }) => {
     return {
@@ -4724,6 +6576,23 @@ export const appRouter = {
 };
 export type AppRouter = typeof appRouter;
 export type AppRouterClient = RouterClient<typeof appRouter>;
+`],
+  ["api/orpc/server/src/routers/public.ts.hbs", `import { publicProcedure } from "../index";
+
+{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
+/**
+ * Procedures anyone may call without signing in. Every other procedure uses a guarded
+ * procedure from ../index. Keep this list short and say why each entry is public.
+ */
+{{else}}
+/** Procedures anyone may call without signing in. */
+{{/if}}
+export const publicProcedures = {
+  // Uptime checks and load balancers call this without a session.
+  healthCheck: publicProcedure.handler(() => {
+    return "OK";
+  }),
+};
 `],
   ["api/orpc/server/tsconfig.json.hbs", `{
   "extends": "@{{projectName}}/config/tsconfig.base.json",
@@ -4818,7 +6687,8 @@ export default defineNuxtPlugin(() => {
 {{#if (and i18n (ne i18n "none"))}}
       ...localeHeader(),
 {{/if}}
-      ...(import.meta.server ? useRequestHeaders(["cookie"]) : {}),
+      // During server rendering, forward the visitor's cookie; the browser sends its own.
+      cookie: import.meta.server ? useRequestHeaders(["cookie"]).cookie : undefined,
     }),
     {{#if (eq auth "better-auth")}}
 {{#if (and i18n (ne i18n "none"))}}
@@ -4927,7 +6797,7 @@ import { getClerkAuthToken } from "@/utils/clerk-auth";
 {{/if}}
 {{else}}
 import type { AppRouterClient } from "@{{projectName}}/api/routers/index";
-{{#unless (or (eq backend "self") (includes frontend "next"))}}
+{{#unless (or (eq backend "self") (and (includes frontend "next") (includes addons "varlock")))}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/unless}}
 {{#if (eq auth "clerk")}}
@@ -5046,12 +6916,16 @@ export const client: AppRouterClient = createORPCClient(link);
 {{else}}
 export const link = new RPCLink({
 {{#if (and (eq backend "self") (includes frontend "next"))}}
-	url: \`\${typeof window !== "undefined" ? window.location.origin : "http://localhost:3001"}/api/rpc\`,
+	url: \`\${environmentManager.isServer() ? "http://localhost:3001" : window.location.origin}/api/rpc\`,
 {{else if (includes frontend "next")}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
-	url: \`\${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL)}/rpc\`,
+	url: \`\${getServerUrl({{#if (includes addons "varlock")}}process.env.NEXT_PUBLIC_SERVER_URL{{else}}ENV.NEXT_PUBLIC_SERVER_URL{{/if}})}/rpc\`,
 {{else}}
+{{#if (includes addons "varlock")}}
 	url: \`\${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\\/$/u, "")}/rpc\`,
+{{else}}
+	url: \`\${ENV.NEXT_PUBLIC_SERVER_URL.replace(/\\/$/u, "")}/rpc\`,
+{{/if}}
 {{/if}}
 {{else}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
@@ -5066,15 +6940,16 @@ export const link = new RPCLink({
 {{#if (eq auth "clerk")}}
 	headers: async () => {
 		{{#if (includes frontend "next")}}
-		if (typeof window !== "undefined") {
-			const token = await getClerkAuthToken();
+		// Next.js sets NEXT_RUNTIME at build time and leaves it empty in browser
+		// bundles, so the server-only Clerk import stays out of client code.
+		if (process.env.NEXT_RUNTIME) {
+			const { auth } = await import("@clerk/nextjs/server");
+			const clerkAuth = await auth();
+			const token = await clerkAuth.getToken();
 			return token ? { Authorization: \`Bearer \${token}\` } : {};
 		}
 
-		const { auth } = await import("@clerk/nextjs/server");
-		const clerkAuth = await auth();
-		const token = await clerkAuth.getToken();
-
+		const token = await getClerkAuthToken();
 		return token ? { Authorization: \`Bearer \${token}\` } : {};
 		{{else}}
 		const token = await getClerkAuthToken();
@@ -5098,7 +6973,7 @@ export const link = new RPCLink({
 {{/if}}
 {{#if (includes frontend "next")}}
 	headers: async () => {
-		if (typeof window !== "undefined") {
+		if (!environmentManager.isServer()) {
 			return {}
 		}
 
@@ -5904,12 +7779,19 @@ import type { Context } from "./context";
 export const t = initTRPC.context<Context>().create({
   // tRPC adds stack traces unless NODE_ENV is "production", and unexpected errors carry their
   // original message (SQL errors, file paths). Neither belongs in a response to the client.
+{{#if (includes addons "anti-slop")}}
+  // tRPC names the default error response \`shape\`, a word the anti-slop rules reserve.
+  // oxlint-disable anti-slop/no-shape-in-symbol-names
+{{/if}}
   errorFormatter({ shape, error }) {
     const { stack: _stack, ...data } = shape.data;
     const message =
       error.code === "INTERNAL_SERVER_ERROR" ? "Internal server error" : shape.message;
     return { ...shape, message, data };
   },
+{{#if (includes addons "anti-slop")}}
+  // oxlint-enable anti-slop/no-shape-in-symbol-names
+{{/if}}
 });
 
 export const { router } = t;
@@ -6029,14 +7911,13 @@ import { hasRole, ORGANIZATION_MANAGER_ROLES } from "../access";
 import { hasOrganizationPermission } from "@{{projectName}}/auth/permissions";
 {{/if}}
 import {
-  {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgPermissionProcedure, orgProcedure, {{/if}}{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}publicProcedure,
-  router,
+  {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adminProcedure, {{/if}}{{#if (and (eq auth "better-auth") (includes addons "auth-organization"))}}orgPermissionProcedure, orgProcedure, {{/if}}{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}protectedProcedure, {{/if}}router,
 } from "../index";
+import { publicProcedures } from "./public";
 
 export const appRouter = router({
-  healthCheck: publicProcedure.query(() => {
-    return "OK";
-  }),
+  // Public procedures live in ./public, the one list of procedures anyone may call.
+  ...publicProcedures,
   {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
   privateData: protectedProcedure.query(({ ctx }) => {
     return {
@@ -6074,6 +7955,23 @@ export const appRouter = router({
 });
 export type AppRouter = typeof appRouter;
 `],
+  ["api/trpc/server/src/routers/public.ts.hbs", `import { publicProcedure } from "../index";
+
+{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
+/**
+ * Procedures anyone may call without signing in. Every other procedure uses a guarded
+ * procedure from ../index. Keep this list short and say why each entry is public.
+ */
+{{else}}
+/** Procedures anyone may call without signing in. */
+{{/if}}
+export const publicProcedures = {
+  // Uptime checks and load balancers call this without a session.
+  healthCheck: publicProcedure.query(() => {
+    return "OK";
+  }),
+};
+`],
   ["api/trpc/server/tsconfig.json.hbs", `{
   "extends": "@{{projectName}}/config/tsconfig.base.json",
   "compilerOptions": {
@@ -6099,6 +7997,10 @@ import { localeInit } from "@{{projectName}}/i18n/client";
 {{#if (eq auth "clerk")}}
 import { getClerkAuthToken } from "@/utils/clerk-auth";
 {{/if}}
+{{#unless (or (eq backend "self") (includes addons "varlock"))}}
+
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 export const { TRPCProvider, useTRPC, useTRPCClient } =
 	createTRPCContext<AppRouter>();
@@ -6139,9 +8041,13 @@ export function makeTRPCClient() {
 				url: "/api/trpc",
 {{else}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
-				url: \`\${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL)}/trpc\`,
+				url: \`\${getServerUrl({{#if (includes addons "varlock")}}process.env.NEXT_PUBLIC_SERVER_URL{{else}}ENV.NEXT_PUBLIC_SERVER_URL{{/if}})}/trpc\`,
 {{else}}
+{{#if (includes addons "varlock")}}
 				url: \`\${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\\/$/u, "")}/trpc\`,
+{{else}}
+				url: \`\${ENV.NEXT_PUBLIC_SERVER_URL.replace(/\\/$/u, "")}/trpc\`,
+{{/if}}
 {{/if}}
 {{/if}}
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
@@ -6149,15 +8055,16 @@ export function makeTRPCClient() {
 {{/if}}
 {{#if (eq auth "clerk")}}
 				headers: async () => {
-					if (typeof window !== "undefined") {
-						const token = await getClerkAuthToken();
+					// Next.js sets NEXT_RUNTIME at build time and leaves it empty in browser
+					// bundles, so the server-only Clerk import stays out of client code.
+					if (process.env.NEXT_RUNTIME) {
+						const { auth } = await import("@clerk/nextjs/server");
+						const clerkAuth = await auth();
+						const token = await clerkAuth.getToken();
 						return token ? { Authorization: \`Bearer \${token}\` } : {};
 					}
 
-					const { auth } = await import("@clerk/nextjs/server");
-					const clerkAuth = await auth();
-					const token = await clerkAuth.getToken();
-
+					const token = await getClerkAuthToken();
 					return token ? { Authorization: \`Bearer \${token}\` } : {};
 				},
 {{/if}}
@@ -6503,7 +8410,10 @@ export function AdminUsers() {
         offset: page * PAGE_SIZE,
         sortBy: "createdAt",
         sortDirection: "desc",
-        ...(search ? { searchValue: search, searchField: "email", searchOperator: "contains" } : {}),
+        // Better Auth skips the search while the value is empty.
+        searchValue: search,
+        searchField: "email",
+        searchOperator: "contains",
       },
     });
     if (error) {
@@ -7840,6 +9750,10 @@ import { authClient } from "@/lib/auth-client";
 import { useHydrated } from "@/lib/use-hydrated";
 {{#if (includes addons "recaptcha")}}
 import { RecaptchaWidget } from "./recaptcha-widget";
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{/if}}
 
 {{#if (verifiesEmailByCode addons)}}
@@ -8004,7 +9918,7 @@ export function ForgotPasswordForm() {
           </div>
 {{#if (includes addons "recaptcha")}}
           <RecaptchaWidget
-            siteKey={ {{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!{{else}}import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""{{/if}} }
+            siteKey={ {{#if (and (includes frontend "next") (includes addons "varlock"))}}process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!{{else if (includes addons "varlock")}}import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""{{else if (includes frontend "next")}}ENV.NEXT_PUBLIC_RECAPTCHA_SITE_KEY{{else}}ENV.VITE_RECAPTCHA_SITE_KEY{{/if}} }
             action="forgot-password"
             onToken={setCaptchaToken}
             resetKey={captchaResetKey}
@@ -9358,31 +11272,9 @@ const signInSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 function SignIn() {
@@ -9586,31 +11478,9 @@ const signUpSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 function SignUp() {
@@ -9856,31 +11726,9 @@ const signInSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 export function SignIn() {
@@ -10065,31 +11913,9 @@ const signUpSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 export function SignUp() {
@@ -10290,31 +12116,9 @@ const signInSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 export function SignIn() {
@@ -10453,31 +12257,9 @@ const signUpSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 export function SignUp() {
@@ -15692,31 +17474,9 @@ const signInSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 function SignIn() {
@@ -15932,31 +17692,9 @@ const signUpSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 function SignUp() {
@@ -16521,31 +18259,9 @@ const signInSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 export function SignIn() {
@@ -16742,31 +18458,9 @@ const signUpSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 export function SignUp() {
@@ -17170,31 +18864,9 @@ const signInSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 function SignIn() {
@@ -17347,31 +19019,9 @@ const signUpSchema = z.object({
     .min(8, "Use at least 8 characters"),
 });
 
-function getErrorMessage(error: unknown): string | null {
-  if (!error) return null;
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (Array.isArray(error)) {
-    for (const issue of error) {
-      const message = getErrorMessage(issue);
-      if (message) {
-        return message;
-      }
-    }
-    return null;
-  }
-
-  if (typeof error === "object" && error !== null) {
-    const maybeError = error as { message?: unknown };
-    if (typeof maybeError.message === "string") {
-      return maybeError.message;
-    }
-  }
-
-  return null;
+/** The first message among the form's schema issues, which are keyed by field. */
+function getErrorMessage(issues: Record<string, readonly { message: string }[]> | undefined) {
+  return Object.values(issues ?? {}).flat()[0]?.message ?? null;
 }
 
 export function SignUp() {
@@ -17523,8 +19173,12 @@ export function SignUp() {
 `],
   ["auth/better-auth/server/access/src/app-access.ts.hbs", `import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import z from "zod";
 
 import { APPS, type AppName, canUseApp } from "./permissions";
+
+/** The part of a \`/get-session\` response the app check reads; null when signed out. */
+const sessionResponse = z.object({ user: z.object({ role: z.string().nullish() }).nullable() });
 
 /** Origin of each app, so a request can be traced to the app that sent it. */
 export type AppOrigins = ReadonlyMap<string, AppName>;
@@ -17620,12 +19274,11 @@ export function appAccess(options: AppAccessOptions) {
         {
           matcher: (ctx) => ctx.path === "/get-session",
           handler: createAuthMiddleware(async (ctx) => {
-            const returned: unknown = ctx.context.returned;
-            if (typeof returned !== "object" || returned === null || !("user" in returned)) return;
+            const session = sessionResponse.safeParse(ctx.context.returned);
+            if (!session.success) return;
             const app = appFor(ctx.request?.headers ?? ctx.headers);
             if (app === undefined) return;
-            const role = (returned.user as { role?: string | null } | null)?.role;
-            if (!canUseApp(role, app)) return ctx.json(null);
+            if (!canUseApp(session.data.user?.role, app)) return ctx.json(null);
           }),
         },
       ],
@@ -18093,6 +19746,9 @@ import { passkey } from "@better-auth/passkey";
 {{#if (hasAuthEmail addons)}}
 import { sendAuthEmail, type AuthEmailConfig } from "./lib/email";
 {{/if}}
+{{#if (and (includes addons "auth-emails") (localizesEmails @root))}}
+import z from "zod";
+{{/if}}
 {{#if (hasOrgBilling addons payments)}}
 import { canManageBilling, getActivePlan, PLANS } from "./plans";
 {{/if}}
@@ -18221,9 +19877,13 @@ const WEB_SCHEME = /^https?:/iu;
 
 {{/if}}
 {{#if (and (includes addons "auth-emails") (localizesEmails @root))}}
-/** The locale the user saved (the i18n integration's \`user.locale\` field), if any. */
+/** The i18n integration's \`user.locale\` field. */
+const savedLocaleField = z.object({ locale: z.string() });
+
+/** The locale the user saved, if any. */
 function savedLocale(user: object): string | undefined {
-  return "locale" in user && typeof user.locale === "string" ? user.locale : undefined;
+  const parsed = savedLocaleField.safeParse(user);
+  return parsed.success ? parsed.data.locale : undefined;
 }
 
 {{/if}}
@@ -18292,7 +19952,11 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{#if (guardsAccountDeletion addons payments)}}
   // Callbacks without an endpoint context ({{#if (hasOrgBilling addons payments)}}organization limits, {{/if}}account deletion) read
   // through the auth adapter once the instance exists.
-  let authAdapter: Promise<Pick<AuthContext["adapter"], "findMany">> | undefined;
+  // A const holder, not a \`let\` assigned once below: ESLint's prefer-const rejects that.
+  interface AuthAdapterHolder {
+    current?: Promise<Pick<AuthContext["adapter"], "findMany">>;
+  }
+  const authAdapter: AuthAdapterHolder = {};
 {{/if}}
 {{#if (guardsAccountDeletion addons payments)}}
   const auth = betterAuth({
@@ -18382,22 +20046,15 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
 {{#if (includes addons "auth-social")}}
     socialProviders: {
-      ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
-        ? {
-            google: {
-              clientId: env.GOOGLE_CLIENT_ID,
-              clientSecret: env.GOOGLE_CLIENT_SECRET,
-            },
-          }
-        : {}),
-      ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
-        ? {
-            github: {
-              clientId: env.GITHUB_CLIENT_ID,
-              clientSecret: env.GITHUB_CLIENT_SECRET,
-            },
-          }
-        : {}),
+      // A provider stays off until both of its keys are set.
+      google:
+        env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+          ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
+          : undefined,
+      github:
+        env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+          ? { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET }
+          : undefined,
     },
     account: {
       accountLinking: {
@@ -18425,8 +20082,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         enabled: true,
 {{#if (guardsAccountDeletion addons payments)}}
         beforeDelete: async (user) => {
-          if (!authAdapter) throw new APIError("SERVICE_UNAVAILABLE");
-          const adapter = await authAdapter;
+          if (!authAdapter.current) throw new APIError("SERVICE_UNAVAILABLE");
+          const adapter = await authAdapter.current;
 {{#if (includes addons "auth-organization")}}
           // An organization must keep an owner: hand it over or delete it first.
           const memberships = await adapter.findMany<{ organizationId: string; role: string }>({
@@ -18710,8 +20367,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
         requireEmailVerificationOnInvitation: {{#if (or (includes addons "auth-emails") (includes addons "auth-email-otp"))}}true{{else}}false{{/if}},
 {{#if (hasOrgBilling addons payments)}}
         membershipLimit: async (_user, { id: organizationId }) => {
-          if (!authAdapter) return PLANS.free.limits.members;
-          const plan = await getActivePlan(await authAdapter, organizationId);
+          if (!authAdapter.current) return PLANS.free.limits.members;
+          const plan = await getActivePlan(await authAdapter.current, organizationId);
           return plan.limits.members;
         },
 {{else}}
@@ -18888,7 +20545,7 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
     ],
   });
 {{#if (guardsAccountDeletion addons payments)}}
-  authAdapter = auth.$context.then((context) => context.adapter);
+  authAdapter.current = auth.$context.then((context) => context.adapter);
   return auth;
 {{/if}}
 }
@@ -21904,10 +23561,9 @@ export default defineNuxtPlugin(() => {
     fetchOptions: {
 {{#if (and i18n (ne i18n "none"))}}
       customFetchImpl: localeFetch,
-      headers: {
-        ...localeHeader(),
-        ...(import.meta.server ? useRequestHeaders(["cookie"]) : {}),
-      },
+      headers: import.meta.server
+        ? { ...localeHeader(), ...useRequestHeaders(["cookie"]) }
+        : localeHeader(),
 {{else}}
       headers: import.meta.server ? useRequestHeaders(["cookie"]) : undefined,
 {{/if}}
@@ -21989,7 +23645,7 @@ import {
 import { passkeyClient } from "@better-auth/passkey/client";
 {{/if}}
 {{#unless (eq backend "self")}}
-{{#unless (includes frontend "next")}}
+{{#unless (and (includes frontend "next") (includes addons "varlock"))}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/unless}}
 {{> getServerUrlImport from="@/lib/server-url"}}
@@ -22001,9 +23657,9 @@ export const authClient = createAuthClient({
 {{/if}}
 {{#unless (eq backend "self")}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
-  baseURL: {{#if (eq webDeploy "vercel")}}\`\${getServerUrl({{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_SERVER_URL{{else}}ENV.VITE_SERVER_URL{{/if}})}/auth\`{{else}}new URL("/api/auth", getServerUrl({{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_SERVER_URL{{else}}ENV.VITE_SERVER_URL{{/if}})).toString(){{/if}},
+  baseURL: {{#if (eq webDeploy "vercel")}}\`\${getServerUrl({{#if (and (includes frontend "next") (includes addons "varlock"))}}process.env.NEXT_PUBLIC_SERVER_URL{{else if (includes frontend "next")}}ENV.NEXT_PUBLIC_SERVER_URL{{else}}ENV.VITE_SERVER_URL{{/if}})}/auth\`{{else}}new URL("/api/auth", getServerUrl({{#if (and (includes frontend "next") (includes addons "varlock"))}}process.env.NEXT_PUBLIC_SERVER_URL{{else if (includes frontend "next")}}ENV.NEXT_PUBLIC_SERVER_URL{{else}}ENV.VITE_SERVER_URL{{/if}})).toString(){{/if}},
 {{else}}
-  baseURL: {{#if (includes frontend "next")}}(process.env.NEXT_PUBLIC_SERVER_URL ?? ""){{else}}ENV.VITE_SERVER_URL{{/if}},
+  baseURL: {{#if (and (includes frontend "next") (includes addons "varlock"))}}(process.env.NEXT_PUBLIC_SERVER_URL ?? ""){{else if (includes frontend "next")}}ENV.NEXT_PUBLIC_SERVER_URL{{else}}ENV.VITE_SERVER_URL{{/if}},
 {{/if}}
 {{/unless}}
 	plugins: [
@@ -22293,6 +23949,9 @@ import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
 {{else}}
 import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{/if}}
 
 export default function SignInForm({
@@ -22433,9 +24092,17 @@ export default function SignInForm({
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
         <CaptchaWidget
 {{#if (includes addons "turnstile")}}
+{{#if (includes addons "varlock")}}
           siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY!}
 {{else}}
+          siteKey={ENV.NEXT_PUBLIC_TURNSTILE_SITE_KEY}
+{{/if}}
+{{else}}
+{{#if (includes addons "varlock")}}
           siteKey={process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!}
+{{else}}
+          siteKey={ENV.NEXT_PUBLIC_RECAPTCHA_SITE_KEY}
+{{/if}}
 {{/if}}
           action="sign-in"
           onToken={setCaptchaToken}
@@ -22503,6 +24170,9 @@ import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
 {{else}}
 import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{/if}}
 
 export default function SignUpForm({
@@ -22658,9 +24328,17 @@ export default function SignUpForm({
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
         <CaptchaWidget
 {{#if (includes addons "turnstile")}}
+{{#if (includes addons "varlock")}}
           siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY!}
 {{else}}
+          siteKey={ENV.NEXT_PUBLIC_TURNSTILE_SITE_KEY}
+{{/if}}
+{{else}}
+{{#if (includes addons "varlock")}}
           siteKey={process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!}
+{{else}}
+          siteKey={ENV.NEXT_PUBLIC_RECAPTCHA_SITE_KEY}
+{{/if}}
 {{/if}}
           action="sign-up"
           onToken={setCaptchaToken}
@@ -22866,6 +24544,9 @@ import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
 {{else}}
 import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{/if}}
 
 export default function SignInForm({
@@ -23007,9 +24688,17 @@ export default function SignInForm({
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
         <CaptchaWidget
 {{#if (includes addons "turnstile")}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
 {{else}}
+          siteKey={ENV.VITE_TURNSTILE_SITE_KEY}
+{{/if}}
+{{else}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{else}}
+          siteKey={ENV.VITE_RECAPTCHA_SITE_KEY}
+{{/if}}
 {{/if}}
           action="sign-in"
           onToken={setCaptchaToken}
@@ -23077,6 +24766,9 @@ import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
 {{else}}
 import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{/if}}
 
 export default function SignUpForm({
@@ -23237,9 +24929,17 @@ export default function SignUpForm({
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
         <CaptchaWidget
 {{#if (includes addons "turnstile")}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
 {{else}}
+          siteKey={ENV.VITE_TURNSTILE_SITE_KEY}
+{{/if}}
+{{else}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{else}}
+          siteKey={ENV.VITE_RECAPTCHA_SITE_KEY}
+{{/if}}
 {{/if}}
           action="sign-up"
           onToken={setCaptchaToken}
@@ -23551,6 +25251,9 @@ import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
 {{else}}
 import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{/if}}
 
 export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () => void }) {
@@ -23691,9 +25394,17 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
         <CaptchaWidget
 {{#if (includes addons "turnstile")}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
 {{else}}
+          siteKey={ENV.VITE_TURNSTILE_SITE_KEY}
+{{/if}}
+{{else}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{else}}
+          siteKey={ENV.VITE_RECAPTCHA_SITE_KEY}
+{{/if}}
 {{/if}}
           action="sign-in"
           onToken={setCaptchaToken}
@@ -23761,6 +25472,9 @@ import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
 {{else}}
 import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{/if}}
 
 export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () => void }) {
@@ -23916,9 +25630,17 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
         <CaptchaWidget
 {{#if (includes addons "turnstile")}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
 {{else}}
+          siteKey={ENV.VITE_TURNSTILE_SITE_KEY}
+{{/if}}
+{{else}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{else}}
+          siteKey={ENV.VITE_RECAPTCHA_SITE_KEY}
+{{/if}}
 {{/if}}
           action="sign-up"
           onToken={setCaptchaToken}
@@ -24242,6 +25964,9 @@ import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
 {{else}}
 import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{/if}}
 
 export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () => void }) {
@@ -24382,9 +26107,17 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
         <CaptchaWidget
 {{#if (includes addons "turnstile")}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
 {{else}}
+          siteKey={ENV.VITE_TURNSTILE_SITE_KEY}
+{{/if}}
+{{else}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{else}}
+          siteKey={ENV.VITE_RECAPTCHA_SITE_KEY}
+{{/if}}
 {{/if}}
           action="sign-in"
           onToken={setCaptchaToken}
@@ -24452,6 +26185,9 @@ import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
 {{else}}
 import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{/if}}
 
 export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () => void }) {
@@ -24607,9 +26343,17 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
         <CaptchaWidget
 {{#if (includes addons "turnstile")}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
 {{else}}
+          siteKey={ENV.VITE_TURNSTILE_SITE_KEY}
+{{/if}}
+{{else}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{else}}
+          siteKey={ENV.VITE_RECAPTCHA_SITE_KEY}
+{{/if}}
 {{/if}}
           action="sign-up"
           onToken={setCaptchaToken}
@@ -25006,7 +26750,8 @@ function RouteComponent() {
 `],
   ["auth/better-auth/web/solid/src/components/sign-in-form.tsx.hbs", `import { useNavigate } from "@solidjs/router";
 import { createSignal, onSettled, Show } from "solid-js";{{#if (includes addons "turnstile")}}
-import Turnstile from "./Turnstile";{{/if}}
+import Turnstile from "./Turnstile";{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";{{/unless}}{{/if}}
 import { authClient } from "~/lib/auth-client";
 import z from "zod";
 
@@ -25084,7 +26829,11 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
         </div>
         <Show when={error()}>{(message) => <p class="text-sm text-red-600">{message()}</p>}</Show>{{#if (includes addons "turnstile")}}
         <Turnstile
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+{{else}}
+          siteKey={ENV.VITE_TURNSTILE_SITE_KEY}
+{{/if}}
           action="sign-in"
           onToken={setTurnstileToken}
           resetKey={turnstileResetKey()}
@@ -25112,7 +26861,8 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
 `],
   ["auth/better-auth/web/solid/src/components/sign-up-form.tsx.hbs", `import { useNavigate } from "@solidjs/router";
 import { createSignal, onSettled, Show } from "solid-js";{{#if (includes addons "turnstile")}}
-import Turnstile from "./Turnstile";{{/if}}
+import Turnstile from "./Turnstile";{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";{{/unless}}{{/if}}
 import { authClient } from "~/lib/auth-client";
 import z from "zod";
 
@@ -25195,7 +26945,11 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
         </div>
         <Show when={error()}>{(message) => <p class="text-sm text-red-600">{message()}</p>}</Show>{{#if (includes addons "turnstile")}}
         <Turnstile
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+{{else}}
+          siteKey={ENV.VITE_TURNSTILE_SITE_KEY}
+{{/if}}
           action="sign-up"
           onToken={setTurnstileToken}
           resetKey={turnstileResetKey()}
@@ -32323,7 +34077,8 @@ function getCloudflareEnvSync() {
 function createEnvProxy(getValue: (key: keyof Env & string) => unknown) {
 	return new Proxy({} as Env, {
 		get(_target, prop) {
-			if (typeof prop !== "string") {
+			// Symbol keys (such as Symbol.toPrimitive) are not environment variables.
+			if (prop !== String(prop)) {
 				return undefined;
 			}
 
@@ -32367,11 +34122,12 @@ export { env as ENV } from "cloudflare:workers";
 import type { CloudflareEnv } from "../cloudflare-env.d.ts";
 export type { CloudflareEnv } from "../cloudflare-env.d.ts";
 
-const runtimeEnv = typeof process === "undefined" ? {} : process.env;
+const runtimeEnv = "process" in globalThis ? process.env : {};
 
 export const ENV = new Proxy({} as CloudflareEnv, {
 	get(_target, prop) {
-		if (typeof prop !== "string") {
+		// Symbol keys (such as Symbol.toPrimitive) are not environment variables.
+		if (prop !== String(prop)) {
 			return undefined;
 		}
 
@@ -38408,7 +40164,7 @@ import { routeTree } from "./routeTree.gen";
   import { QueryClientProvider } from "@tanstack/react-query";
   import { queryClient, trpc } from "./utils/trpc";
 {{/if}}
-{{#if (or (eq backend "convex") (eq auth "clerk"))}}
+{{#if (or (eq backend "convex") (eq auth "clerk") (and (includes addons "sentry") (not (includes addons "varlock"))))}}
   import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/if}}
 {{#if (eq auth "clerk")}}
@@ -38518,7 +40274,7 @@ const router = createRouter({
 {{#if (includes addons "sentry")}}
 // Sentry stays disabled until VITE_SENTRY_DSN is set.
 Sentry.init({
-  dsn: import.meta.env.VITE_SENTRY_DSN,
+  dsn: {{#if (includes addons "varlock")}}import.meta.env.VITE_SENTRY_DSN{{else}}ENV.VITE_SENTRY_DSN{{/if}},
   integrations: [
     Sentry.tanstackRouterBrowserTracingIntegration(router),
     Sentry.replayIntegration(),
@@ -39836,6 +41592,10 @@ import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
 import { useCallback } from "react";
 {{/if}}
 import { Button } from "@{{projectName}}/ui/components/button";
+{{#if (and (includes frontend "next") (not (includes addons "varlock")))}}
+
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/if}}
 
 interface RouteErrorProps {
   /** The value that was thrown. It is not always an \`Error\` instance. */
@@ -39844,22 +41604,18 @@ interface RouteErrorProps {
   onRetry?: () => void;
 }
 
-function describeError(error: unknown) {
-  if (error instanceof Error) return error.message;
-  if (typeof error === "string") return error;
-  return "An unexpected error occurred.";
-}
-
 /** Fallback UI rendered by the router's error boundary when a route throws. */
 {{#unless (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}export {{/unless}}function RouteError({ error, onRetry }: RouteErrorProps) {
-  const isDev = {{#if (includes frontend "next")}}process.env.NODE_ENV !== "production"{{else}}import.meta.env.DEV{{/if}};
-  const stack = isDev && error instanceof Error ? error.stack : undefined;
+  const isDev = {{#if (and (includes frontend "next") (includes addons "varlock"))}}process.env.NODE_ENV !== "production"{{else if (includes frontend "next")}}ENV.NODE_ENV !== "production"{{else}}import.meta.env.DEV{{/if}};
+  // Error details are only shown in development.
+  const details = isDev && error instanceof Error ? error : undefined;
+  const stack = details?.stack;
 
   return (
     <main role="alert" className="container mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">
       <h1 className="text-2xl font-semibold">Something went wrong</h1>
       <p className="text-muted-foreground">
-        {isDev ? describeError(error) : "An unexpected error occurred. Please try again."}
+        {details?.message ?? "An unexpected error occurred. Please try again."}
       </p>
       {stack ? (
         <pre className="overflow-x-auto rounded-md border p-4 text-xs">
@@ -40836,9 +42592,9 @@ export function ClerkLocalizationProvider({ children, ...props }: ClerkProviderP
 
   useEffect(() => {
     const stored =
-      typeof window === "undefined"
-        ? undefined
-        : (window.localStorage.getItem(LOCALE_COOKIE) ?? undefined);
+      "window" in globalThis
+        ? (window.localStorage.getItem(LOCALE_COOKIE) ?? undefined)
+        : undefined;
     let cancelled = false;
     void loadClerkLocalization(negotiateLocale({ stored })).then((next) => {
       if (!cancelled && next !== undefined) setLocalization(next);
@@ -41146,7 +42902,7 @@ import { getLocaleDirection } from "@{{projectName}}/i18n/integrations/shadcn-di
 import { DirectionProvider } from "@{{projectName}}/ui/components/direction";
 
 function storedLocale(): Locale {
-  if (typeof window === "undefined") return sourceLocale;
+  if (!("window" in globalThis)) return sourceLocale;
   const stored = window.localStorage.getItem(LOCALE_COOKIE) ?? undefined;
   return negotiateLocale({ stored, system: window.navigator.language });
 }
@@ -41275,7 +43031,19 @@ interface Catalog {
   readonly messages: Readonly<Record<string, CatalogMessage>>;
 }
 
-type YamlValue = string | { readonly [key: string]: YamlValue };
+/** One YAML mapping level: string leaves and nested mappings, in insertion order. */
+class YamlMapping {
+  readonly entries = new Map<string, YamlMapping | string>();
+
+  /** The nested mapping under \`key\`; a missing key or a string leaf becomes a new mapping. */
+  child(key: string): YamlMapping {
+    const existing = this.entries.get(key);
+    if (existing instanceof YamlMapping) return existing;
+    const next = new YamlMapping();
+    this.entries.set(key, next);
+    return next;
+  }
+}
 
 const EXTENSION_PREFIX = "extension.";
 const packageRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -41291,40 +43059,33 @@ function readCatalog(): Catalog | undefined {
 }
 
 /** \`extension.popup.title\` → \`{ popup: { title: ... } }\`. */
-function assignNested(root: Record<string, YamlValue>, key: string, value: string): void {
+function assignNested(root: YamlMapping, key: string, value: string): void {
   const segments = key.split(".");
-  let cursor: Record<string, YamlValue> = root;
+  let cursor = root;
   for (const segment of segments.slice(0, -1)) {
-    const existing = cursor[segment];
-    if (typeof existing === "object" && existing !== null) {
-      cursor = existing as Record<string, YamlValue>;
-    } else {
-      const next: Record<string, YamlValue> = {};
-      cursor[segment] = next;
-      cursor = next;
-    }
+    cursor = cursor.child(segment);
   }
   const last = segments[segments.length - 1];
-  if (last !== undefined) cursor[last] = value;
+  if (last !== undefined) cursor.entries.set(last, value);
 }
 
 function quoteKey(key: string): string {
   return /^[A-Za-z0-9_.-]+$/.test(key) ? key : JSON.stringify(key);
 }
 
-function toYaml(value: YamlValue, indent = 0): string {
+function toYaml(mapping: YamlMapping, indent = 0): string {
   const padding = "  ".repeat(indent);
-  if (typeof value === "string") return \`\${padding}\${JSON.stringify(value)}\\n\`;
-  return Object.entries(value)
-    .map(([key, child]) => {
-      if (typeof child === "string") return \`\${padding}\${quoteKey(key)}: \${JSON.stringify(child)}\\n\`;
-      return \`\${padding}\${quoteKey(key)}:\\n\${toYaml(child, indent + 1)}\`;
-    })
+  return [...mapping.entries]
+    .map(([key, child]) =>
+      child instanceof YamlMapping
+        ? \`\${padding}\${quoteKey(key)}:\\n\${toYaml(child, indent + 1)}\`
+        : \`\${padding}\${quoteKey(key)}: \${JSON.stringify(child)}\\n\`,
+    )
     .join("");
 }
 
-function extensionMessages(catalog: Catalog, locale: string): Record<string, YamlValue> {
-  const root: Record<string, YamlValue> = {};
+function extensionMessages(catalog: Catalog, locale: string): YamlMapping {
+  const root = new YamlMapping();
   for (const [id, message] of Object.entries(catalog.messages)) {
     if (!id.startsWith(EXTENSION_PREFIX)) continue;
     const value = message.translations?.[locale] ?? message.source;
@@ -42232,7 +43993,12 @@ export function exportCatalogEntries(entries: readonly CatalogEntry[]): IcuMessa
   return [...families.entries()].map(([base, family]) => exportFamily(base, family));
 }
 
-/** Inverse of \`exportCatalogEntries\`, used by the ICU round-trip test. */
+/**
+ * Inverse of \`exportCatalogEntries\`, for importing ICU catalogs. No script calls it yet, so it is
+ * tagged for knip, which reports unused exports otherwise.
+ *
+ * @public
+ */
 export function importCatalogEntries(messages: readonly IcuMessage[]): CatalogEntry[] {
   const entries: CatalogEntry[] = [];
   for (const message of messages) {
@@ -42388,7 +44154,7 @@ import catalog2 from "../locales/fr/common.json";
 {{/if}}
 
 import { isLocale, LOCALE_COOKIE, locales, negotiateLocale, sourceLocale } from "./config";
-import type { Locale } from "./config";
+import type { Locale, NegotiateLocaleInput } from "./config";
 
 export const resources = {
 {{#if i18nOptions.locales}}
@@ -42427,7 +44193,7 @@ interface BrowserGlobals {
 const browser = globalThis as BrowserGlobals;
 
 /** The locale a previous visit chose in this browser: cookie first, then localStorage. */
-function persistedLocaleInput(): { cookie: string | undefined; stored: string | undefined } {
+function persistedLocaleInput(): NegotiateLocaleInput {
   const cookie = browser.document?.cookie
     .split(";")
     .map((entry) => entry.trim().split("="))
@@ -43885,7 +45651,7 @@ export { i18n } from "@lingui/core";
 export type { I18n, Messages } from "@lingui/core";
 
 /** One static loader per configured locale: \`locales/<locale>/messages.ts\`. */
-const catalogLoaders: Record<Locale, () => Promise<{ messages: Messages }>> = {
+const catalogLoaders = {
 {{#if i18nOptions.locales}}
 {{#each i18nOptions.locales}}  "{{this}}": () => import(\`../locales/{{this}}/messages\`),
 {{/each}}
@@ -43894,7 +45660,7 @@ const catalogLoaders: Record<Locale, () => Promise<{ messages: Messages }>> = {
   "es": () => import("../locales/es/messages"),
   "fr": () => import("../locales/fr/messages"),
 {{/if}}
-};
+} satisfies Record<Locale, () => Promise<{ messages: Messages }>>;
 
 export function hasCatalogLoader(locale: string): locale is Locale {
   return Object.prototype.hasOwnProperty.call(catalogLoaders, locale);
@@ -47623,7 +49389,7 @@ function readBrowserStorage(key: string): string | undefined {
 
 /** The current locale on the client: cookie → \`localStorage\` → browser language. */
 export function getClientLocale(): Locale {
-  if (typeof (globalThis as { window?: unknown }).window === "undefined") return sourceLocale;
+  if (!("window" in globalThis)) return sourceLocale;
 
   const cookieHeader = browserCookieHeader();
   const cookie = cookieHeader
@@ -47643,7 +49409,7 @@ export function getClientLocale(): Locale {
 }
 
 /** \`x-app-locale\` for the current client locale. */
-export function localeHeader(): Record<string, string> {
+export function localeHeader() {
   return { [LOCALE_HEADER]: getClientLocale() };
 }
 
@@ -47697,7 +49463,13 @@ function isExternalHref(href: string): boolean {
   return URL_SCHEME.test(href) || href.startsWith("//");
 }
 
-function splitHref(href: string): { path: string; suffix: string } {
+/** An href split before its query string or hash fragment. */
+interface HrefParts {
+  readonly path: string;
+  readonly suffix: string;
+}
+
+function splitHref(href: string): HrefParts {
   const index = href.search(QUERY_OR_HASH);
   if (index === -1) return { path: href, suffix: "" };
   return { path: href.slice(0, index), suffix: href.slice(index) };
@@ -47752,7 +49524,7 @@ export function stripLocalePrefix(pathname: string): string {
  * \`<locale>.<app>.localhost\`, so this is the fallback for plain localhost.
  */
 export function localeOverrideFromUrl(url: string | URL): Locale | undefined {
-  const parsed = typeof url === "string" ? new URL(url, "http://localhost") : url;
+  const parsed = new URL(url, "http://localhost");
   if (!isLocalHostname(parsed.hostname)) return undefined;
   const override = parsed.searchParams.get("locale");
   return override && isLocale(override) ? override : undefined;
@@ -47768,7 +49540,7 @@ export function negotiateRequestLocale(sources: {
   readonly cookieHeader?: string | null;
   readonly acceptLanguage?: string | null;
 }): Locale {
-  const parsed = typeof sources.url === "string" ? new URL(sources.url, "http://localhost") : sources.url;
+  const parsed = new URL(sources.url, "http://localhost");
 
   const override = localeOverrideFromUrl(parsed);
   if (override) return override;
@@ -48098,7 +49870,7 @@ export const i18nRewrite = {
   },
   output: ({ url }: { url: URL }): URL => {
     const current =
-      typeof window === "undefined" ? undefined : localeFromPathname(window.location.pathname);
+      "window" in globalThis ? localeFromPathname(window.location.pathname) : undefined;
     const next = new URL(url);
     next.pathname = localizeHref(url.pathname, current ?? sourceLocale);
     return next;
@@ -48114,7 +49886,7 @@ import { isLocale, sourceLocale } from "@{{projectName}}/i18n/config";
 import { localizeHref } from "@{{projectName}}/i18n/routing";
 
 export function localeHref(href: string): string {
-  if (typeof window === "undefined") return localizeHref(href, sourceLocale);
+  if (!("window" in globalThis)) return localizeHref(href, sourceLocale);
 
   const [first] = window.location.pathname.split("/").filter((segment) => segment.length > 0);
   return localizeHref(href, first && isLocale(first) ? first : sourceLocale);
@@ -48210,7 +49982,9 @@ export const routingStrategy: RoutingStrategy = {{#if i18nOptions.routing.strate
 export const prefixDefaultLocale = {{#if i18nOptions.routing.prefixDefaultLocale}}true{{else}}false{{/if}};
 
 /** Locale → host map. Only populated for the \`domain\` routing strategy. */
-export const localeDomains: Readonly<Record<string, string>> = {
+export type LocaleDomains = Readonly<Record<string, string>>;
+
+export const localeDomains: LocaleDomains = {
 {{#if i18nOptions.routing.domains}}
 {{#each i18nOptions.routing.domains}}  "{{@key}}": "{{this}}",
 {{/each}}
@@ -48557,7 +50331,7 @@ export const betterAuthTranslations: BetterAuthTranslations = {};
  */
 
 /** \`@clerk/localizations\` export names, keyed by canonical BCP-47 tag. */
-export const clerkLocalizationExportNames: Readonly<Record<string, string>> = {
+export const clerkLocalizationExportNames = {
   "ar-SA": "arSA",
   "be-BY": "beBY",
   "bg-BG": "bgBG",
@@ -48608,7 +50382,14 @@ export const clerkLocalizationExportNames: Readonly<Record<string, string>> = {
   "vi-VN": "viVN",
   "zh-CN": "zhCN",
   "zh-TW": "zhTW",
-};
+} as const satisfies Readonly<Record<string, string>>;
+
+/** A tag with its own \`@clerk/localizations\` bundle. */
+export type ClerkLocalizationTag = keyof typeof clerkLocalizationExportNames;
+
+function isClerkLocalizationTag(tag: string): tag is ClerkLocalizationTag {
+  return Object.prototype.hasOwnProperty.call(clerkLocalizationExportNames, tag);
+}
 
 /**
  * Export name for a BCP-47 tag. Clerk only ships region-qualified locale
@@ -48617,14 +50398,15 @@ export const clerkLocalizationExportNames: Readonly<Record<string, string>> = {
  */
 export function clerkLocalizationExportName(tag: string): string | undefined {
   const canonical = tag.trim();
-  const exact = clerkLocalizationExportNames[canonical];
-  if (exact !== undefined) return exact;
+  if (isClerkLocalizationTag(canonical)) return clerkLocalizationExportNames[canonical];
   const [language = ""] = canonical.split("-");
-  const primary = PRIMARY_REGION_LOCALES[language.toLowerCase()];
-  return primary === undefined ? undefined : clerkLocalizationExportNames[primary];
+  const primary = language.toLowerCase();
+  return hasPrimaryRegion(primary)
+    ? clerkLocalizationExportNames[PRIMARY_REGION_LOCALES[primary]]
+    : undefined;
 }
 
-const PRIMARY_REGION_LOCALES: Readonly<Record<string, string>> = {
+const PRIMARY_REGION_LOCALES = {
   ar: "ar-SA",
   be: "be-BY",
   bg: "bg-BG",
@@ -48669,7 +50451,11 @@ const PRIMARY_REGION_LOCALES: Readonly<Record<string, string>> = {
   ua: "uk-UA",
   vi: "vi-VN",
   zh: "zh-CN",
-};
+} as const satisfies Readonly<Record<string, ClerkLocalizationTag>>;
+
+function hasPrimaryRegion(language: string): language is keyof typeof PRIMARY_REGION_LOCALES {
+  return Object.prototype.hasOwnProperty.call(PRIMARY_REGION_LOCALES, language);
+}
 
 export const CLERK_LOCALIZATION_NOTE =
   "Clerk localization is experimental and the hosted Account Portal stays in English.";
@@ -48687,7 +50473,7 @@ export const CLERK_LOCALIZATION_NOTE =
  */
 
 /** Zod locale export names, keyed by canonical BCP-47 tag. */
-export const zodLocaleExportNames: Readonly<Record<string, string>> = {
+export const zodLocaleExportNames = {
   "ar": "ar",
   "az": "az",
   "be": "be",
@@ -48750,7 +50536,14 @@ export const zodLocaleExportNames: Readonly<Record<string, string>> = {
   "zh-CN": "zhCN",
   "zh-TW": "zhTW",
   "yo": "yo",
-};
+} as const satisfies Readonly<Record<string, string>>;
+
+/** A tag with its own Zod locale module. */
+export type ZodLocaleTag = keyof typeof zodLocaleExportNames;
+
+function isZodLocaleTag(tag: string): tag is ZodLocaleTag {
+  return Object.prototype.hasOwnProperty.call(zodLocaleExportNames, tag);
+}
 
 /** A Zod issue, structurally typed so the shared package needs no Zod dependency. */
 export interface ZodIssueLike {
@@ -48765,10 +50558,9 @@ export interface ZodIssueLike {
  */
 export function zodLocaleExportName(tag: string): string | undefined {
   const canonical = tag.trim();
-  const exact = zodLocaleExportNames[canonical];
-  if (exact !== undefined) return exact;
-  const [language = ""] = canonical.split("-");
-  return zodLocaleExportNames[language.toLowerCase()];
+  if (isZodLocaleTag(canonical)) return zodLocaleExportNames[canonical];
+  const language = (canonical.split("-")[0] ?? "").toLowerCase();
+  return isZodLocaleTag(language) ? zodLocaleExportNames[language] : undefined;
 }
 
 /**
@@ -49387,7 +51179,8 @@ import { initReactI18next, useTranslation } from "react-i18next";
 i18next.use(initReactI18next);
 initI18next();
 
-export { currentLocale, i18next, setLocale } from "@{{projectName}}/i18n/runtime";
+// Import the active locale and the i18next instance from "@{{projectName}}/i18n/runtime".
+export { setLocale } from "@{{projectName}}/i18n/runtime";
 
 /** Date, number and currency formatters for the active locale. */
 export function useFormat() {
@@ -49456,7 +51249,8 @@ import { initReactI18next, useTranslation } from "react-i18next";
 i18next.use(initReactI18next);
 initI18next();
 
-export { currentLocale, i18next, setLocale } from "@{{projectName}}/i18n/runtime";
+// Import the active locale and the i18next instance from "@{{projectName}}/i18n/runtime".
+export { setLocale } from "@{{projectName}}/i18n/runtime";
 
 /** Date, number, currency and list formatters for the active locale. */
 export function useFormat() {
@@ -49698,7 +51492,8 @@ import { initReactI18next, useTranslation } from "react-i18next";
 i18next.use(initReactI18next);
 initI18next();
 
-export { currentLocale, i18next, setLocale } from "@{{projectName}}/i18n/runtime";
+// Import the active locale and the i18next instance from "@{{projectName}}/i18n/runtime".
+export { setLocale } from "@{{projectName}}/i18n/runtime";
 
 /** Date, number, currency and list formatters for the active locale. */
 export function useFormat() {
@@ -49940,7 +51735,8 @@ import { initReactI18next, useTranslation } from "react-i18next";
 i18next.use(initReactI18next);
 initI18next();
 
-export { currentLocale, i18next, setLocale } from "@{{projectName}}/i18n/runtime";
+// Import the active locale and the i18next instance from "@{{projectName}}/i18n/runtime".
+export { setLocale } from "@{{projectName}}/i18n/runtime";
 
 /** Date, number, currency and list formatters for the active locale. */
 export function useFormat() {
@@ -50010,7 +51806,8 @@ import { initReactI18next, useTranslation } from "react-i18next";
 i18next.use(initReactI18next);
 initI18next();
 
-export { currentLocale, i18next, setLocale } from "@{{projectName}}/i18n/runtime";
+// Import the active locale and the i18next instance from "@{{projectName}}/i18n/runtime".
+export { setLocale } from "@{{projectName}}/i18n/runtime";
 
 /** Date, number, currency and list formatters for the active locale. */
 export function useFormat() {
@@ -50852,7 +52649,7 @@ const unread = computed(() =>
 
 function switchLocale(event: Event) {
   const next = (event.target as HTMLSelectElement).value as Locale;
-  if (typeof window !== "undefined") window.localStorage.setItem(LOCALE_COOKIE, next);
+  if ("window" in globalThis) window.localStorage.setItem(LOCALE_COOKIE, next);
   void activateLocale(next);
 }
 </script>
@@ -50884,9 +52681,10 @@ function switchLocale(event: Event) {
   </UCard>
 </template>
 `],
-  ["i18n/surface/lingui/nuxt/app/composables/useAppI18n.ts.hbs", `import { computed, getCurrentScope, onScopeDispose, ref } from "vue";
+  ["i18n/surface/lingui/nuxt/app/composables/useAppI18n.ts.hbs", `import { I18n } from "@lingui/core";
+import { computed, getCurrentScope, onScopeDispose, ref } from "vue";
 import { createFormatters } from "@{{projectName}}/i18n/format";
-import { i18n as sharedI18n, onLocaleChange, type I18n } from "@{{projectName}}/i18n/runtime";
+import { i18n as sharedI18n, onLocaleChange } from "@{{projectName}}/i18n/runtime";
 import type { Locale } from "@{{projectName}}/i18n/config";
 
 /**
@@ -50900,8 +52698,9 @@ import type { Locale } from "@{{projectName}}/i18n/config";
  * re-renders any template that reads them.
  */
 export function useAppI18n() {
-  const nuxtApp = useNuxtApp();
-  const i18n = (nuxtApp as unknown as { $i18n?: I18n }).$i18n ?? sharedI18n;
+  // \`@nuxtjs/i18n\` also declares \`$i18n\`, so check that this one is a Lingui instance.
+  const provided = useNuxtApp().$i18n;
+  const i18n = provided instanceof I18n ? provided : sharedI18n;
   const locale = ref(i18n.locale) as { value: Locale };
 
   const unsubscribe = onLocaleChange((next) => {
@@ -50944,6 +52743,11 @@ import {
   setupI18n,
 } from "@{{projectName}}/i18n/runtime";
 
+/** One header value; a repeated header (an array) counts as absent. */
+function singleHeader(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? undefined : value;
+}
+
 /**
  * Nuxt plugin: negotiates the locale through the shared contract and exposes an
  * instance to the app. Server rendering gets a request-scoped instance so
@@ -50960,12 +52764,12 @@ export default defineNuxtPlugin(async (nuxtApp) => {
     .find(([name]) => name === LOCALE_COOKIE)?.[1];
 
   const locale = negotiateLocale({
-    header: typeof headers?.[LOCALE_HEADER] === "string" ? headers[LOCALE_HEADER] : undefined,
+    header: singleHeader(headers?.[LOCALE_HEADER]),
     cookie: cookie === undefined ? undefined : decodeURIComponent(cookie),
-    acceptLanguage: typeof headers?.["accept-language"] === "string" ? headers["accept-language"] : undefined,
+    acceptLanguage: singleHeader(headers?.["accept-language"]),
     stored:
-      typeof window === "undefined" ? undefined : (window.localStorage.getItem(LOCALE_COOKIE) ?? undefined),
-    system: typeof navigator === "undefined" ? undefined : navigator.language,
+      "window" in globalThis ? (window.localStorage.getItem(LOCALE_COOKIE) ?? undefined) : undefined,
+    system: "navigator" in globalThis ? navigator.language : undefined,
   });
 
   if (event) {
@@ -51175,7 +52979,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const stored = window.localStorage.getItem(LOCALE_COOKIE);
     void initializeLocale({
       stored: stored ?? undefined,
-      acceptLanguage: typeof navigator === "undefined" ? undefined : navigator.languages.join(","),
+      acceptLanguage: "navigator" in globalThis ? navigator.languages.join(",") : undefined,
     }).then((locale) => {
       document.documentElement.lang = locale;
     });
@@ -51307,12 +53111,12 @@ import { i18n, initializeLocale } from "@{{projectName}}/i18n/runtime";
 export function I18nProvider(props: { children: JSX.Element }) {
   onSettled(() => {
     const stored =
-      typeof window === "undefined" ? undefined : window.localStorage.getItem(LOCALE_COOKIE);
+      "window" in globalThis ? window.localStorage.getItem(LOCALE_COOKIE) : undefined;
     void initializeLocale({
       stored: stored ?? undefined,
-      acceptLanguage: typeof navigator === "undefined" ? undefined : navigator.languages.join(","),
+      acceptLanguage: "navigator" in globalThis ? navigator.languages.join(",") : undefined,
     }).then((locale) => {
-      if (typeof document !== "undefined") document.documentElement.lang = locale;
+      if ("document" in globalThis) document.documentElement.lang = locale;
     });
   });
 
@@ -51394,7 +53198,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const stored = window.localStorage.getItem(LOCALE_COOKIE);
     void initializeLocale({
       stored: stored ?? undefined,
-      acceptLanguage: typeof navigator === "undefined" ? undefined : navigator.languages.join(","),
+      acceptLanguage: "navigator" in globalThis ? navigator.languages.join(",") : undefined,
     }).then((locale) => {
       document.documentElement.lang = locale;
     });
@@ -51478,7 +53282,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const stored = window.localStorage.getItem(LOCALE_COOKIE);
     void initializeLocale({
       stored: stored ?? undefined,
-      acceptLanguage: typeof navigator === "undefined" ? undefined : navigator.languages.join(","),
+      acceptLanguage: "navigator" in globalThis ? navigator.languages.join(",") : undefined,
     }).then((locale) => {
       document.documentElement.lang = locale;
     });
@@ -52370,11 +54174,16 @@ export function useFormat(): Accessor<Formatters> {
 
 import { getLocale } from "../paraglide/runtime.js";
 
+/** The formatter bundle for the current locale, read through \`current\`. */
+export interface FormatState {
+  readonly current: Formatters;
+}
+
 /**
  * Per-surface formatter glue (design D4): a \`$derived\` formatter bundle for
  * the current locale. Read it as \`useFormat().current\`.
  */
-export function useFormat(): { readonly current: Formatters } {
+export function useFormat(): FormatState {
   const formatters = $derived(createFormatters(getLocale()));
 
   return {
@@ -52813,7 +54622,7 @@ import {
 import { loadLocale, plural } from "@{{projectName}}/i18n/runtime";
 
 function initialLocale(): Locale {
-  if (typeof window === "undefined") return negotiateLocale();
+  if (!("window" in globalThis)) return negotiateLocale();
   // @wc-ignore
   const stored = window.localStorage.getItem(LOCALE_COOKIE) ?? undefined;
   return negotiateLocale({ stored, system: window.navigator.language });
@@ -52978,7 +54787,7 @@ import {
 import { loadLocale, plural } from "@{{projectName}}/i18n/runtime";
 
 function initialLocale(): Locale {
-  if (typeof window === "undefined") return negotiateLocale();
+  if (!("window" in globalThis)) return negotiateLocale();
   // @wc-ignore
   const stored = window.localStorage.getItem(LOCALE_COOKIE) ?? undefined;
   return negotiateLocale({ stored, system: window.navigator.language });
@@ -53066,7 +54875,7 @@ import {
 import { loadLocale, plural } from "@{{projectName}}/i18n/runtime";
 
 function initialLocale(): Locale {
-  if (typeof window === "undefined") return negotiateLocale();
+  if (!("window" in globalThis)) return negotiateLocale();
   // @wc-ignore
   const stored = window.localStorage.getItem(LOCALE_COOKIE) ?? undefined;
   return negotiateLocale({ stored, system: window.navigator.language });
@@ -53120,7 +54929,7 @@ export default function I18nDemo() {
   import { loadLocale, plural } from "@{{projectName}}/i18n/runtime";
 
   function initialLocale(): Locale {
-    if (typeof localStorage === "undefined") return negotiateLocale();
+    if (!("localStorage" in globalThis)) return negotiateLocale();
     // @wc-ignore
     const stored = localStorage.getItem(LOCALE_COOKIE) ?? undefined;
     return negotiateLocale({ stored, system: navigator.language });
@@ -53165,7 +54974,7 @@ import {
 import { loadLocale, plural } from "@{{projectName}}/i18n/runtime";
 
 function initialLocale(): Locale {
-  if (typeof window === "undefined") return negotiateLocale();
+  if (!("window" in globalThis)) return negotiateLocale();
   // @wc-ignore
   const stored = window.localStorage.getItem(LOCALE_COOKIE) ?? undefined;
   return negotiateLocale({ stored, system: window.navigator.language });
@@ -53225,7 +55034,7 @@ import {
 import { loadLocale, plural } from "@{{projectName}}/i18n/runtime";
 
 function initialLocale(): Locale {
-  if (typeof window === "undefined") return negotiateLocale();
+  if (!("window" in globalThis)) return negotiateLocale();
   // @wc-ignore
   const stored = window.localStorage.getItem(LOCALE_COOKIE) ?? undefined;
   return negotiateLocale({ stored, system: window.navigator.language });
@@ -55929,12 +57738,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: PaymentState;
   isLoading: boolean;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const { data, isLoading, attach, openCustomerPortal } = useCustomer();
 
   const isActive =
@@ -56008,12 +57820,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: ComputedRef<PaymentState>;
   isLoading: Ref<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const { $authClient } = useNuxtApp();
   const isActive = ref(false);
   const isLoading = ref(true);
@@ -56061,12 +57876,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: PaymentState;
   isLoading: boolean;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const [isActive, setIsActive] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -56125,12 +57943,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: Accessor<PaymentState>;
   isLoading: Accessor<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const [isActive, setIsActive] = createSignal(false);
   const [isLoading, setIsLoading] = createSignal(true);
 
@@ -56217,12 +58038,15 @@ async function portal(): Promise<void> {
   window.location.href = data.url;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: Readable<PaymentState>;
   isLoading: Readable<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   ensureLoaded();
   return { state, isLoading, checkout, portal };
 }
@@ -56570,12 +58394,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: ComputedRef<PaymentState>;
   isLoading: Ref<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const { $authClient } = useNuxtApp();
 {{#if (or (eq backend "self") (and (eq webDeploy "vercel") (eq serverDeploy "vercel")))}}
   // Same origin: the web app serves the checkout route itself or proxies /api to the server.
@@ -56624,7 +58451,7 @@ export function usePayment(): {
 `],
   ["payments/commet/web/react/base/src/lib/payments.ts.hbs", `import { useEffect, useState } from "react";
 {{#unless (or (eq backend "self") (and (eq webDeploy "vercel") (eq serverDeploy "vercel")))}}
-{{#unless (includes frontend "next")}}
+{{#unless (and (includes frontend "next") (includes addons "varlock"))}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/unless}}
 {{/unless}}
@@ -56636,8 +58463,10 @@ const ACTIVE_STATUSES = ["active", "trialing"];
 {{#if (or (eq backend "self") (and (eq webDeploy "vercel") (eq serverDeploy "vercel")))}}
 // Same origin: the web app serves the checkout route itself or proxies /api to the server.
 const COMMET_CHECKOUT_URL = "/api/payments/commet/checkout";
-{{else if (includes frontend "next")}}
+{{else if (and (includes frontend "next") (includes addons "varlock"))}}
 const COMMET_CHECKOUT_URL = \`\${process.env.NEXT_PUBLIC_SERVER_URL ?? ""}/api/payments/commet/checkout\`;
+{{else if (includes frontend "next")}}
+const COMMET_CHECKOUT_URL = \`\${ENV.NEXT_PUBLIC_SERVER_URL.replace(/\\/$/u, "")}/api/payments/commet/checkout\`;
 {{else}}
 const COMMET_CHECKOUT_URL = \`\${ENV.VITE_SERVER_URL.replace(/\\/$/u, "")}/api/payments/commet/checkout\`;
 {{/if}}
@@ -56647,12 +58476,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: PaymentState;
   isLoading: boolean;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const [isActive, setIsActive] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -56724,12 +58556,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: Accessor<PaymentState>;
   isLoading: Accessor<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const [isActive, setIsActive] = createSignal(false);
   const [isLoading, setIsLoading] = createSignal(true);
 
@@ -56832,12 +58667,15 @@ async function portal(): Promise<void> {
   window.location.href = data.url;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: Readable<PaymentState>;
   isLoading: Readable<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   ensureLoaded();
   return { state, isLoading, checkout, portal };
 }
@@ -56999,12 +58837,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: ComputedRef<PaymentState>;
   isLoading: Ref<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const { $authClient } = useNuxtApp();
   const isActive = ref(false);
   const isLoading = ref(true);
@@ -57047,12 +58888,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: PaymentState;
   isLoading: boolean;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const [isActive, setIsActive] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -57105,12 +58949,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: Accessor<PaymentState>;
   isLoading: Accessor<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const [isActive, setIsActive] = createSignal(false);
   const [isLoading, setIsLoading] = createSignal(true);
 
@@ -57188,12 +59035,15 @@ async function portal(): Promise<void> {
   window.location.href = data.url;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: Readable<PaymentState>;
   isLoading: Readable<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   ensureLoaded();
   return { state, isLoading, checkout, portal };
 }
@@ -57245,12 +59095,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: ComputedRef<PaymentState>;
   isLoading: Ref<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const { $authClient } = useNuxtApp();
   const isActive = ref(false);
   const isLoading = ref(true);
@@ -57291,12 +59144,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: PaymentState;
   isLoading: boolean;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const [isActive, setIsActive] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -57347,12 +59203,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: Accessor<PaymentState>;
   isLoading: Accessor<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const [isActive, setIsActive] = createSignal(false);
   const [isLoading, setIsLoading] = createSignal(true);
 
@@ -57426,12 +59285,15 @@ async function portal(): Promise<void> {
   window.location.href = data.url;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: Readable<PaymentState>;
   isLoading: Readable<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   ensureLoaded();
   return { state, isLoading, checkout, portal };
 }
@@ -57764,12 +59626,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: ComputedRef<PaymentState>;
   isLoading: Ref<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const { $authClient } = useNuxtApp();
   const toast = useToast();
   const isActive = ref(false);
@@ -57824,12 +59689,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: PaymentState;
   isLoading: boolean;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const [isActive, setIsActive] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 {{#if (hasOrgBilling addons payments)}}
@@ -57925,12 +59793,15 @@ export interface PaymentState {
   planLabel: string;
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: Accessor<PaymentState>;
   isLoading: Accessor<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   const [isActive, setIsActive] = createSignal(false);
   const [isLoading, setIsLoading] = createSignal(true);
 
@@ -58018,16 +59889,19 @@ async function portal(): Promise<void> {
   if (error) throw new Error(error.message || "Could not open the billing portal. Please try again.");
 }
 
-export function usePayment(): {
+/** What \`usePayment\` gives a page: the plan state and the billing actions. */
+export interface UsePaymentResult {
   state: Readable<PaymentState>;
   isLoading: Readable<boolean>;
   checkout: () => Promise<void>;
   portal: () => Promise<void>;
-} {
+}
+
+export function usePayment(): UsePaymentResult {
   ensureLoaded();
   return { state, isLoading, checkout, portal };
 }
 `]
 ]);
 
-export const TEMPLATE_COUNT = 978;
+export const TEMPLATE_COUNT = 995;

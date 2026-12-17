@@ -786,6 +786,8 @@ function generateFeaturesList(
     "dependency-cruiser":
       "- **dependency-cruiser** - Circular, missing and undeclared imports caught per workspace",
     knip: "- **Knip** - Unused files, exports and dependencies reported across the monorepo",
+    "anti-slop":
+      "- **Anti-slop rules** - Oxlint rules against type casts, unknown inputs and widened types",
     "bundle-analyzer":
       "- **Bundle Analyzer** - Client bundle treemaps and a size budget for the web app",
     "env-check": "- **Env check** - `.env` files linted against each app's Zod spec",
@@ -1603,12 +1605,12 @@ Run \`${runCmd} env:check\` to validate every app's resolved environment against
   return `
 ### Env check
 
-Each app declares its variables in \`src/env.schema.ts\`, a Zod object. Server code reads them through \`src/env.runtime.ts\`, which validates each variable the first time it is used.
+Each app declares its variables as Zod fields in \`src/env.schema.ts\`. Server code reads them through \`src/env.runtime.ts\`, which validates each variable the first time it is used.
 
 - \`${runCmd} env:check\` lints \`.env\`, \`.env.local\` and \`.env.example\`. It reports missing, undeclared, malformed or duplicate variables, and secrets committed to \`.env.example\`.
 - \`${runCmd} env:check:examples\` checks only \`.env.example\` and formatting, so it runs where \`.env\` is absent (git hooks and CI).
 
-When you add a variable, declare it in \`src/env.schema.ts\` and add it to \`.env.example\` with an empty value.
+When you add a variable, declare it in the \`fields\` of \`src/env.schema.ts\` and add it to \`.env.example\` with an empty value.
 `;
 }
 
@@ -1636,6 +1638,21 @@ It also warns when a package is listed in more than one dependency section. The 
     sections.push(`## Unused Code
 
 \`${runCmd} lint:unused\` runs [Knip](https://knip.dev) across every workspace. It fails on unused files and exports, on packages imported without being declared, and on imports that do not resolve. Unused dependencies, unused exported types and duplicate exports are reported as warnings. The configuration lives in \`knip.json\`.
+
+`);
+  }
+  if (addons.includes("anti-slop")) {
+    sections.push(`## Anti-slop Rules
+
+\`${runCmd} lint:slop\` runs [Oxlint](https://oxc.rs/docs/guide/usage/linter) with the rules in \`tools/oxlint/anti-slop/\`, configured in \`.oxlintrc.anti-slop.json\`. Root \`lint\` runs it too. It fails on code that claims more about a value than it has checked:
+
+- chained type assertions (\`as unknown as T\`), and a value widened only to be asserted back;
+- runtime \`typeof\` checks, \`unknown\` parameters and type aliases that resolve to \`unknown\`: parse input where it enters the app instead;
+- dictionary types whose values are \`unknown\`, \`any\`, \`object\` or \`{}\`, and annotations that throw away a value's known type;
+- conditional empty-object spreads (\`...(ok ? { a } : {})\`);
+- the word "shape" in names.
+
+\`no-object-parameters\` is off: it rejects an options-object parameter, which a cap on parameter counts (ESLint's \`max-params\`) calls for. The rules come from [dmmulroy/anti-slop](https://github.com/dmmulroy/anti-slop) under the MIT licence (\`tools/oxlint/anti-slop/LICENSE\`).
 
 `);
   }

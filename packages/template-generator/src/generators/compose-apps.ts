@@ -1,6 +1,7 @@
 import type { Backend, Frontend, ProjectConfig, Runtime } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
+import { KNIP_CONFIG_FILE } from "../processors/knip-config";
 import { BOOTSTRAP_FILE } from "../utils/bootstrap-defaults";
 import {
   planWorkspaceApp,
@@ -48,6 +49,7 @@ export function appPlanningFilePaths(
     ALCHEMY_RUN_FILE,
     TURBO_CONFIG_FILE,
     BOOTSTRAP_FILE,
+    KNIP_CONFIG_FILE,
   ]) {
     paths.add(file);
   }

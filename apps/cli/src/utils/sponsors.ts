@@ -102,13 +102,6 @@ export async function fetchSponsors(url: string = SPONSORS_JSON_URL) {
   return fetchSponsorsData({ url, withSpinner: true });
 }
 
-export async function fetchSponsorsQuietly({
-  url = SPONSORS_JSON_URL,
-  timeoutMs = 1500,
-}: Pick<FetchSponsorsOptions, "url" | "timeoutMs"> = {}) {
-  return fetchSponsorsData({ url, withSpinner: false, timeoutMs });
-}
-
 export function displaySponsors(sponsors: SponsorEntry) {
   const { total_sponsors } = sponsors.summary;
   if (total_sponsors === 0) {
@@ -153,64 +146,6 @@ export function formatSpecialSponsorsDetails(sponsors: SponsorEntry): string {
   });
 
   return blocks.join("\n\n");
-}
-
-export function formatPostInstallSpecialSponsorsSection(sponsors: SponsorEntry): string {
-  if (sponsors.specialSponsors.length === 0) {
-    return "";
-  }
-
-  const sponsorTokens = sponsors.specialSponsors.map((sponsor) => {
-    const displayName = sponsor.name ?? sponsor.githubId;
-    return `• ${displayName}`;
-  });
-  const wrappedSponsorLines = wrapSponsorTokens(sponsorTokens, getPostInstallSponsorLineWidth());
-
-  let output = `${pc.bold("Special sponsors")}\n`;
-  wrappedSponsorLines.forEach((line) => {
-    output += `${line}\n`;
-  });
-  return output.trimEnd();
-}
-
-function getPostInstallSponsorLineWidth(): number {
-  const terminalWidth = process.stdout.columns;
-  if (!terminalWidth || terminalWidth <= 0) {
-    return 72;
-  }
-
-  // Keep room for the surrounding box border/padding and avoid edge wrapping.
-  const availableWidth = Math.max(8, terminalWidth - 24);
-  return Math.min(72, availableWidth);
-}
-
-function wrapSponsorTokens(tokens: string[], maxLineWidth: number): string[] {
-  const lines: string[] = [];
-  const separator = "   ";
-  let currentLine = "";
-
-  tokens.forEach((token) => {
-    const candidateLine = currentLine ? `${currentLine}${separator}${token}` : token;
-
-    if (candidateLine.length <= maxLineWidth) {
-      currentLine = candidateLine;
-      return;
-    }
-
-    if (currentLine) {
-      lines.push(currentLine);
-      currentLine = token;
-      return;
-    }
-
-    lines.push(token);
-  });
-
-  if (currentLine) {
-    lines.push(currentLine);
-  }
-
-  return lines;
 }
 
 async function fetchSponsorsData({

@@ -8,7 +8,8 @@ import { initReactI18next, useTranslation } from "react-i18next";
 i18next.use(initReactI18next);
 initI18next();
 
-export { currentLocale, i18next, setLocale } from "@{{projectName}}/i18n/runtime";
+// Import the active locale and the i18next instance from "@{{projectName}}/i18n/runtime".
+export { setLocale } from "@{{projectName}}/i18n/runtime";
 
 /** Date, number, currency and list formatters for the active locale. */
 export function useFormat() {

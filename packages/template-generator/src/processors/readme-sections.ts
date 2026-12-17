@@ -1,7 +1,7 @@
 import { AUTH_EMAIL_ADDONS, type ProjectConfig } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
-import { isOptionalTelemetryEnvKey } from "./default-env";
+import { isOptionalTelemetryEnvKey } from "./env-check";
 
 type Scripts = Record<string, string>;
 
@@ -125,6 +125,7 @@ const GATES: [script: string, description: string][] = [
   ["check-types", "TypeScript across every workspace, tests and config files included"],
   ["test", "Unit tests"],
   ["lint:unused", "Unused files, exports and dependencies (Knip)"],
+  ["lint:slop", "Type casts, unknown inputs and widened types (anti-slop rules)"],
   ["lint:architecture", "Import rules between apps, packages and layers"],
   ["lint:deps", "Dependency rules"],
   ["env:check:examples", "`.env.example` files against each app's env spec"],

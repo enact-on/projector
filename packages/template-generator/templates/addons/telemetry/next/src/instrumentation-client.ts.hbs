@@ -6,14 +6,18 @@ import * as Sentry from "@sentry/nextjs";
 {{#if (includes addons "posthog")}}
 import posthog from "posthog-js";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{#if (includes addons "sentry")}}
 
 // Sentry stays disabled until NEXT_PUBLIC_SENTRY_DSN is set.
 Sentry.init({
-  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  dsn: {{#if (includes addons "varlock")}}process.env.NEXT_PUBLIC_SENTRY_DSN{{else}}ENV.NEXT_PUBLIC_SENTRY_DSN{{/if}},
   integrations: [Sentry.replayIntegration()],
   // Capture every trace in development; sample in production.
-  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+  tracesSampleRate: {{#if (includes addons "varlock")}}process.env.NODE_ENV{{else}}ENV.NODE_ENV{{/if}} === "production" ? 0.1 : 1.0,
   // Record 10% of sessions, and every session that hits an error.
   replaysSessionSampleRate: 0.1,
   replaysOnErrorSampleRate: 1.0,
@@ -24,12 +28,12 @@ export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
 {{/if}}
 {{#if (includes addons "posthog")}}
 
-const posthogToken = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
+const posthogToken = {{#if (includes addons "varlock")}}process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN{{else}}ENV.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN{{/if}};
 
 // PostHog stays disabled until NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN is set.
 if (posthogToken) {
   posthog.init(posthogToken, {
-    api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST,
+    api_host: {{#if (includes addons "varlock")}}process.env.NEXT_PUBLIC_POSTHOG_HOST{{else}}ENV.NEXT_PUBLIC_POSTHOG_HOST{{/if}},
     defaults: "2026-08-30",
   });
 }

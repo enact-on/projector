@@ -23,12 +23,19 @@ import type { Context } from "./context";
 export const t = initTRPC.context<Context>().create({
   // tRPC adds stack traces unless NODE_ENV is "production", and unexpected errors carry their
   // original message (SQL errors, file paths). Neither belongs in a response to the client.
+{{#if (includes addons "anti-slop")}}
+  // tRPC names the default error response `shape`, a word the anti-slop rules reserve.
+  // oxlint-disable anti-slop/no-shape-in-symbol-names
+{{/if}}
   errorFormatter({ shape, error }) {
     const { stack: _stack, ...data } = shape.data;
     const message =
       error.code === "INTERNAL_SERVER_ERROR" ? "Internal server error" : shape.message;
     return { ...shape, message, data };
   },
+{{#if (includes addons "anti-slop")}}
+  // oxlint-enable anti-slop/no-shape-in-symbol-names
+{{/if}}
 });
 
 export const { router } = t;

@@ -1,6 +1,7 @@
 import type { ProjectConfig } from "@better-t-stack/types";
 
 import { hasI18n } from "./i18n";
+import { projectorCommand } from "./projector-cli";
 
 function normalizeMultiValues(values: string[] | undefined): string[] {
   if (!values || values.length === 0) return [];
@@ -13,18 +14,6 @@ function formatMultiFlag(flag: string, values: string[]): string {
     return `${flag} none`;
   }
   return `${flag} ${values.join(" ")}`;
-}
-
-function getBaseCommand(packageManager: ProjectConfig["packageManager"]): string {
-  if (packageManager === "bun") {
-    return "bun create better-t-stack@latest";
-  }
-
-  if (packageManager === "pnpm") {
-    return "pnpm create better-t-stack@latest";
-  }
-
-  return "npx create-better-t-stack@latest";
 }
 
 /** Every app of the project as `--apps` values: the first of each kind, then the extras. */
@@ -45,7 +34,7 @@ function appsFlagValues(config: ProjectConfig): string[] {
 }
 
 export function generateReproducibleCommand(config: ProjectConfig): string {
-  const baseCommand = getBaseCommand(config.packageManager);
+  const baseCommand = projectorCommand("create");
 
   const flags: string[] = [];
   const frontend = normalizeMultiValues(config.frontend);

@@ -7,11 +7,14 @@ description: Complete reference for all CLI options and flags
 
 ### `--yes, -y`
 
-Use default configuration and skip interactive prompts.
+Use default configuration and skip interactive prompts. Stack flags given with `--yes` are kept, and every other choice takes the default that fits them (for example `--database mongodb` gets an ORM that supports MongoDB).
 
 ```bash
 create-better-t-stack --yes
+create-better-t-stack my-app --yes --frontend next --database postgres
 ```
+
+Without a terminal (an agent, CI, a pipe), a run without `--yes` that would have to ask for a choice exits with code 2 before writing any files and lists the flags that answer it. Addon setup steps that run after the files are written (for example Ultracite, MCP or Skills) take their defaults instead.
 
 ### `--template <type>`
 
@@ -472,6 +475,7 @@ Additional features to include:
 - `boundaries`: JS Boundaries architecture rules for the monorepo, run with `lint:architecture`
 - `dependency-cruiser`: Circular, unresolvable and undeclared imports per workspace, run with `lint:deps`
 - `knip`: Unused files, exports and dependencies, run with `lint:unused`
+- `anti-slop`: Oxlint rules against type casts, unknown inputs and widened types, run with `lint:slop` and `lint`
 - `bundle-analyzer`: Client bundle reports with `analyze` and a size budget with `size`
 - `turborepo`: Turborepo monorepo setup
 - `nx`: Nx monorepo setup
@@ -543,6 +547,7 @@ The `boundaries` addon writes `eslint.architecture.config.js` and a `lint:archit
 - Packages are layered: `ui` and `db` are leaves, `auth` may use `db`, `api` may use `auth` and `db`, and server packages never import `ui`.
 - Code that runs on the client imports `api`, `auth`, `db` and `email` with `import type` only. Runtime imports are allowed only from client-safe entries: `api/schemas/*` for the shared Zod schemas and `auth/client`. Client code means the web app when the backend is separate, the native app, and components of a fullstack web app.
 - Inside an app, components never import route modules, and `lib/`, `utils/` and `hooks/` import neither.
+- With an oRPC or tRPC API and auth (Better Auth or Clerk), procedures check the caller. `publicProcedure` may be used only in `packages/api/src/routers/public.ts`, the one list of procedures anyone may call, and in `packages/api/src/index.ts`, where the guards are built. Elsewhere in `packages/api/src`, importing `publicProcedure` or a raw procedure builder (`o` or `os` for oRPC, `t` or `initTRPC` for tRPC) fails with a message that names the project's guarded procedures (`protectedProcedure`, plus `orgProcedure`, `adminProcedure` and their permission variants with the organization and admin addons).
 
 The config is standalone and runs next to Biome, Oxlint, Ultracite or the ESLint addon without changing their setup. It checks TypeScript files; `.vue`, `.svelte` and `.astro` files are not parsed.
 
@@ -575,6 +580,19 @@ The generated config fills the gaps in Knip's framework plugins:
 - Each web app's `src/env.ts` is an entry.
 - Expo's optional `expo-updates` is ignored.
 - `prisma.config.ts` is read as a plain file, so Knip runs without a `DATABASE_URL`.
+
+### Anti-slop rules
+
+The `anti-slop` addon copies ten [Oxlint](https://oxc.rs/docs/guide/usage/linter) rules from [dmmulroy/anti-slop](https://github.com/dmmulroy/anti-slop) (MIT) into `tools/oxlint/anti-slop/`, with their licence. `.oxlintrc.anti-slop.json` turns nine of them on as errors, and the root gets:
+
+- `lint:slop`: `oxlint -c .oxlintrc.anti-slop.json`, which runs only these rules;
+- `lint`: runs `lint:slop`, after the existing `lint` script if there is one (Vite+).
+
+The rules fail on chained type assertions, values widened only to be asserted back, runtime `typeof` checks, `unknown` parameters and type aliases, dictionary types with `unknown`, `any`, `object` or `{}` values, annotations that discard a known type, conditional empty-object spreads, and the word "shape" in names. `no-object-parameters` is off, because a cap on parameter counts such as ESLint's `max-params` calls for an options object.
+
+The config file is separate, so the `oxlint`, `eslint`, `biome` and `ultracite` addons keep their own configs. With `knip`, `knip.json` ignores unused exports in the vendored rules.
+
+The generated code passes the rules, with or without an `--i18n` library, and with the `sentry`, `posthog`, `turnstile` and `onesignal` addons. Addons and stacks the tests do not cover can still have findings. A fullstack SvelteKit app (`--backend self`) does: its oRPC client uses `typeof` checks.
 
 ### Bundle Analyzer
 
@@ -617,6 +635,8 @@ The `env-check` addon writes `src/env.schema.ts` in each app: a Zod object that 
 - non-public values committed to `.env.example`.
 
 `env:check:examples` skips the real values, so it also runs in CI and in the Husky or Lefthook pre-commit hook. With `varlock`, `env:check` runs `varlock load` against each app's `.env.schema` instead. The addon is creation-only.
+
+With or without this addon, a project without `varlock` gets a public env module in each web and native app (`src/env.ts`; `src/env.public.ts` on Cloudflare, `src/env.generated.ts` in SvelteKit). It reads each public variable by name, so Next.js, Vite and Expo inline it, and validates it with the same Zod types when the app loads: a missing or invalid variable stops the build or the app with its name. App code reads public variables through its `ENV` export.
 
 ### OneSignal
 

@@ -11,7 +11,7 @@
  */
 
 /** Zod locale export names, keyed by canonical BCP-47 tag. */
-export const zodLocaleExportNames: Readonly<Record<string, string>> = {
+export const zodLocaleExportNames = {
   "ar": "ar",
   "az": "az",
   "be": "be",
@@ -74,7 +74,14 @@ export const zodLocaleExportNames: Readonly<Record<string, string>> = {
   "zh-CN": "zhCN",
   "zh-TW": "zhTW",
   "yo": "yo",
-};
+} as const satisfies Readonly<Record<string, string>>;
+
+/** A tag with its own Zod locale module. */
+export type ZodLocaleTag = keyof typeof zodLocaleExportNames;
+
+function isZodLocaleTag(tag: string): tag is ZodLocaleTag {
+  return Object.prototype.hasOwnProperty.call(zodLocaleExportNames, tag);
+}
 
 /** A Zod issue, structurally typed so the shared package needs no Zod dependency. */
 export interface ZodIssueLike {
@@ -89,10 +96,9 @@ export interface ZodIssueLike {
  */
 export function zodLocaleExportName(tag: string): string | undefined {
   const canonical = tag.trim();
-  const exact = zodLocaleExportNames[canonical];
-  if (exact !== undefined) return exact;
-  const [language = ""] = canonical.split("-");
-  return zodLocaleExportNames[language.toLowerCase()];
+  if (isZodLocaleTag(canonical)) return zodLocaleExportNames[canonical];
+  const language = (canonical.split("-")[0] ?? "").toLowerCase();
+  return isZodLocaleTag(language) ? zodLocaleExportNames[language] : undefined;
 }
 
 /**

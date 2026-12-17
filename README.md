@@ -8,7 +8,7 @@ Projector is our team's project scaffolding CLI. It generates end-to-end type-sa
 
 On top of upstream Better-T-Stack, Projector generates:
 
-- **Multi-tenancy and access control.** Better Auth user types (`--user-roles`), per-type app access enforced on the server, role and permission guards (`adminProcedure`, `orgProcedure`, `permissionProcedure`, `orgPermissionProcedure`) for tRPC and oRPC, and Postgres row-level security for Drizzle (`--rls`).
+- **Multi-tenancy and access control.** Better Auth user types (`--user-roles`), per-type app access enforced on the server, role and permission guards (`adminProcedure`, `orgProcedure`, `permissionProcedure`, `orgPermissionProcedure`) for tRPC and oRPC, and Postgres row-level security for Drizzle (`--rls`). With the `boundaries` addon, a lint rule allows `publicProcedure` only in `packages/api/src/routers/public.ts`, so every other procedure must use a guard.
 - **Complete auth flows.** Email verification and password reset by link or code, two-factor, social sign-in, and account settings (change email, set a password, connect or disconnect providers, delete account) on web and Expo.
 - **Expo auth screens** for each styling kit (bare, Uniwind, Unistyles): sign-in, verification, password reset, two-factor, settings, and organizations.
 - **Several apps per kind** in one project (for example two web apps and an admin app), plus `generate app` and `generate package` to add them later.
@@ -66,7 +66,7 @@ node /path/to/projector/apps/cli/dist/cli.mjs generate package --name analytics 
 - **Email**: React Email, sent through Cloudflare Email Sending or AWS SES
 - **i18n**: Lingui, Paraglide, i18next, or wuchale
 - **UI**: shadcn/ui with theme presets and a choice of Base UI, Radix UI, or React Aria
-- **Monorepo and tooling**: Turborepo, Nx, Vite+, Biome, Oxlint, ESLint + Prettier, Ultracite, Lefthook, Husky, commitlint, dependency-cruiser, Knip, Vitest, Playwright
+- **Monorepo and tooling**: Turborepo, Nx, Vite+, Biome, Oxlint, ESLint + Prettier, Ultracite, Lefthook, Husky, commitlint, dependency-cruiser, Knip, anti-slop Oxlint rules, Vitest, Playwright
 - **Observability and product**: Sentry, PostHog, evlog, Axiom, OneSignal
 - **AI**: Mastra, assistant-ui, CopilotKit, MCP, Skills
 - **Desktop and other targets**: Tauri, Electrobun, PWA, WXT, OpenTUI, Starlight, Fumadocs

@@ -61,5 +61,6 @@ export { writeBtsConfigToVfs } from "./bts-config";
 export { EMBEDDED_TEMPLATES, TEMPLATE_COUNT } from "./templates.generated";
 export { dependencyVersionMap, type AvailableDependencies } from "./utils/add-deps";
 export { generateReproducibleCommand } from "./utils/reproducible-command";
+export { PROJECTOR_CLI, projectorCommand } from "./utils/projector-cli";
 
 export { processNpmScriptApprovals } from "./post-process/package-configs";

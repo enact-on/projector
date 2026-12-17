@@ -5,11 +5,14 @@ import { initOneSignal{{#if (eq auth "better-auth")}}, syncOneSignalUser{{#if (i
 {{#if (and (eq auth "better-auth") (includes addons "posthog"))}}
 import posthog from "posthog-js";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 // The app renders on the server too; push notifications only run in the browser.
-if (typeof window !== "undefined") {
+if ("window" in globalThis) {
   // OneSignal stays disabled until VITE_ONESIGNAL_APP_ID is set.
-  initOneSignal(import.meta.env.VITE_ONESIGNAL_APP_ID);
+  initOneSignal({{#if (includes addons "varlock")}}import.meta.env.VITE_ONESIGNAL_APP_ID{{else}}ENV.VITE_ONESIGNAL_APP_ID{{/if}});
 {{#if (eq auth "better-auth")}}
 
   // Links push subscriptions to the signed-in user and unlinks them on sign-out.

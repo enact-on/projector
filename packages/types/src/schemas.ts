@@ -123,6 +123,7 @@ export const AddonsSchema = z
     "boundaries",
     "dependency-cruiser",
     "knip",
+    "anti-slop",
     "bundle-analyzer",
     "none",
   ])

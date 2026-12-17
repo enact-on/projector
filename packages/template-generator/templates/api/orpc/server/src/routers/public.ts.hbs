@@ -1,0 +1,16 @@
+import { publicProcedure } from "../index";
+
+{{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
+/**
+ * Procedures anyone may call without signing in. Every other procedure uses a guarded
+ * procedure from ../index. Keep this list short and say why each entry is public.
+ */
+{{else}}
+/** Procedures anyone may call without signing in. */
+{{/if}}
+export const publicProcedures = {
+  // Uptime checks and load balancers call this without a session.
+  healthCheck: publicProcedure.handler(() => {
+    return "OK";
+  }),
+};

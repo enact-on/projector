@@ -37,6 +37,29 @@ export class CLIError extends TaggedError("CLIError")<{
 }> {}
 
 /**
+ * Choices a prompt would ask for while stdin is not a terminal, so nobody can answer.
+ * The CLI exits with code 2 (usage) and lists the flags that answer them.
+ */
+export class MissingChoicesError extends TaggedError("MissingChoicesError")<{
+  flags: string[];
+  message: string;
+}> {
+  /** `dependent`: some flags follow from earlier choices (create), so the list may change. */
+  constructor(args: { flags: string[]; dependent?: boolean }) {
+    const note =
+      args.dependent === false
+        ? ""
+        : "\nSome follow from earlier choices; the list assumes the defaults for those.";
+    super({
+      flags: args.flags,
+      message: `stdin is not a terminal, so these choices cannot be asked. Pass them as flags:\n${args.flags
+        .map((flag) => `  ${flag}`)
+        .join("\n")}${note}`,
+    });
+  }
+}
+
+/**
  * Validation error for config/flag validation failures
  */
 export class ValidationError extends TaggedError("ValidationError")<{
@@ -125,6 +148,7 @@ export class AddonSetupError extends TaggedError("AddonSetupError")<{
 export type AppError =
   | UserCancelledError
   | CLIError
+  | MissingChoicesError
   | ValidationError
   | CompatibilityError
   | DirectoryConflictError

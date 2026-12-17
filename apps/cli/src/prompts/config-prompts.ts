@@ -37,6 +37,7 @@ import { getGitChoice } from "./git";
 import { getI18nLibraryChoice, getI18nOptionsChoice } from "./i18n";
 import { buildI18nPromptContext } from "./i18n-options";
 import { getinstallChoice } from "./install";
+import { CREATE_STEP_FLAGS, setMissingChoiceFlag } from "./missing-choices";
 import { navigableGroup } from "./navigable-group";
 import { getORMChoice } from "./orm";
 import { getPackageManagerChoice } from "./package-manager";
@@ -72,12 +73,46 @@ type PromptGroupResults = {
   dbSetupMode: DbSetupOptions["mode"];
 };
 
+/** The default stack (`--yes` alone) as answers to the create prompts. */
+function defaultStackAnswers(): Partial<PromptGroupResults> {
+  return {
+    frontend: [...DEFAULT_CONFIG.frontend],
+    backend: DEFAULT_CONFIG.backend,
+    runtime: DEFAULT_CONFIG.runtime,
+    api: DEFAULT_CONFIG.api,
+    database: DEFAULT_CONFIG.database,
+    orm: DEFAULT_CONFIG.orm,
+    dbSetup: DEFAULT_CONFIG.dbSetup,
+    auth: DEFAULT_CONFIG.auth,
+    payments: DEFAULT_CONFIG.payments,
+    emails: DEFAULT_CONFIG.emailRenderer,
+    addons: [...DEFAULT_CONFIG.addons],
+    i18n: DEFAULT_CONFIG.i18n,
+    webDeploy: DEFAULT_CONFIG.webDeploy,
+    serverDeploy: DEFAULT_CONFIG.serverDeploy,
+    emailDeploy: DEFAULT_CONFIG.emailDeploy,
+    git: DEFAULT_CONFIG.git,
+    packageManager: DEFAULT_CONFIG.packageManager,
+    install: DEFAULT_CONFIG.install,
+    portless: DEFAULT_CONFIG.portless,
+  };
+}
+
+/**
+ * Asks for every choice the flags leave open. With `preferDefaultStack` each prompt starts
+ * from the default stack's answer where it fits the flags and the answers before it; run
+ * under `withPromptDefaults` (`--yes` with stack flags), those are the answers taken.
+ */
 export async function gatherConfig(
   flags: Partial<ProjectConfig>,
   projectName: string,
   projectDir: string,
   relativePath: string,
-  options: { skipCompatibilityChecks?: boolean; manualDb?: boolean } = {},
+  options: {
+    skipCompatibilityChecks?: boolean;
+    manualDb?: boolean;
+    preferDefaultStack?: boolean;
+  } = {},
 ) {
   if (isSilent()) {
     return {
@@ -192,8 +227,11 @@ export async function gatherConfig(
           results.webDeploy,
           previousAnswer,
         ),
-      shadcn: ({ results, previousAnswer }) =>
-        getShadcnChoice(flags.shadcn, results.frontend ?? [], previousAnswer),
+      shadcn: async ({ results, previousAnswer }) =>
+        // The default stack configures no shadcn theme.
+        options.preferDefaultStack && flags.shadcn === undefined
+          ? undefined
+          : getShadcnChoice(flags.shadcn, results.frontend ?? [], previousAnswer),
       emailDeploy: ({ results, previousAnswer }) =>
         getEmailDeployChoice(
           flags.emailDeploy,
@@ -245,8 +283,11 @@ export async function gatherConfig(
       onCancel: () => {
         throw new UserCancelledError({ message: "Operation cancelled" });
       },
+      onStep: (name) => setMissingChoiceFlag(CREATE_STEP_FLAGS[name]),
+      initialAnswers: options.preferDefaultStack ? defaultStackAnswers() : undefined,
     },
   );
+  setMissingChoiceFlag(undefined);
 
   return {
     projectName: projectName,

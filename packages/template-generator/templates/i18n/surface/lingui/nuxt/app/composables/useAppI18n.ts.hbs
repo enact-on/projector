@@ -1,6 +1,7 @@
+import { I18n } from "@lingui/core";
 import { computed, getCurrentScope, onScopeDispose, ref } from "vue";
 import { createFormatters } from "@{{projectName}}/i18n/format";
-import { i18n as sharedI18n, onLocaleChange, type I18n } from "@{{projectName}}/i18n/runtime";
+import { i18n as sharedI18n, onLocaleChange } from "@{{projectName}}/i18n/runtime";
 import type { Locale } from "@{{projectName}}/i18n/config";
 
 /**
@@ -14,8 +15,9 @@ import type { Locale } from "@{{projectName}}/i18n/config";
  * re-renders any template that reads them.
  */
 export function useAppI18n() {
-  const nuxtApp = useNuxtApp();
-  const i18n = (nuxtApp as unknown as { $i18n?: I18n }).$i18n ?? sharedI18n;
+  // `@nuxtjs/i18n` also declares `$i18n`, so check that this one is a Lingui instance.
+  const provided = useNuxtApp().$i18n;
+  const i18n = provided instanceof I18n ? provided : sharedI18n;
   const locale = ref(i18n.locale) as { value: Locale };
 
   const unsubscribe = onLocaleChange((next) => {

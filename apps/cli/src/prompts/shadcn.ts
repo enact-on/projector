@@ -14,6 +14,7 @@ import {
   isValidShadcnPresetValue,
   normalizeShadcnPreset,
 } from "../utils/shadcn";
+import { skipPromptWithoutTerminal } from "./missing-choices";
 import { isCancel, navigableConfirm, navigableSelect, preferValidInitial } from "./navigable";
 import { navigableGroup } from "./navigable-group";
 
@@ -84,6 +85,7 @@ export async function getShadcnChoice(
         if (results.enabled === false) {
           return initial;
         }
+        if (skipPromptWithoutTerminal()) return initial || "nova";
         setLastPromptShownUI(true);
         markPromptShown();
         const response = await text({

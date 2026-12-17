@@ -31,7 +31,13 @@ function isExternalHref(href: string): boolean {
   return URL_SCHEME.test(href) || href.startsWith("//");
 }
 
-function splitHref(href: string): { path: string; suffix: string } {
+/** An href split before its query string or hash fragment. */
+interface HrefParts {
+  readonly path: string;
+  readonly suffix: string;
+}
+
+function splitHref(href: string): HrefParts {
   const index = href.search(QUERY_OR_HASH);
   if (index === -1) return { path: href, suffix: "" };
   return { path: href.slice(0, index), suffix: href.slice(index) };
@@ -86,7 +92,7 @@ export function stripLocalePrefix(pathname: string): string {
  * `<locale>.<app>.localhost`, so this is the fallback for plain localhost.
  */
 export function localeOverrideFromUrl(url: string | URL): Locale | undefined {
-  const parsed = typeof url === "string" ? new URL(url, "http://localhost") : url;
+  const parsed = new URL(url, "http://localhost");
   if (!isLocalHostname(parsed.hostname)) return undefined;
   const override = parsed.searchParams.get("locale");
   return override && isLocale(override) ? override : undefined;
@@ -102,7 +108,7 @@ export function negotiateRequestLocale(sources: {
   readonly cookieHeader?: string | null;
   readonly acceptLanguage?: string | null;
 }): Locale {
-  const parsed = typeof sources.url === "string" ? new URL(sources.url, "http://localhost") : sources.url;
+  const parsed = new URL(sources.url, "http://localhost");
 
   const override = localeOverrideFromUrl(parsed);
   if (override) return override;

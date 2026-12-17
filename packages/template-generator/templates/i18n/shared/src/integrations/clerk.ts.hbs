@@ -11,7 +11,7 @@
  */
 
 /** `@clerk/localizations` export names, keyed by canonical BCP-47 tag. */
-export const clerkLocalizationExportNames: Readonly<Record<string, string>> = {
+export const clerkLocalizationExportNames = {
   "ar-SA": "arSA",
   "be-BY": "beBY",
   "bg-BG": "bgBG",
@@ -62,7 +62,14 @@ export const clerkLocalizationExportNames: Readonly<Record<string, string>> = {
   "vi-VN": "viVN",
   "zh-CN": "zhCN",
   "zh-TW": "zhTW",
-};
+} as const satisfies Readonly<Record<string, string>>;
+
+/** A tag with its own `@clerk/localizations` bundle. */
+export type ClerkLocalizationTag = keyof typeof clerkLocalizationExportNames;
+
+function isClerkLocalizationTag(tag: string): tag is ClerkLocalizationTag {
+  return Object.prototype.hasOwnProperty.call(clerkLocalizationExportNames, tag);
+}
 
 /**
  * Export name for a BCP-47 tag. Clerk only ships region-qualified locale
@@ -71,14 +78,15 @@ export const clerkLocalizationExportNames: Readonly<Record<string, string>> = {
  */
 export function clerkLocalizationExportName(tag: string): string | undefined {
   const canonical = tag.trim();
-  const exact = clerkLocalizationExportNames[canonical];
-  if (exact !== undefined) return exact;
+  if (isClerkLocalizationTag(canonical)) return clerkLocalizationExportNames[canonical];
   const [language = ""] = canonical.split("-");
-  const primary = PRIMARY_REGION_LOCALES[language.toLowerCase()];
-  return primary === undefined ? undefined : clerkLocalizationExportNames[primary];
+  const primary = language.toLowerCase();
+  return hasPrimaryRegion(primary)
+    ? clerkLocalizationExportNames[PRIMARY_REGION_LOCALES[primary]]
+    : undefined;
 }
 
-const PRIMARY_REGION_LOCALES: Readonly<Record<string, string>> = {
+const PRIMARY_REGION_LOCALES = {
   ar: "ar-SA",
   be: "be-BY",
   bg: "bg-BG",
@@ -123,7 +131,11 @@ const PRIMARY_REGION_LOCALES: Readonly<Record<string, string>> = {
   ua: "uk-UA",
   vi: "vi-VN",
   zh: "zh-CN",
-};
+} as const satisfies Readonly<Record<string, ClerkLocalizationTag>>;
+
+function hasPrimaryRegion(language: string): language is keyof typeof PRIMARY_REGION_LOCALES {
+  return Object.prototype.hasOwnProperty.call(PRIMARY_REGION_LOCALES, language);
+}
 
 export const CLERK_LOCALIZATION_NOTE =
   "Clerk localization is experimental and the hosted Account Portal stays in English.";

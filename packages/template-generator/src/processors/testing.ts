@@ -425,9 +425,9 @@ ${contextLines(hasContextType, "Parameters<typeof appRouter.createCaller>[0]")}
 import { appRouter } from "./index";
 
 // Procedures are called in-process with a hand-built context, so no server,
-// database connection or session is needed.
+// database connection or session is needed. The context holds only what a test passes.
 function createCaller(context: Partial<Context> = {}) {
-  return appRouter.createCaller({ session: null, ...context } as unknown as Context);
+  return appRouter.createCaller({ session: null, ...context } as Context);
 }
 
 describe("appRouter", () => {
@@ -456,10 +456,10 @@ ${contextLines(hasContextType, "Record<string, unknown>")}
 import { appRouter } from "./index";
 
 // Procedures are called in-process with a hand-built context, so no server,
-// database connection or session is needed.
+// database connection or session is needed. The context holds only what a test passes.
 function createClient(context: Partial<Context> = {}) {
   return createRouterClient(appRouter, {
-    context: { session: null, ...context } as unknown as Context,
+    context: { session: null, ...context } as Context,
   });
 }
 

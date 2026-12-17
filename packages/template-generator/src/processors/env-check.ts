@@ -3,7 +3,14 @@ import type { ProjectConfig } from "@better-t-stack/types";
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { addPackageDependency } from "../utils/add-deps";
 import { getOptionalAuthEnvKeys } from "./auth-env";
-import { isOptionalTelemetryEnvKey } from "./default-env";
+
+/**
+ * Sentry DSNs, PostHog settings and the OneSignal app ID are optional: the SDKs stay
+ * disabled until they are set.
+ */
+export function isOptionalTelemetryEnvKey(key: string): boolean {
+  return /(^|_)SENTRY_DSN$|(^|_)POSTHOG_(PROJECT_TOKEN|HOST)$|(^|_)ONESIGNAL_APP_ID$/.test(key);
+}
 
 /** Prefixes frameworks use to expose a variable to browser or mobile bundles. */
 export const PUBLIC_ENV_PREFIX = /^(VITE_|NEXT_PUBLIC_|NUXT_PUBLIC_|PUBLIC_|EXPO_PUBLIC_)/;
@@ -20,7 +27,7 @@ function usesVercelOrigin(config: ProjectConfig): boolean {
  * Zod expression for one variable. Mirrors the types the varlock schema assigns, so both
  * env setups accept the same values.
  */
-function zodTypeFor(key: string, config: ProjectConfig): string {
+export function zodTypeFor(key: string, config: ProjectConfig): string {
   if (key.startsWith("AXIOM_")) {
     return key === "AXIOM_EDGE_URL" ? "z.url().optional()" : "z.string().min(1).optional()";
   }
@@ -61,20 +68,24 @@ export function writeEnvSpec(
     "",
     "// The environment spec for this app. `env:check` validates .env, .env.local and",
     "// .env.example against it, and the server reads its variables through it.",
-    "export const envSchema = z.object({",
+    "const fields = {",
     ...sorted.map((key) => `  ${key}: ${zodTypeFor(key, config)},`),
-    "});",
+    "};",
+    "",
+    "export const envSchema = z.object(fields);",
     "",
     "export type Env = z.infer<typeof envSchema>;",
     "",
-    "export const envKeys = Object.keys(envSchema.shape);",
+    "const fieldsByKey = new Map<string, z.ZodType>(Object.entries(fields));",
+    "",
+    "export const envKeys = [...fieldsByKey.keys()];",
     "",
     "/** Variables bundled into client code. Everything else must stay on the server. */",
     `export const publicEnvKeys = ${JSON.stringify(publicKeys)} as const;`,
     "",
     "/** Validates one variable against the spec and returns it, or throws a readable error. */",
     "export function parseEnvValue(key: string, value: string | undefined) {",
-    "  const schema = (envSchema.shape as Record<string, z.ZodType>)[key];",
+    "  const schema = fieldsByKey.get(key);",
     "  if (!schema) return value;",
     "  const result = schema.safeParse(value);",
     "  if (!result.success) {",

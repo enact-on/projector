@@ -42,7 +42,7 @@ function readBrowserStorage(key: string): string | undefined {
 
 /** The current locale on the client: cookie → `localStorage` → browser language. */
 export function getClientLocale(): Locale {
-  if (typeof (globalThis as { window?: unknown }).window === "undefined") return sourceLocale;
+  if (!("window" in globalThis)) return sourceLocale;
 
   const cookieHeader = browserCookieHeader();
   const cookie = cookieHeader
@@ -62,7 +62,7 @@ export function getClientLocale(): Locale {
 }
 
 /** `x-app-locale` for the current client locale. */
-export function localeHeader(): Record<string, string> {
+export function localeHeader() {
   return { [LOCALE_HEADER]: getClientLocale() };
 }
 
