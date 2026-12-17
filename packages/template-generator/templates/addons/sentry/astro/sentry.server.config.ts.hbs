@@ -1,8 +1,12 @@
 import * as Sentry from "@sentry/astro";
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "./src/env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 // Sentry stays disabled until PUBLIC_SENTRY_DSN is set.
 Sentry.init({
-  dsn: import.meta.env.PUBLIC_SENTRY_DSN,
+  dsn: {{#if (includes addons "varlock")}}import.meta.env.PUBLIC_SENTRY_DSN{{else}}ENV.PUBLIC_SENTRY_DSN{{/if}},
   // Capture every trace in development; sample in production.
   tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
 });

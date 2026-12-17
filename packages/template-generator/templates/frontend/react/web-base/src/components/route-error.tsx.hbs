@@ -7,6 +7,10 @@ import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
 import { useCallback } from "react";
 {{/if}}
 import { Button } from "@{{projectName}}/ui/components/button";
+{{#if (and (includes frontend "next") (not (includes addons "varlock")))}}
+
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/if}}
 
 interface RouteErrorProps {
   /** The value that was thrown. It is not always an `Error` instance. */
@@ -23,7 +27,7 @@ function describeError(error: unknown) {
 
 /** Fallback UI rendered by the router's error boundary when a route throws. */
 {{#unless (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}export {{/unless}}function RouteError({ error, onRetry }: RouteErrorProps) {
-  const isDev = {{#if (includes frontend "next")}}process.env.NODE_ENV !== "production"{{else}}import.meta.env.DEV{{/if}};
+  const isDev = {{#if (and (includes frontend "next") (includes addons "varlock"))}}process.env.NODE_ENV !== "production"{{else if (includes frontend "next")}}ENV.NODE_ENV !== "production"{{else}}import.meta.env.DEV{{/if}};
   const stack = isDev && error instanceof Error ? error.stack : undefined;
 
   return (

@@ -10,9 +10,12 @@
 {{#if (and (eq auth "better-auth") (includes addons "posthog"))}}
   import posthog from "posthog-js";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+  import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
   // OneSignal stays disabled until PUBLIC_ONESIGNAL_APP_ID is set.
-  initOneSignal(import.meta.env.PUBLIC_ONESIGNAL_APP_ID);
+  initOneSignal({{#if (includes addons "varlock")}}import.meta.env.PUBLIC_ONESIGNAL_APP_ID{{else}}ENV.PUBLIC_ONESIGNAL_APP_ID{{/if}});
 {{#if (eq auth "better-auth")}}
 
   // Links push subscriptions to the signed-in user and unlinks them on sign-out.

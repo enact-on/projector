@@ -1713,9 +1713,12 @@ export function putAsset(key: string, value: string) {
 {{#if (and (eq auth "better-auth") (includes addons "posthog"))}}
   import posthog from "posthog-js";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+  import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
   // OneSignal stays disabled until PUBLIC_ONESIGNAL_APP_ID is set.
-  initOneSignal(import.meta.env.PUBLIC_ONESIGNAL_APP_ID);
+  initOneSignal({{#if (includes addons "varlock")}}import.meta.env.PUBLIC_ONESIGNAL_APP_ID{{else}}ENV.PUBLIC_ONESIGNAL_APP_ID{{/if}});
 {{#if (eq auth "better-auth")}}
 
   // Links push subscriptions to the signed-in user and unlinks them on sign-out.
@@ -1739,10 +1742,13 @@ import { authClient } from "@/lib/auth-client";
 {{else if (eq auth "clerk")}}
 import { useAuth } from "@clerk/expo";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../src/env";
+{{/unless}}
 
 type OneSignalApi = typeof import("react-native-onesignal").OneSignal;
 
-const appId = process.env.EXPO_PUBLIC_ONESIGNAL_APP_ID;
+const appId = {{#if (includes addons "varlock")}}process.env.EXPO_PUBLIC_ONESIGNAL_APP_ID{{else}}ENV.EXPO_PUBLIC_ONESIGNAL_APP_ID{{/if}};
 
 // OneSignal's native module only exists in development and production builds.
 // Expo Go and the web build cannot load it, so OneSignal stays off there.
@@ -1861,12 +1867,22 @@ import { useAuth } from "@clerk/tanstack-react-start";
 import { useAuth } from "@clerk/react";
 {{/if}}
 {{/if}}
+{{#unless (includes addons "varlock")}}
 
-{{#if (includes frontend "next")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+{{#if (and (includes frontend "next") (includes addons "varlock"))}}
 const appId = process.env.NEXT_PUBLIC_ONESIGNAL_APP_ID;
 const isDev = process.env.NODE_ENV !== "production";
-{{else}}
+{{else if (includes addons "varlock")}}
 const appId = import.meta.env.VITE_ONESIGNAL_APP_ID as string | undefined;
+const isDev = import.meta.env.DEV;
+{{else if (includes frontend "next")}}
+const appId = ENV.NEXT_PUBLIC_ONESIGNAL_APP_ID;
+const isDev = ENV.NODE_ENV !== "production";
+{{else}}
+const appId = ENV.VITE_ONESIGNAL_APP_ID;
 const isDev = import.meta.env.DEV;
 {{/if}}
 
@@ -1951,11 +1967,14 @@ import { initOneSignal{{#if (eq auth "better-auth")}}, syncOneSignalUser{{#if (i
 {{#if (and (eq auth "better-auth") (includes addons "posthog"))}}
 import posthog from "posthog-js";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 // The app renders on the server too; push notifications only run in the browser.
 if (typeof window !== "undefined") {
   // OneSignal stays disabled until VITE_ONESIGNAL_APP_ID is set.
-  initOneSignal(import.meta.env.VITE_ONESIGNAL_APP_ID);
+  initOneSignal({{#if (includes addons "varlock")}}import.meta.env.VITE_ONESIGNAL_APP_ID{{else}}ENV.VITE_ONESIGNAL_APP_ID{{/if}});
 {{#if (eq auth "better-auth")}}
 
   // Links push subscriptions to the signed-in user and unlinks them on sign-out.
@@ -2073,26 +2092,33 @@ importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");
 
 <script>
   import posthog from "posthog-js";
+{{#unless (includes addons "varlock")}}
+  import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
-  const token = import.meta.env.PUBLIC_POSTHOG_PROJECT_TOKEN;
+  const token = {{#if (includes addons "varlock")}}import.meta.env.PUBLIC_POSTHOG_PROJECT_TOKEN{{else}}ENV.PUBLIC_POSTHOG_PROJECT_TOKEN{{/if}};
 
   // PostHog stays disabled until PUBLIC_POSTHOG_PROJECT_TOKEN is set.
   if (token && !posthog.__loaded) {
     posthog.init(token, {
-      api_host: import.meta.env.PUBLIC_POSTHOG_HOST,
+      api_host: {{#if (includes addons "varlock")}}import.meta.env.PUBLIC_POSTHOG_HOST{{else}}ENV.PUBLIC_POSTHOG_HOST{{/if}},
       defaults: "2026-08-30",
     });
   }
 </script>
 `],
   ["addons/posthog/vite-react/src/lib/posthog.ts.hbs", `import posthog from "posthog-js";
+{{#unless (includes addons "varlock")}}
 
-const token = import.meta.env.VITE_POSTHOG_PROJECT_TOKEN;
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
+
+const token = {{#if (includes addons "varlock")}}import.meta.env.VITE_POSTHOG_PROJECT_TOKEN{{else}}ENV.VITE_POSTHOG_PROJECT_TOKEN{{/if}};
 
 // PostHog runs in the browser only and stays disabled until VITE_POSTHOG_PROJECT_TOKEN is set.
 if (typeof window !== "undefined" && token) {
   posthog.init(token, {
-    api_host: import.meta.env.VITE_POSTHOG_HOST,
+    api_host: {{#if (includes addons "varlock")}}import.meta.env.VITE_POSTHOG_HOST{{else}}ENV.VITE_POSTHOG_HOST{{/if}},
     defaults: "2026-08-30",
   });
 }
@@ -2287,10 +2313,14 @@ export default defineConfig({
 });
 `],
   ["addons/sentry/astro/sentry.client.config.ts.hbs", `import * as Sentry from "@sentry/astro";
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "./src/env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 // Sentry stays disabled until PUBLIC_SENTRY_DSN is set.
 Sentry.init({
-  dsn: import.meta.env.PUBLIC_SENTRY_DSN,
+  dsn: {{#if (includes addons "varlock")}}import.meta.env.PUBLIC_SENTRY_DSN{{else}}ENV.PUBLIC_SENTRY_DSN{{/if}},
   integrations: [Sentry.browserTracingIntegration(), Sentry.replayIntegration()],
   // Capture every trace in development; sample in production.
   tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
@@ -2300,10 +2330,14 @@ Sentry.init({
 });
 `],
   ["addons/sentry/astro/sentry.server.config.ts.hbs", `import * as Sentry from "@sentry/astro";
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "./src/env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 // Sentry stays disabled until PUBLIC_SENTRY_DSN is set.
 Sentry.init({
-  dsn: import.meta.env.PUBLIC_SENTRY_DSN,
+  dsn: {{#if (includes addons "varlock")}}import.meta.env.PUBLIC_SENTRY_DSN{{else}}ENV.PUBLIC_SENTRY_DSN{{/if}},
   // Capture every trace in development; sample in production.
   tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
 });
@@ -2380,22 +2414,30 @@ export const onRequestError = Sentry.captureRequestError;
 `],
   ["addons/sentry/next/src/sentry.edge.config.ts.hbs", `// Sentry setup for the Next.js edge runtime, loaded from instrumentation.ts.
 import * as Sentry from "@sentry/nextjs";
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 // Sentry stays disabled until NEXT_PUBLIC_SENTRY_DSN is set.
 Sentry.init({
-  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  dsn: {{#if (includes addons "varlock")}}process.env.NEXT_PUBLIC_SENTRY_DSN{{else}}ENV.NEXT_PUBLIC_SENTRY_DSN{{/if}},
   // Capture every trace in development; sample in production.
-  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+  tracesSampleRate: {{#if (includes addons "varlock")}}process.env.NODE_ENV{{else}}ENV.NODE_ENV{{/if}} === "production" ? 0.1 : 1.0,
 });
 `],
   ["addons/sentry/next/src/sentry.server.config.ts.hbs", `// Sentry setup for the Next.js server runtime, loaded from instrumentation.ts.
 import * as Sentry from "@sentry/nextjs";
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 // Sentry stays disabled until NEXT_PUBLIC_SENTRY_DSN is set.
 Sentry.init({
-  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  dsn: {{#if (includes addons "varlock")}}process.env.NEXT_PUBLIC_SENTRY_DSN{{else}}ENV.NEXT_PUBLIC_SENTRY_DSN{{/if}},
   // Capture every trace in development; sample in production.
-  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+  tracesSampleRate: {{#if (includes addons "varlock")}}process.env.NODE_ENV{{else}}ENV.NODE_ENV{{/if}} === "production" ? 0.1 : 1.0,
 });
 `],
   ["addons/sentry/nuxt-cloudflare/sentry.cloudflare.config.ts.hbs", `import { defineCloudflareOptions } from "@sentry/cloudflare";
@@ -2470,12 +2512,16 @@ Sentry.init({
   ["addons/sentry/tanstack-start-cloudflare/src/server.ts.hbs", `import * as Sentry from "@sentry/cloudflare";
 import { wrapFetchWithSentry } from "@sentry/tanstackstart-react";
 import handler from "@tanstack/react-start/server-entry";
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 // The Cloudflare Worker entry: starts Sentry and traces requests and server functions.
 // Sentry stays disabled until VITE_SENTRY_DSN is set.
 export default Sentry.withSentry(
   () => ({
-    dsn: import.meta.env.VITE_SENTRY_DSN,
+    dsn: {{#if (includes addons "varlock")}}import.meta.env.VITE_SENTRY_DSN{{else}}ENV.VITE_SENTRY_DSN{{/if}},
     // Capture every trace in development; sample in production.
     tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
   }),
@@ -2499,10 +2545,14 @@ startTransition(() => {
 });
 `],
   ["addons/sentry/tanstack-start/src/instrument.client.ts.hbs", `import * as Sentry from "@sentry/tanstackstart-react";
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 // Sentry stays disabled until VITE_SENTRY_DSN is set.
 Sentry.init({
-  dsn: import.meta.env.VITE_SENTRY_DSN,
+  dsn: {{#if (includes addons "varlock")}}import.meta.env.VITE_SENTRY_DSN{{else}}ENV.VITE_SENTRY_DSN{{/if}},
   integrations: [Sentry.replayIntegration()],
   // Capture every trace in development; sample in production.
   tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
@@ -2519,14 +2569,18 @@ import * as Sentry from "@sentry/nextjs";
 {{#if (includes addons "posthog")}}
 import posthog from "posthog-js";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{#if (includes addons "sentry")}}
 
 // Sentry stays disabled until NEXT_PUBLIC_SENTRY_DSN is set.
 Sentry.init({
-  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  dsn: {{#if (includes addons "varlock")}}process.env.NEXT_PUBLIC_SENTRY_DSN{{else}}ENV.NEXT_PUBLIC_SENTRY_DSN{{/if}},
   integrations: [Sentry.replayIntegration()],
   // Capture every trace in development; sample in production.
-  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+  tracesSampleRate: {{#if (includes addons "varlock")}}process.env.NODE_ENV{{else}}ENV.NODE_ENV{{/if}} === "production" ? 0.1 : 1.0,
   // Record 10% of sessions, and every session that hits an error.
   replaysSessionSampleRate: 0.1,
   replaysOnErrorSampleRate: 1.0,
@@ -2537,12 +2591,12 @@ export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
 {{/if}}
 {{#if (includes addons "posthog")}}
 
-const posthogToken = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
+const posthogToken = {{#if (includes addons "varlock")}}process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN{{else}}ENV.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN{{/if}};
 
 // PostHog stays disabled until NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN is set.
 if (posthogToken) {
   posthog.init(posthogToken, {
-    api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST,
+    api_host: {{#if (includes addons "varlock")}}process.env.NEXT_PUBLIC_POSTHOG_HOST{{else}}ENV.NEXT_PUBLIC_POSTHOG_HOST{{/if}},
     defaults: "2026-08-30",
   });
 }
@@ -2557,6 +2611,10 @@ import { PostHogProvider } from "@posthog/react";
 import { StrictMode, startTransition } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { HydratedRouter } from "react-router/dom";
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{#if (includes addons "posthog")}}
 
 import { posthog } from "./lib/posthog";
@@ -2565,7 +2623,7 @@ import { posthog } from "./lib/posthog";
 
 // Sentry stays disabled until VITE_SENTRY_DSN is set.
 Sentry.init({
-  dsn: import.meta.env.VITE_SENTRY_DSN,
+  dsn: {{#if (includes addons "varlock")}}import.meta.env.VITE_SENTRY_DSN{{else}}ENV.VITE_SENTRY_DSN{{/if}},
   integrations: [Sentry.reactRouterTracingIntegration(), Sentry.replayIntegration()],
   // Capture every trace in development; sample in production.
   tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
@@ -2599,13 +2657,17 @@ import * as Sentry from "@sentry/solid/solid2";
 {{#if (includes addons "posthog")}}
 import posthog from "posthog-js";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 // The app renders on the server too; monitoring and analytics only run in the browser.
 if (typeof window !== "undefined") {
 {{#if (includes addons "sentry")}}
   // Sentry stays disabled until VITE_SENTRY_DSN is set.
   Sentry.init({
-    dsn: import.meta.env.VITE_SENTRY_DSN,
+    dsn: {{#if (includes addons "varlock")}}import.meta.env.VITE_SENTRY_DSN{{else}}ENV.VITE_SENTRY_DSN{{/if}},
     integrations: [Sentry.browserTracingIntegration(), Sentry.replayIntegration()],
     // Capture every trace in development; sample in production.
     tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
@@ -2616,11 +2678,11 @@ if (typeof window !== "undefined") {
 {{/if}}
 {{#if (includes addons "posthog")}}
 
-  const posthogToken = import.meta.env.VITE_POSTHOG_PROJECT_TOKEN;
+  const posthogToken = {{#if (includes addons "varlock")}}import.meta.env.VITE_POSTHOG_PROJECT_TOKEN{{else}}ENV.VITE_POSTHOG_PROJECT_TOKEN{{/if}};
   // PostHog stays disabled until VITE_POSTHOG_PROJECT_TOKEN is set.
   if (posthogToken) {
     posthog.init(posthogToken, {
-      api_host: import.meta.env.VITE_POSTHOG_HOST,
+      api_host: {{#if (includes addons "varlock")}}import.meta.env.VITE_POSTHOG_HOST{{else}}ENV.VITE_POSTHOG_HOST{{/if}},
       defaults: "2026-08-30",
     });
   }
@@ -4947,7 +5009,7 @@ import { getClerkAuthToken } from "@/utils/clerk-auth";
 {{/if}}
 {{else}}
 import type { AppRouterClient } from "@{{projectName}}/api/routers/index";
-{{#unless (or (eq backend "self") (includes frontend "next"))}}
+{{#unless (or (eq backend "self") (and (includes frontend "next") (includes addons "varlock")))}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/unless}}
 {{#if (eq auth "clerk")}}
@@ -5069,9 +5131,13 @@ export const link = new RPCLink({
 	url: \`\${typeof window !== "undefined" ? window.location.origin : "http://localhost:3001"}/api/rpc\`,
 {{else if (includes frontend "next")}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
-	url: \`\${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL)}/rpc\`,
+	url: \`\${getServerUrl({{#if (includes addons "varlock")}}process.env.NEXT_PUBLIC_SERVER_URL{{else}}ENV.NEXT_PUBLIC_SERVER_URL{{/if}})}/rpc\`,
 {{else}}
+{{#if (includes addons "varlock")}}
 	url: \`\${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\\/$/u, "")}/rpc\`,
+{{else}}
+	url: \`\${ENV.NEXT_PUBLIC_SERVER_URL.replace(/\\/$/u, "")}/rpc\`,
+{{/if}}
 {{/if}}
 {{else}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
@@ -6135,6 +6201,10 @@ import { localeInit } from "@{{projectName}}/i18n/client";
 {{#if (eq auth "clerk")}}
 import { getClerkAuthToken } from "@/utils/clerk-auth";
 {{/if}}
+{{#unless (or (eq backend "self") (includes addons "varlock"))}}
+
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 
 export const { TRPCProvider, useTRPC, useTRPCClient } =
 	createTRPCContext<AppRouter>();
@@ -6175,9 +6245,13 @@ export function makeTRPCClient() {
 				url: "/api/trpc",
 {{else}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
-				url: \`\${getServerUrl(process.env.NEXT_PUBLIC_SERVER_URL)}/trpc\`,
+				url: \`\${getServerUrl({{#if (includes addons "varlock")}}process.env.NEXT_PUBLIC_SERVER_URL{{else}}ENV.NEXT_PUBLIC_SERVER_URL{{/if}})}/trpc\`,
 {{else}}
+{{#if (includes addons "varlock")}}
 				url: \`\${(process.env.NEXT_PUBLIC_SERVER_URL ?? "").replace(/\\/$/u, "")}/trpc\`,
+{{else}}
+				url: \`\${ENV.NEXT_PUBLIC_SERVER_URL.replace(/\\/$/u, "")}/trpc\`,
+{{/if}}
 {{/if}}
 {{/if}}
 {{#if (and i18n (ne i18n "none") (ne auth "better-auth"))}}
@@ -7876,6 +7950,10 @@ import { authClient } from "@/lib/auth-client";
 import { useHydrated } from "@/lib/use-hydrated";
 {{#if (includes addons "recaptcha")}}
 import { RecaptchaWidget } from "./recaptcha-widget";
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "../../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{/if}}
 
 {{#if (verifiesEmailByCode addons)}}
@@ -8040,7 +8118,7 @@ export function ForgotPasswordForm() {
           </div>
 {{#if (includes addons "recaptcha")}}
           <RecaptchaWidget
-            siteKey={ {{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!{{else}}import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""{{/if}} }
+            siteKey={ {{#if (and (includes frontend "next") (includes addons "varlock"))}}process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!{{else if (includes addons "varlock")}}import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""{{else if (includes frontend "next")}}ENV.NEXT_PUBLIC_RECAPTCHA_SITE_KEY{{else}}ENV.VITE_RECAPTCHA_SITE_KEY{{/if}} }
             action="forgot-password"
             onToken={setCaptchaToken}
             resetKey={captchaResetKey}
@@ -22026,7 +22104,7 @@ import {
 import { passkeyClient } from "@better-auth/passkey/client";
 {{/if}}
 {{#unless (eq backend "self")}}
-{{#unless (includes frontend "next")}}
+{{#unless (and (includes frontend "next") (includes addons "varlock"))}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/unless}}
 {{> getServerUrlImport from="@/lib/server-url"}}
@@ -22038,9 +22116,9 @@ export const authClient = createAuthClient({
 {{/if}}
 {{#unless (eq backend "self")}}
 {{#if (and (eq webDeploy serverDeploy) (or (eq webDeploy "vercel") (eq webDeploy "docker")))}}
-  baseURL: {{#if (eq webDeploy "vercel")}}\`\${getServerUrl({{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_SERVER_URL{{else}}ENV.VITE_SERVER_URL{{/if}})}/auth\`{{else}}new URL("/api/auth", getServerUrl({{#if (includes frontend "next")}}process.env.NEXT_PUBLIC_SERVER_URL{{else}}ENV.VITE_SERVER_URL{{/if}})).toString(){{/if}},
+  baseURL: {{#if (eq webDeploy "vercel")}}\`\${getServerUrl({{#if (and (includes frontend "next") (includes addons "varlock"))}}process.env.NEXT_PUBLIC_SERVER_URL{{else if (includes frontend "next")}}ENV.NEXT_PUBLIC_SERVER_URL{{else}}ENV.VITE_SERVER_URL{{/if}})}/auth\`{{else}}new URL("/api/auth", getServerUrl({{#if (and (includes frontend "next") (includes addons "varlock"))}}process.env.NEXT_PUBLIC_SERVER_URL{{else if (includes frontend "next")}}ENV.NEXT_PUBLIC_SERVER_URL{{else}}ENV.VITE_SERVER_URL{{/if}})).toString(){{/if}},
 {{else}}
-  baseURL: {{#if (includes frontend "next")}}(process.env.NEXT_PUBLIC_SERVER_URL ?? ""){{else}}ENV.VITE_SERVER_URL{{/if}},
+  baseURL: {{#if (and (includes frontend "next") (includes addons "varlock"))}}(process.env.NEXT_PUBLIC_SERVER_URL ?? ""){{else if (includes frontend "next")}}ENV.NEXT_PUBLIC_SERVER_URL{{else}}ENV.VITE_SERVER_URL{{/if}},
 {{/if}}
 {{/unless}}
 	plugins: [
@@ -22330,6 +22408,9 @@ import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
 {{else}}
 import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{/if}}
 
 export default function SignInForm({
@@ -22470,9 +22551,17 @@ export default function SignInForm({
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
         <CaptchaWidget
 {{#if (includes addons "turnstile")}}
+{{#if (includes addons "varlock")}}
           siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY!}
 {{else}}
+          siteKey={ENV.NEXT_PUBLIC_TURNSTILE_SITE_KEY}
+{{/if}}
+{{else}}
+{{#if (includes addons "varlock")}}
           siteKey={process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!}
+{{else}}
+          siteKey={ENV.NEXT_PUBLIC_RECAPTCHA_SITE_KEY}
+{{/if}}
 {{/if}}
           action="sign-in"
           onToken={setCaptchaToken}
@@ -22540,6 +22629,9 @@ import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
 {{else}}
 import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{/if}}
 
 export default function SignUpForm({
@@ -22695,9 +22787,17 @@ export default function SignUpForm({
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
         <CaptchaWidget
 {{#if (includes addons "turnstile")}}
+{{#if (includes addons "varlock")}}
           siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY!}
 {{else}}
+          siteKey={ENV.NEXT_PUBLIC_TURNSTILE_SITE_KEY}
+{{/if}}
+{{else}}
+{{#if (includes addons "varlock")}}
           siteKey={process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!}
+{{else}}
+          siteKey={ENV.NEXT_PUBLIC_RECAPTCHA_SITE_KEY}
+{{/if}}
 {{/if}}
           action="sign-up"
           onToken={setCaptchaToken}
@@ -22903,6 +23003,9 @@ import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
 {{else}}
 import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{/if}}
 
 export default function SignInForm({
@@ -23044,9 +23147,17 @@ export default function SignInForm({
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
         <CaptchaWidget
 {{#if (includes addons "turnstile")}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
 {{else}}
+          siteKey={ENV.VITE_TURNSTILE_SITE_KEY}
+{{/if}}
+{{else}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{else}}
+          siteKey={ENV.VITE_RECAPTCHA_SITE_KEY}
+{{/if}}
 {{/if}}
           action="sign-in"
           onToken={setCaptchaToken}
@@ -23114,6 +23225,9 @@ import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
 {{else}}
 import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{/if}}
 
 export default function SignUpForm({
@@ -23274,9 +23388,17 @@ export default function SignUpForm({
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
         <CaptchaWidget
 {{#if (includes addons "turnstile")}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
 {{else}}
+          siteKey={ENV.VITE_TURNSTILE_SITE_KEY}
+{{/if}}
+{{else}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{else}}
+          siteKey={ENV.VITE_RECAPTCHA_SITE_KEY}
+{{/if}}
 {{/if}}
           action="sign-up"
           onToken={setCaptchaToken}
@@ -23588,6 +23710,9 @@ import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
 {{else}}
 import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{/if}}
 
 export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () => void }) {
@@ -23728,9 +23853,17 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
         <CaptchaWidget
 {{#if (includes addons "turnstile")}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
 {{else}}
+          siteKey={ENV.VITE_TURNSTILE_SITE_KEY}
+{{/if}}
+{{else}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{else}}
+          siteKey={ENV.VITE_RECAPTCHA_SITE_KEY}
+{{/if}}
 {{/if}}
           action="sign-in"
           onToken={setCaptchaToken}
@@ -23798,6 +23931,9 @@ import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
 {{else}}
 import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{/if}}
 
 export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () => void }) {
@@ -23953,9 +24089,17 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
         <CaptchaWidget
 {{#if (includes addons "turnstile")}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
 {{else}}
+          siteKey={ENV.VITE_TURNSTILE_SITE_KEY}
+{{/if}}
+{{else}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{else}}
+          siteKey={ENV.VITE_RECAPTCHA_SITE_KEY}
+{{/if}}
 {{/if}}
           action="sign-up"
           onToken={setCaptchaToken}
@@ -24279,6 +24423,9 @@ import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
 {{else}}
 import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{/if}}
 
 export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () => void }) {
@@ -24419,9 +24566,17 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
         <CaptchaWidget
 {{#if (includes addons "turnstile")}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
 {{else}}
+          siteKey={ENV.VITE_TURNSTILE_SITE_KEY}
+{{/if}}
+{{else}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{else}}
+          siteKey={ENV.VITE_RECAPTCHA_SITE_KEY}
+{{/if}}
 {{/if}}
           action="sign-in"
           onToken={setCaptchaToken}
@@ -24489,6 +24644,9 @@ import { TurnstileWidget as CaptchaWidget } from "./turnstile-widget";
 {{else}}
 import { RecaptchaWidget as CaptchaWidget } from "./auth/recaptcha-widget";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{/if}}
 
 export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () => void }) {
@@ -24644,9 +24802,17 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
 {{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}
         <CaptchaWidget
 {{#if (includes addons "turnstile")}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
 {{else}}
+          siteKey={ENV.VITE_TURNSTILE_SITE_KEY}
+{{/if}}
+{{else}}
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? ""}
+{{else}}
+          siteKey={ENV.VITE_RECAPTCHA_SITE_KEY}
+{{/if}}
 {{/if}}
           action="sign-up"
           onToken={setCaptchaToken}
@@ -25043,7 +25209,8 @@ function RouteComponent() {
 `],
   ["auth/better-auth/web/solid/src/components/sign-in-form.tsx.hbs", `import { useNavigate } from "@solidjs/router";
 import { createSignal, onSettled, Show } from "solid-js";{{#if (includes addons "turnstile")}}
-import Turnstile from "./Turnstile";{{/if}}
+import Turnstile from "./Turnstile";{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";{{/unless}}{{/if}}
 import { authClient } from "~/lib/auth-client";
 import z from "zod";
 
@@ -25121,7 +25288,11 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
         </div>
         <Show when={error()}>{(message) => <p class="text-sm text-red-600">{message()}</p>}</Show>{{#if (includes addons "turnstile")}}
         <Turnstile
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+{{else}}
+          siteKey={ENV.VITE_TURNSTILE_SITE_KEY}
+{{/if}}
           action="sign-in"
           onToken={setTurnstileToken}
           resetKey={turnstileResetKey()}
@@ -25149,7 +25320,8 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
 `],
   ["auth/better-auth/web/solid/src/components/sign-up-form.tsx.hbs", `import { useNavigate } from "@solidjs/router";
 import { createSignal, onSettled, Show } from "solid-js";{{#if (includes addons "turnstile")}}
-import Turnstile from "./Turnstile";{{/if}}
+import Turnstile from "./Turnstile";{{#unless (includes addons "varlock")}}
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";{{/unless}}{{/if}}
 import { authClient } from "~/lib/auth-client";
 import z from "zod";
 
@@ -25232,7 +25404,11 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
         </div>
         <Show when={error()}>{(message) => <p class="text-sm text-red-600">{message()}</p>}</Show>{{#if (includes addons "turnstile")}}
         <Turnstile
+{{#if (includes addons "varlock")}}
           siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+{{else}}
+          siteKey={ENV.VITE_TURNSTILE_SITE_KEY}
+{{/if}}
           action="sign-up"
           onToken={setTurnstileToken}
           resetKey={turnstileResetKey()}
@@ -38445,7 +38621,7 @@ import { routeTree } from "./routeTree.gen";
   import { QueryClientProvider } from "@tanstack/react-query";
   import { queryClient, trpc } from "./utils/trpc";
 {{/if}}
-{{#if (or (eq backend "convex") (eq auth "clerk"))}}
+{{#if (or (eq backend "convex") (eq auth "clerk") (and (includes addons "sentry") (not (includes addons "varlock"))))}}
   import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/if}}
 {{#if (eq auth "clerk")}}
@@ -38555,7 +38731,7 @@ const router = createRouter({
 {{#if (includes addons "sentry")}}
 // Sentry stays disabled until VITE_SENTRY_DSN is set.
 Sentry.init({
-  dsn: import.meta.env.VITE_SENTRY_DSN,
+  dsn: {{#if (includes addons "varlock")}}import.meta.env.VITE_SENTRY_DSN{{else}}ENV.VITE_SENTRY_DSN{{/if}},
   integrations: [
     Sentry.tanstackRouterBrowserTracingIntegration(router),
     Sentry.replayIntegration(),
@@ -39873,6 +40049,10 @@ import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
 import { useCallback } from "react";
 {{/if}}
 import { Button } from "@{{projectName}}/ui/components/button";
+{{#if (and (includes frontend "next") (not (includes addons "varlock")))}}
+
+import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/if}}
 
 interface RouteErrorProps {
   /** The value that was thrown. It is not always an \`Error\` instance. */
@@ -39889,7 +40069,7 @@ function describeError(error: unknown) {
 
 /** Fallback UI rendered by the router's error boundary when a route throws. */
 {{#unless (or (includes frontend "tanstack-router") (includes frontend "tanstack-start"))}}export {{/unless}}function RouteError({ error, onRetry }: RouteErrorProps) {
-  const isDev = {{#if (includes frontend "next")}}process.env.NODE_ENV !== "production"{{else}}import.meta.env.DEV{{/if}};
+  const isDev = {{#if (and (includes frontend "next") (includes addons "varlock"))}}process.env.NODE_ENV !== "production"{{else if (includes frontend "next")}}ENV.NODE_ENV !== "production"{{else}}import.meta.env.DEV{{/if}};
   const stack = isDev && error instanceof Error ? error.stack : undefined;
 
   return (
@@ -56671,7 +56851,7 @@ export function usePayment(): {
 `],
   ["payments/commet/web/react/base/src/lib/payments.ts.hbs", `import { useEffect, useState } from "react";
 {{#unless (or (eq backend "self") (and (eq webDeploy "vercel") (eq serverDeploy "vercel")))}}
-{{#unless (includes frontend "next")}}
+{{#unless (and (includes frontend "next") (includes addons "varlock"))}}
 import { ENV } from "../env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
 {{/unless}}
 {{/unless}}
@@ -56683,8 +56863,10 @@ const ACTIVE_STATUSES = ["active", "trialing"];
 {{#if (or (eq backend "self") (and (eq webDeploy "vercel") (eq serverDeploy "vercel")))}}
 // Same origin: the web app serves the checkout route itself or proxies /api to the server.
 const COMMET_CHECKOUT_URL = "/api/payments/commet/checkout";
-{{else if (includes frontend "next")}}
+{{else if (and (includes frontend "next") (includes addons "varlock"))}}
 const COMMET_CHECKOUT_URL = \`\${process.env.NEXT_PUBLIC_SERVER_URL ?? ""}/api/payments/commet/checkout\`;
+{{else if (includes frontend "next")}}
+const COMMET_CHECKOUT_URL = \`\${ENV.NEXT_PUBLIC_SERVER_URL.replace(/\\/$/u, "")}/api/payments/commet/checkout\`;
 {{else}}
 const COMMET_CHECKOUT_URL = \`\${ENV.VITE_SERVER_URL.replace(/\\/$/u, "")}/api/payments/commet/checkout\`;
 {{/if}}

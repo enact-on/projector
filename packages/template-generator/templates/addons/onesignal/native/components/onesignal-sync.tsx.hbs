@@ -7,10 +7,13 @@ import { authClient } from "@/lib/auth-client";
 {{else if (eq auth "clerk")}}
 import { useAuth } from "@clerk/expo";
 {{/if}}
+{{#unless (includes addons "varlock")}}
+import { ENV } from "../src/env";
+{{/unless}}
 
 type OneSignalApi = typeof import("react-native-onesignal").OneSignal;
 
-const appId = process.env.EXPO_PUBLIC_ONESIGNAL_APP_ID;
+const appId = {{#if (includes addons "varlock")}}process.env.EXPO_PUBLIC_ONESIGNAL_APP_ID{{else}}ENV.EXPO_PUBLIC_ONESIGNAL_APP_ID{{/if}};
 
 // OneSignal's native module only exists in development and production builds.
 // Expo Go and the web build cannot load it, so OneSignal stays off there.

@@ -619,6 +619,8 @@ The `env-check` addon writes `src/env.schema.ts` in each app: a Zod object that 
 
 `env:check:examples` skips the real values, so it also runs in CI and in the Husky or Lefthook pre-commit hook. With `varlock`, `env:check` runs `varlock load` against each app's `.env.schema` instead. The addon is creation-only.
 
+With or without this addon, a project without `varlock` gets a public env module in each web and native app (`src/env.ts`; `src/env.public.ts` on Cloudflare, `src/env.generated.ts` in SvelteKit). It reads each public variable by name, so Next.js, Vite and Expo inline it, and validates it with the same Zod types when the app loads: a missing or invalid variable stops the build or the app with its name. App code reads public variables through its `ENV` export.
+
 ### OneSignal
 
 The `onesignal` addon sets up OneSignal push notifications. Next.js, TanStack Start, TanStack Router, and React Router use `react-onesignal`; Nuxt, SvelteKit, Solid, and Astro load OneSignal's v16 web SDK from its CDN. Each web app gets OneSignal's service worker at the site root (`public/OneSignalSDKWorker.js`, or `static/` for SvelteKit). Browsers only show the permission prompt after a user action, so configure a slidedown prompt in the OneSignal dashboard or call `OneSignal.Slidedown.promptPush()` from a button.

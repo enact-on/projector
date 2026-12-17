@@ -1,7 +1,7 @@
 import { AUTH_EMAIL_ADDONS, type ProjectConfig } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
-import { isOptionalTelemetryEnvKey } from "./default-env";
+import { isOptionalTelemetryEnvKey } from "./env-check";
 
 type Scripts = Record<string, string>;
 

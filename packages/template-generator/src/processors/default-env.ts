@@ -1,16 +1,18 @@
 import type { ProjectConfig } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
+import { addPackageDependency } from "../utils/add-deps";
 import { getOptionalAuthEnvKeys } from "./auth-env";
+import { isOptionalTelemetryEnvKey, zodTypeFor } from "./env-check";
 
 /**
- * Sentry DSNs, PostHog settings and the OneSignal app ID are optional: the SDKs stay
- * disabled until they are set.
+ * Writes an app's public env module (`src/env.ts`; `env.public.ts` on Cloudflare,
+ * `env.generated.ts` in SvelteKit) for projects without varlock. It reads each public variable
+ * by name, so bundlers that inline only literal reads (Next.js `process.env.NEXT_PUBLIC_*`,
+ * Vite `import.meta.env.VITE_*`, Expo `process.env.EXPO_PUBLIC_*`) still see every read, and
+ * validates them with Zod against the same types the env-check spec uses. App code reads
+ * variables only through `ENV`.
  */
-export function isOptionalTelemetryEnvKey(key: string): boolean {
-  return /(^|_)SENTRY_DSN$|(^|_)POSTHOG_(PROJECT_TOKEN|HOST)$|(^|_)ONESIGNAL_APP_ID$/.test(key);
-}
-
 export function writeDefaultPublicEnv(
   vfs: VirtualFileSystem,
   app: string,
@@ -34,27 +36,84 @@ export function writeDefaultPublicEnv(
           ? "NUXT_PUBLIC_"
           : "VITE_";
   const publicKeys = [...keys].filter((key) => key.startsWith(prefix));
-  const lines: string[] = [];
-  if (svelte && publicKeys.length) {
-    lines.push(`import { ${publicKeys.join(", ")} } from "$app/env/public";`, "");
+  const extension =
+    !native && config.webDeploy === "cloudflare" ? ".public" : svelte ? ".generated" : "";
+  const path = `${app}/src/env${extension}.ts`;
+
+  // Next.js sets NODE_ENV; reading it here keeps process.env out of app code.
+  const fields: Array<[string, string]> = next
+    ? [["NODE_ENV", 'z.enum(["development", "production", "test"]).default("development")']]
+    : [];
+  for (const key of publicKeys) fields.push([key, zodTypeFor(key, config)]);
+  if (!fields.length) {
+    vfs.writeFile(path, "export const ENV = {};\n");
+    return;
   }
-  if (nuxt && publicKeys.length) lines.push('import { useRuntimeConfig } from "#imports";', "");
-  lines.push("export const ENV = {");
-  for (const key of publicKeys) {
-    if (svelte) lines.push(`  ${key},`);
-    else if (nuxt) {
+
+  const read = (key: string) => {
+    if (svelte) return key;
+    if (nuxt) {
       const name = key
         .slice(prefix.length)
         .toLowerCase()
         .replace(/_([a-z])/g, (_, c) => c.toUpperCase());
-      lines.push(`  get ${key}() { return useRuntimeConfig().public.${name}; },`);
-    } else if (native || next) lines.push(`  ${key}: process.env.${key} as string,`);
-    else lines.push(`  ${key}: import.meta.env.${key} as string,`);
+      return `config.${name}`;
+    }
+    return native || next ? `process.env.${key}` : `import.meta.env.${key}`;
+  };
+  // An empty value in .env means unset, as it does with varlock.
+  const value = (key: string) => (key === "NODE_ENV" ? read(key) : `${read(key)} || undefined`);
+  const parseLines = (indent: string) => [
+    `${indent}const result = schema.safeParse({`,
+    ...fields.map(([key]) => `${indent}  ${key}: ${value(key)},`),
+    `${indent}});`,
+    `${indent}if (!result.success) {`,
+    `${indent}  throw new Error(`,
+    `${indent}    \`Invalid environment variables. Set them in this app's .env (see .env.example):\\n\${z.prettifyError(result.error)}\`,`,
+    `${indent}  );`,
+    `${indent}}`,
+  ];
+
+  const lines: string[] = [];
+  if (svelte) lines.push(`import { ${publicKeys.join(", ")} } from "$app/env/public";`);
+  if (nuxt) lines.push('import { useRuntimeConfig } from "#imports";');
+  lines.push(
+    'import z from "zod";',
+    "",
+    "const schema = z.object({",
+    ...fields.map(([key, type]) => `  ${key}: ${type},`),
+    "});",
+    "",
+  );
+  if (nuxt) {
+    lines.push(
+      "// Nuxt resolves runtime config inside the app, so the variables are checked when read.",
+      "function load() {",
+      "  const config = useRuntimeConfig().public;",
+      ...parseLines("  "),
+      "  return result.data;",
+      "}",
+      "",
+      "export const ENV = {",
+      ...publicKeys.map((key) => `  get ${key}() {\n    return load().${key};\n  },`),
+      "};",
+      "",
+    );
+  } else {
+    if (next) {
+      lines.push(
+        "// Next.js inlines a public variable only where code reads process.env.NEXT_PUBLIC_<NAME>",
+        "// literally, so each one is named here. The check runs once, when the app loads.",
+      );
+    } else if (!svelte) {
+      lines.push(
+        "// Each variable is read by name so the bundler inlines it. The check runs once.",
+      );
+    }
+    lines.push(...parseLines(""), "", "export const ENV = result.data;", "");
   }
-  lines.push("};", "");
-  const extension =
-    !native && config.webDeploy === "cloudflare" ? ".public" : svelte ? ".generated" : "";
-  vfs.writeFile(`${app}/src/env${extension}.ts`, lines.join("\n"));
+  vfs.writeFile(path, lines.join("\n"));
+  addPackageDependency({ vfs, packagePath: `${app}/package.json`, dependencies: ["zod"] });
 }
 
 export function writeDefaultServerEnv(

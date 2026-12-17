@@ -7,6 +7,10 @@ import { PostHogProvider } from "@posthog/react";
 import { StrictMode, startTransition } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { HydratedRouter } from "react-router/dom";
+{{#unless (includes addons "varlock")}}
+
+import { ENV } from "./env{{#if (eq webDeploy "cloudflare")}}.public{{/if}}";
+{{/unless}}
 {{#if (includes addons "posthog")}}
 
 import { posthog } from "./lib/posthog";
@@ -15,7 +19,7 @@ import { posthog } from "./lib/posthog";
 
 // Sentry stays disabled until VITE_SENTRY_DSN is set.
 Sentry.init({
-  dsn: import.meta.env.VITE_SENTRY_DSN,
+  dsn: {{#if (includes addons "varlock")}}import.meta.env.VITE_SENTRY_DSN{{else}}ENV.VITE_SENTRY_DSN{{/if}},
   integrations: [Sentry.reactRouterTracingIntegration(), Sentry.replayIntegration()],
   // Capture every trace in development; sample in production.
   tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
