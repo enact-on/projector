@@ -35,6 +35,11 @@ export type SampleCheck =
    */
   | "production-default"
   /**
+   * Run the web app's Playwright suite twice at once with different E2E_PORT_OFFSET values, as
+   * parallel worktrees do: each run must reach its own server. A taken port fails the run.
+   */
+  | "e2e-ports"
+  /**
    * Run `ultracite init` as `create` does on a real install (biome), then `ultracite fix`, and
    * require `ultracite check` to pass: a fresh project lints clean.
    */
@@ -609,6 +614,26 @@ const buildSamples: BuildSample[] = [
         "husky",
         "commitlint",
       ],
+    },
+  },
+  {
+    // Parallel worktrees run e2e at once, each on its own ports.
+    name: "e2e-ports-worktrees",
+    packageManagers: ["pnpm"],
+    checks: ["e2e-ports"],
+    config: {
+      ...baseConfig,
+      apps: [
+        { kind: "frontend", frontend: "tanstack-router" },
+        { kind: "frontend", name: "admin", frontend: "next" },
+        { kind: "backend", backend: "hono", runtime: "node" },
+      ],
+      database: "none",
+      orm: "none",
+      api: "orpc",
+      auth: "none",
+      payments: "none",
+      addons: ["turborepo", "playwright"],
     },
   },
   {

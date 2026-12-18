@@ -6,6 +6,7 @@ import fs from "fs-extra";
 import { create } from "../src";
 import { bootAndValidateAccessRuntime, writeAccessFixture } from "./generated-builds/access";
 import { bootAndValidateBootstrap } from "./generated-builds/bootstrap";
+import { validateE2ePorts } from "./generated-builds/e2e-ports";
 import {
   getPackageManagerCommand,
   runCommand,
@@ -143,6 +144,7 @@ describe.skipIf(!shouldRunBuildSamples)("Generated project install/build samples
           await bootAndValidateBootstrap(sample, projectDir);
           await bootAndValidateAccessRuntime(sample, projectDir);
           await bootAndValidateProductionDefault(sample, projectDir);
+          await validateE2ePorts(sample, projectDir);
           await bootAndValidateStartCsrf(sample, projectDir);
           await bootAndValidateNuxtAuthRuntime(sample, projectDir);
           await bootAndValidateSolidDevRuntime(sample, projectDir);
