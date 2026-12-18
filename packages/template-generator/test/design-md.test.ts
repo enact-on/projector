@@ -177,6 +177,21 @@ describe("DESIGN.md generation", () => {
     expect(JSON.parse(read(files, ".oxlintrc.json")).settings.shadcn.note).toContain("DESIGN.md");
   });
 
+  test("runs the drift check from the stylelint addon's lint:css", async () => {
+    const files = await generateFiles({ addons: ["stylelint"] });
+    const pkg = JSON.parse(read(files, "package.json")) as {
+      scripts: Record<string, string>;
+      devDependencies: Record<string, string>;
+    };
+
+    expect(files.has(DESIGN_CHECK_SCRIPT_PATH)).toBe(true);
+    expect(pkg.scripts["design:check"]).toBe(DESIGN_CHECK_COMMAND);
+    expect(pkg.devDependencies["@google/design.md"]).toBeDefined();
+    expect(pkg.scripts["lint:css"]?.startsWith("stylelint ")).toBe(true);
+    expect(pkg.scripts["lint:css"]?.endsWith(`&& ${DESIGN_CHECK_COMMAND}`)).toBe(true);
+    expect(read(files, "DESIGN.md")).toContain(DESIGN_CHECK_COMMAND);
+  });
+
   test("chains the drift check into the Vite+ check script", async () => {
     const files = await generateFiles({ addons: ["vite-plus"] });
     const pkg = JSON.parse(read(files, "package.json")) as { scripts: Record<string, string> };
@@ -224,5 +239,33 @@ describe("generated design:check script", () => {
     expect(added.exitCode).toBe(1);
     expect(added.output).toContain("colors.brand is in globals.css but missing from DESIGN.md");
     // Spawns node three times; each loads the markdown toolchain.
+  }, 30_000);
+
+  test("fails when a color lacks a dark value or a Tailwind utility", async () => {
+    const files = await generateFiles({ addons: ["stylelint"] });
+
+    const lightOnly = runCheck(files, (css) =>
+      css.replace(/(\.dark\s*\{[^}]*?)\n\s*--warning:[^;]+;/, "$1"),
+    );
+    expect(lightOnly.exitCode).toBe(1);
+    expect(lightOnly.output).toContain("--warning is in :root but has no dark value in .dark.");
+
+    const hidden = runCheck(files, (css) =>
+      css.replace(/\n\s*--color-success: var\(--success\);/, ""),
+    );
+    expect(hidden.exitCode).toBe(1);
+    expect(hidden.output).toContain("--success is not exposed to Tailwind");
+    expect(hidden.output).toContain("--color-success: var(--success);");
+  }, 30_000);
+
+  test("passes on a shadcn preset theme", async () => {
+    const files = await generateFiles(
+      { frontend: ["next"], addons: ["stylelint"], shadcn: { preset: "maia", base: "baseui" } },
+      { registry: createHttpShadcnRegistryClient({ baseUrl: origin }) },
+    );
+
+    const clean = runCheck(files);
+    expect(clean.output).toContain("matches globals.css");
+    expect(clean.exitCode).toBe(0);
   }, 30_000);
 });

@@ -12,7 +12,9 @@ import {
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { writeArchitectureLintConfig } from "../processors/architecture-lint";
 import { writeBundleAnalysis } from "../processors/bundle-analysis";
+import { DESIGN_MD_PATH, installDesignCheck } from "../processors/design-md-generator";
 import { addAntiSlopToKnipConfig, writeKnipConfig } from "../processors/knip-config";
+import { supportsShadcnLint } from "../processors/shadcn-lint-config";
 import { type TemplateData, processTemplatesFromPrefix } from "./utils";
 
 export async function processAddonTemplates(
@@ -87,6 +89,16 @@ export async function processAddonTemplates(
 
     if (addon === "bundle-analyzer") {
       writeBundleAnalysis(vfs, config);
+      continue;
+    }
+
+    if (addon === "stylelint") {
+      processTemplatesFromPrefix(vfs, templates, "addons/stylelint", "", config);
+      // On `add`, a project with DESIGN.md gets its token check too; on create,
+      // DESIGN.md is written after the addons and installs the check itself.
+      if (vfs.exists(DESIGN_MD_PATH) && supportsShadcnLint(config)) {
+        installDesignCheck(vfs, templates, config);
+      }
       continue;
     }
 

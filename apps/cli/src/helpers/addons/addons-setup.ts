@@ -88,7 +88,9 @@ export async function setupAddons(config: ProjectConfig): Promise<void> {
         linter = "vite-plus";
       }
       if (hasHusky) {
-        await runAddonStep("husky", () => setupHusky(projectDir, linter));
+        await runAddonStep("husky", () =>
+          setupHusky(projectDir, linter, addons.includes("stylelint")),
+        );
       }
       if (hasLefthook) {
         await runAddonStep("lefthook", () => setupLefthook(projectDir));
@@ -159,9 +161,13 @@ export async function setupBiome(projectDir: string) {
   }
 }
 
+/** lint-staged task for the stylelint addon: lint staged stylesheets without rewriting them. */
+const STYLELINT_STAGED = { "*.css": "stylelint --allow-empty-input" };
+
 export async function setupHusky(
   projectDir: string,
   linter?: "biome" | "oxlint" | "eslint" | "vite-plus",
+  withStylelint = false,
 ) {
   await addPackageDependency({
     devDependencies: ["husky", "lint-staged"],
@@ -198,6 +204,9 @@ export async function setupHusky(
       packageJson["lint-staged"] = {
         "**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,vue,astro,svelte}": "",
       };
+    }
+    if (withStylelint) {
+      packageJson["lint-staged"] = { ...packageJson["lint-staged"], ...STYLELINT_STAGED };
     }
 
     await fs.writeJson(packageJsonPath, packageJson, { spaces: 2 });

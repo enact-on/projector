@@ -126,6 +126,7 @@ const GATES: [script: string, description: string][] = [
   ["test", "Unit tests"],
   ["lint:unused", "Unused files, exports and dependencies (Knip)"],
   ["lint:slop", "Type casts, unknown inputs and widened types (anti-slop rules)"],
+  ["lint:css", "Stylesheets against the design tokens (Stylelint)"],
   ["lint:architecture", "Import rules between apps, packages and layers"],
   ["lint:deps", "Dependency rules"],
   ["env:check:examples", "`.env.example` files against each app's env spec"],

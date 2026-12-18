@@ -357,6 +357,7 @@ export const ADDON_COMPATIBILITY = {
   "dependency-cruiser": [],
   knip: [],
   "anti-slop": [],
+  stylelint: [],
   "bundle-analyzer": [
     "tanstack-router",
     "react-router",

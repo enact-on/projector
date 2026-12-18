@@ -8,9 +8,10 @@
  * truth: the DESIGN.md export cannot express shadcn's light/dark variables, so
  * the direction is always CSS -> DESIGN.md, never the reverse.
  *
- * When a lint addon wires @shadcn/lint (oxlint or Vite+), the project also gets
- * `scripts/check-design-tokens.mjs`, which validates DESIGN.md and fails when it
- * drifts from globals.css.
+ * When a lint addon is selected (oxlint or Vite+, which wire @shadcn/lint, or
+ * Stylelint), the project also gets `scripts/check-design-tokens.mjs`, which
+ * validates DESIGN.md, checks the tokens in globals.css and fails when the two
+ * drift apart.
  */
 
 import type { ProjectConfig } from "@better-t-stack/types";
@@ -21,6 +22,7 @@ import { isJsonObject, isJsonString } from "../shadcn/types";
 import type { TemplateData } from "../template-handlers/utils";
 import { addPackageDependency } from "../utils/add-deps";
 import { supportsShadcnLint } from "./shadcn-lint-config";
+import { STYLELINT_SCRIPT } from "./stylelint-config";
 
 export const DESIGN_MD_PATH = "DESIGN.md";
 export const DESIGN_GLOBALS_CSS_PATH = "packages/ui/src/styles/globals.css";
@@ -218,7 +220,7 @@ function renderBody(
     `The tokens above mirror \`${DESIGN_GLOBALS_CSS_PATH}\`, which is the source of truth:`,
     "change a token there first, then update the matching entry here.",
     hasCheck
-      ? `Run \`${DESIGN_CHECK_COMMAND}\` to validate this file and catch drift between the two.`
+      ? `Run \`${DESIGN_CHECK_COMMAND}\` to validate this file, check that every color in globals.css has a light and a dark value and a Tailwind utility, and catch drift between the two.`
       : "Keep both files in sync when you change the theme.",
     "",
     "## Colors",
@@ -314,11 +316,60 @@ export function renderDesignMd(
     .replace(/\n+$/, "\n");
 }
 
+/** Lint addons that also run DESIGN.md's token check. */
+const DESIGN_LINT_ADDONS = ["oxlint", "vite-plus", "stylelint"] as const;
+
 function hasDesignLint(config: ProjectConfig): boolean {
   return (
-    supportsShadcnLint(config) &&
-    (config.addons.includes("oxlint") || config.addons.includes("vite-plus"))
+    supportsShadcnLint(config) && DESIGN_LINT_ADDONS.some((addon) => config.addons.includes(addon))
   );
+}
+
+/** Appends the token check to a script, once. */
+function withDesignCheck(command: string): string {
+  return command.includes(DESIGN_CHECK_COMMAND) ? command : `${command} && ${DESIGN_CHECK_COMMAND}`;
+}
+
+/**
+ * Adds `scripts/check-design-tokens.mjs`, its dependency and the `design:check`
+ * script, and runs the check from the lint scripts that own it: Vite+'s `check`
+ * and the stylelint addon's `lint:css`. Oxlint's `check` is written by the CLI
+ * addon setup. Keeps an existing check script, so `add` does not undo edits.
+ */
+export function installDesignCheck(
+  vfs: VirtualFileSystem,
+  templates: TemplateData,
+  config: ProjectConfig,
+): void {
+  if (!vfs.exists(DESIGN_CHECK_SCRIPT_PATH)) {
+    const script = templates.get(DESIGN_CHECK_TEMPLATE_PATH);
+    if (script === undefined) return;
+    vfs.writeFile(DESIGN_CHECK_SCRIPT_PATH, script);
+  }
+
+  addPackageDependency({
+    vfs,
+    packagePath: "package.json",
+    devDependencies: ["@google/design.md"],
+  });
+
+  const pkg = vfs.readJson<JsonObject>("package.json");
+  if (pkg === undefined) return;
+  const existing = pkg["scripts"];
+  const scripts: Record<string, string> = {};
+  if (isJsonObject(existing)) {
+    for (const [name, command] of Object.entries(existing)) {
+      if (isJsonString(command)) scripts[name] = command;
+    }
+  }
+  scripts["design:check"] = DESIGN_CHECK_COMMAND;
+  if (config.addons.includes("vite-plus") && scripts.check !== undefined) {
+    scripts.check = withDesignCheck(scripts.check);
+  }
+  if (config.addons.includes("stylelint") && scripts[STYLELINT_SCRIPT] !== undefined) {
+    scripts[STYLELINT_SCRIPT] = withDesignCheck(scripts[STYLELINT_SCRIPT]);
+  }
+  vfs.writeJson("package.json", { ...pkg, scripts });
 }
 
 /**
@@ -341,33 +392,5 @@ export function processDesignSystem(
     renderDesignMd(config.projectName, tokens, listUiComponents(vfs), withCheck),
   );
 
-  if (!withCheck) return;
-
-  const script = templates.get(DESIGN_CHECK_TEMPLATE_PATH);
-  if (script === undefined) return;
-  vfs.writeFile(DESIGN_CHECK_SCRIPT_PATH, script);
-
-  addPackageDependency({
-    vfs,
-    packagePath: "package.json",
-    devDependencies: ["@google/design.md"],
-  });
-
-  const pkg = vfs.readJson<JsonObject>("package.json");
-  if (pkg === undefined) return;
-  const existing = pkg["scripts"];
-  const scripts: Record<string, string> = {};
-  if (isJsonObject(existing)) {
-    for (const [name, command] of Object.entries(existing)) {
-      if (isJsonString(command)) scripts[name] = command;
-    }
-  }
-  scripts["design:check"] = DESIGN_CHECK_COMMAND;
-  // Vite+ owns `check` at generation time; oxlint's is written by the CLI addon setup.
-  if (config.addons.includes("vite-plus") && scripts.check !== undefined) {
-    if (!scripts.check.includes(DESIGN_CHECK_COMMAND)) {
-      scripts.check = `${scripts.check} && ${DESIGN_CHECK_COMMAND}`;
-    }
-  }
-  vfs.writeJson("package.json", { ...pkg, scripts });
+  if (withCheck) installDesignCheck(vfs, templates, config);
 }

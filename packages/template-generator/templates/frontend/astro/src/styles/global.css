@@ -1,10 +1,12 @@
 @import "tailwindcss";
 
-/* Add your theme customizations here. */
-/* See the TailwindCSS v4 docs for more info: https://tailwindcss.com/docs/v4-beta */
-
+/*
+ * Add your theme customizations here.
+ * See https://tailwindcss.com/docs/theme for the theme variables.
+ */
 @theme {
   --font-sans: "Inter", sans-serif;
+
   /* Shared with the React UI package, so shared class names resolve here too. */
   --color-muted-foreground: var(--color-neutral-400);
 }

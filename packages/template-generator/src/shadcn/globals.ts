@@ -169,21 +169,27 @@ function renderBaseLayer(css: RegistryCss | undefined, pointer: boolean): string
   const skip = new Set<string>(CANONICAL_SELECTORS);
   if (pointer) skip.add(POINTER_SELECTOR);
 
+  // Rules are separated by an empty line, as Stylelint's standard config expects.
+  const startRule = (selector: string) => {
+    if (lines.length > 0) lines.push("");
+    lines.push(`${selector} {`);
+  };
+
   for (const [selector, declarations] of Object.entries(extractBaseLayer(css))) {
     if (skip.has(selector) || !isJsonObject(declarations)) continue;
-    lines.push(`${selector} {`);
+    startRule(selector);
     lines.push(...renderDeclarationBlock(declarations, "  "));
     lines.push("}");
   }
 
   for (const rule of CANONICAL_BASE_RULES) {
-    lines.push(`${rule.selector} {`);
+    startRule(rule.selector);
     for (const statement of rule.statements) lines.push(`  ${statement}`);
     lines.push("}");
   }
 
   if (pointer) {
-    lines.push(`${POINTER_SELECTOR} {`);
+    startRule(POINTER_SELECTOR);
     lines.push("  cursor: pointer;");
     lines.push("}");
   }
@@ -193,7 +199,7 @@ function renderBaseLayer(css: RegistryCss | undefined, pointer: boolean): string
 function appendBlock(lines: string[], selector: string, body: string[]): void {
   if (body.length === 0) return;
   lines.push(`${selector} {`);
-  for (const line of body) lines.push(`  ${line}`);
+  for (const line of body) lines.push(line === "" ? "" : `  ${line}`);
   lines.push("}");
   lines.push("");
 }
@@ -216,6 +222,7 @@ export function composeGlobalsCss(input: ComposeGlobalsInput): string {
   for (const dependency of collectFontDependencies(input.fonts ?? [])) {
     lines.push(`@import "${dependency}";`);
   }
+  lines.push("");
   lines.push(...SOURCE_GLOBS);
   lines.push("");
   lines.push("@custom-variant dark (&:is(.dark *));");

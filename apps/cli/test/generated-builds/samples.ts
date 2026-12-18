@@ -602,11 +602,13 @@ const buildSamples: BuildSample[] = [
         "env-check",
         "husky",
         "commitlint",
+        "stylelint",
       ],
     },
   },
   {
-    // Two Next.js apps and i18next: knip needs a workspace for every app (factory-gaps B3).
+    // Two Next.js apps and i18next: knip needs a workspace for every app (factory-gaps B3), and
+    // Stylelint resolves Tailwind's theme under pnpm's isolated installs.
     name: "next-apps-i18next-knip",
     packageManagers: ["pnpm"],
     config: {
@@ -623,7 +625,7 @@ const buildSamples: BuildSample[] = [
       payments: "none",
       i18n: "i18next",
       i18nOptions: { sourceLocale: "en", locales: ["en", "fr"], translateSkill: false },
-      addons: ["turborepo", "knip", "env-check", "auth-organization", "auth-admin"],
+      addons: ["turborepo", "knip", "env-check", "auth-organization", "auth-admin", "stylelint"],
     },
   },
   {

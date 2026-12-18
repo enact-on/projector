@@ -4,6 +4,8 @@ import type { JsonValue } from "../core/json-types";
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { addPackageDependency } from "../utils/add-deps";
 import { ARCHITECTURE_CONFIG_FILE } from "./architecture-lint";
+import { DESIGN_CHECK_COMMAND, DESIGN_CHECK_SCRIPT_PATH } from "./design-md-generator";
+import { STYLELINT_COMMAND, STYLELINT_SCRIPT } from "./stylelint-config";
 
 type RootPackageJson = { scripts?: Record<string, string>; [key: string]: JsonValue | undefined };
 
@@ -44,7 +46,7 @@ function addPrepareStep(vfs: VirtualFileSystem, step: string): void {
 
 /**
  * Dependencies and scripts for the code-quality addons (lefthook, commitlint, JS Boundaries,
- * dependency-cruiser, knip, anti-slop, bundle analysis). Runs on project creation and on `add`,
+ * dependency-cruiser, knip, anti-slop, Stylelint, bundle analysis). Runs on project creation and on `add`,
  * where `config.addons` holds only the addons being added.
  */
 export function processQualityToolingDeps(vfs: VirtualFileSystem, config: ProjectConfig): void {
@@ -86,6 +88,18 @@ export function processQualityToolingDeps(vfs: VirtualFileSystem, config: Projec
     // Its own config file, so the oxlint addon's `.oxlintrc.json` and Ultracite's stay untouched.
     addRootScripts(vfs, { "lint:slop": `oxlint -c ${ANTI_SLOP_CONFIG_FILE}` });
     addLintStep(vfs, `${config.packageManager} run lint:slop`);
+  }
+
+  if (config.addons.includes("stylelint")) {
+    addPackageDependency({
+      vfs,
+      packagePath: "package.json",
+      devDependencies: ["stylelint", "stylelint-config-standard", "stylelint-order"],
+    });
+    // On `add`, a project created with a lint addon already has DESIGN.md's token check.
+    const designCheck = vfs.exists(DESIGN_CHECK_SCRIPT_PATH) ? ` && ${DESIGN_CHECK_COMMAND}` : "";
+    addRootScripts(vfs, { [STYLELINT_SCRIPT]: `${STYLELINT_COMMAND}${designCheck}` });
+    addLintStep(vfs, `${config.packageManager} run ${STYLELINT_SCRIPT}`);
   }
 
   if (config.addons.includes("boundaries")) {
