@@ -130,4 +130,53 @@ describe("bootstrap script", () => {
       "VITE_SERVER_URL=http://localhost:4000\n",
     );
   });
+
+  it("adds keys an existing .env lacks and fills empty ones, printing names only", async () => {
+    const files = await generate({
+      packageManager: "bun",
+      runtime: "bun",
+      database: "none",
+      orm: "none",
+      auth: "none",
+    });
+    const dir = join(SMOKE_DIR, "bootstrap-env-merge");
+    await rm(dir, { recursive: true, force: true });
+    for (const [path, content] of files) {
+      await mkdir(dirname(join(dir, path)), { recursive: true });
+      await writeFile(join(dir, path), content);
+    }
+    const run = () => execa("bun", ["scripts/bootstrap.ts"], { cwd: dir });
+
+    // The server's .env holds a value the developer chose; later the example gains two keys.
+    await writeFile(join(dir, "apps/server/.env"), "CORS_ORIGIN=http://localhost:4001\n");
+    await writeFile(
+      join(dir, "apps/server/.env.example"),
+      `${file(files, "apps/server/.env.example")}FEATURE_FLAG=on\nBETTER_AUTH_SECRET=\n`,
+    );
+    // The web .env was copied from .env.example by hand (with Windows line endings).
+    await writeFile(join(dir, "apps/web/.env"), "VITE_SERVER_URL=\r\n");
+
+    const { stdout } = await run();
+    const server = await readFile(join(dir, "apps/server/.env"), "utf8");
+    const serverEnv = parseEnv(server);
+    expect(serverEnv.CORS_ORIGIN).toBe("http://localhost:4001");
+    expect(serverEnv.FEATURE_FLAG).toBe("on");
+    expect(serverEnv.BETTER_AUTH_SECRET?.length).toBeGreaterThanOrEqual(32);
+    const web = await readFile(join(dir, "apps/web/.env"), "utf8");
+    expect(web).toBe(
+      `VITE_SERVER_URL=${parseEnv(file(files, "apps/web/.env")).VITE_SERVER_URL}\r\n`,
+    );
+    expect(stdout).toContain("apps/server/.env: kept; added FEATURE_FLAG, BETTER_AUTH_SECRET");
+    expect(stdout).toContain("apps/web/.env: kept; filled VITE_SERVER_URL");
+    for (const value of [serverEnv.BETTER_AUTH_SECRET, "on", "http://localhost:"]) {
+      expect(stdout).not.toContain(value ?? "");
+    }
+
+    // A rerun has nothing left to add.
+    const rerun = await run();
+    expect(rerun.stdout).toContain("apps/server/.env: kept\n");
+    expect(rerun.stdout).toContain("apps/web/.env: kept\n");
+    expect(await readFile(join(dir, "apps/server/.env"), "utf8")).toBe(server);
+    expect(await readFile(join(dir, "apps/web/.env"), "utf8")).toBe(web);
+  });
 });
