@@ -16,6 +16,7 @@ import {
   SERVER_ENV_FILES,
   SERVER_ENV_RUNTIME_FILE,
   SERVER_ENV_SCHEMA_FILE,
+  SERVER_ENV_SPEC_FILE,
   TURBO_CONFIG_FILE,
 } from "./workspace-app-wiring";
 import { WORKSPACE_PACKAGE_DIRS } from "./workspace-paths";
@@ -43,6 +44,7 @@ export function appPlanningFilePaths(
   for (const file of [
     ...CORS_SOURCE_FILES,
     SERVER_ENV_RUNTIME_FILE,
+    SERVER_ENV_SPEC_FILE,
     AUTH_PACKAGE_FILE,
     ...SERVER_ENV_FILES,
     SERVER_ENV_SCHEMA_FILE,

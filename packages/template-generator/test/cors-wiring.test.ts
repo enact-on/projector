@@ -33,6 +33,11 @@ describe("allowOriginOnServer", () => {
         ],
         ["apps/server/src/index.ts", serverIndex],
         ["apps/server/.env", "CORS_ORIGIN=http://localhost:3001\n"],
+        ["apps/server/.env.example", "CORS_ORIGIN=\n"],
+        [
+          "apps/server/src/env.schema.ts",
+          'import z from "zod";\n\nconst fields = {\n  CORS_ORIGIN: z.url(),\n};\n',
+        ],
       ]);
       const result = allowOriginOnServer(
         files,
@@ -45,6 +50,13 @@ describe("allowOriginOnServer", () => {
       );
       expect(result.updates.get("apps/server/.env")).toContain(
         "ADDITIONAL_CORS_ORIGINS=http://localhost:3003",
+      );
+      // The committed example lists the key empty; env:check validates both against the spec.
+      expect(result.updates.get("apps/server/.env.example")).toBe(
+        "CORS_ORIGIN=\nADDITIONAL_CORS_ORIGINS=\n",
+      );
+      expect(result.updates.get("apps/server/src/env.schema.ts")).toContain(
+        "  ADDITIONAL_CORS_ORIGINS: z.string().min(1).optional(),\n  CORS_ORIGIN: z.url(),",
       );
     });
   }

@@ -62,6 +62,8 @@ export const CORS_SOURCE_FILES = [
   "apps/server/server/middleware/cors.ts",
 ] as const;
 export const SERVER_ENV_RUNTIME_FILE = "apps/server/src/env.runtime.ts";
+/** The API server's Zod env spec (env-check addon), which `env:check` validates `.env` against. */
+export const SERVER_ENV_SPEC_FILE = "apps/server/src/env.schema.ts";
 export const AUTH_PACKAGE_FILE = "packages/auth/src/index.ts";
 export const SERVER_ENV_FILES = ["apps/server/.env", "apps/server/.env.example"] as const;
 
@@ -310,6 +312,13 @@ export interface CorsWiringResult {
   manualSteps: string[];
 }
 
+/** Adds `KEY=` when the file does not list `key` yet. */
+function addEnvKey(content: string, key: string): string {
+  if (new RegExp(`^${key}=`, "m").test(content)) return content;
+  const separator = content.length === 0 || content.endsWith("\n") ? "" : "\n";
+  return `${content}${separator}${key}=\n`;
+}
+
 function addEnvOrigin(content: string, origin: string): string {
   const line = new RegExp(`^${EXTRA_ORIGINS_KEY}=(.*)$`, "m");
   const match = line.exec(content);
@@ -370,6 +379,24 @@ export function allowOriginOnServer(
         `${indent}},`,
       ].join("\n");
       envUpdates.set(SERVER_ENV_RUNTIME_FILE, envRuntime.replace(getter, `$1\n${extraGetter}`));
+    }
+    // With env-check, `env:check` rejects a variable the server's spec does not declare.
+    const envSpec = existingFiles.get(SERVER_ENV_SPEC_FILE);
+    if (envSpec !== undefined && !envSpec.includes(EXTRA_ORIGINS_KEY)) {
+      const fields = /^const fields = \{\r?\n/m;
+      if (fields.test(envSpec)) {
+        envUpdates.set(
+          SERVER_ENV_SPEC_FILE,
+          envSpec.replace(
+            fields,
+            (line) => `${line}  ${EXTRA_ORIGINS_KEY}: z.string().min(1).optional(),\n`,
+          ),
+        );
+      } else {
+        manualSteps.push(
+          `Declare ${EXTRA_ORIGINS_KEY} (optional, comma-separated origins) in ${SERVER_ENV_SPEC_FILE}.`,
+        );
+      }
     }
   } else if (envSchema !== undefined && /^CORS_ORIGIN=/m.test(envSchema)) {
     if (!new RegExp(`^${EXTRA_ORIGINS_KEY}=`, "m").test(envSchema)) {
@@ -442,7 +469,11 @@ export function allowOriginOnServer(
   for (const filePath of SERVER_ENV_FILES) {
     const content = existingFiles.get(filePath);
     if (content === undefined) continue;
-    const next = addEnvOrigin(content, origin);
+    // .env.example is committed: it lists the key empty, like every other one, and bootstrap
+    // fills a fresh clone's .env from the local value kept in .env.
+    const next = filePath.endsWith(".example")
+      ? addEnvKey(content, EXTRA_ORIGINS_KEY)
+      : addEnvOrigin(content, origin);
     if (next !== content) updates.set(filePath, next);
     wroteEnv = true;
   }
