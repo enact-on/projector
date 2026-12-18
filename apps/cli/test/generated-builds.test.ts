@@ -35,6 +35,7 @@ import {
   writeSvelteHookTypeChecks,
   writeSyntheticBuildConfig,
 } from "./generated-builds/probes";
+import { bootAndValidateProductionDefault } from "./generated-builds/production-default";
 import {
   setupUltraciteForSample,
   validateAntiSlop,
@@ -141,6 +142,7 @@ describe.skipIf(!shouldRunBuildSamples)("Generated project install/build samples
           await bootAndValidateTenancyRuntime(sample, projectDir);
           await bootAndValidateBootstrap(sample, projectDir);
           await bootAndValidateAccessRuntime(sample, projectDir);
+          await bootAndValidateProductionDefault(sample, projectDir);
           await bootAndValidateStartCsrf(sample, projectDir);
           await bootAndValidateNuxtAuthRuntime(sample, projectDir);
           await bootAndValidateSolidDevRuntime(sample, projectDir);

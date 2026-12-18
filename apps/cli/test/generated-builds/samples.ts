@@ -29,6 +29,12 @@ export type SampleCheck =
    */
   | "bootstrap"
   /**
+   * Start the built API server with NODE_ENV unset everywhere, as a deployment that forgot it,
+   * and check development-only behaviour stays off: Better Auth rate-limits sign-in.
+   * Needs BTS_POSTGRES_URL.
+   */
+  | "production-default"
+  /**
    * Run `ultracite init` as `create` does on a real install (biome), then `ultracite fix`, and
    * require `ultracite check` to pass: a fresh project lints clean.
    */
@@ -369,7 +375,7 @@ const buildSamples: BuildSample[] = [
   ),
   {
     name: "hono-trpc-access-pg",
-    checks: ["bootstrap", "access-runtime"],
+    checks: ["bootstrap", "access-runtime", "production-default"],
     config: {
       ...baseConfig,
       apps: [
