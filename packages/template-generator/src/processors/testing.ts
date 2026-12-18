@@ -643,7 +643,10 @@ function processPlaywright(vfs: VirtualFileSystem, config: ProjectConfig): void 
     vfs.writeJson(webPkgPath, pkg);
   }
 
-  vfs.writeFile(`${WEB_DIR}/playwright.config.ts`, generatePlaywrightConfig(config));
+  const scripts = pkg?.scripts ?? {};
+  // An app Alchemy runs in dev keeps its own dev command as `dev:bare`.
+  const devScript = scripts.dev ?? scripts["dev:bare"];
+  vfs.writeFile(`${WEB_DIR}/playwright.config.ts`, generatePlaywrightConfig(config, devScript));
   vfs.writeFile(`${WEB_DIR}/e2e/home.spec.ts`, PLAYWRIGHT_HOME_SPEC);
   // Playwright runs inside each app, so the paths are not anchored to the repository root.
   appendGitignoreEntries(vfs, ".gitignore", [
@@ -658,7 +661,82 @@ function processPlaywright(vfs: VirtualFileSystem, config: ProjectConfig): void 
   ]);
 }
 
-export function generatePlaywrightConfig(config: ProjectConfig): string {
+/** Framework dev CLIs that take `--port`; the Vite-based ones also refuse to move off it. */
+const E2E_DEV_COMMAND = /^(vite|vp|next|nuxt|astro|react-router)\b/;
+const STRICT_PORT_CLIS = new Set(["vite", "vp", "react-router"]);
+
+function execCommand(packageManager: ProjectConfig["packageManager"]): string {
+  if (packageManager === "pnpm") return "pnpm exec";
+  if (packageManager === "bun") return "bun x";
+  return "npx --no --";
+}
+
+/**
+ * The app's dev command without its port, run through the package manager so the e2e server
+ * starts on the port the config picks. Undefined when the dev script is not one framework CLI.
+ */
+export function getE2eDevCommand(
+  devScript: string | undefined,
+  packageManager: ProjectConfig["packageManager"],
+): string | undefined {
+  const command = devScript?.replace(/\s+(?:--port|-p)[ =]\d+\b/g, "").trim();
+  const cli = command === undefined ? undefined : E2E_DEV_COMMAND.exec(command)?.[1];
+  if (command === undefined || cli === undefined || /[;&|]/.test(command)) return undefined;
+  const strictPort = STRICT_PORT_CLIS.has(cli) ? " --strictPort" : "";
+  return `${execCommand(packageManager)} ${command} --port \${port}${strictPort}`;
+}
+
+export function generatePlaywrightConfig(config: ProjectConfig, devScript?: string): string {
+  const e2eCommand = config.portless
+    ? undefined
+    : getE2eDevCommand(devScript, config.packageManager);
+  if (!e2eCommand) return generateFixedPlaywrightConfig(config);
+
+  return `import { defineConfig, devices } from "@playwright/test";
+
+// This app's dev server. Another checkout of the project (a git worktree) that runs e2e at the
+// same time sets E2E_PORT_OFFSET, for example to 100: its e2e servers then start on their usual
+// ports plus the offset, so neither run tests the other checkout's code.
+const devURL = new URL("http://localhost:${getWebDevPort(config.frontend)}");
+const port = Number(devURL.port) + Number(process.env.E2E_PORT_OFFSET ?? 0);
+// Point PLAYWRIGHT_BASE_URL at a deployed app to test it instead of a local dev server.
+const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? \`http://localhost:\${port}\`;
+const isCI = Boolean(process.env.CI);
+
+export default defineConfig({
+  testDir: "./e2e",
+  fullyParallel: true,
+  forbidOnly: isCI,
+  retries: isCI ? 2 : 0,
+  workers: isCI ? 1 : undefined,
+  reporter: isCI ? "github" : "html",
+  use: {
+    baseURL,
+    trace: "on-first-retry",
+  },
+  projects: [
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
+    },
+  ],
+  webServer: process.env.PLAYWRIGHT_BASE_URL
+    ? undefined
+    : {
+        // The app's dev server, pinned to this run's port.
+        command: \`${e2eCommand}\`,
+        url: baseURL,
+        // Locally, a server already on the port is reused. CI starts its own, and a taken port
+        // fails the run instead of testing whatever listens there.
+        reuseExistingServer: !isCI,
+        timeout: 120_000,
+      },
+});
+`;
+}
+
+/** Portless (and unrecognised dev scripts): the dev server keeps the address it always has. */
+function generateFixedPlaywrightConfig(config: ProjectConfig): string {
   const devCommand = `${config.packageManager} run dev`;
   const defaultBaseUrl = config.portless
     ? `https://${getPortlessNames(config.projectName).web}.localhost`

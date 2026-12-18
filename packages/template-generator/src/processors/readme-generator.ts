@@ -1257,7 +1257,7 @@ function generateScriptsList(
 
   if (addons.includes("playwright")) {
     scripts += `\n- \`cd apps/web && ${packageManagerRunCmd} test:e2e:install\`: Install the Playwright browser (once)
-- \`${packageManagerRunCmd} test:e2e\`: Run Playwright end-to-end tests against the web dev server`;
+- \`${packageManagerRunCmd} test:e2e\`: Run Playwright end-to-end tests against the web dev server${config.portless ? "" : "; in a second git worktree running them at the same time, set \`E2E_PORT_OFFSET\` (for example \`100\`) so its e2e servers start on their own ports"}`;
   }
 
   if (addons.includes("stryker")) {

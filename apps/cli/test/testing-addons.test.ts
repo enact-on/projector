@@ -231,7 +231,8 @@ describe("playwright addon", () => {
     expect(files.has("apps/web/e2e/home.spec.ts")).toBe(true);
     const config = files.get("apps/web/playwright.config.ts") ?? "";
     expect(config).toContain('"http://localhost:3001"');
-    expect(config).toContain('command: "bun run dev"');
+    // The framework's dev command, pinned to the port E2E_PORT_OFFSET moves.
+    expect(config).toContain("command: `bun x next dev --port ${port}`");
 
     const web = readJson(files, "apps/web/package.json");
     expect(web.scripts?.["test:e2e"]).toBe("playwright test");
