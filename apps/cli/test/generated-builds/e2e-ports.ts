@@ -1,5 +1,5 @@
 import { expect } from "bun:test";
-import { createServer } from "node:net";
+import { createServer } from "node:http";
 import path from "node:path";
 
 import { execa } from "execa";
@@ -68,6 +68,7 @@ function playwright(
   sample: SelectedBuildSample,
   appDir: string,
   run: { offset: number; port: number; checkout: string },
+  timeout = E2E_TIMEOUT_MS,
 ) {
   const inherited = Object.fromEntries(
     Object.entries(process.env).filter(
@@ -79,7 +80,7 @@ function playwright(
     cwd: appDir,
     all: true,
     reject: false,
-    timeout: E2E_TIMEOUT_MS,
+    timeout,
     extendEnv: false,
     env: {
       ...inherited,
@@ -110,7 +111,8 @@ export async function validateE2ePorts(sample: SelectedBuildSample, projectDir: 
   await markCheckout(otherWeb, "second");
   await fs.writeFile(path.join(admin, "e2e/port.spec.ts"), MOVED_PORT_SPEC);
 
-  const blocker = createServer();
+  // Another checkout's dev server, answering on every interface.
+  const blocker = createServer((_request, response) => response.end("another checkout"));
   try {
     const runs = await Promise.all([
       playwright(sample, web, { offset: 0, port: webPort, checkout: "first" }),
@@ -120,9 +122,14 @@ export async function validateE2ePorts(sample: SelectedBuildSample, projectDir: 
 
     // Something else listens on the port: the run stops instead of testing it.
     const taken = webPort + 200;
-    await new Promise<void>((resolve) => blocker.listen(taken, "127.0.0.1", resolve));
+    await new Promise<void>((resolve) => blocker.listen(taken, resolve));
     const startedAt = Date.now();
-    const blocked = await playwright(sample, web, { offset: 200, port: taken, checkout: "first" });
+    const blocked = await playwright(
+      sample,
+      web,
+      { offset: 200, port: taken, checkout: "first" },
+      60_000,
+    );
     expect(blocked.exitCode, blocked.all).not.toBe(0);
     expect(blocked.all).toContain("already used");
     expect(Date.now() - startedAt).toBeLessThan(60_000);
