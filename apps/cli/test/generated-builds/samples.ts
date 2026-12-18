@@ -40,6 +40,11 @@ export type SampleCheck =
    */
   | "e2e-ports"
   /**
+   * Run `verify:fresh` on a clean checkout (no `.env`, no local database): install, bootstrap
+   * and every check, in order. Uses SQLite, so it runs without a database server.
+   */
+  | "verify-fresh"
+  /**
    * Run `ultracite init` as `create` does on a real install (biome), then `ultracite fix`, and
    * require `ultracite check` to pass: a fresh project lints clean.
    */
@@ -594,6 +599,7 @@ const buildSamples: BuildSample[] = [
   {
     name: "tanstack-router-hono-quality-tooling",
     packageManagers: ["bun"],
+    checks: ["verify-fresh"],
     config: {
       ...baseConfig,
       frontend: ["tanstack-router"],

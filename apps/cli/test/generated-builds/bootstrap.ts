@@ -3,9 +3,10 @@ import path from "node:path";
 import { parseEnv } from "node:util";
 
 import { SQL } from "bun";
+import { execa } from "execa";
 import fs from "fs-extra";
 
-import { runCommand } from "./harness";
+import { commandTimeoutMs, runCommand } from "./harness";
 import type { SelectedBuildSample } from "./samples";
 
 /**
@@ -83,4 +84,39 @@ export async function bootAndValidateBootstrap(sample: SelectedBuildSample, proj
     await admin.unsafe(`DROP DATABASE IF EXISTS "${databaseName}" WITH (FORCE)`);
     await admin.close();
   }
+}
+
+/**
+ * Runs `verify:fresh` the way CI runs it on a clean checkout: no `.env` files and no local
+ * database yet. It installs from the lockfile, bootstraps and runs every check in order, and
+ * must pass on the generated project.
+ */
+export async function validateVerifyFresh(sample: SelectedBuildSample, projectDir: string) {
+  if (!sample.checks.includes("verify-fresh")) return;
+  for (const app of await fs.readdir(path.join(projectDir, "apps"))) {
+    await fs.remove(path.join(projectDir, "apps", app, ".env"));
+  }
+  for (const file of await fs.readdir(projectDir)) {
+    if (file === "local.db" || file.startsWith("local.db-")) {
+      await fs.remove(path.join(projectDir, file));
+    }
+  }
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      (entry): entry is [string, string] => entry[0] !== "NODE_ENV" && entry[1] !== undefined,
+    ),
+  );
+  const result = await execa(sample.packageManager, ["run", "verify:fresh"], {
+    cwd: projectDir,
+    all: true,
+    reject: false,
+    timeout: commandTimeoutMs,
+    extendEnv: false,
+    env: { ...env, CI: "1", BTS_TELEMETRY: "0", HUSKY: "0" },
+  });
+  expect(result.exitCode, result.all).toBe(0);
+  expect(result.all).toContain("verify:fresh passed");
+  expect(
+    parseEnv(await fs.readFile(path.join(projectDir, "apps/server/.env"), "utf8")).DATABASE_URL,
+  ).toBeTruthy();
 }
