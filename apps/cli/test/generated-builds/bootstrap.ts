@@ -6,7 +6,7 @@ import { SQL } from "bun";
 import { execa } from "execa";
 import fs from "fs-extra";
 
-import { commandTimeoutMs, runCommand } from "./harness";
+import { commandTimeoutMs, dropDatabaseLogin, runCommand } from "./harness";
 import type { SelectedBuildSample } from "./samples";
 
 /**
@@ -55,6 +55,7 @@ export async function bootAndValidateBootstrap(sample: SelectedBuildSample, proj
     ]);
 
   let db: SQL | undefined;
+  let login: string | undefined;
   try {
     await bootstrap();
     const envFiles = new Map<string, string>();
@@ -62,7 +63,23 @@ export async function bootAndValidateBootstrap(sample: SelectedBuildSample, proj
       envFiles.set(app, await fs.readFile(path.join(app, ".env"), "utf8"));
     }
     const server = parseEnv(envFiles.get(path.join(projectDir, "apps/server")) ?? "");
-    expect(server.DATABASE_URL).toBe(databaseUrl.toString());
+    if (server.DATABASE_OWNER_URL === undefined) {
+      expect(server.DATABASE_URL).toBe(databaseUrl.toString());
+    } else {
+      // Row-level security: migrations run as the owner, the app as its own login on the same
+      // database, made by db:push with the password bootstrap wrote.
+      expect(server.DATABASE_OWNER_URL).toBe(databaseUrl.toString());
+      const appUrl = new URL(server.DATABASE_URL ?? "");
+      login = appUrl.username;
+      expect(login).toBe(`${databaseName}_server`);
+      expect(`${appUrl.host}${appUrl.pathname}`).toBe(`${databaseUrl.host}${databaseUrl.pathname}`);
+      const app = new SQL(appUrl.toString());
+      try {
+        expect((await app`SELECT count(*)::int AS users FROM "user"`)[0].users).toBe(0);
+      } finally {
+        await app.close();
+      }
+    }
     expect(server.BETTER_AUTH_SECRET?.length).toBeGreaterThanOrEqual(32);
     expect(server.CORS_ORIGIN).toStartWith("http://localhost:");
 
@@ -82,6 +99,7 @@ export async function bootAndValidateBootstrap(sample: SelectedBuildSample, proj
   } finally {
     await db?.close();
     await admin.unsafe(`DROP DATABASE IF EXISTS "${databaseName}" WITH (FORCE)`);
+    await dropDatabaseLogin(admin, login);
     await admin.close();
   }
 }

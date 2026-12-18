@@ -767,7 +767,7 @@ describe("User types, app access and row-level security", () => {
     });
 
     expect(files.get("packages/db/src/tenant.ts") ?? "").toContain("export function tenantTable");
-    expect(files.get("packages/db/scripts/rls-setup.ts") ?? "").toContain("SET LOCAL ROLE");
+    expect(files.get("packages/db/src/tenant.ts") ?? "").toContain("set local role ${TENANT_ROLE}");
     // Scripts and app entries load .env files; package sources (exported through `./*`) must not.
     const sourcesLoadingEnv = [...files]
       .filter(

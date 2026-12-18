@@ -7,7 +7,14 @@ import { execa } from "execa";
 import fs from "fs-extra";
 import { z } from "zod";
 
-import { commandTimeoutMs, fetchWhenReady, getAvailablePort, runCommand } from "./harness";
+import {
+  commandTimeoutMs,
+  dropDatabaseLogin,
+  fetchWhenReady,
+  getAvailablePort,
+  pointEnvAtDatabase,
+  runCommand,
+} from "./harness";
 import type { SelectedBuildSample } from "./samples";
 
 /** Better Auth caps email sign-in at 3 requests per 10 seconds once rate limiting is on. */
@@ -44,13 +51,9 @@ export async function bootAndValidateProductionDefault(
   const appDir = path.join(projectDir, "apps/server");
   const envFile = path.join(appDir, ".env");
   const envText = await fs.readFile(envFile, "utf8");
+  const pointed = pointEnvAtDatabase(envText, databaseUrl);
   // The deployment's environment: the same values, but nothing names it.
-  await fs.writeFile(
-    envFile,
-    envText
-      .replace(/^DATABASE_URL=.*$/m, `DATABASE_URL=${databaseUrl.toString()}`)
-      .replace(/^NODE_ENV=.*\r?\n?/m, ""),
-  );
+  await fs.writeFile(envFile, pointed.envText.replace(/^NODE_ENV=.*\r?\n?/m, ""));
   const webOrigin = z.string().parse(parseEnv(envText).CORS_ORIGIN);
   const processEnv = Object.fromEntries(
     Object.entries(process.env).filter(
@@ -98,6 +101,7 @@ export async function bootAndValidateProductionDefault(
     await runtime;
     await fs.writeFile(envFile, envText);
     await admin.unsafe(`DROP DATABASE IF EXISTS "${databaseName}" WITH (FORCE)`);
+    await dropDatabaseLogin(admin, pointed.login?.name);
     await admin.close();
   }
 }

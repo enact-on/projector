@@ -225,3 +225,36 @@ export async function fetchWhenReady(url: string, init?: RequestInit) {
 
   return undefined;
 }
+
+/**
+ * Points a server `.env` at a test database. With row-level security (`DATABASE_OWNER_URL` in
+ * the file) the owner URL is the given one and DATABASE_URL the app's own login on it, named
+ * after the database so runs do not share it; `db:rls` creates it. Returns the new text and the
+ * login, which `dropDatabaseLogin` removes after the database.
+ */
+export function pointEnvAtDatabase(envText: string, databaseUrl: URL) {
+  if (!/^DATABASE_OWNER_URL=/m.test(envText)) {
+    return {
+      envText: envText.replace(/^DATABASE_URL=.*$/m, `DATABASE_URL=${databaseUrl.toString()}`),
+      login: undefined,
+    };
+  }
+  const loginUrl = new URL(databaseUrl);
+  const login = `${databaseUrl.pathname.slice(1)}_server`;
+  loginUrl.username = login;
+  loginUrl.password = `Login-${crypto.randomUUID()}`;
+  return {
+    envText: envText
+      .replace(/^DATABASE_OWNER_URL=.*$/m, `DATABASE_OWNER_URL=${databaseUrl.toString()}`)
+      .replace(/^DATABASE_URL=.*$/m, `DATABASE_URL=${loginUrl.toString()}`),
+    login: { name: login, url: loginUrl.toString() },
+  };
+}
+
+/** Drops a login `pointEnvAtDatabase` named, once its database is gone. */
+export async function dropDatabaseLogin(
+  admin: { unsafe: (query: string) => Promise<unknown> },
+  login: string | undefined,
+) {
+  if (login !== undefined) await admin.unsafe(`DROP ROLE IF EXISTS "${login}"`);
+}
