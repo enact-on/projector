@@ -834,6 +834,42 @@ describe("User types, app access and row-level security", () => {
     expect(tenant).toContain("export function withSystem<T>(");
   });
 
+  it("gives each web app its own sign-in when sessions are separate", async () => {
+    const files = await generate({ extraApps: adminApp, separateSessions: true });
+
+    const auth = files.get("packages/auth/src/index.ts") ?? "";
+    // Each app's instance: its own routes, cookie names, signing secret and trusted origin.
+    expect(auth).toContain('basePath: app === undefined ? "/api/auth" : `/api/${app.name}-auth`,');
+    expect(auth).toContain("cookiePrefix: app?.name,");
+    expect(auth).toContain(
+      "secret: app === undefined ? env.BETTER_AUTH_SECRET : appSecret(env.BETTER_AUTH_SECRET, app.name),",
+    );
+    const services = files.get("apps/server/src/services.ts") ?? "";
+    expect(services).toContain("export function authFor(headers: Headers)");
+    expect(files.get("apps/server/src/index.ts") ?? "").toContain("for (const app of appAuths)");
+    expect(files.get("apps/server/src/context.ts") ?? "").toContain(
+      "authFor(context.req.raw.headers).api.getSession(",
+    );
+    // The extra app's client talks to its own instance; the first web app keeps /api/auth.
+    expect(files.get("apps/admin/src/lib/auth-client.ts") ?? "").toContain(
+      'basePath: "/api/admin-auth",',
+    );
+    expect(files.get("apps/web/src/lib/auth-client.ts") ?? "").not.toContain("basePath");
+    expect(files.get("apps/server/.env") ?? "").toMatch(
+      /^APP_ORIGINS=admin=http:\/\/localhost:\d+$/m,
+    );
+    expect(
+      JSON.parse(files.get("bts.jsonc")?.replace(/^\s*\/\/.*$/gm, "") ?? "{}").separateSessions,
+    ).toBe(true);
+  });
+
+  it("keeps one sign-in for every app by default", async () => {
+    const files = await generate({ extraApps: adminApp });
+
+    expect(files.get("apps/admin/src/lib/auth-client.ts") ?? "").not.toContain("basePath");
+    expect(files.get("apps/server/src/services.ts") ?? "").not.toContain("authFor");
+  });
+
   it("uses Neon's pooled driver, which has transactions, for row-level security", async () => {
     const withRls = await generate({
       database: "postgres",
@@ -862,6 +898,16 @@ describe("User types, app access and row-level security", () => {
 
   it.each([
     [{ rls: true }, "Drizzle with Postgres"],
+    [{ separateSessions: true }, "needs a second web app"],
+    [
+      {
+        separateSessions: true,
+        backend: "express",
+        runtime: "node",
+        extraApps: [{ kind: "frontend", name: "admin", frontend: "tanstack-router" }],
+      },
+      "Hono server",
+    ],
     [{ database: "postgres", rls: true, addons: ["auth-admin"] }, "auth-organization"],
     [
       { addons: ["auth-admin"], userRoles: [{ name: "user" }, { name: "vendor" }] },
