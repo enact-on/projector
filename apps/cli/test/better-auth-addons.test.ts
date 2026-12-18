@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
+import { parseEnv } from "node:util";
 
 import fs from "fs-extra";
 
@@ -783,6 +784,54 @@ describe("User types, app access and row-level security", () => {
     expect(db.scripts["db:push"]).toEndWith("&& tsx scripts/rls-setup.ts");
     expect(db.scripts["db:migrate"]).toEndWith("&& tsx scripts/rls-setup.ts");
     expect(Object.keys(db.devDependencies)).toContain("tsx");
+  });
+
+  it("connects the app as its own login, apart from the owner that runs migrations", async () => {
+    const files = await generate({
+      database: "postgres",
+      addons: ["auth-organization", "env-check"],
+      rls: true,
+    });
+
+    const env = parseEnv(files.get("apps/server/.env") ?? "");
+    const owner = new URL(env.DATABASE_OWNER_URL ?? "");
+    const login = new URL(env.DATABASE_URL ?? "");
+    expect(owner.username).toBe("postgres");
+    expect(login.username).toBe("postgres_server");
+    expect(login.password.length).toBeGreaterThanOrEqual(24);
+    expect(`${login.host}${login.pathname}`).toBe(`${owner.host}${owner.pathname}`);
+    expect(parseEnv(files.get("apps/server/.env.example") ?? "")).toMatchObject({
+      DATABASE_OWNER_URL: "",
+      DATABASE_URL: "",
+    });
+    // The deployed server never needs the owner's credentials.
+    expect(files.get("apps/server/src/env.schema.ts") ?? "").toContain(
+      "DATABASE_OWNER_URL: z.string().min(1).optional(),",
+    );
+    // Each clone gets its own login password; the generated one is never shipped in the script.
+    expect(files.get("scripts/bootstrap.ts") ?? "").not.toContain(login.password);
+
+    expect(files.get("packages/db/drizzle.config.ts") ?? "").toContain(
+      "process.env.DATABASE_OWNER_URL",
+    );
+    const db = JSON.parse(files.get("packages/db/package.json") ?? "{}");
+    // The policies name the roles, so they exist before the schema; new tables get grants after.
+    expect(db.scripts["db:push"]).toBe(
+      "tsx scripts/rls-setup.ts && drizzle-kit push && tsx scripts/rls-setup.ts",
+    );
+
+    const setup = files.get("packages/db/scripts/rls-setup.ts") ?? "";
+    expect(setup).toContain("process.env.DATABASE_OWNER_URL");
+    for (const clause of [
+      "NOSUPERUSER NOBYPASSRLS NOINHERIT",
+      "WITH INHERIT FALSE, SET TRUE",
+      "FORCE ROW LEVEL SECURITY",
+    ]) {
+      expect(setup).toContain(clause);
+    }
+    const tenant = files.get("packages/db/src/tenant.ts") ?? "";
+    expect(tenant).toContain('export const SYSTEM_ROLE = "app_system"');
+    expect(tenant).toContain("export function withSystem<T>(");
   });
 
   it("uses Neon's pooled driver, which has transactions, for row-level security", async () => {
