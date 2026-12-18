@@ -5540,6 +5540,8 @@ import type { Context as HonoContext } from "hono";
 {{#if (eq auth "better-auth")}}
 {{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}}
 import { createAuth } from "@{{projectName}}/auth";
+{{else if separateSessions}}
+import { authFor } from "@{{projectName}}/auth";
 {{else}}
 import { auth } from "@{{projectName}}/auth";
 {{/if}}
@@ -5554,7 +5556,7 @@ export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
 {{#if (eq auth "better-auth")}}
-	const session = await {{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}}(await createAuth({{#if (ne database "none")}}db{{/if}})){{else}}auth{{/if}}.api.getSession({
+	const session = await {{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}}(await createAuth({{#if (ne database "none")}}db{{/if}})){{else if separateSessions}}authFor(context.req.raw.headers){{else}}auth{{/if}}.api.getSession({
 		headers: context.req.raw.headers,
 	});
 	return {
@@ -7345,6 +7347,8 @@ import type { Context as HonoContext } from "hono";
 {{#if (eq auth "better-auth")}}
 {{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}}
 import { createAuth } from "@{{projectName}}/auth";
+{{else if separateSessions}}
+import { authFor } from "@{{projectName}}/auth";
 {{else}}
 import { auth } from "@{{projectName}}/auth";
 {{/if}}
@@ -7359,7 +7363,7 @@ export {{#if (contextAwaits auth database runtime serverDeploy backend webDeploy
   const db = await getDb({{#if (usesRequestScopedCloudflareEnv backend webDeploy frontend)}}env{{/if}});
 {{/if}}
 {{#if (eq auth "better-auth")}}
-	const session = await {{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}}(await createAuth({{#if (ne database "none")}}db{{/if}})){{else}}auth{{/if}}.api.getSession({
+	const session = await {{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}}(await createAuth({{#if (ne database "none")}}db{{/if}})){{else if separateSessions}}authFor(context.req.raw.headers){{else}}auth{{/if}}.api.getSession({
 		headers: context.req.raw.headers,
 	});
 	return {
@@ -19686,7 +19690,11 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
   },
   "devDependencies": {}
 }`],
-  ["auth/better-auth/server/base/src/index.ts.hbs", `import { betterAuth } from "better-auth";
+  ["auth/better-auth/server/base/src/index.ts.hbs", `{{#if separateSessions}}
+import { createHmac } from "node:crypto";
+
+{{/if}}
+import { betterAuth } from "better-auth";
 {{#if (guardsAccountDeletion addons payments)}}
 import type { AuthContext } from "better-auth";
 {{/if}}
@@ -19910,7 +19918,39 @@ function isOwnerRole(role: string): boolean {
 }
 
 {{/if}}
-export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database: Database{{/if}}{{#if (ne backend "self")}}, desktopOrigins: readonly string[] = []{{/if}}) {
+{{#if separateSessions}}
+/**
+ * A web app that signs in through its own Better Auth instance, at \`/api/<name>-auth\`, with
+ * its own cookie names and a signing secret derived from BETTER_AUTH_SECRET: a session made in
+ * one app never opens another, even for a user every app admits. The first web app keeps
+ * \`/api/auth\` and BETTER_AUTH_SECRET itself.
+ */
+export interface AppSignIn {
+  name: string;
+  origin: string;
+}
+
+/** The secret \`app\`'s sessions are signed with: BETTER_AUTH_SECRET rotates every app's. */
+function appSecret(secret: string, app: string): string {
+  return createHmac("sha256", secret).update(\`app-sign-in:\${app}\`).digest("base64url");
+}
+
+/** The other web apps in APP_ORIGINS, a comma-separated \`name=origin\` list. */
+export function parseAppSignIns(appOrigins: string | undefined): AppSignIn[] {
+  const apps: AppSignIn[] = [];
+  for (const entry of (appOrigins ?? "").split(",")) {
+    const separator = entry.indexOf("=");
+    const name = entry.slice(0, separator).trim();
+    const origin = entry.slice(separator + 1).trim();
+    if (separator > 0 && /^[a-z][a-z0-9-]*$/u.test(name) && URL.canParse(origin)) {
+      apps.push({ name, origin: new URL(origin).origin });
+    }
+  }
+  return apps;
+}
+
+{{/if}}
+export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database: Database{{/if}}{{#if (ne backend "self")}}, desktopOrigins: readonly string[] = []{{/if}}{{#if separateSessions}}, app?: AppSignIn{{/if}}) {
   // Development-only behaviour needs NODE_ENV to name a local environment; unset is production.
   const isLocal = isLocalEnvironment();
 {{#if (eq payments "stripe")}}
@@ -19976,7 +20016,12 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{else if (eq orm "mongoose")}}
     database: mongodbAdapter(database),
 {{/if}}
+{{#if separateSessions}}
+    // Another app's instance trusts only that app's origin.
+    trustedOrigins: app !== undefined ? [app.origin] : [
+{{else}}
     trustedOrigins: [
+{{/if}}
       {{#if (eq backend "self")}}env.BETTER_AUTH_URL{{else}}env.CORS_ORIGIN,
       ...desktopOrigins{{/if}},
 {{#if (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles"))}}
@@ -20125,7 +20170,12 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
       },
     },
 {{/if}}
+{{#if separateSessions}}
+    secret: app === undefined ? env.BETTER_AUTH_SECRET : appSecret(env.BETTER_AUTH_SECRET, app.name),
+    basePath: app === undefined ? "/api/auth" : \`/api/\${app.name}-auth\`,
+{{else}}
     secret: env.BETTER_AUTH_SECRET,
+{{/if}}
     baseURL: env.BETTER_AUTH_URL,
     session: {
       expiresIn: 60 * 60 * 24 * 7,
@@ -20164,6 +20214,10 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}}
       // Cloudflare sets cf-connecting-ip and strips client-supplied values.
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
+{{/if}}
+{{#if separateSessions}}
+      // Cookie names per app (\`admin.session_token\`); the first web app keeps \`better-auth\`.
+      cookiePrefix: app?.name,
 {{/if}}
 {{#if (ne backend "self")}}
       defaultCookieAttributes: {
@@ -30235,7 +30289,7 @@ import { appRouter } from "@{{projectName}}/api/routers/index";
 {{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}}
 import { createAuth } from "@{{projectName}}/auth";
 {{else}}
-import { auth } from "@{{projectName}}/auth";
+import { {{#if separateSessions}}appAuths, {{/if}}auth } from "@{{projectName}}/auth";
 {{/if}}
 {{/if}}
 {{#if (eq payments "commet")}}
@@ -30319,6 +30373,15 @@ app.on(
 		auth.handler(c.req.raw)
 {{/if}}
 );
+{{#if separateSessions}}
+
+// Each other web app signs in at its own path, with its own cookies (see services.ts).
+for (const appSignIn of appAuths) {
+	app.on(["POST", "GET"], \`/api/\${appSignIn.name}-auth/*\`, async (c) =>
+		appSignIn.auth.handler(c.req.raw),
+	);
+}
+{{/if}}
 {{/if}}
 
 {{#if (eq payments "commet")}}
@@ -34427,7 +34490,7 @@ import type { CloudflareEnv } from "../cloudflare-env.d.ts";
 import { {{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}}type Database, {{/if}}{{#if (eq orm "prisma")}}createPrismaClient{{else}}createDb{{/if}} } from "@{{projectName}}/db";
 {{/if}}
 {{#if (eq auth "better-auth")}}
-import { createAuth{{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}} as createConfiguredAuth{{/if}} } from "@{{projectName}}/auth";
+import { createAuth{{#if separateSessions}}, parseAppSignIns{{/if}}{{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}} as createConfiguredAuth{{/if}} } from "@{{projectName}}/auth";
 {{/if}}
 
 {{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}}
@@ -34447,6 +34510,27 @@ export const db = {{#if (eq orm "mongoose")}}await {{/if}}{{#if (eq orm "prisma"
 {{/if}}
 {{#if (eq auth "better-auth")}}
 export const auth = createAuth(ENV{{#if (ne database "none")}}, db{{/if}}{{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}, desktopOrigins{{/if}});
+{{#if separateSessions}}
+
+/**
+ * The other web apps' own sign-in, one Better Auth instance each (APP_ORIGINS): the server
+ * mounts each at \`/api/<name>-auth\`, and a session made there opens no other app.
+ */
+export const appAuths = parseAppSignIns(ENV.APP_ORIGINS).map((app) => ({
+  ...app,
+  auth: createAuth(ENV{{#if (ne database "none")}}, db{{/if}}, [], app),
+}));
+
+/**
+ * The instance whose sessions a request may use: the app its Origin header names, else the
+ * first web app's. Each instance reads only its own cookies, so another app's session never
+ * applies.
+ */
+export function authFor(headers: Headers) {
+  const origin = headers.get("origin");
+  return appAuths.find((app) => app.origin === origin)?.auth ?? auth;
+}
+{{/if}}
 {{/if}}
 {{/if}}
 `],

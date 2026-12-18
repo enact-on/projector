@@ -265,6 +265,7 @@ export function getConfigSections(config: Partial<ProjectConfig>): ConfigDisplay
       ["Addons", config.addons],
       ["User types", formatUserRoles(config.userRoles), "raw"],
       ["Row-level security", config.rls || undefined],
+      ["Separate sign-in per app", config.separateSessions || undefined],
       ...getI18nEntries(config),
       ["shadcn", config.shadcn ? formatShadcn(config.shadcn) : undefined, "raw"],
     ]),

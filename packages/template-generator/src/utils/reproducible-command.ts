@@ -114,6 +114,9 @@ export function generateReproducibleCommand(config: ProjectConfig): string {
   if (config.rls) {
     flags.push("--rls");
   }
+  if (config.separateSessions) {
+    flags.push("--separate-sessions");
+  }
   flags.push(config.git ? "--git" : "--no-git");
   flags.push(`--package-manager ${config.packageManager}`);
   flags.push(config.install ? "--install" : "--no-install");

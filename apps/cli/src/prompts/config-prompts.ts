@@ -144,6 +144,7 @@ export async function gatherConfig(
       shadcn: flags.shadcn,
       userRoles: flags.userRoles,
       rls: flags.rls,
+      separateSessions: flags.separateSessions,
     };
   }
 
@@ -318,5 +319,6 @@ export async function gatherConfig(
     shadcn: result.shadcn,
     userRoles: flags.userRoles,
     rls: flags.rls,
+    separateSessions: flags.separateSessions,
   };
 }

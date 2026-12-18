@@ -728,6 +728,12 @@ export const UserRolesSchema = z
     'User types, stored as Better Auth admin plugin roles. Must include "admin"; the first other type is given to new sign-ups.',
   );
 
+export const SeparateSessionsSchema = z
+  .boolean()
+  .describe(
+    "Each client app signs in through its own Better Auth instance, so a session from one app never opens another (Better Auth + Hono)",
+  );
+
 export const RlsSchema = z
   .boolean()
   .describe(
@@ -814,6 +820,7 @@ export const CreateInputSchema = z
     portless: z.boolean().optional(),
     userRoles: UserRolesSchema.optional(),
     rls: RlsSchema.optional(),
+    separateSessions: SeparateSessionsSchema.optional(),
     apps: z
       .array(AppSpecSchema)
       .optional()
@@ -1020,6 +1027,7 @@ export const ProjectConfigSchema = z.object({
   portless: z.boolean().optional(),
   userRoles: UserRolesSchema.optional(),
   rls: RlsSchema.optional(),
+  separateSessions: SeparateSessionsSchema.optional(),
   extraApps: z
     .array(ExtraAppSchema)
     .optional()
@@ -1054,6 +1062,7 @@ export const BetterTStackConfigSchema = z.object({
   portless: z.boolean().optional(),
   userRoles: UserRolesSchema.optional(),
   rls: RlsSchema.optional(),
+  separateSessions: SeparateSessionsSchema.optional(),
   extraApps: z
     .array(ExtraAppSchema)
     .optional()

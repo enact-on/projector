@@ -1,4 +1,4 @@
-import type { Frontend, ProjectConfig } from "@better-t-stack/types";
+import { appSignInPath, type Frontend, type ProjectConfig } from "@better-t-stack/types";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 /**
@@ -527,6 +527,30 @@ export function registerAppOrigin(
     );
   }
   return { updates, manualSteps };
+}
+
+/**
+ * With separate sessions, a web app after the first signs in through its own Better Auth
+ * instance at `/api/<name>-auth`: its auth client gets that base path. Returns the client files
+ * it changed; none means the app has no Better Auth client.
+ */
+export function pointAuthClientAtOwnSignIn(
+  files: Map<string, string>,
+  appDir: string,
+  appName: string,
+): string[] {
+  const path = appSignInPath(appName);
+  const changed: string[] = [];
+  for (const [file, content] of files) {
+    if (!file.startsWith(`${appDir}/`) || !content.includes("createAuthClient({")) continue;
+    const next = content
+      .replace("createAuthClient({", `createAuthClient({\n  basePath: "${path}",`)
+      // A base URL with a path wins over basePath (same-host deploys); point it there too.
+      .replaceAll('new URL("/api/auth",', `new URL("${path}",`);
+    files.set(file, next);
+    changed.push(file);
+  }
+  return changed;
 }
 
 /** npm/bun overrides: a version, or nested overrides for a dependency's own deps. */

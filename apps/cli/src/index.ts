@@ -74,6 +74,7 @@ import {
   type Template,
   TemplateSchema,
   RlsSchema,
+  SeparateSessionsSchema,
   UserRolesSchema,
   type WebDeploy,
   WebDeploySchema,
@@ -351,6 +352,7 @@ export const router = os.router({
             `User types (Better Auth admin plugin roles), in place of the prompt, one JSON object each: '{"name":"admin"}' '{"name":"user"}' '{"name":"vendor","profileTable":true,"apps":["web"]}'`,
           ),
           rls: RlsSchema.optional(),
+          separateSessions: SeparateSessionsSchema.optional(),
           open: ProjectLauncherSchema.optional(),
           dbSetup: DatabaseSetupSchema.optional(),
           backend: BackendSchema.optional(),
@@ -763,6 +765,7 @@ export async function createVirtual(
     extraApps: virtualOptions.extraApps,
     userRoles: virtualOptions.userRoles,
     rls: virtualOptions.rls,
+    separateSessions: virtualOptions.separateSessions,
   };
 
   const resolvedI18nConfig = withUserRolesAddon(normalizeResolvedI18n(config));

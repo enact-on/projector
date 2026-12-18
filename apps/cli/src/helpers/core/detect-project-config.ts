@@ -62,6 +62,7 @@ export async function detectProjectConfig(projectDir: string) {
           portless: btsConfig.portless,
           userRoles: btsConfig.userRoles,
           rls: btsConfig.rls,
+          separateSessions: btsConfig.separateSessions,
         };
       }
 

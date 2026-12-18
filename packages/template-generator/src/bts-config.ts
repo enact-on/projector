@@ -42,6 +42,7 @@ export function writeBtsConfigToVfs(
     portless: projectConfig.portless,
     userRoles: projectConfig.userRoles,
     rls: projectConfig.rls,
+    separateSessions: projectConfig.separateSessions,
     extraApps: projectConfig.extraApps,
   };
 

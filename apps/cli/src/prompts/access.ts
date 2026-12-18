@@ -3,6 +3,7 @@ import {
   DEFAULT_USER_ROLES,
   getClientApps,
   getRlsIssue,
+  getSeparateSessionsIssue,
   parseUserRoleNames,
   type UserRole,
 } from "@better-t-stack/types";
@@ -123,6 +124,15 @@ export async function promptAccess(config: ProjectConfig): Promise<ProjectConfig
     });
     if (isCancel(rls)) cancelled();
     if (rls === true) current = { ...current, rls: true };
+  }
+
+  if (current.separateSessions === undefined && getSeparateSessionsIssue(current) === undefined) {
+    const separate = await navigableConfirm({
+      message: "Give each web app its own sign-in? (a session from one app never opens another)",
+      initialValue: false,
+    });
+    if (isCancel(separate)) cancelled();
+    if (separate === true) current = { ...current, separateSessions: true };
   }
 
   return current;

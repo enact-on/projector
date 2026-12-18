@@ -27,6 +27,11 @@ type AccessConfig = Pick<
   | "api"
   | "userRoles"
   | "rls"
+  | "separateSessions"
+  | "backend"
+  | "runtime"
+  | "serverDeploy"
+  | "portless"
 >;
 
 export type ParseUserRoleNamesResult = { ok: true; value: string[] } | { ok: false; error: string };
@@ -134,6 +139,36 @@ export function getRlsIssue(config: AccessConfig): string | undefined {
   return undefined;
 }
 
+/** Better Auth's routes for a client app: `/api/auth` for the first web app, else its own. */
+export function appSignInPath(app: string): string {
+  return app === PRIMARY_WEB_APP ? "/api/auth" : `/api/${app}-auth`;
+}
+
+/** Why the stack cannot give each client app its own sign-in, or undefined when it can. */
+export function getSeparateSessionsIssue(config: AccessConfig): string | undefined {
+  if (config.auth !== "better-auth") return "Separate sign-in per app needs Better Auth";
+  if (
+    config.backend !== "hono" ||
+    (config.runtime !== "bun" && config.runtime !== "node") ||
+    (config.serverDeploy !== "none" && config.serverDeploy !== "docker")
+  ) {
+    return "Separate sign-in per app is generated for a Hono server on Bun or Node (deployed with Docker or not) so far";
+  }
+  if (config.portless) {
+    return "Separate sign-in per app maps each app by its origin in APP_ORIGINS; leave out --portless";
+  }
+  const hasNative =
+    config.frontend.some((frontend) => NATIVE_FRONTENDS.includes(frontend)) ||
+    (config.extraApps ?? []).some((app) => app.kind === "mobile");
+  if (hasNative) {
+    return "Separate sign-in per app covers web apps so far; leave the native app out";
+  }
+  if (getClientApps(config).length < 2) {
+    return "Separate sign-in per app needs a second web app (an extra frontend in --apps)";
+  }
+  return undefined;
+}
+
 /** Problems with the user types, app access and row-level security settings. */
 export function validateAccessConfig(config: AccessConfig): string[] {
   const errors: string[] = [];
@@ -168,6 +203,10 @@ export function validateAccessConfig(config: AccessConfig): string[] {
   }
   if (config.rls) {
     const issue = getRlsIssue(config);
+    if (issue !== undefined) errors.push(issue);
+  }
+  if (config.separateSessions) {
+    const issue = getSeparateSessionsIssue(config);
     if (issue !== undefined) errors.push(issue);
   }
   return errors;

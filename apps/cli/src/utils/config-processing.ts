@@ -151,6 +151,9 @@ export function processFlags(options: ShadcnFlaggedInput, projectName?: string) 
     config.userRoles = options.userRoles;
   }
 
+  if (options.separateSessions !== undefined) {
+    config.separateSessions = options.separateSessions;
+  }
   if (options.rls !== undefined) {
     config.rls = options.rls;
   }

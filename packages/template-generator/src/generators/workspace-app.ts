@@ -29,6 +29,7 @@ import {
   APP_SCOPED_ADDONS,
   alignWithProjectVersions,
   allowOriginOnServer,
+  pointAuthClientAtOwnSignIn,
   registerAppOrigin,
   applyBackendPort,
   applyWebPort,
@@ -497,6 +498,10 @@ export async function planWorkspaceApp(
     warnings.push(
       `Added ${appDir} to ${ALCHEMY_RUN_FILE}: Alchemy builds, deploys and runs it in dev${port === undefined ? "" : ` on port ${port}`}. Allow its deployed URL in the API server's CORS_ORIGIN before it calls the API in production.`,
     );
+  }
+
+  if (isWebApp && input.config.separateSessions === true) {
+    pointAuthClientAtOwnSignIn(files, appDir, input.name);
   }
 
   if (isWebApp && input.config.backend === "convex") {

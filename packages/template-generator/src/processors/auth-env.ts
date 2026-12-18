@@ -16,6 +16,7 @@ type AuthEnvConfig = Pick<ProjectConfig, "auth" | "addons" | "payments" | "email
       | "dbSetup"
       | "api"
       | "rls"
+      | "separateSessions"
       | "backend"
       | "runtime"
     >
@@ -70,15 +71,16 @@ export function getAuthAddonServerEnv(config: AuthEnvConfig): AuthAddonEnvVar[] 
     vars.push({ key: "ADMIN_EMAILS", value: "", optional: true });
   }
   if (
-    config.frontend !== undefined &&
-    restrictsAppAccess({
-      ...config,
-      frontend: config.frontend,
-      orm: config.orm ?? "none",
-      database: config.database ?? "none",
-      dbSetup: config.dbSetup ?? "none",
-      api: config.api ?? "none",
-    })
+    config.separateSessions === true ||
+    (config.frontend !== undefined &&
+      restrictsAppAccess({
+        ...config,
+        frontend: config.frontend,
+        orm: config.orm ?? "none",
+        database: config.database ?? "none",
+        dbSetup: config.dbSetup ?? "none",
+        api: config.api ?? "none",
+      }))
   ) {
     // Extra apps add `name=origin` here as they are generated.
     vars.push({ key: "APP_ORIGINS", value: "", optional: true });

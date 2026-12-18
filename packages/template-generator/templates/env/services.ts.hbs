@@ -6,7 +6,7 @@ import type { CloudflareEnv } from "../cloudflare-env.d.ts";
 import { {{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}}type Database, {{/if}}{{#if (eq orm "prisma")}}createPrismaClient{{else}}createDb{{/if}} } from "@{{projectName}}/db";
 {{/if}}
 {{#if (eq auth "better-auth")}}
-import { createAuth{{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}} as createConfiguredAuth{{/if}} } from "@{{projectName}}/auth";
+import { createAuth{{#if separateSessions}}, parseAppSignIns{{/if}}{{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}} as createConfiguredAuth{{/if}} } from "@{{projectName}}/auth";
 {{/if}}
 
 {{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}}
@@ -26,5 +26,26 @@ export const db = {{#if (eq orm "mongoose")}}await {{/if}}{{#if (eq orm "prisma"
 {{/if}}
 {{#if (eq auth "better-auth")}}
 export const auth = createAuth(ENV{{#if (ne database "none")}}, db{{/if}}{{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}, desktopOrigins{{/if}});
+{{#if separateSessions}}
+
+/**
+ * The other web apps' own sign-in, one Better Auth instance each (APP_ORIGINS): the server
+ * mounts each at `/api/<name>-auth`, and a session made there opens no other app.
+ */
+export const appAuths = parseAppSignIns(ENV.APP_ORIGINS).map((app) => ({
+  ...app,
+  auth: createAuth(ENV{{#if (ne database "none")}}, db{{/if}}, [], app),
+}));
+
+/**
+ * The instance whose sessions a request may use: the app its Origin header names, else the
+ * first web app's. Each instance reads only its own cookies, so another app's session never
+ * applies.
+ */
+export function authFor(headers: Headers) {
+  const origin = headers.get("origin");
+  return appAuths.find((app) => app.origin === origin)?.auth ?? auth;
+}
+{{/if}}
 {{/if}}
 {{/if}}

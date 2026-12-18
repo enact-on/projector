@@ -724,6 +724,25 @@ When a type is kept out of an app, the server checks the request's origin. It re
 
 Prisma and Mongoose projects get user types and permissions, but no profile tables or row-level security.
 
+### Separate sign-in per app
+
+By default every web app signs in through the API server's `/api/auth`. A session is a cookie on the API's host, so a browser signed in to one app is signed in to all of them (user types can still keep a type out of an app, see above). With `--separate-sessions`, each web app after the first gets its own Better Auth instance on the same server, so a session made in one app never opens another, even for a user every app admits:
+
+- The instance for an app named `admin` serves `/api/admin-auth`, and its client in `apps/admin` sets that `basePath`. The first web app keeps `/api/auth`.
+- Its cookies are named after the app (`admin.session_token`), and it signs them with a secret derived from `BETTER_AUTH_SECRET` and the app's name. Each instance reads only its own cookie, and another app's cookie under its name fails the signature check. Rotating `BETTER_AUTH_SECRET` signs every app out.
+- It trusts only its app's origin, so a sign-in posted from another app is refused.
+- API procedures use the session of the app that sent the request, found by its `Origin` header (`authFor(headers)` in `apps/server/src/services.ts`).
+- Apps are listed in `APP_ORIGINS` (`admin=https://admin.example.com`). `generate app` adds new ones there.
+
+Users, accounts and organizations are shared. Each app has its own sessions in the same table. It needs Better Auth, a Hono server on Bun or Node, at least two web apps, no native app and no `--portless`. Interactive runs ask when the stack fits.
+
+```bash
+create-better-t-stack --apps '{"kind":"frontend","frontend":"tanstack-router"}' \
+  '{"kind":"backend","backend":"hono","runtime":"bun"}' \
+  '{"kind":"frontend","name":"admin","frontend":"tanstack-router"}' \
+  --auth better-auth --separate-sessions
+```
+
 ## Deployment
 
 ### `--web-deploy <setup>`

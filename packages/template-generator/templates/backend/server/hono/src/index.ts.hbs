@@ -17,7 +17,7 @@ import { appRouter } from "@{{projectName}}/api/routers/index";
 {{#if (or (eq runtime "workers") (eq serverDeploy "cloudflare") (and (eq backend "self") (eq webDeploy "cloudflare")))}}
 import { createAuth } from "@{{projectName}}/auth";
 {{else}}
-import { auth } from "@{{projectName}}/auth";
+import { {{#if separateSessions}}appAuths, {{/if}}auth } from "@{{projectName}}/auth";
 {{/if}}
 {{/if}}
 {{#if (eq payments "commet")}}
@@ -101,6 +101,15 @@ app.on(
 		auth.handler(c.req.raw)
 {{/if}}
 );
+{{#if separateSessions}}
+
+// Each other web app signs in at its own path, with its own cookies (see services.ts).
+for (const appSignIn of appAuths) {
+	app.on(["POST", "GET"], `/api/${appSignIn.name}-auth/*`, async (c) =>
+		appSignIn.auth.handler(c.req.raw),
+	);
+}
+{{/if}}
 {{/if}}
 
 {{#if (eq payments "commet")}}
