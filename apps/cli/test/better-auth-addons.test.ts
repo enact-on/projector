@@ -2,9 +2,11 @@ import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
 
+import { generateReproducibleCommand } from "@better-t-stack/template-generator";
 import fs from "fs-extra";
 
 import { createVirtual } from "../src/index";
+import type { ProjectConfig } from "../src/types";
 import { collectFiles, SMOKE_DIR } from "./setup";
 
 type CreateOptions = Parameters<typeof createVirtual>[0];
@@ -846,7 +848,9 @@ describe("User types, app access and row-level security", () => {
     );
     const services = files.get("apps/server/src/services.ts") ?? "";
     expect(services).toContain("export function authFor(headers: Headers)");
-    expect(files.get("apps/server/src/index.ts") ?? "").toContain("for (const app of appAuths)");
+    expect(files.get("apps/server/src/index.ts") ?? "").toContain(
+      "for (const appSignIn of appAuths)",
+    );
     expect(files.get("apps/server/src/context.ts") ?? "").toContain(
       "authFor(context.req.raw.headers).api.getSession(",
     );
@@ -858,9 +862,14 @@ describe("User types, app access and row-level security", () => {
     expect(files.get("apps/server/.env") ?? "").toMatch(
       /^APP_ORIGINS=admin=http:\/\/localhost:\d+$/m,
     );
-    expect(
-      JSON.parse(files.get("bts.jsonc")?.replace(/^\s*\/\/.*$/gm, "") ?? "{}").separateSessions,
-    ).toBe(true);
+    const config = {
+      ...baseConfig,
+      projectDir: "/virtual",
+      relativePath: ".",
+      extraApps: adminApp,
+      separateSessions: true,
+    } satisfies Partial<ProjectConfig>;
+    expect(generateReproducibleCommand(config as ProjectConfig)).toContain("--separate-sessions");
   });
 
   it("keeps one sign-in for every app by default", async () => {

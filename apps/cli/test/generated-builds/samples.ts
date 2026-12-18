@@ -49,6 +49,11 @@ export type SampleCheck =
    * require `ultracite check` to pass: a fresh project lints clean.
    */
   | "lint-clean"
+  /**
+   * Boot a project whose web apps each sign in through their own Better Auth instance and check,
+   * in one browser, that a session from one app never opens another.
+   */
+  | "app-sessions-runtime"
   /** Boot Nuxt and check server-rendered sessions and private oRPC calls. */
   | "nuxt-auth-runtime"
   /** Boot the built Astro site and check its pages and assets. */
@@ -405,6 +410,25 @@ const buildSamples: BuildSample[] = [
         { name: "vendor", profileTable: true, apps: ["web", "admin"] },
       ],
       rls: true,
+    },
+  },
+  {
+    name: "hono-trpc-app-sessions",
+    checks: ["app-sessions-runtime"],
+    config: {
+      ...baseConfig,
+      apps: [
+        { kind: "frontend", frontend: "tanstack-router" },
+        { kind: "backend", backend: "hono", runtime: "bun" },
+        { kind: "frontend", name: "admin", frontend: "tanstack-router" },
+      ],
+      database: "sqlite",
+      orm: "drizzle",
+      api: "trpc",
+      auth: "better-auth",
+      payments: "none",
+      addons: ["turborepo"],
+      separateSessions: true,
     },
   },
   {

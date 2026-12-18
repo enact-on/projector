@@ -5,6 +5,7 @@ import fs from "fs-extra";
 
 import { create } from "../src";
 import { bootAndValidateAccessRuntime, writeAccessFixture } from "./generated-builds/access";
+import { bootAndValidateAppSessionsRuntime } from "./generated-builds/app-sessions";
 import { bootAndValidateBootstrap, validateVerifyFresh } from "./generated-builds/bootstrap";
 import { validateE2ePorts } from "./generated-builds/e2e-ports";
 import {
@@ -143,6 +144,7 @@ describe.skipIf(!shouldRunBuildSamples)("Generated project install/build samples
           await bootAndValidateTenancyRuntime(sample, projectDir);
           await bootAndValidateBootstrap(sample, projectDir);
           await bootAndValidateAccessRuntime(sample, projectDir);
+          await bootAndValidateAppSessionsRuntime(sample, projectDir);
           await bootAndValidateProductionDefault(sample, projectDir);
           await validateE2ePorts(sample, projectDir);
           await validateVerifyFresh(sample, projectDir);

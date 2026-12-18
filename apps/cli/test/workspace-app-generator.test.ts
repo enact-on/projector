@@ -161,6 +161,29 @@ describe("planWorkspaceApp", () => {
     expect(await toggleFor(undefined)).toContain("render={");
   });
 
+  it("points a later app at its own sign-in when sessions are separate", async () => {
+    const existingFiles = existingProjectFiles();
+    existingFiles.set(
+      "apps/server/.env",
+      "CORS_ORIGIN=http://localhost:3001\nAPP_ORIGINS=admin=http://localhost:3002\n",
+    );
+    const result = await planWorkspaceApp({
+      ...sharedInput,
+      config: { ...baseConfig, auth: "better-auth", separateSessions: true },
+      kind: "frontend",
+      name: "staff",
+      frontend: "tanstack-router",
+      existingFiles,
+    });
+
+    expect(result.files.get("apps/staff/src/lib/auth-client.ts") ?? "").toContain(
+      'basePath: "/api/staff-auth",',
+    );
+    expect(result.projectFileUpdates.get("apps/server/.env") ?? "").toMatch(
+      /^APP_ORIGINS=admin=http:\/\/localhost:3002,staff=http:\/\/localhost:\d+$/m,
+    );
+  });
+
   describe("frontend kind", () => {
     const plan = () =>
       planWorkspaceApp({
