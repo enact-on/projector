@@ -49,7 +49,7 @@ for entry in "${TESTS[@]}"; do
   IFS='|' read -r name flags web_kind server_runtime vercel_guard <<< "$entry"
   dir="$SCRATCH/$name"
   echo "=== [$i/${#TESTS[@]}] $name ===" | tee -a "$RESULTS"
-  rm -rf "$dir"
+  rm -rf "${dir:?}"
   cd "$SCRATCH" || { echo "RESULT $name: FAIL (cd scratch)" | tee -a "$RESULTS"; continue; }
   bun "$REPO/apps/cli/src/cli.ts" "$name" $flags --install --no-git > "/tmp/vercel-smoke-$name-scaffold.log" 2>&1
   cd "$dir" 2>/dev/null || { echo "RESULT $name: FAIL (scaffold, log: /tmp/vercel-smoke-$name-scaffold.log)" | tee -a "$RESULTS"; continue; }

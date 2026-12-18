@@ -35,7 +35,7 @@ for entry in "${TESTS[@]}"; do
   WEB_PORT=$((4100+i)); SRV_PORT=$((4200+i)); DB_PORT=$((4300+i))
   dir="$SCRATCH/$name"
   echo "=== [$i/${#TESTS[@]}] $name ===" | tee -a "$RESULTS"
-  rm -rf "$dir"
+  rm -rf "${dir:?}"
   cd "$SCRATCH" || { echo "RESULT $name: FAIL (cd scratch)" | tee -a "$RESULTS"; continue; }
   bun "$REPO/apps/cli/src/cli.ts" "$name" $flags --no-install --no-git > "/tmp/smoke-$name-scaffold.log" 2>&1
   if [ ! -f "$dir/docker-compose.yml" ]; then
