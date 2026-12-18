@@ -16,17 +16,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const PACKAGE_MANAGER = "{{packageManager}}";
-const LOCKFILES: Record<string, string> = {
-  bun: "bun.lock",
-  npm: "package-lock.json",
-  pnpm: "pnpm-lock.yaml",
-};
-const FROZEN_INSTALL: Record<string, string> = {
-  bun: "bun install --frozen-lockfile",
-  npm: "npm ci",
-  pnpm: "pnpm install --frozen-lockfile",
-};
-const EXEC: Record<string, string> = { bun: "bun x", npm: "npx --no --", pnpm: "pnpm exec" };
+const LOCKFILE = "{{#if (eq packageManager "pnpm")}}pnpm-lock.yaml{{else if (eq packageManager "npm")}}package-lock.json{{else}}bun.lock{{/if}}";
+const FROZEN_INSTALL = "{{#if (eq packageManager "pnpm")}}pnpm install --frozen-lockfile{{else if (eq packageManager "npm")}}npm ci{{else}}bun install --frozen-lockfile{{/if}}";
+const EXEC = "{{#if (eq packageManager "pnpm")}}pnpm exec{{else if (eq packageManager "npm")}}npx --no --{{else}}bun x{{/if}}";
 // Root scripts that check the project, in the order they run.
 const CHECKS = [
   "check-types",
@@ -69,26 +61,24 @@ const bootstrap = databaseUrl
   ? `${runScript("bootstrap")}${PACKAGE_MANAGER === "npm" ? " --" : ""} ${databaseUrl}`
   : runScript("bootstrap");
 
-step(
-  existsSync(join(root, LOCKFILES[PACKAGE_MANAGER] ?? ""))
-    ? (FROZEN_INSTALL[PACKAGE_MANAGER] ?? `${PACKAGE_MANAGER} install`)
-    : `${PACKAGE_MANAGER} install`,
-);
+step(existsSync(join(root, LOCKFILE)) ? FROZEN_INSTALL : `${PACKAGE_MANAGER} install`);
 
 const startDatabase = databaseUrl ? undefined : ["db:start", "db:local"].find((s) => scripts[s]);
 if (startDatabase) step(runScript(startDatabase));
 
-if (scripts.bootstrap) {
-  const attempts = startDatabase ? DATABASE_START_ATTEMPTS : 1;
-  for (let attempt = 1; !run(bootstrap); attempt++) {
-    if (attempt >= attempts) {
-      console.error("\nverify:fresh stopped: bootstrap failed.");
-      process.exit(1);
-    }
-    console.log(`\nThe database may still be starting; trying again (${attempt}/${attempts - 1}).`);
-    await new Promise((done) => setTimeout(done, DATABASE_START_DELAY_MS));
+/** Runs bootstrap, trying again while a database it just started may still be starting. */
+async function bootstrapWhenReady(attemptsLeft: number): Promise<void> {
+  if (run(bootstrap)) return;
+  if (attemptsLeft <= 1) {
+    console.error("\nverify:fresh stopped: bootstrap failed.");
+    process.exit(1);
   }
+  console.log("\nThe database may still be starting; trying bootstrap again.");
+  await new Promise((done) => setTimeout(done, DATABASE_START_DELAY_MS));
+  await bootstrapWhenReady(attemptsLeft - 1);
 }
+
+if (scripts.bootstrap) await bootstrapWhenReady(startDatabase ? DATABASE_START_ATTEMPTS : 1);
 
 const ran: string[] = [];
 for (const check of CHECKS) {
@@ -97,7 +87,7 @@ for (const check of CHECKS) {
   ran.push(check);
   // Ultracite lints and checks formatting in one command; it runs where `lint` would.
   if (check === "check-types" && rootPackage.devDependencies?.ultracite) {
-    step(`${EXEC[PACKAGE_MANAGER]} ultracite check`);
+    step(`${EXEC} ultracite check`);
     ran.push("ultracite check");
   }
 }

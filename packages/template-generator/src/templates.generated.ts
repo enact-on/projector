@@ -33936,6 +33936,53 @@ function readEnv(file: string): Map<string, string> {
   return values;
 }
 
+interface EnvChanges {
+  added: string[];
+  filled: string[];
+  updated: string[];
+}
+
+/**
+ * Fills the empty keys bootstrap has a value for and points DATABASE_URL at the given database,
+ * in place.
+ */
+function refreshLines(app: string, lines: string[], changes: EnvChanges): void {
+  for (const [index, line] of lines.entries()) {
+    const entry = ENV_LINE.exec(line)?.groups;
+    if (!entry?.key) continue;
+    const replacesDatabase =
+      entry.key === "DATABASE_URL" && databaseUrl && entry.value && entry.value !== databaseUrl;
+    if (replacesDatabase) {
+      lines[index] = \`DATABASE_URL=\${databaseUrl}\`;
+      changes.updated.push(entry.key);
+    } else if (!entry.value && hasLocalValue(app, entry.key)) {
+      lines[index] = \`\${entry.key}=\${envValue(app, entry.key)}\`;
+      changes.filled.push(entry.key);
+    }
+  }
+}
+
+/** Appends the keys the example lists and the lines lack, with the example's value if any. */
+function appendMissing(app: string, example: string, lines: string[], changes: EnvChanges): void {
+  const present = new Set(lines.map((line) => ENV_LINE.exec(line)?.groups?.key));
+  for (const line of readFileSync(example, "utf8").split(LINE_BREAK)) {
+    const entry = ENV_LINE.exec(line)?.groups;
+    if (!entry?.key || present.has(entry.key)) continue;
+    present.add(entry.key);
+    lines.push(\`\${entry.key}=\${entry.value || envValue(app, entry.key)}\`);
+    changes.added.push(entry.key);
+  }
+}
+
+/** What changed, by key name only: values may be secrets. */
+function describeChanges({ added, filled, updated }: EnvChanges): string[] {
+  const descriptions: string[] = [];
+  if (added.length > 0) descriptions.push(\`added \${added.join(", ")}\`);
+  if (filled.length > 0) descriptions.push(\`filled \${filled.join(", ")}\`);
+  if (updated.length > 0) descriptions.push(\`updated \${updated.join(", ")}\`);
+  return descriptions;
+}
+
 /**
  * Brings an existing \`.env\` up to date with its example without changing a value it holds:
  * adds the keys it lacks (with the example's value, else the local one) and fills empty keys
@@ -33948,40 +33995,17 @@ function updateEnv(app: string, example: string, target: string): void {
   const endsWithNewline = lines.at(-1) === "";
   if (endsWithNewline) lines.pop();
 
-  const present = new Set<string>();
-  const filled: string[] = [];
-  const updated: string[] = [];
-  for (const [index, line] of lines.entries()) {
-    const entry = ENV_LINE.exec(line)?.groups;
-    if (!entry?.key) continue;
-    present.add(entry.key);
-    if (entry.key === "DATABASE_URL" && databaseUrl && entry.value && entry.value !== databaseUrl) {
-      lines[index] = \`DATABASE_URL=\${databaseUrl}\`;
-      updated.push(entry.key);
-    } else if (!entry.value && hasLocalValue(app, entry.key)) {
-      lines[index] = \`\${entry.key}=\${envValue(app, entry.key)}\`;
-      filled.push(entry.key);
-    }
-  }
-  const added: string[] = [];
-  for (const line of readFileSync(example, "utf8").split(LINE_BREAK)) {
-    const entry = ENV_LINE.exec(line)?.groups;
-    if (!entry?.key || present.has(entry.key)) continue;
-    present.add(entry.key);
-    lines.push(\`\${entry.key}=\${entry.value || envValue(app, entry.key)}\`);
-    added.push(entry.key);
-  }
-
-  const changes: string[] = [];
-  if (added.length > 0) changes.push(\`added \${added.join(", ")}\`);
-  if (filled.length > 0) changes.push(\`filled \${filled.join(", ")}\`);
-  if (updated.length > 0) changes.push(\`updated \${updated.join(", ")}\`);
-  if (changes.length === 0) {
+  const changes: EnvChanges = { added: [], filled: [], updated: [] };
+  refreshLines(app, lines, changes);
+  appendMissing(app, example, lines, changes);
+  const descriptions = describeChanges(changes);
+  if (descriptions.length === 0) {
     console.log(\`\${app}/.env: kept\`);
     return;
   }
-  writeFileSync(target, \`\${lines.join(eol)}\${endsWithNewline || added.length > 0 ? eol : ""}\`);
-  console.log(\`\${app}/.env: kept; \${changes.join("; ")}\`);
+  const finalNewline = endsWithNewline || changes.added.length > 0 ? eol : "";
+  writeFileSync(target, \`\${lines.join(eol)}\${finalNewline}\`);
+  console.log(\`\${app}/.env: kept; \${descriptions.join("; ")}\`);
 }
 
 /** Writes \`.env\` from \`.env.example\`, or brings an existing one up to date. */
@@ -34278,17 +34302,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const PACKAGE_MANAGER = "{{packageManager}}";
-const LOCKFILES: Record<string, string> = {
-  bun: "bun.lock",
-  npm: "package-lock.json",
-  pnpm: "pnpm-lock.yaml",
-};
-const FROZEN_INSTALL: Record<string, string> = {
-  bun: "bun install --frozen-lockfile",
-  npm: "npm ci",
-  pnpm: "pnpm install --frozen-lockfile",
-};
-const EXEC: Record<string, string> = { bun: "bun x", npm: "npx --no --", pnpm: "pnpm exec" };
+const LOCKFILE = "{{#if (eq packageManager "pnpm")}}pnpm-lock.yaml{{else if (eq packageManager "npm")}}package-lock.json{{else}}bun.lock{{/if}}";
+const FROZEN_INSTALL = "{{#if (eq packageManager "pnpm")}}pnpm install --frozen-lockfile{{else if (eq packageManager "npm")}}npm ci{{else}}bun install --frozen-lockfile{{/if}}";
+const EXEC = "{{#if (eq packageManager "pnpm")}}pnpm exec{{else if (eq packageManager "npm")}}npx --no --{{else}}bun x{{/if}}";
 // Root scripts that check the project, in the order they run.
 const CHECKS = [
   "check-types",
@@ -34331,26 +34347,24 @@ const bootstrap = databaseUrl
   ? \`\${runScript("bootstrap")}\${PACKAGE_MANAGER === "npm" ? " --" : ""} \${databaseUrl}\`
   : runScript("bootstrap");
 
-step(
-  existsSync(join(root, LOCKFILES[PACKAGE_MANAGER] ?? ""))
-    ? (FROZEN_INSTALL[PACKAGE_MANAGER] ?? \`\${PACKAGE_MANAGER} install\`)
-    : \`\${PACKAGE_MANAGER} install\`,
-);
+step(existsSync(join(root, LOCKFILE)) ? FROZEN_INSTALL : \`\${PACKAGE_MANAGER} install\`);
 
 const startDatabase = databaseUrl ? undefined : ["db:start", "db:local"].find((s) => scripts[s]);
 if (startDatabase) step(runScript(startDatabase));
 
-if (scripts.bootstrap) {
-  const attempts = startDatabase ? DATABASE_START_ATTEMPTS : 1;
-  for (let attempt = 1; !run(bootstrap); attempt++) {
-    if (attempt >= attempts) {
-      console.error("\\nverify:fresh stopped: bootstrap failed.");
-      process.exit(1);
-    }
-    console.log(\`\\nThe database may still be starting; trying again (\${attempt}/\${attempts - 1}).\`);
-    await new Promise((done) => setTimeout(done, DATABASE_START_DELAY_MS));
+/** Runs bootstrap, trying again while a database it just started may still be starting. */
+async function bootstrapWhenReady(attemptsLeft: number): Promise<void> {
+  if (run(bootstrap)) return;
+  if (attemptsLeft <= 1) {
+    console.error("\\nverify:fresh stopped: bootstrap failed.");
+    process.exit(1);
   }
+  console.log("\\nThe database may still be starting; trying bootstrap again.");
+  await new Promise((done) => setTimeout(done, DATABASE_START_DELAY_MS));
+  await bootstrapWhenReady(attemptsLeft - 1);
 }
+
+if (scripts.bootstrap) await bootstrapWhenReady(startDatabase ? DATABASE_START_ATTEMPTS : 1);
 
 const ran: string[] = [];
 for (const check of CHECKS) {
@@ -34359,7 +34373,7 @@ for (const check of CHECKS) {
   ran.push(check);
   // Ultracite lints and checks formatting in one command; it runs where \`lint\` would.
   if (check === "check-types" && rootPackage.devDependencies?.ultracite) {
-    step(\`\${EXEC[PACKAGE_MANAGER]} ultracite check\`);
+    step(\`\${EXEC} ultracite check\`);
     ran.push("ultracite check");
   }
 }
