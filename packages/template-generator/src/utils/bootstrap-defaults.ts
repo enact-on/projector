@@ -26,6 +26,8 @@ export function localEnvValues(content: string): Map<string, string> {
     const entry = ENV_LINE.exec(line);
     if (entry && !SECRET_KEYS.has(entry[1]!)) values.set(entry[1]!, entry[2]!);
   }
+  // Beside an owner URL, DATABASE_URL is the app's own login, with a password made per clone.
+  if (values.has("DATABASE_OWNER_URL")) values.delete("DATABASE_URL");
   return values;
 }
 

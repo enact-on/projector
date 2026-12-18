@@ -6,7 +6,11 @@
 //    BETTER_AUTH_SECRET. An existing .env keeps every value it has: bootstrap only adds the
 //    keys its .env.example gained since, and fills empty keys that have a local default
 //    (so a .env copied from the example by hand still works). A database URL given on the
-//    command line replaces DATABASE_URL. Only key names are printed, never values.
+//    command line replaces {{#if rls}}DATABASE_OWNER_URL{{else}}DATABASE_URL{{/if}}. Only key names are printed, never values.
+{{#if rls}}
+//    The app connects as its own login: DATABASE_URL is the owner's URL with the login's name
+//    and a password made for this clone, which db:push creates (scripts/rls-setup.ts).
+{{/if}}
 {{#if (eq database "postgres")}}
 // 2. Sets the database time zone to UTC, so `timestamp` columns and `now()` agree whatever
 //    the server's default is. Only warns when the user does not own the database.
@@ -38,16 +42,18 @@ const ENV_LINE = /^(?<key>[A-Z][A-Z0-9_]*)=(?<value>.*)$/u;
 
 const root = resolve(import.meta.dirname, "..");
 const [, , databaseUrl] = process.argv;
+// The key a database URL given on the command line goes to: the one migrations connect as.
+const DATABASE_KEY = "{{#if rls}}DATABASE_OWNER_URL{{else}}DATABASE_URL{{/if}}";
 
 function envValue(app: string, key: string): string {
-  if (key === "DATABASE_URL" && databaseUrl) return databaseUrl;
+  if (key === DATABASE_KEY && databaseUrl) return databaseUrl;
   if (GENERATED_SECRETS.has(key)) return randomBytes(32).toString("base64url");
   return LOCAL_DEFAULTS[app]?.[key] ?? "";
 }
 
 /** Whether bootstrap has a value of its own for `key`. */
 function hasLocalValue(app: string, key: string): boolean {
-  if (key === "DATABASE_URL" && databaseUrl) return true;
+  if (key === DATABASE_KEY && databaseUrl) return true;
   return GENERATED_SECRETS.has(key) || Boolean(LOCAL_DEFAULTS[app]?.[key]);
 }
 
@@ -68,7 +74,7 @@ interface EnvChanges {
 }
 
 /**
- * Fills the empty keys bootstrap has a value for and points DATABASE_URL at the given database,
+ * Fills the empty keys bootstrap has a value for and points DATABASE_KEY at the given database,
  * in place.
  */
 function refreshLines(app: string, lines: string[], changes: EnvChanges): void {
@@ -76,9 +82,9 @@ function refreshLines(app: string, lines: string[], changes: EnvChanges): void {
     const entry = ENV_LINE.exec(line)?.groups;
     if (!entry?.key) continue;
     const replacesDatabase =
-      entry.key === "DATABASE_URL" && databaseUrl && entry.value && entry.value !== databaseUrl;
+      entry.key === DATABASE_KEY && databaseUrl && entry.value && entry.value !== databaseUrl;
     if (replacesDatabase) {
-      lines[index] = `DATABASE_URL=${databaseUrl}`;
+      lines[index] = `${DATABASE_KEY}=${databaseUrl}`;
       changes.updated.push(entry.key);
     } else if (!entry.value && hasLocalValue(app, entry.key)) {
       lines[index] = `${entry.key}=${envValue(app, entry.key)}`;
@@ -164,6 +170,53 @@ const apps = existsSync(join(root, "apps"))
       .sort()
   : [];
 for (const app of apps) writeEnv(app);
+{{#if rls}}
+
+/** `my-app` + `apps/server` -> `my_app_server`, as `create` names the login. */
+function loginName(database: string, app: string): string {
+  const name = (value: string) => value.toLowerCase().replaceAll(/[^a-z0-9_]/gu, "_");
+  const suffix = `_${name(app.replace(/^apps\//u, ""))}`;
+  const prefix = name(database).replace(/^(?=[0-9])/u, "_");
+  return `${prefix.slice(0, 63 - suffix.length)}${suffix}`;
+}
+
+/**
+ * The app's own login URL: the owner's host, port and database with the login's name, keeping
+ * the password a previous run made (or `create` wrote), else a new one.
+ */
+function loginUrl(app: string, ownerUrl: string, current: string | undefined): string {
+  const url = new URL(ownerUrl);
+  const owner = url.username;
+  const previous = current ? new URL(current) : undefined;
+  url.username = loginName(decodeURIComponent(url.pathname.slice(1)) || "postgres", app);
+  url.password =
+    previous && previous.username !== owner && previous.password
+      ? previous.password
+      : randomBytes(24).toString("base64url");
+  return url.toString();
+}
+
+/** Points each app's DATABASE_URL at its own login on the owner's database. */
+function writeLoginUrl(app: string): void {
+  const target = join(root, app, ".env");
+  const values = readEnv(target);
+  const ownerUrl = values.get("DATABASE_OWNER_URL");
+  if (!ownerUrl) return;
+  const current = values.get("DATABASE_URL");
+  const url = loginUrl(app, ownerUrl, current);
+  if (url === current) return;
+  const content = readFileSync(target, "utf8");
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
+  const lines = content.split(LINE_BREAK);
+  const index = lines.findIndex((line) => ENV_LINE.exec(line)?.groups?.key === "DATABASE_URL");
+  if (index === -1) lines.splice(lines.at(-1) === "" ? -1 : lines.length, 0, `DATABASE_URL=${url}`);
+  else lines[index] = `DATABASE_URL=${url}`;
+  writeFileSync(target, lines.join(eol));
+  console.log(`${app}/.env: set DATABASE_URL to the app's own database login`);
+}
+
+for (const app of apps) writeLoginUrl(app);
+{{/if}}
 
 const dbDir = join(root, "packages/db");
 interface DbPackage {
@@ -179,7 +232,7 @@ const dbDependencies = dbPackage.dependencies ?? {};
 {{/if}}
 const url =
   databaseUrl ??
-  apps.map((app) => readEnv(join(root, app, ".env")).get("DATABASE_URL")).find(Boolean);
+  apps.map((app) => readEnv(join(root, app, ".env")).get(DATABASE_KEY)).find(Boolean);
 {{#if (eq database "postgres")}}
 
 interface PgClient {
@@ -259,7 +312,7 @@ if (dbScripts["db:push"] && url) {
   // Run in packages/db: the root `db:push` goes through turbo, which needs an interactive terminal.
   if (!run(`${PACKAGE_MANAGER} run db:push`, dbDir)) process.exit(1);
 } else if (dbScripts["db:push"]) {
-  console.log(`\nNo DATABASE_URL yet: set it, then run ${PACKAGE_MANAGER} run bootstrap again.`);
+  console.log(`\nNo ${DATABASE_KEY} yet: set it, then run ${PACKAGE_MANAGER} run bootstrap again.`);
 }
 
 console.log(`\nReady. Start the apps with: ${PACKAGE_MANAGER} run dev`);

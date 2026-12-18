@@ -2,65 +2,137 @@
 import { sql } from "drizzle-orm";
 
 import { createDb } from "../src/index";
-import { TENANT_ROLE } from "../src/tenant";
+import { SYSTEM_ROLE, TENANT_ROLE } from "../src/tenant";
 
 {{> databaseEnvConfig}}
 
 /*
- * Creates the role that tenant transactions switch to and grants it what it
- * needs. Superusers and table owners skip row-level security, so the policies
- * only hold for this role. Runs after db:push and db:migrate; safe to rerun.
- * The database user needs CREATEROLE the first time (or create the role once
- * as an administrator).
+ * Sets up the database roles row-level security relies on. Runs as the owner
+ * (DATABASE_OWNER_URL) before db:push and db:migrate, because the tenant
+ * policies name the roles, and after them, for the tables they create. Safe to
+ * rerun; the owner needs CREATEROLE.
+ *
+ * - app_tenant and app_system: roles without a login that `withTenant` and
+ *   `withSystem` switch to.
+ * - The login in DATABASE_URL, which the app connects as, created with the
+ *   URL's password: NOSUPERUSER NOBYPASSRLS NOINHERIT. It may SET ROLE to
+ *   app_tenant and app_system and to no other role, and holds none of their
+ *   rights itself. It reads and writes the other tables directly, tenant tables
+ *   only inside withTenant or withSystem: a query outside both fails.
+ * - FORCE ROW LEVEL SECURITY on every table with policies, so the owner is
+ *   bound by them too.
  */
-const db = createDb({ DATABASE_URL: process.env.DATABASE_URL ?? "" });
+const ownerUrl = process.env.DATABASE_OWNER_URL;
+const appUrl = process.env.DATABASE_URL;
+if (!ownerUrl || !appUrl) {
+  console.error(
+    "Set DATABASE_OWNER_URL (the owner, which runs migrations) and DATABASE_URL (the app's own login).",
+  );
+  process.exit(1);
+}
+const app = URL.canParse(appUrl) ? new URL(appUrl) : undefined;
+const login = decodeURIComponent(app?.username ?? "");
+const password = decodeURIComponent(app?.password ?? "");
+if (!login || !password) {
+  // A DATABASE_URL already in the shell's environment wins over the one in .env.
+  console.error(
+    "DATABASE_URL must name the app's login and its password (postgresql://<login>:<password>@host/db).",
+  );
+  process.exit(1);
+}
+const db = createDb({ DATABASE_URL: ownerUrl });
 
-try {
-  await db.execute(
-    sql.raw(`DO $$
+/** Roles and the app's login. Names and the password reach SQL through settings and `format`. */
+const ROLES = sql.raw(`DO $$
+DECLARE
+  login text := current_setting('app.setup_login');
+  login_password text := current_setting('app.setup_password');
+  other_role text;
 BEGIN
+  IF login = current_user THEN
+    RAISE EXCEPTION 'DATABASE_URL connects as "%", the owner in DATABASE_OWNER_URL. Give the app its own login; bootstrap writes one.', login;
+  END IF;
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${TENANT_ROLE}') THEN
     CREATE ROLE ${TENANT_ROLE} NOLOGIN;
   END IF;
-  BEGIN
-    -- Lets the app's own database user switch to the role (SET LOCAL ROLE).
-    GRANT ${TENANT_ROLE} TO CURRENT_USER;
-  EXCEPTION WHEN insufficient_privilege THEN
-    RAISE NOTICE 'Grant ${TENANT_ROLE} to the app database user as an administrator';
-  END;
-END
-$$`),
-  );
-  // Without membership, SET LOCAL ROLE fails and row-level security cannot apply.
-  await db.execute(
-    sql.raw(`DO $$
-BEGIN
-  IF NOT pg_has_role(current_user, '${TENANT_ROLE}', 'MEMBER') THEN
-    RAISE EXCEPTION '"%" cannot switch to the "${TENANT_ROLE}" role. As a database administrator run: GRANT ${TENANT_ROLE} TO "%"; then rerun db:rls', current_user, current_user;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${SYSTEM_ROLE}') THEN
+    CREATE ROLE ${SYSTEM_ROLE} NOLOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = login) THEN
+    EXECUTE format(
+      'CREATE ROLE %I LOGIN PASSWORD %L NOSUPERUSER NOBYPASSRLS NOINHERIT NOCREATEDB NOCREATEROLE',
+      login, login_password
+    );
+  ELSE
+    BEGIN
+      EXECUTE format('ALTER ROLE %I WITH LOGIN NOINHERIT PASSWORD %L', login, login_password);
+    EXCEPTION WHEN insufficient_privilege THEN
+      RAISE NOTICE 'Cannot alter "%"; checking it as it is', login;
+    END;
+  END IF;
+  IF EXISTS (
+    SELECT FROM pg_roles
+    WHERE rolname = login AND (rolsuper OR rolbypassrls OR rolinherit OR rolcreaterole OR rolcreatedb)
+  ) THEN
+    RAISE EXCEPTION 'The app login "%" must be NOSUPERUSER NOBYPASSRLS NOINHERIT NOCREATEROLE NOCREATEDB; as a database administrator run: ALTER ROLE % NOSUPERUSER NOBYPASSRLS NOINHERIT NOCREATEROLE NOCREATEDB', login, quote_ident(login);
+  END IF;
+  -- Postgres 16 grants each membership its own options: switch to the role, never inherit its rights.
+  IF current_setting('server_version_num')::int >= 160000 THEN
+    EXECUTE format('GRANT ${TENANT_ROLE}, ${SYSTEM_ROLE} TO %I WITH INHERIT FALSE, SET TRUE', login);
+  ELSE
+    EXECUTE format('GRANT ${TENANT_ROLE}, ${SYSTEM_ROLE} TO %I', login);
+  END IF;
+  SELECT r.rolname INTO other_role
+  FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid
+  WHERE m.member = to_regrole(login) AND r.rolname NOT IN ('${TENANT_ROLE}', '${SYSTEM_ROLE}')
+  LIMIT 1;
+  IF other_role IS NOT NULL THEN
+    RAISE EXCEPTION 'The app login "%" is also a member of "%"; revoke it, so the app can switch only to ${TENANT_ROLE} and ${SYSTEM_ROLE}', login, other_role;
   END IF;
 END
-$$`),
-  );
-  await db.execute(sql.raw(`GRANT USAGE ON SCHEMA public TO ${TENANT_ROLE}`));
-  // Tables with row-level security (every tenantTable) are readable and writable.
-  await db.execute(
-    sql.raw(`DO $$
-DECLARE tenant_table record;
+$$`);
+
+/** Table rights: tenant tables only through the roles, the others to the login directly. */
+const PRIVILEGES = sql.raw(`DO $$
+DECLARE
+  login text := current_setting('app.setup_login');
+  item record;
 BEGIN
-  FOR tenant_table IN
-    SELECT c.relname FROM pg_class c
+  EXECUTE format('GRANT USAGE ON SCHEMA public TO %I, ${TENANT_ROLE}, ${SYSTEM_ROLE}', login);
+  FOR item IN
+    SELECT c.relname, c.relrowsecurity FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
   LOOP
-    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO ${TENANT_ROLE}', tenant_table.relname);
+    IF item.relrowsecurity THEN
+      EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', item.relname);
+      EXECUTE format('REVOKE ALL ON %I FROM %I', item.relname, login);
+      EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO ${TENANT_ROLE}, ${SYSTEM_ROLE}', item.relname);
+    ELSE
+      EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO %I, ${SYSTEM_ROLE}', item.relname, login);
+    END IF;
   END LOOP;
+  -- Tenant code may read who belongs to which organization; sessions, accounts and tokens stay out.
+  FOR item IN SELECT unnest(ARRAY['user', 'organization', 'member']) AS relname LOOP
+    IF to_regclass(format('public.%I', item.relname)) IS NOT NULL THEN
+      EXECUTE format('GRANT SELECT ON %I TO ${TENANT_ROLE}', item.relname);
+    END IF;
+  END LOOP;
+  EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I, ${TENANT_ROLE}, ${SYSTEM_ROLE}', login);
 END
-$$`),
+$$`);
+
+try {
+  // One transaction: one connection for the settings, and nothing half applied on an error.
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.setup_login', ${login}, true)`);
+    await tx.execute(sql`select set_config('app.setup_password', ${password}, true)`);
+    await tx.execute(ROLES);
+    await tx.execute(PRIVILEGES);
+  });
+  console.info(
+    `Row-level security: "${login}" may switch to ${TENANT_ROLE} and ${SYSTEM_ROLE} only; tenant tables force row-level security.`,
   );
-  // Tenant code may read who belongs to which organization; sessions, accounts and tokens stay out.
-  await db.execute(sql.raw(`GRANT SELECT ON "user", "organization", "member" TO ${TENANT_ROLE}`));
-  await db.execute(sql.raw(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${TENANT_ROLE}`));
-  console.info(`Row-level security role "${TENANT_ROLE}" is ready.`);
 } finally {
   await db.$client.end();
 }

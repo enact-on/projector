@@ -713,11 +713,13 @@ Edit the roles in `permissions.ts` to add your own resources and actions.
 
 When a type is kept out of an app, the server checks the request's origin. It refuses sign-in to that app and hides the session there. The first web app is `CORS_ORIGIN` (or `BETTER_AUTH_URL` for `--backend self`), and Expo dev origins count as `native`. Map extra apps in `APP_ORIGINS` (`admin=https://admin.example.com,...`).
 
-`--rls` needs Drizzle with Postgres, `auth-organization`, and `--api trpc` or `orpc`. It adds `packages/db/src/tenant.ts`:
+`--rls` needs Drizzle with Postgres, `auth-organization`, and `--api trpc` or `orpc`. It adds `packages/db/src/tenant.ts`, and the app no longer connects as the database owner:
 
 - Define organization-owned tables with `tenantTable("project", { ... })`. Each one gets an `organization_id` column and a policy that limits rows to the current organization.
-- Inside an `orgProcedure`, query through `ctx.withTenant((tx) => ...)`. It sets the organization and switches to the `app_tenant` database role for that transaction, because table owners and superusers bypass row-level security.
-- `db:push` and `db:migrate` then run `db:rls`, which creates `app_tenant` and grants it access. The database user needs `CREATEROLE` the first time; otherwise an administrator runs `GRANT app_tenant TO <user>` once.
+- Inside an `orgProcedure`, query through `ctx.withTenant((tx) => ...)`. It sets the organization and switches to the `app_tenant` role for that transaction.
+- To work across organizations (jobs, schedules), use `withSystem(db, "why", (tx) => ...)`. It switches to `app_system`, which sees every organization's rows. It is the only way across tenants, and each call names its reason.
+- The server's `.env` has two connections. `DATABASE_OWNER_URL` is the owner, which `drizzle-kit` and `db:rls` use. `DATABASE_URL` is the app's own login (`<database>_server`), which the server connects as. Leave `DATABASE_OWNER_URL` out of the deployed server's environment. `bootstrap` and `create` derive the login's URL from the owner's, with a new password.
+- `db:rls` runs before and after `db:push` and `db:migrate`. It creates `app_tenant`, `app_system` and the login named in `DATABASE_URL`, with that URL's password. The login is `NOSUPERUSER NOBYPASSRLS NOINHERIT`. It is granted both roles `WITH INHERIT FALSE, SET TRUE` on Postgres 16 or later, so it can switch to them but holds none of their rights. It reads and writes the other tables directly. It has no rights on tenant tables, so a query outside `withTenant` and `withSystem` fails rather than returning another organization's rows. Every table with policies gets `FORCE ROW LEVEL SECURITY`, so the owner is bound too. The owner needs `CREATEROLE`.
 - With Neon, the project uses the pooled `neon-serverless` driver, because `neon-http` has no transactions.
 
 Prisma and Mongoose projects get user types and permissions, but no profile tables or row-level security.

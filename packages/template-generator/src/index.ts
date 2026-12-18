@@ -60,6 +60,12 @@ export { writeBtsConfigToVfs } from "./bts-config";
 
 export { EMBEDDED_TEMPLATES, TEMPLATE_COUNT } from "./templates.generated";
 export { dependencyVersionMap, type AvailableDependencies } from "./utils/add-deps";
+export {
+  DATABASE_OWNER_KEY,
+  databaseEnvApp,
+  databaseLoginUrl,
+  usesDatabaseLogin,
+} from "./utils/database-login";
 export { generateReproducibleCommand } from "./utils/reproducible-command";
 export { PROJECTOR_CLI, projectorCommand } from "./utils/projector-cli";
 

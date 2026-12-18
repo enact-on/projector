@@ -4,6 +4,7 @@ import { dirname, relative } from "pathe";
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { processSingleTemplate, type TemplateData } from "../template-handlers/utils";
 import { addPackageDependency, dependencyVersionMap } from "../utils/add-deps";
+import { DATABASE_OWNER_KEY, usesDatabaseLogin } from "../utils/database-login";
 import { getOptionalAuthEnvKeys } from "./auth-env";
 import { writeDefaultPublicEnv, writeDefaultServerEnv } from "./default-env";
 import {
@@ -52,6 +53,7 @@ function schemaKeys(vfs: VirtualFileSystem, app: string, config: ProjectConfig):
         for (const key of ["DATABASE_HOST", "DATABASE_USERNAME", "DATABASE_PASSWORD"])
           keys.add(key);
       } else keys.add("DATABASE_URL");
+      if (usesDatabaseLogin(config)) keys.add(DATABASE_OWNER_KEY);
       if (config.dbSetup === "turso") keys.add("DATABASE_AUTH_TOKEN");
     }
     if (config.emailDeploy !== "none") {
@@ -100,6 +102,16 @@ function schema(keys: Set<string>, config: ProjectConfig, envFile: string, app: 
       lines.push(
         "# Optional; leave empty to turn the feature off.",
         "# @required=false",
+        `${key}=`,
+        "",
+      );
+      continue;
+    }
+    if (key === "DATABASE_OWNER_URL") {
+      lines.push(
+        "# The owner login migrations and db:rls run as; the app connects as DATABASE_URL.",
+        "# Leave it out of the deployed server's environment.",
+        "# @required=false @type=string(minLength=1)",
         `${key}=`,
         "",
       );

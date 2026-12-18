@@ -8,6 +8,11 @@ export default defineConfig({
   dialect: "postgresql",
   schemaFilter: ["public"],
   dbCredentials: {
+{{#if rls}}
+    // The owner creates and alters tables; the app connects as its own login (DATABASE_URL).
+    url: process.env.DATABASE_OWNER_URL || "",
+{{else}}
     url: process.env.DATABASE_URL || "",
+{{/if}}
   },
 });

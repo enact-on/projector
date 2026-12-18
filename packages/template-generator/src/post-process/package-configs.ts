@@ -655,12 +655,13 @@ function updateDbPackageJson(vfs: VirtualFileSystem, config: ProjectConfig): voi
         scripts["db:migrate"] = "drizzle-kit migrate";
       }
       if (config.rls && database === "postgres") {
-        // Row-level security needs its role and grants after every schema change.
+        // The tenant policies name the roles, so they exist before a schema change; the tables
+        // it creates get their grants and FORCE ROW LEVEL SECURITY after it.
         const setup = "tsx scripts/rls-setup.ts";
         scripts["db:rls"] = setup;
         for (const name of ["db:push", "db:migrate", "db:migrate:deploy"]) {
           const command = scripts[name];
-          if (command !== undefined) scripts[name] = `${command} && ${setup}`;
+          if (command !== undefined) scripts[name] = `${setup} && ${command} && ${setup}`;
         }
       }
     }

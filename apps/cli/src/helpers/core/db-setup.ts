@@ -5,12 +5,20 @@
  */
 
 import path from "node:path";
+import { parseEnv } from "node:util";
 
+import {
+  DATABASE_OWNER_KEY,
+  databaseEnvApp,
+  databaseLoginUrl,
+  usesDatabaseLogin,
+} from "@better-t-stack/template-generator";
 import { usesAlchemyManagedDatabase } from "@better-t-stack/types";
 import { Result } from "better-result";
 import fs from "fs-extra";
 
 import type { DatabaseSetup, ProjectConfig } from "../../types";
+import { addEnvVariablesToFile } from "../../utils/env-utils";
 import { DatabaseSetupError, UserCancelledError } from "../../utils/errors";
 import { shouldSkipExternalCommands } from "../../utils/external-commands";
 import { runOptionalStep } from "../../utils/optional-step";
@@ -110,4 +118,23 @@ export async function setupDatabase(
   } else if (database === "mongodb" && dbSetup === "mongodb-atlas") {
     await runSetup(() => setupMongoDBAtlas(config, resolvedCliInput));
   }
+  if (usesDatabaseLogin(config)) await separateDatabaseLogin(config);
+}
+
+/**
+ * Row-level security: the providers above write the owner's connection to DATABASE_URL. It moves
+ * to DATABASE_OWNER_URL, which migrations use, and DATABASE_URL becomes the app's own login on the
+ * same database, which `db:push` creates.
+ */
+export async function separateDatabaseLogin(config: ProjectConfig): Promise<void> {
+  const app = databaseEnvApp(config);
+  const envPath = path.join(config.projectDir, app, ".env");
+  if (!(await fs.pathExists(envPath))) return;
+  const env = parseEnv(await fs.readFile(envPath, "utf8"));
+  const ownerUrl = env.DATABASE_URL;
+  if (!ownerUrl || env[DATABASE_OWNER_KEY] || !URL.canParse(ownerUrl)) return;
+  await addEnvVariablesToFile(envPath, [
+    { key: DATABASE_OWNER_KEY, value: ownerUrl },
+    { key: "DATABASE_URL", value: databaseLoginUrl(ownerUrl, app) },
+  ]);
 }

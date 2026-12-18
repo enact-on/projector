@@ -7,6 +7,12 @@ import {
 } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
+import {
+  DATABASE_OWNER_KEY,
+  databaseEnvApp,
+  databaseLoginUrl,
+  usesDatabaseLogin,
+} from "../utils/database-login";
 import { isDatabaseConsumedByDocker } from "../utils/docker-database";
 import { getAuthAddonServerEnv, RECAPTCHA_TEST_SITE_KEY } from "./auth-env";
 
@@ -546,6 +552,7 @@ function buildServerVars(
     }
   }
 
+  const hasDatabaseLogin = usesDatabaseLogin(config);
   const hasBetterAuth = auth === "better-auth";
   const hasClerk = auth === "clerk";
   const needsClerkPublishableKey =
@@ -640,9 +647,18 @@ function buildServerVars(
       value: "",
       condition: usesGoogleGenerativeAI({ addons }),
     },
+    // With row-level security the server connects as its own login; the owner runs migrations.
+    {
+      key: DATABASE_OWNER_KEY,
+      value: databaseUrl,
+      condition: hasDatabaseLogin && dbSetup === "none",
+    },
     {
       key: "DATABASE_URL",
-      value: databaseUrl,
+      value:
+        hasDatabaseLogin && databaseUrl
+          ? databaseLoginUrl(databaseUrl, databaseEnvApp(config))
+          : databaseUrl,
       condition: database !== "none" && dbSetup === "none",
     },
     {

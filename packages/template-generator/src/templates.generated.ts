@@ -31402,7 +31402,12 @@ export default defineConfig({
   dialect: "postgresql",
   schemaFilter: ["public"],
   dbCredentials: {
+{{#if rls}}
+    // The owner creates and alters tables; the app connects as its own login (DATABASE_URL).
+    url: process.env.DATABASE_OWNER_URL || "",
+{{else}}
     url: process.env.DATABASE_URL || "",
+{{/if}}
   },
 });
 `],
@@ -31522,65 +31527,137 @@ export type Database = ReturnType<typeof createDb>;
 import { sql } from "drizzle-orm";
 
 import { createDb } from "../src/index";
-import { TENANT_ROLE } from "../src/tenant";
+import { SYSTEM_ROLE, TENANT_ROLE } from "../src/tenant";
 
 {{> databaseEnvConfig}}
 
 /*
- * Creates the role that tenant transactions switch to and grants it what it
- * needs. Superusers and table owners skip row-level security, so the policies
- * only hold for this role. Runs after db:push and db:migrate; safe to rerun.
- * The database user needs CREATEROLE the first time (or create the role once
- * as an administrator).
+ * Sets up the database roles row-level security relies on. Runs as the owner
+ * (DATABASE_OWNER_URL) before db:push and db:migrate, because the tenant
+ * policies name the roles, and after them, for the tables they create. Safe to
+ * rerun; the owner needs CREATEROLE.
+ *
+ * - app_tenant and app_system: roles without a login that \`withTenant\` and
+ *   \`withSystem\` switch to.
+ * - The login in DATABASE_URL, which the app connects as, created with the
+ *   URL's password: NOSUPERUSER NOBYPASSRLS NOINHERIT. It may SET ROLE to
+ *   app_tenant and app_system and to no other role, and holds none of their
+ *   rights itself. It reads and writes the other tables directly, tenant tables
+ *   only inside withTenant or withSystem: a query outside both fails.
+ * - FORCE ROW LEVEL SECURITY on every table with policies, so the owner is
+ *   bound by them too.
  */
-const db = createDb({ DATABASE_URL: process.env.DATABASE_URL ?? "" });
+const ownerUrl = process.env.DATABASE_OWNER_URL;
+const appUrl = process.env.DATABASE_URL;
+if (!ownerUrl || !appUrl) {
+  console.error(
+    "Set DATABASE_OWNER_URL (the owner, which runs migrations) and DATABASE_URL (the app's own login).",
+  );
+  process.exit(1);
+}
+const app = URL.canParse(appUrl) ? new URL(appUrl) : undefined;
+const login = decodeURIComponent(app?.username ?? "");
+const password = decodeURIComponent(app?.password ?? "");
+if (!login || !password) {
+  // A DATABASE_URL already in the shell's environment wins over the one in .env.
+  console.error(
+    "DATABASE_URL must name the app's login and its password (postgresql://<login>:<password>@host/db).",
+  );
+  process.exit(1);
+}
+const db = createDb({ DATABASE_URL: ownerUrl });
 
-try {
-  await db.execute(
-    sql.raw(\`DO $$
+/** Roles and the app's login. Names and the password reach SQL through settings and \`format\`. */
+const ROLES = sql.raw(\`DO $$
+DECLARE
+  login text := current_setting('app.setup_login');
+  login_password text := current_setting('app.setup_password');
+  other_role text;
 BEGIN
+  IF login = current_user THEN
+    RAISE EXCEPTION 'DATABASE_URL connects as "%", the owner in DATABASE_OWNER_URL. Give the app its own login; bootstrap writes one.', login;
+  END IF;
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '\${TENANT_ROLE}') THEN
     CREATE ROLE \${TENANT_ROLE} NOLOGIN;
   END IF;
-  BEGIN
-    -- Lets the app's own database user switch to the role (SET LOCAL ROLE).
-    GRANT \${TENANT_ROLE} TO CURRENT_USER;
-  EXCEPTION WHEN insufficient_privilege THEN
-    RAISE NOTICE 'Grant \${TENANT_ROLE} to the app database user as an administrator';
-  END;
-END
-$$\`),
-  );
-  // Without membership, SET LOCAL ROLE fails and row-level security cannot apply.
-  await db.execute(
-    sql.raw(\`DO $$
-BEGIN
-  IF NOT pg_has_role(current_user, '\${TENANT_ROLE}', 'MEMBER') THEN
-    RAISE EXCEPTION '"%" cannot switch to the "\${TENANT_ROLE}" role. As a database administrator run: GRANT \${TENANT_ROLE} TO "%"; then rerun db:rls', current_user, current_user;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '\${SYSTEM_ROLE}') THEN
+    CREATE ROLE \${SYSTEM_ROLE} NOLOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = login) THEN
+    EXECUTE format(
+      'CREATE ROLE %I LOGIN PASSWORD %L NOSUPERUSER NOBYPASSRLS NOINHERIT NOCREATEDB NOCREATEROLE',
+      login, login_password
+    );
+  ELSE
+    BEGIN
+      EXECUTE format('ALTER ROLE %I WITH LOGIN NOINHERIT PASSWORD %L', login, login_password);
+    EXCEPTION WHEN insufficient_privilege THEN
+      RAISE NOTICE 'Cannot alter "%"; checking it as it is', login;
+    END;
+  END IF;
+  IF EXISTS (
+    SELECT FROM pg_roles
+    WHERE rolname = login AND (rolsuper OR rolbypassrls OR rolinherit OR rolcreaterole OR rolcreatedb)
+  ) THEN
+    RAISE EXCEPTION 'The app login "%" must be NOSUPERUSER NOBYPASSRLS NOINHERIT NOCREATEROLE NOCREATEDB; as a database administrator run: ALTER ROLE % NOSUPERUSER NOBYPASSRLS NOINHERIT NOCREATEROLE NOCREATEDB', login, quote_ident(login);
+  END IF;
+  -- Postgres 16 grants each membership its own options: switch to the role, never inherit its rights.
+  IF current_setting('server_version_num')::int >= 160000 THEN
+    EXECUTE format('GRANT \${TENANT_ROLE}, \${SYSTEM_ROLE} TO %I WITH INHERIT FALSE, SET TRUE', login);
+  ELSE
+    EXECUTE format('GRANT \${TENANT_ROLE}, \${SYSTEM_ROLE} TO %I', login);
+  END IF;
+  SELECT r.rolname INTO other_role
+  FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid
+  WHERE m.member = to_regrole(login) AND r.rolname NOT IN ('\${TENANT_ROLE}', '\${SYSTEM_ROLE}')
+  LIMIT 1;
+  IF other_role IS NOT NULL THEN
+    RAISE EXCEPTION 'The app login "%" is also a member of "%"; revoke it, so the app can switch only to \${TENANT_ROLE} and \${SYSTEM_ROLE}', login, other_role;
   END IF;
 END
-$$\`),
-  );
-  await db.execute(sql.raw(\`GRANT USAGE ON SCHEMA public TO \${TENANT_ROLE}\`));
-  // Tables with row-level security (every tenantTable) are readable and writable.
-  await db.execute(
-    sql.raw(\`DO $$
-DECLARE tenant_table record;
+$$\`);
+
+/** Table rights: tenant tables only through the roles, the others to the login directly. */
+const PRIVILEGES = sql.raw(\`DO $$
+DECLARE
+  login text := current_setting('app.setup_login');
+  item record;
 BEGIN
-  FOR tenant_table IN
-    SELECT c.relname FROM pg_class c
+  EXECUTE format('GRANT USAGE ON SCHEMA public TO %I, \${TENANT_ROLE}, \${SYSTEM_ROLE}', login);
+  FOR item IN
+    SELECT c.relname, c.relrowsecurity FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
   LOOP
-    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO \${TENANT_ROLE}', tenant_table.relname);
+    IF item.relrowsecurity THEN
+      EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', item.relname);
+      EXECUTE format('REVOKE ALL ON %I FROM %I', item.relname, login);
+      EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO \${TENANT_ROLE}, \${SYSTEM_ROLE}', item.relname);
+    ELSE
+      EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO %I, \${SYSTEM_ROLE}', item.relname, login);
+    END IF;
   END LOOP;
+  -- Tenant code may read who belongs to which organization; sessions, accounts and tokens stay out.
+  FOR item IN SELECT unnest(ARRAY['user', 'organization', 'member']) AS relname LOOP
+    IF to_regclass(format('public.%I', item.relname)) IS NOT NULL THEN
+      EXECUTE format('GRANT SELECT ON %I TO \${TENANT_ROLE}', item.relname);
+    END IF;
+  END LOOP;
+  EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I, \${TENANT_ROLE}, \${SYSTEM_ROLE}', login);
 END
-$$\`),
+$$\`);
+
+try {
+  // One transaction: one connection for the settings, and nothing half applied on an error.
+  await db.transaction(async (tx) => {
+    await tx.execute(sql\`select set_config('app.setup_login', \${login}, true)\`);
+    await tx.execute(sql\`select set_config('app.setup_password', \${password}, true)\`);
+    await tx.execute(ROLES);
+    await tx.execute(PRIVILEGES);
+  });
+  console.info(
+    \`Row-level security: "\${login}" may switch to \${TENANT_ROLE} and \${SYSTEM_ROLE} only; tenant tables force row-level security.\`,
   );
-  // Tenant code may read who belongs to which organization; sessions, accounts and tokens stay out.
-  await db.execute(sql.raw(\`GRANT SELECT ON "user", "organization", "member" TO \${TENANT_ROLE}\`));
-  await db.execute(sql.raw(\`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO \${TENANT_ROLE}\`));
-  console.info(\`Row-level security role "\${TENANT_ROLE}" is ready.\`);
 } finally {
   await db.$client.end();
 }
@@ -31591,18 +31668,23 @@ import { type AnyPgColumnBuilder, pgPolicy, pgTable, text } from "drizzle-orm/pg
 import type { Database } from "./index";
 import { organization } from "./schema/auth";
 
-/** Role tenant transactions switch to. scripts/rls-setup.ts creates it after db:push and db:migrate. */
+/** Role tenant transactions switch to. scripts/rls-setup.ts creates it (db:rls). */
 export const TENANT_ROLE = "app_tenant";
+
+/** Role system transactions switch to: every tenant's rows, for jobs that work across tenants. */
+export const SYSTEM_ROLE = "app_system";
 
 /** The active organization's id, which \`withTenant\` sets for each transaction. */
 const currentOrganizationId = sql\`current_setting('app.organization_id', true)\`;
 
 /**
  * A table whose rows belong to one organization. It gets an \`organization_id\`
- * column, filled in from the tenant transaction, and a row-level security policy:
- * inside \`withTenant\`, queries only read and write the active organization's
- * rows, even when a \`where\` is forgotten. Queries through \`db\` outside
- * \`withTenant\` connect as the table owner and see every row.
+ * column, filled in from the tenant transaction, and row-level security
+ * policies: inside \`withTenant\`, queries only read and write the active
+ * organization's rows, even when a \`where\` is forgotten; inside \`withSystem\`,
+ * every organization's. The app's database login has no rights on the table
+ * itself, so a query through \`db\` outside both fails instead of returning
+ * another organization's rows.
  *
  * @example
  * export const project = tenantTable("project", {
@@ -31629,6 +31711,12 @@ export function tenantTable<
         using: sql\`organization_id = \${currentOrganizationId}\`,
         withCheck: sql\`organization_id = \${currentOrganizationId}\`,
       }),
+      pgPolicy(\`\${name}_system_access\`, {
+        for: "all",
+        to: SYSTEM_ROLE,
+        using: sql\`true\`,
+        withCheck: sql\`true\`,
+      }),
     ],
   );
 }
@@ -31648,6 +31736,31 @@ export function withTenant<T>(
   return db.transaction(async (tx) => {
     await tx.execute(sql\`select set_config('app.organization_id', \${organizationId}, true)\`);
     await tx.execute(sql.raw(\`set local role \${TENANT_ROLE}\`));
+    return run(tx);
+  });
+}
+
+/**
+ * Runs \`run\` in a transaction that reads and writes every organization's rows:
+ * the one way across tenants, for jobs and schedules that list work and then
+ * handle each organization with \`withTenant\`. \`reason\` says why: it is kept in
+ * the transaction's \`app.system_reason\` setting, so each crossing is named in
+ * the code that makes it and readable by triggers and audit logging.
+ *
+ * @example
+ * const due = await withSystem(db, "send invoice reminders", (tx) =>
+ *   tx.select({ organizationId: invoice.organizationId }).from(invoice),
+ * );
+ */
+export function withSystem<T>(
+  db: Database,
+  reason: string,
+  run: (tx: TenantTransaction) => Promise<T>,
+): Promise<T> {
+  if (reason.trim() === "") throw new Error("withSystem needs a reason");
+  return db.transaction(async (tx) => {
+    await tx.execute(sql\`select set_config('app.system_reason', \${reason}, true)\`);
+    await tx.execute(sql.raw(\`set local role \${SYSTEM_ROLE}\`));
     return run(tx);
   });
 }
@@ -33881,7 +33994,11 @@ export const authClient: AuthClient = createClient({{#unless (eq backend "self")
 //    BETTER_AUTH_SECRET. An existing .env keeps every value it has: bootstrap only adds the
 //    keys its .env.example gained since, and fills empty keys that have a local default
 //    (so a .env copied from the example by hand still works). A database URL given on the
-//    command line replaces DATABASE_URL. Only key names are printed, never values.
+//    command line replaces {{#if rls}}DATABASE_OWNER_URL{{else}}DATABASE_URL{{/if}}. Only key names are printed, never values.
+{{#if rls}}
+//    The app connects as its own login: DATABASE_URL is the owner's URL with the login's name
+//    and a password made for this clone, which db:push creates (scripts/rls-setup.ts).
+{{/if}}
 {{#if (eq database "postgres")}}
 // 2. Sets the database time zone to UTC, so \`timestamp\` columns and \`now()\` agree whatever
 //    the server's default is. Only warns when the user does not own the database.
@@ -33913,16 +34030,18 @@ const ENV_LINE = /^(?<key>[A-Z][A-Z0-9_]*)=(?<value>.*)$/u;
 
 const root = resolve(import.meta.dirname, "..");
 const [, , databaseUrl] = process.argv;
+// The key a database URL given on the command line goes to: the one migrations connect as.
+const DATABASE_KEY = "{{#if rls}}DATABASE_OWNER_URL{{else}}DATABASE_URL{{/if}}";
 
 function envValue(app: string, key: string): string {
-  if (key === "DATABASE_URL" && databaseUrl) return databaseUrl;
+  if (key === DATABASE_KEY && databaseUrl) return databaseUrl;
   if (GENERATED_SECRETS.has(key)) return randomBytes(32).toString("base64url");
   return LOCAL_DEFAULTS[app]?.[key] ?? "";
 }
 
 /** Whether bootstrap has a value of its own for \`key\`. */
 function hasLocalValue(app: string, key: string): boolean {
-  if (key === "DATABASE_URL" && databaseUrl) return true;
+  if (key === DATABASE_KEY && databaseUrl) return true;
   return GENERATED_SECRETS.has(key) || Boolean(LOCAL_DEFAULTS[app]?.[key]);
 }
 
@@ -33943,7 +34062,7 @@ interface EnvChanges {
 }
 
 /**
- * Fills the empty keys bootstrap has a value for and points DATABASE_URL at the given database,
+ * Fills the empty keys bootstrap has a value for and points DATABASE_KEY at the given database,
  * in place.
  */
 function refreshLines(app: string, lines: string[], changes: EnvChanges): void {
@@ -33951,9 +34070,9 @@ function refreshLines(app: string, lines: string[], changes: EnvChanges): void {
     const entry = ENV_LINE.exec(line)?.groups;
     if (!entry?.key) continue;
     const replacesDatabase =
-      entry.key === "DATABASE_URL" && databaseUrl && entry.value && entry.value !== databaseUrl;
+      entry.key === DATABASE_KEY && databaseUrl && entry.value && entry.value !== databaseUrl;
     if (replacesDatabase) {
-      lines[index] = \`DATABASE_URL=\${databaseUrl}\`;
+      lines[index] = \`\${DATABASE_KEY}=\${databaseUrl}\`;
       changes.updated.push(entry.key);
     } else if (!entry.value && hasLocalValue(app, entry.key)) {
       lines[index] = \`\${entry.key}=\${envValue(app, entry.key)}\`;
@@ -34039,6 +34158,53 @@ const apps = existsSync(join(root, "apps"))
       .sort()
   : [];
 for (const app of apps) writeEnv(app);
+{{#if rls}}
+
+/** \`my-app\` + \`apps/server\` -> \`my_app_server\`, as \`create\` names the login. */
+function loginName(database: string, app: string): string {
+  const name = (value: string) => value.toLowerCase().replaceAll(/[^a-z0-9_]/gu, "_");
+  const suffix = \`_\${name(app.replace(/^apps\\//u, ""))}\`;
+  const prefix = name(database).replace(/^(?=[0-9])/u, "_");
+  return \`\${prefix.slice(0, 63 - suffix.length)}\${suffix}\`;
+}
+
+/**
+ * The app's own login URL: the owner's host, port and database with the login's name, keeping
+ * the password a previous run made (or \`create\` wrote), else a new one.
+ */
+function loginUrl(app: string, ownerUrl: string, current: string | undefined): string {
+  const url = new URL(ownerUrl);
+  const owner = url.username;
+  const previous = current ? new URL(current) : undefined;
+  url.username = loginName(decodeURIComponent(url.pathname.slice(1)) || "postgres", app);
+  url.password =
+    previous && previous.username !== owner && previous.password
+      ? previous.password
+      : randomBytes(24).toString("base64url");
+  return url.toString();
+}
+
+/** Points each app's DATABASE_URL at its own login on the owner's database. */
+function writeLoginUrl(app: string): void {
+  const target = join(root, app, ".env");
+  const values = readEnv(target);
+  const ownerUrl = values.get("DATABASE_OWNER_URL");
+  if (!ownerUrl) return;
+  const current = values.get("DATABASE_URL");
+  const url = loginUrl(app, ownerUrl, current);
+  if (url === current) return;
+  const content = readFileSync(target, "utf8");
+  const eol = content.includes("\\r\\n") ? "\\r\\n" : "\\n";
+  const lines = content.split(LINE_BREAK);
+  const index = lines.findIndex((line) => ENV_LINE.exec(line)?.groups?.key === "DATABASE_URL");
+  if (index === -1) lines.splice(lines.at(-1) === "" ? -1 : lines.length, 0, \`DATABASE_URL=\${url}\`);
+  else lines[index] = \`DATABASE_URL=\${url}\`;
+  writeFileSync(target, lines.join(eol));
+  console.log(\`\${app}/.env: set DATABASE_URL to the app's own database login\`);
+}
+
+for (const app of apps) writeLoginUrl(app);
+{{/if}}
 
 const dbDir = join(root, "packages/db");
 interface DbPackage {
@@ -34054,7 +34220,7 @@ const dbDependencies = dbPackage.dependencies ?? {};
 {{/if}}
 const url =
   databaseUrl ??
-  apps.map((app) => readEnv(join(root, app, ".env")).get("DATABASE_URL")).find(Boolean);
+  apps.map((app) => readEnv(join(root, app, ".env")).get(DATABASE_KEY)).find(Boolean);
 {{#if (eq database "postgres")}}
 
 interface PgClient {
@@ -34134,7 +34300,7 @@ if (dbScripts["db:push"] && url) {
   // Run in packages/db: the root \`db:push\` goes through turbo, which needs an interactive terminal.
   if (!run(\`\${PACKAGE_MANAGER} run db:push\`, dbDir)) process.exit(1);
 } else if (dbScripts["db:push"]) {
-  console.log(\`\\nNo DATABASE_URL yet: set it, then run \${PACKAGE_MANAGER} run bootstrap again.\`);
+  console.log(\`\\nNo \${DATABASE_KEY} yet: set it, then run \${PACKAGE_MANAGER} run bootstrap again.\`);
 }
 
 console.log(\`\\nReady. Start the apps with: \${PACKAGE_MANAGER} run dev\`);
