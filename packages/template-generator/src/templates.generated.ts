@@ -33856,8 +33856,10 @@ export const authClient: AuthClient = createClient({{#unless (eq backend "self")
 //   {{packageManager}} run bootstrap{{#if (eq packageManager "npm")}} --{{/if}} [database-url]
 //
 // 1. Creates each app's .env from its .env.example, filled with local defaults and a new
-//    BETTER_AUTH_SECRET. Existing .env files are kept; only a database URL given on the
-//    command line replaces DATABASE_URL in them.
+//    BETTER_AUTH_SECRET. An existing .env keeps every value it has: bootstrap only adds the
+//    keys its .env.example gained since, and fills empty keys that have a local default
+//    (so a .env copied from the example by hand still works). A database URL given on the
+//    command line replaces DATABASE_URL. Only key names are printed, never values.
 {{#if (eq database "postgres")}}
 // 2. Sets the database time zone to UTC, so \`timestamp\` columns and \`now()\` agree whatever
 //    the server's default is. Only warns when the user does not own the database.
@@ -33896,6 +33898,12 @@ function envValue(app: string, key: string): string {
   return LOCAL_DEFAULTS[app]?.[key] ?? "";
 }
 
+/** Whether bootstrap has a value of its own for \`key\`. */
+function hasLocalValue(app: string, key: string): boolean {
+  if (key === "DATABASE_URL" && databaseUrl) return true;
+  return GENERATED_SECRETS.has(key) || Boolean(LOCAL_DEFAULTS[app]?.[key]);
+}
+
 function readEnv(file: string): Map<string, string> {
   const values = new Map<string, string>();
   if (!existsSync(file)) return values;
@@ -33906,24 +33914,61 @@ function readEnv(file: string): Map<string, string> {
   return values;
 }
 
-/** Writes \`.env\` from \`.env.example\`, or points an existing one at the given database. */
+/**
+ * Brings an existing \`.env\` up to date with its example without changing a value it holds:
+ * adds the keys it lacks (with the example's value, else the local one) and fills empty keys
+ * bootstrap has a value for. Keeps the file's line endings.
+ */
+function updateEnv(app: string, example: string, target: string): void {
+  const content = readFileSync(target, "utf8");
+  const eol = content.includes("\\r\\n") ? "\\r\\n" : "\\n";
+  const lines = content.split(LINE_BREAK);
+  const endsWithNewline = lines.at(-1) === "";
+  if (endsWithNewline) lines.pop();
+
+  const present = new Set<string>();
+  const filled: string[] = [];
+  const updated: string[] = [];
+  for (const [index, line] of lines.entries()) {
+    const entry = ENV_LINE.exec(line)?.groups;
+    if (!entry?.key) continue;
+    present.add(entry.key);
+    if (entry.key === "DATABASE_URL" && databaseUrl && entry.value && entry.value !== databaseUrl) {
+      lines[index] = \`DATABASE_URL=\${databaseUrl}\`;
+      updated.push(entry.key);
+    } else if (!entry.value && hasLocalValue(app, entry.key)) {
+      lines[index] = \`\${entry.key}=\${envValue(app, entry.key)}\`;
+      filled.push(entry.key);
+    }
+  }
+  const added: string[] = [];
+  for (const line of readFileSync(example, "utf8").split(LINE_BREAK)) {
+    const entry = ENV_LINE.exec(line)?.groups;
+    if (!entry?.key || present.has(entry.key)) continue;
+    present.add(entry.key);
+    lines.push(\`\${entry.key}=\${entry.value || envValue(app, entry.key)}\`);
+    added.push(entry.key);
+  }
+
+  const changes: string[] = [];
+  if (added.length > 0) changes.push(\`added \${added.join(", ")}\`);
+  if (filled.length > 0) changes.push(\`filled \${filled.join(", ")}\`);
+  if (updated.length > 0) changes.push(\`updated \${updated.join(", ")}\`);
+  if (changes.length === 0) {
+    console.log(\`\${app}/.env: kept\`);
+    return;
+  }
+  writeFileSync(target, \`\${lines.join(eol)}\${endsWithNewline || added.length > 0 ? eol : ""}\`);
+  console.log(\`\${app}/.env: kept; \${changes.join("; ")}\`);
+}
+
+/** Writes \`.env\` from \`.env.example\`, or brings an existing one up to date. */
 function writeEnv(app: string): void {
   const example = join(root, app, ".env.example");
   const target = join(root, app, ".env");
   if (!existsSync(example)) return;
   if (existsSync(target)) {
-    const content = readFileSync(target, "utf8");
-    const current = readEnv(target).get("DATABASE_URL");
-    if (databaseUrl && current !== undefined && current !== databaseUrl) {
-      writeFileSync(
-        target,
-        content
-          .split("\\n")
-          .map((line) => (line.startsWith("DATABASE_URL=") ? \`DATABASE_URL=\${databaseUrl}\` : line))
-          .join("\\n"),
-      );
-      console.log(\`\${app}/.env: kept, DATABASE_URL updated\`);
-    } else console.log(\`\${app}/.env: kept\`);
+    updateEnv(app, example, target);
     return;
   }
   const lines = readFileSync(example, "utf8")

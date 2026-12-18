@@ -57,7 +57,7 @@ ${config.packageManager} run ${start}
 `
     : "";
   return `
-${startStep}Then prepare the local environment. This ${list}; existing \`.env\` files are kept, so it is safe to rerun.${database}
+${startStep}Then prepare the local environment. This ${list}. An existing \`.env\` keeps every value it has: bootstrap only adds the keys its \`.env.example\` gained and fills empty ones, so rerun it after a pull. There is no need to copy \`.env.example\` by hand.${database}
 
 \`\`\`bash
 ${config.packageManager} run bootstrap${database ? argument : ""}
