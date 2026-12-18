@@ -20,7 +20,7 @@ Wire it through every entry point: interactive prompts, `--apps` JSON (an `admin
 
 Depends on T1. When an app is marked admin, generate what the reference app's admin app now has (its staff console), instead of the customer scaffold [29]:
 
-- A separate Better Auth instance for staff: `admin_*` tables, its own secret (`ADMIN_AUTH_SECRET`) and cookie prefix, no sign-up, mounted at `/api/admin-auth` in the admin app; a browser-safe constants module.
+- A separate Better Auth instance for staff: `admin_*` tables, its own secret (`ADMIN_AUTH_SECRET`) and cookie prefix, no sign-up, mounted at `/api/admin-auth` in the admin app; a browser-safe constants module. `--separate-sessions` (item 1 in `real-build-improvements.md`) already gives an extra app its own instance at `/api/<name>-auth` with its own cookie prefix and a derived secret; the staff console would add its own tables and secret on top.
 - Admin roles and permissions (`super_admin`, `admin`, `support`) with an access-control statement for users, workspaces, credits, billing, staff and audit.
 - Login, TOTP or backup-code challenge, mandatory 2FA enrolment, password reset.
 - `requireStaff(permissions)` guard used by every page and server action.

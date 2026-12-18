@@ -131,6 +131,11 @@ Factory's schema skill writes its own tenancy layer instead of `--rls`, because 
 
 With these in `--rls`, factory could pass `--rls` and drop its templates.
 
+Status: partly done (item 9 in `real-build-improvements.md`). `--rls` now has `withSystem` under `app_system` (a
+policy per tenant table rather than `BYPASSRLS`, so the owner needs no `BYPASSRLS` to create it), `FORCE ROW LEVEL
+SECURITY`, and a server login that is not the owner and holds no rights on tenant tables. Still open: the branded
+`TenantId`, the shared filters and the isolation test template.
+
 ### G6 [ ] A CI workflow with the checks
 
 Projector generates only `.github/workflows/mutation-testing.yml`. Factory adds `ci.yml`:

@@ -12,19 +12,39 @@ not apply to generated projects. Each fix landed test first, one commit for the 
 
 ---
 
-### 1 [ ] Each app serves its own sign-in on its own host
+### 1 [x] Each app has its own sign-in
 
-Open: a design decision, not a fix. Today every client app signs in through the API server's `/api/auth`, so the session
-cookie belongs to the API host and every app shares it. Per-app access already exists: with `--user-roles` and
-`APP_ORIGINS`, a user type kept out of an app cannot sign in there and its session reads as signed out there (the
-`access-runtime` build probe checks this). What the report asks for is stronger: separate sessions, so a session made
-in one app never opens another, even for a user every app admits.
+Done as `--separate-sessions` in 941eb8c (tests fa091b7, 563ad62). Each web app after the first gets its own Better
+Auth instance on the API server, mounted at `/api/<name>-auth`:
 
-That needs a Better Auth instance per app (mounted at the app's own `/api/auth`, its own secret and cookie prefix, so a
-cookie from one app fails the other's signature check) and API calls that reach the API through the app or carry the
-app's session. It is the same piece of work as T2 in `template-followups.md` (the staff console's separate auth
-instance, `ADMIN_AUTH_SECRET`, its own cookie prefix), and should be designed with it. Check: an e2e test that a
-session from app A is refused by app B.
+- cookies named after the app (`admin.session_token`), signed with a secret derived from `BETTER_AUTH_SECRET` and the
+  app's name (HMAC), so a cookie from one app fails the other's signature check;
+- only that app's origin trusted, so a sign-in posted from another app is refused;
+- `authFor(headers)` in `apps/server/src/services.ts` gives API procedures the session of the app the request's
+  `Origin` names (the first web app's otherwise);
+- the app's auth client gets the `basePath`; apps come from `APP_ORIGINS`, which `generate app` extends.
+
+Users, accounts and organizations stay shared; each app has its own sessions in the one table. The first web app keeps
+`/api/auth` and `BETTER_AUTH_SECRET` itself. The option sits with user types in the prompts, `--apps` and `bts.jsonc`,
+and is documented in `options.mdx`. Checked: the `hono-trpc-app-sessions` build sample boots the server and, in one
+browser holding both apps' cookies (as a browser does for the API host), shows each instance reads only its own
+cookie, rejects the web cookie renamed for the admin app, refuses sign-in from the other app's origin, routes API calls
+by the sending app, and keeps the admin session after the web app signs out.
+
+Decided differently from the report: the instances live on the API server, not on each app's host, so SPA apps (which
+have no server) get it too. Every app's cookie still belongs to the API host; what keeps the apps apart is each
+cookie's name and signing secret, not its domain.
+
+Left:
+
+- Hono on Bun or Node only (Express, Fastify, Elysia, Workers and Vercel servers mount auth differently), web apps
+  only (no native app), and not with `--portless` (apps are mapped by origin in `APP_ORIGINS`).
+- A separate `ADMIN_AUTH_SECRET` and `admin_*` tables, as T2 in `template-followups.md` asks for the staff console:
+  derived secrets give the same separation unless `BETTER_AUTH_SECRET` leaks, and rotating it signs every app out.
+- Passkeys and invitation links still use the first web app's origin.
+- Found on the way: build probes pass `bun test`'s `NODE_ENV=test` to the servers they start, and Better Auth skips its
+  origin checks under a test environment. The new probe starts the server with `NODE_ENV=development`; the
+  `access-runtime` probe still runs with `test` (its checks do not depend on the origin check).
 
 ### 2 [x] Bootstrap writes env keys that are missing
 
@@ -110,25 +130,42 @@ Left as they were: varlock projects (their schema defaults `NODE_ENV` to `develo
 development to set it another way), Cloudflare Workers (no `NODE_ENV` locally either; emails opt in with
 `AUTH_EMAIL_DEV_LOG`), and telemetry sample rates, which pick 100% sampling when `NODE_ENV` is unset but allow nothing.
 
-### 9 [ ] Database roles worth generating
+### 9 [x] Database roles worth generating
 
-Open: a feature, and most of it is G5 in `factory-gaps.md`. Today `--rls` creates one `app_tenant` role (`NOLOGIN`),
-grants it to the app's own login, and the app's login owns the tables, so queries outside `withTenant` see every row;
-there is no `FORCE ROW LEVEL SECURITY`, and bootstrap applies the schema with `db:push`. The report's model as an
-option of `--rls` (or a `--db-roles` option):
+Done in c5b3ccb (tests 93494ec, f392bc0) as the behaviour of `--rls`, which now fails closed:
 
-- an owner login for migrations with `CREATEROLE CREATEDB` only;
-- one login per process (each API, each auth instance, the worker), `NOINHERIT NOSUPERUSER NOBYPASSRLS`, granted only
-  its own roles `WITH INHERIT FALSE, SET TRUE` (Postgres 16 or later), so code cannot `SET ROLE` to another process's
-  role;
-- tables owned by a `NOLOGIN` role that reads nothing, `FORCE ROW LEVEL SECURITY` on every table, default privileges
-  revoked, security-definer functions with a fixed `search_path`;
-- one query path that sets the role and session context with `SET LOCAL` inside a transaction (`withTenant` already
-  uses `SET LOCAL ROLE`);
-- migrations only for any database an app uses: bootstrap would apply generated migrations instead of `db:push`.
+- Two connections in the server's `.env`: `DATABASE_OWNER_URL` (the owner: `drizzle-kit` and `db:rls`) and
+  `DATABASE_URL`, the server's own login (`<database>_server`). `create` and `bootstrap` derive the login's URL from the
+  owner's with a password made per clone; a provider's URL (Neon, Supabase, Docker) moves to the owner key. The
+  deployed server needs only `DATABASE_URL`; the owner key is optional in its env schema.
+- `db:rls` runs before (the policies name the roles) and after each `db:push`, `db:migrate` and `db:migrate:deploy`,
+  in one transaction as the owner. It creates `app_tenant`, `app_system` and the login with the URL's password:
+  `NOSUPERUSER NOBYPASSRLS NOINHERIT NOCREATEDB NOCREATEROLE`, granted the two roles `WITH INHERIT FALSE, SET TRUE`
+  on Postgres 16 or later (plain grants to the `NOINHERIT` login before that), and refuses a login that is the owner,
+  has other memberships or the wrong attributes.
+- Tenant tables get `FORCE ROW LEVEL SECURITY` and no rights for the login: a query outside `withTenant` fails with
+  a permission error instead of returning every row. The other tables are the login's directly.
+- `withSystem(db, reason, fn)` switches to `app_system`, whose policy on each tenant table sees every row: the named
+  way across tenants for jobs, with the reason in the transaction's `app.system_reason`.
 
-Check: a catalog test of each login's attributes and grants, and an attack test that `SET ROLE` to a foreign role is
-refused.
+Checked: the `hono-trpc-access-pg` sample runs `bootstrap` (login created, schema pushed, the login connects), then
+the access probe with the server connected as its login, plus a catalog test of the login's attributes and grants
+(`inherit_option` false, `set_option` true, nothing else), `relforcerowsecurity`, and an attack test with the login's
+own connection: reading a tenant table and `SET ROLE` to the owner or `pg_read_all_data` fail with 42501, a tenant
+transaction without an organization sees nothing, a system one sees every row. The owner itself sees no tenant rows
+without an organization set. All as a login with `CREATEDB CREATEROLE` and no superuser rights.
+
+Left:
+
+- One login per process covers the server only. Another backend app (a worker) gets its own login by running
+  `db:rls` with its `DATABASE_URL`; bootstrap does not write one for it yet.
+- Tables are owned by the owner login, not a `NOLOGIN` owner role; `FORCE ROW LEVEL SECURITY` binds it anyway.
+- Default privileges and security-definer functions: none are generated, so nothing is revoked or pinned yet.
+- Bootstrap still applies the schema with `db:push`, not generated migrations.
+- The Docker Compose deploy's server still connects as `postgres`, a superuser, which ignores row-level security.
+- The branded `TenantId`, shared query filters and a generated isolation test from G5 in `factory-gaps.md`.
+- A `DATABASE_URL` already in the shell's environment wins over `.env` (dotenv does not override); `db:rls` now says
+  so when that URL has no login in it. This container sets one (`file:./data/demo.db`); the probes ran without it.
 
 ### 10 [x] Windows (Git Bash) in generated scripts
 
@@ -143,10 +180,11 @@ Not done: a Windows CI job. It could not be tried from here; it would run the te
 
 ### 11 [ ] Open question: Azure deploy, staff console, worker with a job queue, per-app auth
 
-For a decision. The staff console and per-app auth instances are T1 and T2 in `template-followups.md` (and item 1
-above). A worker app is already possible as a second backend in `--apps`; a job queue for it (pg-boss on Postgres)
-would fit as an addon. An Azure deploy target (Container Apps with Bicep) is the largest of the four and has no
-precedent here yet.
+For a decision. Per-app auth is item 1 (`--separate-sessions`). The staff console is T1 and T2 in
+`template-followups.md`; it can build on item 1's per-app instance. A worker app is already possible as a second backend
+in `--apps`; a job queue for it (pg-boss on Postgres) would fit as an addon, and would use `withSystem` to list work
+across tenants. An Azure deploy target (Container Apps with Bicep) is the largest of the four and has no precedent here
+yet.
 
 ---
 
