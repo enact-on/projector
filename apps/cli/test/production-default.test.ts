@@ -122,6 +122,14 @@ try {
     }
   });
 
+  it("keeps a Docker Compose deployment in production despite the local .env", async () => {
+    const files = await generate({ serverDeploy: "docker", webDeploy: "docker" });
+    const compose = file(files, "docker-compose.yml");
+    const server = compose.slice(compose.indexOf("\n  server:"));
+    expect(server).toContain("path: apps/server/.env");
+    expect(server).toMatch(/environment:\n(?:\s+#.*\n)?\s+NODE_ENV: production/);
+  });
+
   it("leaves NODE_ENV to frameworks and Workers that set or bind it themselves", async () => {
     const selfHosted = await generate({ backend: "self", runtime: "none" });
     expect(parseEnv(file(selfHosted, "apps/web/.env")).NODE_ENV).toBeUndefined();

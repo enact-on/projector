@@ -12,6 +12,11 @@ interface OptionalKey {
 }
 
 const OPTIONAL_KEYS = {
+  NODE_ENV: {
+    enables:
+      "`development` (the local `.env`) or `test`: emails printed to the console, no auth rate limits",
+    without: "Production behaviour, as in a deployment.",
+  },
   GOOGLE_CLIENT_ID: {
     enables: "Google sign-in; needs both",
     without: "The Google button is hidden.",
@@ -41,7 +46,7 @@ const OPTIONAL_KEYS = {
   AUTH_EMAIL_DEV_LOG: {
     enables:
       "`true` prints unsent emails to the console on Cloudflare Workers, which count as production",
-    without: "Emails are printed only outside production.",
+    without: "Emails are printed only where `NODE_ENV` is `development` or `test`.",
   },
   STRIPE_SECRET_KEY: {
     enables: "Billing; needs both",

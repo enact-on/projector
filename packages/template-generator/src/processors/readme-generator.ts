@@ -1709,7 +1709,7 @@ function generateBetterAuthAddonsSection(config: ProjectConfig, bootstrap: boole
 
   const lines = ["## Authentication", ""];
   lines.push(
-    `Better Auth rate-limits auth endpoints in production and stores counters in the \`rateLimit\` table. ${bootstrap ? "`bootstrap` creates the auth tables with the rest of the schema." : "Apply the database schema after generating the project so the auth tables exist."}`,
+    `Better Auth rate-limits auth endpoints everywhere but local development (\`NODE_ENV\` set to \`development\` or \`test\`; unset counts as production) and stores counters in the \`rateLimit\` table. ${bootstrap ? "`bootstrap` creates the auth tables with the rest of the schema." : "Apply the database schema after generating the project so the auth tables exist."}`,
     "",
   );
   if (sendsEmail) {
@@ -1717,7 +1717,7 @@ function generateBetterAuthAddonsSection(config: ProjectConfig, bootstrap: boole
       config.emailDeploy === "ses"
         ? "Auth emails (verification, password reset, magic links, codes, invitations) send through Amazon SES when `EMAIL_FROM` is set, otherwise through Resend when `RESEND_API_KEY` is set."
         : "Auth emails (verification, password reset, magic links, codes, invitations) send through Resend when `RESEND_API_KEY` is set; `EMAIL_FROM` sets the sender (Resend's test sender otherwise).",
-      "In development without a provider, emails are printed to the server console so you can open their links; production throws instead of dropping them.",
+      "In local development (`NODE_ENV` set to `development` or `test`) without a provider, emails are printed to the server console so you can open their links; anywhere else, including a deployment without `NODE_ENV`, sending throws instead of dropping them.",
       "",
     );
   }

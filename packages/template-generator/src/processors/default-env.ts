@@ -40,9 +40,10 @@ export function writeDefaultPublicEnv(
     !native && config.webDeploy === "cloudflare" ? ".public" : svelte ? ".generated" : "";
   const path = `${app}/src/env${extension}.ts`;
 
-  // Next.js sets NODE_ENV; reading it here keeps process.env out of app code.
+  // Next.js sets NODE_ENV; reading it here keeps process.env out of app code. Where nothing
+  // sets it, the app behaves as production.
   const fields: Array<[string, string]> = next
-    ? [["NODE_ENV", 'z.enum(["development", "production", "test"]).default("development")']]
+    ? [["NODE_ENV", 'z.enum(["development", "production", "test"]).default("production")']]
     : [];
   for (const key of publicKeys) fields.push([key, zodTypeFor(key, config)]);
   if (!fields.length) {

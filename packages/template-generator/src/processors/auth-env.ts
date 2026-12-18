@@ -8,9 +8,32 @@ type AuthEnvConfig = Pick<ProjectConfig, "auth" | "addons" | "payments" | "email
   Partial<
     Pick<
       ProjectConfig,
-      "frontend" | "extraApps" | "userRoles" | "orm" | "database" | "dbSetup" | "api" | "rls"
+      | "frontend"
+      | "extraApps"
+      | "userRoles"
+      | "orm"
+      | "database"
+      | "dbSetup"
+      | "api"
+      | "rls"
+      | "backend"
+      | "runtime"
     >
   >;
+
+/**
+ * Whether the API server runs as its own process that nothing names an environment for: its
+ * local `.env` sets NODE_ENV=development. Frameworks that host the API (`self`) set NODE_ENV
+ * themselves, Workers bind their environment, and varlock's schema declares NODE_ENV.
+ */
+function namesLocalEnvironment(config: AuthEnvConfig): boolean {
+  return (
+    config.backend !== undefined &&
+    !["self", "convex", "none"].includes(config.backend) &&
+    config.runtime !== "workers" &&
+    !config.addons.includes("varlock")
+  );
+}
 
 export type AuthAddonEnvVar = {
   key: string;
@@ -25,6 +48,11 @@ export function getAuthAddonServerEnv(config: AuthEnvConfig): AuthAddonEnvVar[] 
   const { addons } = config;
   const vars: AuthAddonEnvVar[] = [];
 
+  if (namesLocalEnvironment(config)) {
+    // Development-only behaviour (printed emails, no rate limits) needs NODE_ENV to name a
+    // local environment; a deployment without it behaves as production.
+    vars.push({ key: "NODE_ENV", value: "development", optional: true });
+  }
   if (addons.includes("recaptcha")) {
     vars.push({ key: "RECAPTCHA_SECRET_KEY", value: RECAPTCHA_TEST_SECRET_KEY, optional: false });
   }

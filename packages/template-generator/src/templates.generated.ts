@@ -19357,6 +19357,7 @@ import { renderResetPasswordEmail, renderVerifyEmail } from "@{{projectName}}/em
 import { resetPasswordSubject } from "@{{projectName}}/email/templates/reset-password";
 import { verifyEmailSubject } from "@{{projectName}}/email/templates/verify-email";
 {{/if}}
+import { isLocalEnvironment } from "./environment";
 
 export interface AuthEmailConfig {
   /** Sender address, for example \`Acme <auth@acme.com>\`. */
@@ -19553,16 +19554,16 @@ function compose(email: AuthEmail): ComposedEmail {
   }
 }
 
-/** Whether an unsent email may be logged instead: never in production, since it holds secrets. */
+/**
+ * Whether an unsent email may be logged instead. It holds sign-in links and codes, so only where
+ * NODE_ENV names a local environment: a deployment that leaves NODE_ENV unset refuses.
+ */
 function mayLogEmail(config: AuthEmailConfig): boolean {
   if (config.AUTH_EMAIL_DEV_LOG === "true") return true;
-  const runtime = globalThis as {
-    process?: { env?: Record<string, string | undefined> };
-    navigator?: { userAgent?: string };
-  };
-  // Workers usually leave NODE_ENV unset, so treat them as production unless opted in.
+  const runtime = globalThis as { navigator?: { userAgent?: string } };
+  // NODE_ENV cannot tell local Workers development apart, so Workers opt in instead.
   if (runtime.navigator?.userAgent === "Cloudflare-Workers") return false;
-  return runtime.process?.env?.NODE_ENV !== "production";
+  return isLocalEnvironment();
 }
 
 async function sendWithResend(
@@ -19686,9 +19687,6 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
   "devDependencies": {}
 }`],
   ["auth/better-auth/server/base/src/index.ts.hbs", `import { betterAuth } from "better-auth";
-{{#if (or (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (hasClientApp @root "native"))}}
-import { isProduction } from "better-auth";
-{{/if}}
 {{#if (guardsAccountDeletion addons payments)}}
 import type { AuthContext } from "better-auth";
 {{/if}}
@@ -19743,6 +19741,7 @@ import { emailOTP } from "better-auth/plugins/email-otp";
 {{#if (includes addons "auth-passkey")}}
 import { passkey } from "@better-auth/passkey";
 {{/if}}
+import { isLocalEnvironment } from "./lib/environment";
 {{#if (hasAuthEmail addons)}}
 import { sendAuthEmail, type AuthEmailConfig } from "./lib/email";
 {{/if}}
@@ -19912,6 +19911,8 @@ function isOwnerRole(role: string): boolean {
 
 {{/if}}
 export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database: Database{{/if}}{{#if (ne backend "self")}}, desktopOrigins: readonly string[] = []{{/if}}) {
+  // Development-only behaviour needs NODE_ENV to name a local environment; unset is production.
+  const isLocal = isLocalEnvironment();
 {{#if (eq payments "stripe")}}
   // Billing is off until both Stripe keys are set, so the server starts without a Stripe
   // account. While it is off, no request reaches Stripe: customers are not created and the
@@ -19980,8 +19981,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
       ...desktopOrigins{{/if}},
 {{#if (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles"))}}
       "{{projectName}}://",
-      // Expo Go and the Metro web server, in development only.
-      ...(isProduction ? [] : ["exp://", "http://localhost:8081"]),
+      // Expo Go and the Metro web server, in local development only.
+      ...(isLocal ? ["exp://", "http://localhost:8081"] : []),
 {{/if}}
     ],
 {{#if (includes addons "auth-emails")}}
@@ -20131,9 +20132,12 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
       updateAge: 60 * 60 * 24,
       freshAge: 60 * 60 * 24,
     },
-    // Rate limits apply in production. Better Auth already caps sign-in, sign-up, and reset
-    // requests (3 per 10s and 3 per 60s); these rules tighten the remaining sensitive endpoints.
+    // Rate limits apply everywhere but local development. Better Auth turns them on only when
+    // NODE_ENV is "production", so a deployment without NODE_ENV would run without them. It
+    // already caps sign-in, sign-up, and reset requests (3 per 10s and 3 per 60s); these rules
+    // tighten the remaining sensitive endpoints.
     rateLimit: {
+      enabled: !isLocal,
       window: 60,
       max: 100,
 {{#if (ne database "none")}}
@@ -20276,12 +20280,12 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
 {{#if (hasClientApp @root "native")}}
             ["native", "{{projectName}}://"],
-            ...(isProduction
-              ? []
-              : ([
+            ...(isLocal
+              ? ([
                   ["native", "exp://"],
                   ["native", "http://localhost:8081"],
-                ] as const)),
+                ] as const)
+              : []),
 {{/if}}
           ],
           env.APP_ORIGINS,
@@ -20551,6 +20555,22 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 }
 
 export type Session = ReturnType<typeof createAuth>["$Infer"]["Session"];
+`],
+  ["auth/better-auth/server/base/src/lib/environment.ts", `const LOCAL_ENVIRONMENTS = new Set(["development", "test"]);
+
+/**
+ * Whether NODE_ENV names a local environment. Development-only behaviour (emails printed to the
+ * console, no rate limits, Expo development origins) needs it, so a deployment that leaves
+ * NODE_ENV unset behaves as production. Local development names it in the server's \`.env\`;
+ * \`next dev\`, Vite and test runners set it themselves.
+ *
+ * Read at call time, after the server has loaded its \`.env\`: Better Auth's own \`isProduction\`
+ * is fixed when the module loads, which can be before that.
+ */
+export function isLocalEnvironment(): boolean {
+  const runtime = globalThis as { process?: { env?: Record<string, string | undefined> } };
+  return LOCAL_ENVIRONMENTS.has(runtime.process?.env?.NODE_ENV ?? "");
+}
 `],
   ["auth/better-auth/server/base/tsconfig.json.hbs", `{
   "extends": "@{{projectName}}/config/tsconfig.base.json",
@@ -32833,8 +32853,10 @@ services:
     env_file:
       - path: apps/server/.env
         required: false
-{{#if (or (eq webDeploy "docker") (eq dbSetup "docker") (and (eq database "sqlite") (eq dbSetup "none")) (includes addons "axiom"))}}
     environment:
+      # Overrides the local .env, which names its environment \`development\`.
+      NODE_ENV: production
+{{#if (or (eq webDeploy "docker") (eq dbSetup "docker") (and (eq database "sqlite") (eq dbSetup "none")) (includes addons "axiom"))}}
 {{#if (includes addons "axiom")}}
       AXIOM_API_KEY: \${AXIOM_API_KEY:?Set AXIOM_API_KEY}
       AXIOM_DATASET: \${AXIOM_DATASET:?Set AXIOM_DATASET}
@@ -59949,4 +59971,4 @@ export function usePayment(): UsePaymentResult {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 995;
+export const TEMPLATE_COUNT = 996;

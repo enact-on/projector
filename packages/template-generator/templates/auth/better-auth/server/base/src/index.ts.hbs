@@ -1,7 +1,4 @@
 import { betterAuth } from "better-auth";
-{{#if (or (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles")) (hasClientApp @root "native"))}}
-import { isProduction } from "better-auth";
-{{/if}}
 {{#if (guardsAccountDeletion addons payments)}}
 import type { AuthContext } from "better-auth";
 {{/if}}
@@ -56,6 +53,7 @@ import { emailOTP } from "better-auth/plugins/email-otp";
 {{#if (includes addons "auth-passkey")}}
 import { passkey } from "@better-auth/passkey";
 {{/if}}
+import { isLocalEnvironment } from "./lib/environment";
 {{#if (hasAuthEmail addons)}}
 import { sendAuthEmail, type AuthEmailConfig } from "./lib/email";
 {{/if}}
@@ -225,6 +223,8 @@ function isOwnerRole(role: string): boolean {
 
 {{/if}}
 export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database: Database{{/if}}{{#if (ne backend "self")}}, desktopOrigins: readonly string[] = []{{/if}}) {
+  // Development-only behaviour needs NODE_ENV to name a local environment; unset is production.
+  const isLocal = isLocalEnvironment();
 {{#if (eq payments "stripe")}}
   // Billing is off until both Stripe keys are set, so the server starts without a Stripe
   // account. While it is off, no request reaches Stripe: customers are not created and the
@@ -293,8 +293,8 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
       ...desktopOrigins{{/if}},
 {{#if (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles"))}}
       "{{projectName}}://",
-      // Expo Go and the Metro web server, in development only.
-      ...(isProduction ? [] : ["exp://", "http://localhost:8081"]),
+      // Expo Go and the Metro web server, in local development only.
+      ...(isLocal ? ["exp://", "http://localhost:8081"] : []),
 {{/if}}
     ],
 {{#if (includes addons "auth-emails")}}
@@ -444,9 +444,12 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
       updateAge: 60 * 60 * 24,
       freshAge: 60 * 60 * 24,
     },
-    // Rate limits apply in production. Better Auth already caps sign-in, sign-up, and reset
-    // requests (3 per 10s and 3 per 60s); these rules tighten the remaining sensitive endpoints.
+    // Rate limits apply everywhere but local development. Better Auth turns them on only when
+    // NODE_ENV is "production", so a deployment without NODE_ENV would run without them. It
+    // already caps sign-in, sign-up, and reset requests (3 per 10s and 3 per 60s); these rules
+    // tighten the remaining sensitive endpoints.
     rateLimit: {
+      enabled: !isLocal,
       window: 60,
       max: 100,
 {{#if (ne database "none")}}
@@ -589,12 +592,12 @@ export function createAuth(env: AuthConfig{{#if (ne database "none")}}, database
 {{/if}}
 {{#if (hasClientApp @root "native")}}
             ["native", "{{projectName}}://"],
-            ...(isProduction
-              ? []
-              : ([
+            ...(isLocal
+              ? ([
                   ["native", "exp://"],
                   ["native", "http://localhost:8081"],
-                ] as const)),
+                ] as const)
+              : []),
 {{/if}}
           ],
           env.APP_ORIGINS,

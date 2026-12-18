@@ -11,6 +11,7 @@ import { renderResetPasswordEmail, renderVerifyEmail } from "@{{projectName}}/em
 import { resetPasswordSubject } from "@{{projectName}}/email/templates/reset-password";
 import { verifyEmailSubject } from "@{{projectName}}/email/templates/verify-email";
 {{/if}}
+import { isLocalEnvironment } from "./environment";
 
 export interface AuthEmailConfig {
   /** Sender address, for example `Acme <auth@acme.com>`. */
@@ -207,16 +208,16 @@ function compose(email: AuthEmail): ComposedEmail {
   }
 }
 
-/** Whether an unsent email may be logged instead: never in production, since it holds secrets. */
+/**
+ * Whether an unsent email may be logged instead. It holds sign-in links and codes, so only where
+ * NODE_ENV names a local environment: a deployment that leaves NODE_ENV unset refuses.
+ */
 function mayLogEmail(config: AuthEmailConfig): boolean {
   if (config.AUTH_EMAIL_DEV_LOG === "true") return true;
-  const runtime = globalThis as {
-    process?: { env?: Record<string, string | undefined> };
-    navigator?: { userAgent?: string };
-  };
-  // Workers usually leave NODE_ENV unset, so treat them as production unless opted in.
+  const runtime = globalThis as { navigator?: { userAgent?: string } };
+  // NODE_ENV cannot tell local Workers development apart, so Workers opt in instead.
   if (runtime.navigator?.userAgent === "Cloudflare-Workers") return false;
-  return runtime.process?.env?.NODE_ENV !== "production";
+  return isLocalEnvironment();
 }
 
 async function sendWithResend(

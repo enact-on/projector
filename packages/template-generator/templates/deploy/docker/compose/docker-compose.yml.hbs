@@ -142,8 +142,10 @@ services:
     env_file:
       - path: apps/server/.env
         required: false
-{{#if (or (eq webDeploy "docker") (eq dbSetup "docker") (and (eq database "sqlite") (eq dbSetup "none")) (includes addons "axiom"))}}
     environment:
+      # Overrides the local .env, which names its environment `development`.
+      NODE_ENV: production
+{{#if (or (eq webDeploy "docker") (eq dbSetup "docker") (and (eq database "sqlite") (eq dbSetup "none")) (includes addons "axiom"))}}
 {{#if (includes addons "axiom")}}
       AXIOM_API_KEY: ${AXIOM_API_KEY:?Set AXIOM_API_KEY}
       AXIOM_DATASET: ${AXIOM_DATASET:?Set AXIOM_DATASET}

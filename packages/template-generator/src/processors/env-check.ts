@@ -34,6 +34,7 @@ export function zodTypeFor(key: string, config: ProjectConfig): string {
   if (isOptionalTelemetryEnvKey(key)) {
     return key.endsWith("_HOST") ? "z.url().optional()" : "z.string().min(1).optional()";
   }
+  if (key === "NODE_ENV") return 'z.enum(["development", "production", "test"]).optional()';
   // Comma-separated origins of extra apps, allowed besides CORS_ORIGIN; empty when there are none.
   if (key === "ADDITIONAL_CORS_ORIGINS") return "z.string().min(1).optional()";
   // Better Auth plugin keys that switch a feature off while empty (social providers, Stripe prices).

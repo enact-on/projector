@@ -532,8 +532,8 @@ describe("Better Auth plugin addons", () => {
       "sendInvitationEmail: async ({ email, organization: invitedTo, inviter })",
     );
     expect(server).not.toContain("/accept-invitation/");
-    // Expo Go origins are trusted outside production only, and emailed links refuse app schemes.
-    expect(server).toContain('...(isProduction ? [] : ["exp://", "http://localhost:8081"])');
+    // Expo Go origins are trusted in local development only, and emailed links refuse app schemes.
+    expect(server).toContain('...(isLocal ? ["exp://", "http://localhost:8081"] : [])');
     expect(server).toContain('"/send-verification-email"');
     expect(server).toContain("emailed links cannot open the app");
     expect([...files.keys()].some((path) => path.startsWith("apps/web/"))).toBe(false);
