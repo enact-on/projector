@@ -108,6 +108,26 @@ describe("env-check addon", () => {
     expect(drifted.stderr).toContain("OLD_KEY is in globalEnv");
   });
 
+  it("passes on a fresh project with extra apps, whose origins the server allows", async () => {
+    const files = await generate({
+      extraApps: [{ kind: "frontend", name: "admin", frontend: "next" }],
+    });
+    expect(file(files, "apps/server/.env.example")).toContain("ADDITIONAL_CORS_ORIGINS=");
+    const dir = join(SMOKE_DIR, "env-check-extra-apps");
+    for (const [path, content] of files) {
+      await mkdir(dirname(join(dir, path)), { recursive: true });
+      await writeFile(join(dir, path), content);
+    }
+    for (const args of [[], ["--examples"]]) {
+      const result = await execa("bun", ["scripts/check-env.ts", ...args], {
+        cwd: dir,
+        reject: false,
+      });
+      expect(result.stderr).toBe("");
+      expect(result.exitCode).toBe(0);
+    }
+  });
+
   it("runs the checker with node for npm and pnpm projects", async () => {
     const files = await generate({ packageManager: "pnpm" });
     expect(scripts(files)["env:check"]).toBe("node scripts/check-env.ts");
