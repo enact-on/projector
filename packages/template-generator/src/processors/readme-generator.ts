@@ -19,7 +19,7 @@ import type { VirtualFileSystem } from "../core/virtual-fs";
 import { getDbScriptSupport } from "../utils/db-scripts";
 import { isDatabaseConsumedByDocker } from "../utils/docker-database";
 import { hasI18n } from "../utils/i18n";
-import { bootstrapReadmeSection, hasBootstrap } from "./bootstrap";
+import { bootstrapReadmeSection, hasBootstrap, verifyFreshReadmeLine } from "./bootstrap";
 import { hasBundleAnalyzeScript } from "./bundle-analysis";
 import { sharedRegistrableParent } from "./i18n/routing";
 import { getPortlessNames } from "./portless";
@@ -177,7 +177,7 @@ export function processReadme(vfs: VirtualFileSystem, config: ProjectConfig): vo
     bootstrapSection: bootstrap ? bootstrapReadmeSection(config, scripts) : "",
     optionalSettings: generateOptionalSettingsSection(vfs),
     reference: [
-      generateQualityGatesSection(config, scripts),
+      generateQualityGatesSection(config, scripts, bootstrap ? verifyFreshReadmeLine(config) : ""),
       generateGoLiveSection(vfs, config, scripts),
     ]
       .filter(Boolean)

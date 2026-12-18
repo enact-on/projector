@@ -152,8 +152,15 @@ function execCommand(config: ProjectConfig, command: string): string {
   return `npx ${command}`;
 }
 
-/** The checks a change should pass locally and in CI, from the scripts this project has. */
-export function generateQualityGatesSection(config: ProjectConfig, scripts: Scripts): string {
+/**
+ * The checks a change should pass locally and in CI, from the scripts this project has.
+ * `freshCloneLine` describes the script that runs them all on a fresh clone, when there is one.
+ */
+export function generateQualityGatesSection(
+  config: ProjectConfig,
+  scripts: Scripts,
+  freshCloneLine = "",
+): string {
   const lines = GATES.filter(([script]) => scripts[script]).map(
     ([script, description]) => `- \`${runCommand(config, script)}\`: ${description}`,
   );
@@ -165,6 +172,7 @@ export function generateQualityGatesSection(config: ProjectConfig, scripts: Scri
     );
   }
   if (lines.length === 0) return "";
+  if (freshCloneLine) lines.push(freshCloneLine);
   return `## Quality Gates
 
 Run these before pushing and in CI; each fails on findings:

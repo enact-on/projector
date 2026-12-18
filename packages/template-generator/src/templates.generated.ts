@@ -34260,6 +34260,112 @@ export const auth = createAuth(ENV{{#if (ne database "none")}}, db{{/if}}{{#if (
 {{/if}}
 {{/if}}
 `],
+  ["env/verify-fresh.ts.hbs", `// Checks a fresh clone the way CI should, in the order each step depends on the one before:
+//
+//   {{packageManager}} run verify:fresh{{#if (eq packageManager "npm")}} --{{/if}} [database-url]
+//
+// 1. Installs dependencies from the lockfile.
+// 2. Starts the local database (\`db:start\` or \`db:local\`), unless a database URL is given.
+// 3. Runs \`bootstrap\`, which writes each app's .env. Never copy .env.example by hand first.
+// 4. Runs every check this project has, types first: the lint rules read the type files
+//    \`check-types\` builds. Then the env files, tests and the production build.
+//
+// It needs nothing installed to start, so it can be the first command on a new machine.
+// Left out: \`test:e2e\` (needs a browser) and \`i18n:check\` (fails until the other locales are
+// translated). Stops at the first step that fails.
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+const PACKAGE_MANAGER = "{{packageManager}}";
+const LOCKFILES: Record<string, string> = {
+  bun: "bun.lock",
+  npm: "package-lock.json",
+  pnpm: "pnpm-lock.yaml",
+};
+const FROZEN_INSTALL: Record<string, string> = {
+  bun: "bun install --frozen-lockfile",
+  npm: "npm ci",
+  pnpm: "pnpm install --frozen-lockfile",
+};
+const EXEC: Record<string, string> = { bun: "bun x", npm: "npx --no --", pnpm: "pnpm exec" };
+// Root scripts that check the project, in the order they run.
+const CHECKS = [
+  "check-types",
+  "lint",
+  "lint:unused",
+  "lint:slop",
+  "lint:architecture",
+  "lint:deps",
+  "env:check",
+  "test",
+  "build",
+];
+// A database started by \`db:start\` can take a few seconds to accept connections.
+const DATABASE_START_ATTEMPTS = 10;
+const DATABASE_START_DELAY_MS = 3000;
+
+const root = resolve(import.meta.dirname, "..");
+const [, , databaseUrl] = process.argv;
+
+interface RootPackage {
+  scripts?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+}
+const rootPackage: RootPackage = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+const scripts = rootPackage.scripts ?? {};
+
+function run(command: string): boolean {
+  console.log(\`\\n$ \${command}\`);
+  return spawnSync(command, { cwd: root, shell: true, stdio: "inherit" }).status === 0;
+}
+
+function step(command: string): void {
+  if (run(command)) return;
+  console.error(\`\\nverify:fresh stopped: \\\`\${command}\\\` failed.\`);
+  process.exit(1);
+}
+
+const runScript = (script: string) => \`\${PACKAGE_MANAGER} run \${script}\`;
+const bootstrap = databaseUrl
+  ? \`\${runScript("bootstrap")}\${PACKAGE_MANAGER === "npm" ? " --" : ""} \${databaseUrl}\`
+  : runScript("bootstrap");
+
+step(
+  existsSync(join(root, LOCKFILES[PACKAGE_MANAGER] ?? ""))
+    ? (FROZEN_INSTALL[PACKAGE_MANAGER] ?? \`\${PACKAGE_MANAGER} install\`)
+    : \`\${PACKAGE_MANAGER} install\`,
+);
+
+const startDatabase = databaseUrl ? undefined : ["db:start", "db:local"].find((s) => scripts[s]);
+if (startDatabase) step(runScript(startDatabase));
+
+if (scripts.bootstrap) {
+  const attempts = startDatabase ? DATABASE_START_ATTEMPTS : 1;
+  for (let attempt = 1; !run(bootstrap); attempt++) {
+    if (attempt >= attempts) {
+      console.error("\\nverify:fresh stopped: bootstrap failed.");
+      process.exit(1);
+    }
+    console.log(\`\\nThe database may still be starting; trying again (\${attempt}/\${attempts - 1}).\`);
+    await new Promise((done) => setTimeout(done, DATABASE_START_DELAY_MS));
+  }
+}
+
+const ran: string[] = [];
+for (const check of CHECKS) {
+  if (!scripts[check]) continue;
+  step(runScript(check));
+  ran.push(check);
+  // Ultracite lints and checks formatting in one command; it runs where \`lint\` would.
+  if (check === "check-types" && rootPackage.devDependencies?.ultracite) {
+    step(\`\${EXEC[PACKAGE_MANAGER]} ultracite check\`);
+    ran.push("ultracite check");
+  }
+}
+
+console.log(\`\\nverify:fresh passed: install, \${startDatabase ? \`\${startDatabase}, \` : ""}bootstrap, \${ran.join(", ")}.\`);
+`],
   ["extras/_npmrc.hbs", `node-linker=isolated
 {{#if (includes frontend "nuxt")}}
 shamefully-hoist=true
@@ -59971,4 +60077,4 @@ export function usePayment(): UsePaymentResult {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 996;
+export const TEMPLATE_COUNT = 997;

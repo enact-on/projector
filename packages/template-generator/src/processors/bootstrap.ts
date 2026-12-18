@@ -13,6 +13,8 @@ import {
 
 type Package = { scripts?: Record<string, string> };
 
+const VERIFY_FRESH_FILE = "scripts/verify-fresh.ts";
+
 /** Local values of each app's generated `.env`, for apps that have an `.env.example`. */
 function localDefaults(vfs: VirtualFileSystem): BootstrapDefaults {
   const defaults: BootstrapDefaults = new Map();
@@ -90,6 +92,18 @@ export function processBootstrap(
 
   // Node 22.18+ runs TypeScript files directly; Bun always has.
   const runner = config.packageManager === "bun" ? "bun" : "node";
-  root.scripts = { ...root.scripts, bootstrap: `${runner} ${BOOTSTRAP_FILE}` };
+  // verify:fresh checks a fresh clone in the order bootstrap belongs in; it needs no install.
+  processSingleTemplate(vfs, templates, "env/verify-fresh.ts", VERIFY_FRESH_FILE, config);
+  root.scripts = {
+    ...root.scripts,
+    bootstrap: `${runner} ${BOOTSTRAP_FILE}`,
+    "verify:fresh": `${runner} ${VERIFY_FRESH_FILE}`,
+  };
   vfs.writeJson("package.json", root);
+}
+
+/** README line for `verify:fresh`, which comes with the bootstrap script. */
+export function verifyFreshReadmeLine(config: ProjectConfig): string {
+  const argument = config.packageManager === "npm" ? " -- [database-url]" : " [database-url]";
+  return `- \`${config.packageManager} run verify:fresh${argument}\`: A fresh clone end to end, as CI should run it on a clean checkout: install, the local database (or the one given), \`bootstrap\`, then the checks above in order, types first (all but the browser tests and translations). It needs nothing installed to start.`;
 }
