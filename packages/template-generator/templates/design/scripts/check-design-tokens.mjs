@@ -1,5 +1,6 @@
-// Validates DESIGN.md and checks that its tokens match the theme in
-// packages/ui/src/styles/globals.css, which is the source of truth.
+// Validates DESIGN.md, checks that the theme in packages/ui/src/styles/globals.css
+// is complete (light and dark values, Tailwind color utilities), and checks that
+// DESIGN.md's tokens match it. globals.css is the source of truth.
 // Usage: node scripts/check-design-tokens.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -60,15 +61,40 @@ for (const finding of contrast) {
 const css = readFileSync(CSS_PATH, "utf8");
 const root = declarations(blockBody(css, ":root"));
 const theme = declarations(blockBody(css, "@theme inline"));
+const plainTheme = declarations(blockBody(css, "@theme"));
 const cssLight = colors(root);
 // Colors declared straight in a theme block apply in both modes.
-for (const [name, value] of [...theme, ...declarations(blockBody(css, "@theme"))]) {
+for (const [name, value] of [...theme, ...plainTheme]) {
   const token = name.startsWith("color-") ? name.slice("color-".length) : undefined;
   if (token !== undefined && !(token in cssLight) && COLOR_VALUE.test(value)) {
     cssLight[token] = value;
   }
 }
 const cssDark = colors(declarations(blockBody(css, ".dark")));
+
+// globals.css must itself be complete before it is compared: a color that changes with the
+// mode has a light and a dark value, and every color is exposed to Tailwind as
+// `--color-<name>`, without which `bg-<name>` and `text-<name>` do not exist.
+const tokens = [];
+const rootColors = colors(root);
+if (Object.keys(cssDark).length > 0) {
+  for (const name of Object.keys(rootColors)) {
+    if (!(name in cssDark)) tokens.push(`--${name} is in :root but has no dark value in .dark.`);
+  }
+  for (const name of Object.keys(cssDark)) {
+    if (!(name in rootColors))
+      tokens.push(`--${name} is in .dark but has no light value in :root.`);
+  }
+}
+const themeNames = new Set([...theme.keys(), ...plainTheme.keys()]);
+for (const name of new Set([...Object.keys(rootColors), ...Object.keys(cssDark)])) {
+  if (!themeNames.has(`color-${name}`)) {
+    tokens.push(
+      `--${name} is not exposed to Tailwind. Add to @theme inline:\n  --color-${name}: var(--${name});`,
+    );
+  }
+}
+
 const cssSystem = lint(
   `---\n${JSON.stringify({
     name: "globals.css",
@@ -139,12 +165,17 @@ for (const [token, family] of fonts) {
 for (const finding of errors) {
   console.error(`error ${finding.path ?? ""}: ${finding.message}`);
 }
+for (const message of tokens) {
+  console.error(`token ${message}`);
+}
 for (const message of drift) {
   console.error(`drift ${message}`);
 }
-if (errors.length > 0 || drift.length > 0) {
+if (errors.length > 0 || tokens.length > 0 || drift.length > 0) {
   fail(
-    `${errors.length} error(s), ${drift.length} drift issue(s). globals.css is the source of truth.`,
+    `${errors.length} error(s), ${tokens.length} token issue(s), ${drift.length} drift issue(s). globals.css is the source of truth.`,
   );
 }
-console.log(`design:check: DESIGN.md is valid and matches globals.css (${cssColors.size} colors).`);
+console.log(
+  `design:check: DESIGN.md is valid and matches globals.css, whose tokens are complete (${cssColors.size} colors).`,
+);

@@ -127,6 +127,32 @@ export async function validateKnip(sample: SelectedBuildSample, projectDir: stri
 }
 
 /**
+ * Stylelint: every stylesheet the scaffold ships passes `lint:css` (and, with the shared UI
+ * package, DESIGN.md's token check), and raw colors or undefined tokens fail it.
+ */
+export async function validateStylelint(sample: SelectedBuildSample, projectDir: string) {
+  if (!sample.config.addons?.includes("stylelint")) return;
+
+  await runCommand(sample.name, projectDir, sample.packageManager, ["run", "lint:css"]);
+
+  const probe = path.join(projectDir, "apps/web/src/stylelint-probe.css");
+  await fs.outputFile(
+    probe,
+    ".probe {\n  background: var(--background);\n  color: #fff;\n  outline-color: var(--not-a-token);\n}\n",
+  );
+  try {
+    const output = await runScriptExpectingFailure(sample, projectDir, "lint:css");
+    expect(output).toContain("stylelint-probe.css");
+    expect(output).toContain("value-type-custom-property-required-list");
+    expect(output).toContain('Unknown custom property "--not-a-token"');
+    // `--background` comes from the shared UI theme, a reference file.
+    expect(output).not.toContain('Unknown custom property "--background"');
+  } finally {
+    await fs.remove(probe);
+  }
+}
+
+/**
  * anti-slop: the scaffold passes `lint`, which runs `lint:slop`, and a chained type assertion
  * fails it.
  */

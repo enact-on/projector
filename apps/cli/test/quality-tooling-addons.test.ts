@@ -699,3 +699,79 @@ describe("bundle-analyzer addon", () => {
     expect(await fs.pathExists(join(projectDir, "apps/web/.size-limit.json"))).toBe(true);
   });
 });
+
+describe("stylelint addon", () => {
+  it("adds the config, lint:css in root lint, and the design token check", async () => {
+    const files = await generate({ addons: ["turborepo", "stylelint"] });
+    const config = file(files, "stylelint.config.mjs");
+    expect(config).toContain('extends: ["stylelint-config-standard"]');
+    expect(config).toContain("packages/ui/src/styles/globals.css");
+    expect(config).toContain('"value-type-custom-property-required-list"');
+
+    const pkg = JSON.parse(file(files, "package.json")) as Scripts;
+    expect(pkg.scripts["lint:css"]).toBe(
+      'stylelint "**/*.css" --allow-empty-input && node scripts/check-design-tokens.mjs',
+    );
+    expect(pkg.scripts.lint).toBe("bun run lint:css");
+    expect(Object.keys(pkg.devDependencies ?? {})).toEqual(
+      expect.arrayContaining([
+        "stylelint",
+        "stylelint-config-standard",
+        "stylelint-order",
+        "@google/design.md",
+      ]),
+    );
+    expect(files.has("scripts/check-design-tokens.mjs")).toBe(true);
+    expect(file(files, "README.md")).toContain("`bun run lint:css`");
+  });
+
+  it("lints stylesheets without a token check when there is no shared UI package", async () => {
+    const files = await generate({ frontend: ["svelte"], addons: ["turborepo", "stylelint"] });
+    const pkg = JSON.parse(file(files, "package.json")) as Scripts;
+    expect(pkg.scripts["lint:css"]).toBe('stylelint "**/*.css" --allow-empty-input');
+    expect(files.has("scripts/check-design-tokens.mjs")).toBe(false);
+    expect(files.has("DESIGN.md")).toBe(false);
+  });
+
+  it("runs after an existing lint script", async () => {
+    const files = await generate({ addons: ["vite-plus", "stylelint"] });
+    const pkg = JSON.parse(file(files, "package.json")) as Scripts;
+    expect(pkg.scripts.lint).toBe("vp lint && bun run lint:css");
+  });
+
+  it("lints staged stylesheets from Lefthook", async () => {
+    const files = await generate({
+      packageManager: "pnpm",
+      addons: ["turborepo", "lefthook", "oxlint", "stylelint"],
+    });
+    const lefthook = file(files, "lefthook.yml");
+    expect(lefthook).toContain("- name: oxlint");
+    expect(lefthook).toContain("- name: stylelint");
+    expect(lefthook).toContain("pnpm exec stylelint --allow-empty-input {staged_files}");
+    expect(lefthook).not.toContain("Add your pre-commit commands here");
+  });
+
+  it("lints staged stylesheets from Husky", async () => {
+    const projectDir = await createOnDisk("stylelint-husky", ["turborepo", "husky", "stylelint"]);
+    const pkg = await fs.readJson(join(projectDir, "package.json"));
+    expect(pkg["lint-staged"]["*.css"]).toBe("stylelint --allow-empty-input");
+  });
+
+  it("wires lint:css and DESIGN.md's token check on add", async () => {
+    const projectDir = await createOnDisk("stylelint-add", ["turborepo"]);
+    expect(await fs.pathExists(join(projectDir, "DESIGN.md"))).toBe(true);
+    expect(await fs.pathExists(join(projectDir, "scripts/check-design-tokens.mjs"))).toBe(false);
+
+    const added = await add({ projectDir, addons: ["stylelint"], install: false });
+    expect(added.success).toBe(true);
+    expect(await fs.pathExists(join(projectDir, "stylelint.config.mjs"))).toBe(true);
+    expect(await fs.pathExists(join(projectDir, "scripts/check-design-tokens.mjs"))).toBe(true);
+    const pkg = await fs.readJson(join(projectDir, "package.json"));
+    expect(pkg.scripts["lint:css"]).toBe(
+      'stylelint "**/*.css" --allow-empty-input && node scripts/check-design-tokens.mjs',
+    );
+    expect(pkg.scripts["design:check"]).toBe("node scripts/check-design-tokens.mjs");
+    expect(pkg.scripts.lint).toBe("bun run lint:css");
+    expect(pkg.devDependencies["@google/design.md"]).toBeDefined();
+  });
+});

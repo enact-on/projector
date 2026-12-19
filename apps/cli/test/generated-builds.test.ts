@@ -47,6 +47,7 @@ import {
   validateKnip,
   validateMutationTesting,
   validateLintClean,
+  validateStylelint,
 } from "./generated-builds/quality-tooling";
 import { getSelectedBuildSamples } from "./generated-builds/samples";
 import { bootAndValidateTenancyRuntime } from "./generated-builds/tenancy";
@@ -127,6 +128,7 @@ describe.skipIf(!shouldRunBuildSamples)("Generated project install/build samples
           await validateArchitectureLint(sample, projectDir);
           await validateDependencyCruiser(sample, projectDir);
           await validateKnip(sample, projectDir);
+          await validateStylelint(sample, projectDir);
           await validateMutationTesting(sample, projectDir);
           await validateBundleAnalyzer(sample, projectDir);
           const build = getPackageManagerCommand(sample.packageManager, "build");

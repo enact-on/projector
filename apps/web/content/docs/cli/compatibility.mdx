@@ -318,7 +318,7 @@ create-better-t-stack --addons eslint
 ### Code Quality and Architecture
 
 - `commitlint` runs from a commit-msg hook, so it requires `husky` or `lefthook`
-- `boundaries`, `dependency-cruiser`, `knip`, `anti-slop`, and `env-check` work with any stack. `boundaries` checks TypeScript files only, so `.vue`, `.svelte`, and `.astro` files are not parsed
+- `boundaries`, `dependency-cruiser`, `knip`, `anti-slop`, `stylelint`, and `env-check` work with any stack. `stylelint` lints `.css` files only, so `<style>` blocks in `.vue`, `.svelte`, and `.astro` files are not checked `boundaries` checks TypeScript files only, so `.vue`, `.svelte`, and `.astro` files are not parsed
 - `bundle-analyzer` requires a web frontend. It does not support Astro with `--web-deploy cloudflare` or `--web-deploy prisma`, because Alchemy builds the site during deploy and there is no local client build to measure
 - `env-check` is creation-only
 

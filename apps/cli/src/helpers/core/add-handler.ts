@@ -179,6 +179,9 @@ const ADD_TEXT_FILE_PATHS = [
   // read by the stryker addon, which needs the vitest addon's API test config
   "packages/api/vitest.config.ts",
   "knip.json",
+  // read by the stylelint addon, which adds DESIGN.md's token check to lint:css
+  "DESIGN.md",
+  "scripts/check-design-tokens.mjs",
 ];
 
 const HOOK_ADDONS = ["husky", "lefthook"] as const satisfies readonly Addons[];
@@ -187,6 +190,7 @@ const HOOK_LINTER_ADDONS = [
   "oxlint",
   "eslint",
   "vite-plus",
+  "stylelint",
 ] as const satisfies readonly Addons[];
 
 function mergeAddonOptions(

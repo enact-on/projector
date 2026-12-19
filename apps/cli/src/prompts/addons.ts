@@ -194,6 +194,10 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
       label = "Anti-slop rules";
       hint = "Oxlint rules against type casts, unknown inputs and widened types, with lint:slop";
       break;
+    case "stylelint":
+      label = "Stylelint";
+      hint = "Strict CSS rules that keep styles on the design tokens, with lint:css";
+      break;
     case "bundle-analyzer":
       label = "Bundle Analyzer";
       hint = "Client bundle treemaps with analyze and size budgets with size";
@@ -264,6 +268,7 @@ const ADDON_GROUPS = {
     "dependency-cruiser",
     "knip",
     "anti-slop",
+    "stylelint",
     "bundle-analyzer",
   ],
   Testing: ["vitest", "playwright", "stryker"],

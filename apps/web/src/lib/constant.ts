@@ -851,6 +851,14 @@ export const TECH_OPTIONS: TechOptions = {
       default: false,
     },
     {
+      id: "stylelint",
+      name: "Stylelint",
+      description: "Strict CSS rules that keep styles on the design tokens, with lint:css",
+      icon: "",
+      color: "from-neutral-600 to-zinc-800",
+      default: false,
+    },
+    {
       id: "ultracite",
       name: "Ultracite",
       description:

@@ -35,11 +35,16 @@ pre-commit:
     - name: vite-plus
       run: {{#if (eq packageManager "bun")}}bun x{{else if (eq packageManager "pnpm")}}pnpm exec{{else}}npx --no --{{/if}} vp staged
       stage_fixed: true
-{{else}}
+{{else if (not (includes addons "stylelint"))}}
     # Add your pre-commit commands here
     # Example:
     # - name: lint
     #   run: {{packageManager}} run lint
+{{/if}}
+{{#if (includes addons "stylelint")}}
+    - name: stylelint
+      glob: "*.css"
+      run: {{#if (eq packageManager "bun")}}bun x{{else if (eq packageManager "pnpm")}}pnpm exec{{else}}npx --no --{{/if}} stylelint --allow-empty-input {staged_files}
 {{/if}}
 {{#if (includes addons "commitlint")}}
 

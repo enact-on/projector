@@ -476,6 +476,7 @@ Additional features to include:
 - `dependency-cruiser`: Circular, unresolvable and undeclared imports per workspace, run with `lint:deps`
 - `knip`: Unused files, exports and dependencies, run with `lint:unused`
 - `anti-slop`: Oxlint rules against type casts, unknown inputs and widened types, run with `lint:slop` and `lint`
+- `stylelint`: Strict CSS rules that keep stylesheets on the design tokens, run with `lint:css` and `lint`
 - `bundle-analyzer`: Client bundle reports with `analyze` and a size budget with `size`
 - `turborepo`: Turborepo monorepo setup
 - `nx`: Nx monorepo setup
@@ -593,6 +594,19 @@ The rules fail on chained type assertions, values widened only to be asserted ba
 The config file is separate, so the `oxlint`, `eslint`, `biome` and `ultracite` addons keep their own configs. With `knip`, `knip.json` ignores unused exports in the vendored rules.
 
 The generated code passes the rules, with or without an `--i18n` library, and with the `sentry`, `posthog`, `turnstile` and `onesignal` addons. Addons and stacks the tests do not cover can still have findings. A fullstack SvelteKit app (`--backend self`) does: its oRPC client uses `typeof` checks.
+
+### Stylelint
+
+The `stylelint` addon adds `stylelint.config.mjs` and a `lint:css` script that runs [Stylelint](https://stylelint.io) on every `.css` file. Root `lint` runs it too, and Lefthook or Husky lint staged stylesheets. The config extends `stylelint-config-standard`, understands Tailwind CSS v4 (`@theme`, `@apply`, `@source`, `@custom-variant`, `--spacing()`), and adds rules that keep styles on the design tokens:
+
+- Colors must be custom properties: `#fff`, `red` or `oklch(...)` outside a `--token` definition fail. `currentcolor`, `transparent` and CSS-wide keywords are allowed.
+- `font-family` must be `var(...)` or `inherit`.
+- Every `var(--name)` must be defined, in the same stylesheet or in a reference file: the shared UI theme (`packages/ui/src/styles/globals.css`, in React web projects) and Tailwind's default theme. Animations must be defined too.
+- No `!important`, ID selectors, selectors with more than three compound parts or above `0,3,1` specificity, or nesting deeper than two levels.
+- Properties in alphabetical order, custom properties first. `lint:css --fix` rewrites this and the other notation rules.
+- Disable comments must say why, and needless or misplaced ones fail.
+
+In projects with `DESIGN.md`, `lint:css` also runs `design:check`. It fails when a theme color in `globals.css` has a light value but no dark value (or the reverse), when a color has no `--color-<name>` entry in `@theme inline` (so `bg-<name>` would not exist), and when `DESIGN.md` drifts from `globals.css`. `add stylelint` on an existing project wires the same check.
 
 ### Bundle Analyzer
 

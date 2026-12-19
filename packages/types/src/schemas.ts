@@ -124,6 +124,7 @@ export const AddonsSchema = z
     "dependency-cruiser",
     "knip",
     "anti-slop",
+    "stylelint",
     "bundle-analyzer",
     "none",
   ])

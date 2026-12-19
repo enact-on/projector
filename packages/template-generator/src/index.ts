@@ -46,10 +46,16 @@ export { processOxlintConfig } from "./processors/oxlint-generator";
 export {
   DESIGN_CHECK_COMMAND,
   DESIGN_CHECK_SCRIPT_PATH,
+  DESIGN_MD_PATH,
   parseGlobalsCss,
   processDesignSystem,
   renderDesignMd,
 } from "./processors/design-md-generator";
+export {
+  STYLELINT_COMMAND,
+  STYLELINT_CONFIG_FILE,
+  STYLELINT_SCRIPT,
+} from "./processors/stylelint-config";
 export { processTurboConfig } from "./processors/turbo-generator";
 export { addSentryToSvelteKitHooks, removeSentryFromSvelteKitHooks } from "./processors/telemetry";
 export { processVitePlusConfig } from "./processors/vite-plus-generator";

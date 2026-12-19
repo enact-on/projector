@@ -788,6 +788,7 @@ function generateFeaturesList(
     knip: "- **Knip** - Unused files, exports and dependencies reported across the monorepo",
     "anti-slop":
       "- **Anti-slop rules** - Oxlint rules against type casts, unknown inputs and widened types",
+    stylelint: "- **Stylelint** - Strict CSS rules that keep stylesheets on the design tokens",
     "bundle-analyzer":
       "- **Bundle Analyzer** - Client bundle treemaps and a size budget for the web app",
     "env-check": "- **Env check** - `.env` files linted against each app's Zod spec",
@@ -1653,6 +1654,20 @@ It also warns when a package is listed in more than one dependency section. The 
 - the word "shape" in names.
 
 \`no-object-parameters\` is off: it rejects an options-object parameter, which a cap on parameter counts (ESLint's \`max-params\`) calls for. The rules come from [dmmulroy/anti-slop](https://github.com/dmmulroy/anti-slop) under the MIT licence (\`tools/oxlint/anti-slop/LICENSE\`).
+
+`);
+  }
+  if (addons.includes("stylelint")) {
+    sections.push(`## Stylesheet Rules
+
+\`${runCmd} lint:css\` runs [Stylelint](https://stylelint.io) on every \`.css\` file with \`stylelint.config.mjs\`, and root \`lint\` runs it too. On top of \`stylelint-config-standard\` and Tailwind CSS v4's directives, it fails on:
+
+- colors that are not custom properties (\`#fff\`, \`red\`, \`oklch(...)\` outside a \`--token\` definition) and font families that are not \`var(...)\`;
+- \`var(--name)\` where \`--name\` is defined nowhere: not in the stylesheet, the shared UI theme (\`packages/ui/src/styles/globals.css\`, when the project has one) or Tailwind's default theme;
+- \`!important\`, ID selectors, selectors with more than three compound parts or above \`0,3,1\` specificity, and nesting deeper than two levels;
+- properties out of alphabetical order, and other notation the standard config settles (\`--fix\` rewrites these).
+
+When the project has \`DESIGN.md\`, \`lint:css\` then runs \`design:check\`: every theme color needs a light and a dark value and a \`--color-<name>\` entry in \`@theme inline\`, and \`DESIGN.md\` must match \`globals.css\`.
 
 `);
   }
