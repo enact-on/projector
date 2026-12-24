@@ -477,6 +477,28 @@ describe("routing generation", () => {
     expect(nitro.exists("apps/server/server/middleware/locale.ts")).toBe(true);
   });
 
+  // Browsers drop every cross-origin call whose custom header the preflight does not allow.
+  test("separate servers allow the x-app-locale header through CORS", async () => {
+    const corsFiles = {
+      hono: "apps/server/src/index.ts",
+      express: "apps/server/src/index.ts",
+      fastify: "apps/server/src/index.ts",
+      elysia: "apps/server/src/index.ts",
+      nitro: "apps/server/server/middleware/cors.ts",
+    } as const;
+    for (const [backend, file] of Object.entries(corsFiles)) {
+      const allowed = async (i18n: ProjectConfig["i18n"]) => {
+        const vfs = await generateVfs(
+          baseConfig({ auth: "better-auth", backend: backend as ProjectConfig["backend"], i18n }),
+        );
+        return /allow(?:ed)?Headers: \[([^\]]*)\]/.exec(vfs.readFile(file) ?? "")?.[1] ?? "missing";
+      };
+      expect(await allowed("i18next"), backend).toContain('"x-app-locale"');
+      expect(await allowed("none"), backend).toContain('"Authorization"');
+      expect(await allowed("none"), backend).not.toContain("x-app-locale");
+    }
+  });
+
   test("uses runWithLocale in the hono middleware", async () => {
     const vfs = await generateVfs(baseConfig({ backend: "hono" }));
     const middleware = vfs.readFile("apps/server/src/middleware/locale.ts") ?? "";

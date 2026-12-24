@@ -38,7 +38,8 @@ const baseCorsConfig = {
 		"Content-Type",
 		"Authorization",
 		"X-Requested-With"{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}},
-		"x-captcha-response"{{/if}}
+		"x-captcha-response"{{/if}}{{#if (and i18n (ne i18n "none"))}},
+		"x-app-locale"{{/if}}
 	],
 	credentials: true,
 	maxAge: 86400,

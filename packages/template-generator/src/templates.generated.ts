@@ -29841,7 +29841,7 @@ const app = {{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "i
 			origin: {{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}[ENV.CORS_ORIGIN, ...desktopOrigins]{{else}}ENV.CORS_ORIGIN{{/if}},
 			methods: ["GET", "POST", "OPTIONS"],
 {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
-			allowedHeaders: ["Content-Type", "Authorization"{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}, "x-captcha-response"{{/if}}],
+			allowedHeaders: ["Content-Type", "Authorization"{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}, "x-captcha-response"{{/if}}{{#if (and i18n (ne i18n "none"))}}, "x-app-locale"{{/if}}],
 {{/if}}
 {{#if (eq auth "better-auth")}}
 			credentials: true,
@@ -30016,7 +30016,7 @@ app.use(
 		origin: {{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}[ENV.CORS_ORIGIN, ...desktopOrigins]{{else}}ENV.CORS_ORIGIN{{/if}},
 		methods: ["GET", "POST", "OPTIONS"],
 {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
-		allowedHeaders: ["Content-Type", "Authorization"{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}, "x-captcha-response"{{/if}}],
+		allowedHeaders: ["Content-Type", "Authorization"{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}, "x-captcha-response"{{/if}}{{#if (and i18n (ne i18n "none"))}}, "x-app-locale"{{/if}}],
 {{/if}}
 {{#if (eq auth "better-auth")}}
 		credentials: true,
@@ -30211,7 +30211,8 @@ const baseCorsConfig = {
 		"Content-Type",
 		"Authorization",
 		"X-Requested-With"{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}},
-		"x-captcha-response"{{/if}}
+		"x-captcha-response"{{/if}}{{#if (and i18n (ne i18n "none"))}},
+		"x-app-locale"{{/if}}
 	],
 	credentials: true,
 	maxAge: 86400,
@@ -30515,7 +30516,7 @@ app.use(
 		origin: {{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}[ENV.CORS_ORIGIN, ...desktopOrigins]{{else}}ENV.CORS_ORIGIN{{/if}},
 		allowMethods: ["GET", "POST", "OPTIONS"],
 {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
-		allowHeaders: ["Content-Type", "Authorization"{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}, "x-captcha-response"{{/if}}],
+		allowHeaders: ["Content-Type", "Authorization"{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}, "x-captcha-response"{{/if}}{{#if (and i18n (ne i18n "none"))}}, "x-app-locale"{{/if}}],
 {{/if}}
 {{#if (eq auth "better-auth")}}
 		credentials: true,
@@ -30791,7 +30792,7 @@ export default defineHandler((event) => {
     origin: {{#if (and (ne backend "self") (or (includes addons "electrobun") (includes addons "tauri")))}}[ENV.CORS_ORIGIN, ...desktopOrigins]{{else}}[ENV.CORS_ORIGIN]{{/if}},
     methods: ["GET", "POST", "OPTIONS"],
 {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
-    allowHeaders: ["Content-Type", "Authorization"{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}, "x-captcha-response"{{/if}}],
+    allowHeaders: ["Content-Type", "Authorization"{{#if (or (includes addons "turnstile") (includes addons "recaptcha"))}}, "x-captcha-response"{{/if}}{{#if (and i18n (ne i18n "none"))}}, "x-app-locale"{{/if}}],
 {{/if}}
 {{#if (eq auth "better-auth")}}
     credentials: true,
