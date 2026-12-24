@@ -1,6 +1,7 @@
 import { intro, log, outro } from "@clack/prompts";
 import pc from "picocolors";
 
+import { toRunnableCommand } from "../utils/cli-invocation";
 import { formatConfigValue } from "../utils/display-config";
 import { clearHistory, getHistory, type ProjectHistoryEntry } from "../utils/project-history";
 import { renderTitle } from "../utils/render-title";
@@ -57,7 +58,7 @@ export function formatHistoryEntry(entry: ProjectHistoryEntry, index: number): s
 
   return `${pc.cyan(pc.bold(`${index + 1}. ${entry.projectName}`))}\n${details}\n${pc.dim(
     "Recreate",
-  )}\n${pc.cyan(entry.reproducibleCommand)}`;
+  )}\n${pc.cyan(toRunnableCommand(entry.reproducibleCommand))}`;
 }
 
 /** Resolves to whether the command did what was asked; failures are reported to the user here. */

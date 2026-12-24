@@ -84,7 +84,9 @@ test("create ends with Projector commands, not upstream Better-T-Stack", async (
     "--no-render-title",
     "--disable-analytics",
   ]);
-  expect(stdout).toContain("node /path/to/projector/apps/cli/dist/cli.mjs history");
+  // The path of the clone that ran, so the command can be pasted.
+  expect(stdout).toMatch(/node "?\S.*[\\/]apps[\\/]cli[\\/]dist[\\/]cli\.mjs"? history/);
+  expect(stdout).not.toContain("/path/to/projector");
   expect(stdout).not.toMatch(/create[- ]better-t-stack@latest/);
   expect(stdout).not.toContain("Like Better T Stack?");
   expect(stdout).not.toContain("Special sponsors");

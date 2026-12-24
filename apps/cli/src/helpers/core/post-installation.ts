@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import {
   getAiAgentHost,
   AUTH_EMAIL_ADDONS,
@@ -8,6 +10,8 @@ import {
   type PaymentProviderId,
 } from "@better-t-stack/types";
 import { box, log } from "@clack/prompts";
+import { Result } from "better-result";
+import fs from "fs-extra";
 import pc from "picocolors";
 
 import type {
@@ -59,6 +63,15 @@ function getDesktopStaticBuildNote(frontend: Frontend[]): string {
   )} needs a static/export web build before desktop packaging will work.`;
 }
 
+async function readRootScripts(projectDir: string): Promise<Record<string, string>> {
+  const manifest = await Result.tryPromise({
+    try: async (): Promise<{ scripts?: Record<string, string> }> =>
+      fs.readJson(path.join(projectDir, "package.json")),
+    catch: (cause) => cause,
+  });
+  return manifest.isOk() ? (manifest.value.scripts ?? {}) : {};
+}
+
 export async function displayPostInstallInstructions(
   config: ProjectConfig & { depsInstalled: boolean },
 ) {
@@ -97,6 +110,10 @@ export async function displayPostInstallInstructions(
     addons?.includes("eslint") ||
     hasVitePlus;
 
+  // The generator writes `bootstrap` only for stacks it covers, so the project itself is asked.
+  const rootScripts = await readRootScripts(config.projectDir);
+  const hasBootstrap = rootScripts.bootstrap !== undefined;
+
   const databaseInstructions =
     !isConvex && database !== "none"
       ? await getDatabaseInstructions(
@@ -109,6 +126,7 @@ export async function displayPostInstallInstructions(
           serverDeploy,
           backend,
           dbSetupOptions,
+          hasBootstrap,
         )
       : "";
 
@@ -196,6 +214,18 @@ export async function displayPostInstallInstructions(
     dbSetup === "d1" &&
     (serverDeploy === "cloudflare" || (isBackendSelf && webDeploy === "cloudflare"));
   const hasWranglerLocalD1 = getLocalD1Owner(config) === "wrangler";
+
+  if (hasBootstrap && rootScripts["db:start"] !== undefined) {
+    output += `${pc.cyan(`${stepCounter++}.`)} ${runCmd} db:start\n`;
+  }
+  if (hasBootstrap) {
+    const pushesSchema = (orm === "drizzle" || orm === "prisma") && dbSetup !== "d1";
+    output += `${pc.cyan(`${stepCounter++}.`)} ${runCmd} bootstrap\n${pc.dim(
+      pushesSchema
+        ? "   (fills each .env and applies the database schema)"
+        : "   (fills each .env)",
+    )}\n`;
+  }
 
   if (orm === "prisma" && !hasAlchemyD1) {
     output += `${pc.cyan(`${stepCounter++}.`)} ${runCmd} db:generate\n`;
@@ -412,6 +442,7 @@ async function getDatabaseInstructions(
   serverDeploy: ServerDeploy,
   backend: Backend,
   dbSetupOptions: DbSetupOptions | undefined,
+  hasBootstrap: boolean,
 ) {
   const notes: string[] = [];
   const commands: Array<{ label: string; command: string }> = [];
@@ -510,6 +541,14 @@ async function getDatabaseInstructions(
     }
   } else if (orm === "none") {
     notes.push(`${pc.yellow("NOTE:")} Manual database schema setup required.`);
+  }
+
+  if (hasBootstrap) {
+    // The numbered steps already start the database and apply the schema.
+    const start = commands.findIndex(({ label }) => label === "Start database");
+    if (start !== -1) commands.splice(start, 1);
+    const push = commands.find(({ label }) => label === "Apply schema");
+    if (push) push.label = "Apply later changes";
   }
 
   if (notes.length === 0 && commands.length === 0) {
@@ -900,8 +939,12 @@ function getBetterAuthAddonInstructions(config: ProjectConfig) {
     );
   }
   if (AUTH_EMAIL_ADDONS.some((addon) => addons.includes(addon))) {
+    const settings =
+      config.emailDeploy === "ses"
+        ? `${pc.white("EMAIL_FROM")} and ${pc.white("AWS_*")}`
+        : pc.white("RESEND_API_KEY");
     bullet(
-      `Set ${pc.white("RESEND_API_KEY")} to send auth emails; until then they print to the server console in development`,
+      `Set ${settings} to send auth emails; until then they print to the server console in development`,
     );
   }
   if (addons.includes("auth-social")) {

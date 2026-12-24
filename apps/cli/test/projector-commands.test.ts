@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { parse } from "jsonc-parser";
 
 import type { PackageManager } from "../src/types";
-import { getCliSubcommandCommand } from "../src/utils/cli-invocation";
+import { getCliSubcommandCommand, toRunnableCommand } from "../src/utils/cli-invocation";
 import { expectSuccess, runCreateTest } from "./test-utils";
 
 // Projector is not on npm: `create-better-t-stack@latest` installs upstream Better-T-Stack,
@@ -36,6 +36,18 @@ describe("commands printed for Projector, not upstream Better-T-Stack", () => {
       expect(reproducibleCommand).toContain(`--package-manager ${packageManager}`);
     },
   );
+
+  it("prints the path of the clone that is running, in the terminal only", () => {
+    const command = `${PROJECTOR_CLI} history`;
+    expect(toRunnableCommand(command, "/work/projector/apps/cli/dist/cli.mjs")).toBe(
+      "node /work/projector/apps/cli/dist/cli.mjs history",
+    );
+    expect(toRunnableCommand(command, "D:\\AI Coditor\\projector\\apps\\cli\\dist\\cli.mjs")).toBe(
+      'node "D:\\AI Coditor\\projector\\apps\\cli\\dist\\cli.mjs" history',
+    );
+    // Used as a library, the running script is not the CLI.
+    expect(toRunnableCommand(command, "/app/server.js")).toBe(command);
+  });
 
   it("prints the history command for Projector", () => {
     expect(getCliSubcommandCommand("history")).toBe(`${PROJECTOR_CLI} history`);

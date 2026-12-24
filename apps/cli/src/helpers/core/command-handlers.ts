@@ -19,7 +19,7 @@ import {
 import { getProjectName } from "../../prompts/project-name";
 import type { AnalyticsMode, CreateInput, DirectoryConflict, ProjectConfig } from "../../types";
 import { trackProjectCreation } from "../../utils/analytics";
-import { getCliSubcommandCommand } from "../../utils/cli-invocation";
+import { getCliSubcommandCommand, toRunnableCommand } from "../../utils/cli-invocation";
 import { isSilent, resolveInvocationMode, runWithContextAsync } from "../../utils/context";
 import { errorClass, failureStage, reportDiagnostic, scrubReason } from "../../utils/diagnostics";
 import { displayConfig } from "../../utils/display-config";
@@ -612,7 +612,9 @@ async function createProjectHandlerInternal(
     const historyResult = await addToHistory(config, reproducibleCommand);
     if (historyResult.isErr() && !isSilent()) {
       log.warn(pc.yellow(historyResult.error.message));
-      log.message(`${pc.dim("Recreate this stack")}\n${pc.cyan(reproducibleCommand)}`);
+      log.message(
+        `${pc.dim("Recreate this stack")}\n${pc.cyan(toRunnableCommand(reproducibleCommand))}`,
+      );
     } else if (!isSilent()) {
       const historyCommand = getCliSubcommandCommand("history");
       log.message(`${pc.dim("Setup saved to history")}\n${pc.cyan(historyCommand)}`);
