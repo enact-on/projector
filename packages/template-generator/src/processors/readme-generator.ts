@@ -173,9 +173,10 @@ export function processReadme(vfs: VirtualFileSystem, config: ProjectConfig): vo
   const scripts = vfs.readJson<{ scripts?: Record<string, string> }>("package.json")?.scripts ?? {};
   const bootstrap = hasBootstrap(vfs, config);
   let content = generateReadmeContent(config, {
+    structure: generateProjectStructure(config, vfs),
     bootstrap,
     bootstrapSection: bootstrap ? bootstrapReadmeSection(config, scripts) : "",
-    optionalSettings: generateOptionalSettingsSection(vfs),
+    optionalSettings: generateOptionalSettingsSection(vfs, config),
     reference: [
       generateQualityGatesSection(config, scripts, bootstrap ? verifyFreshReadmeLine(config) : ""),
       generateGoLiveSection(vfs, config, scripts),
@@ -205,6 +206,7 @@ function normalizeMarkdown(markdown: string): string {
 }
 
 interface ReadmeExtras {
+  structure: string;
   bootstrap: boolean;
   bootstrapSection: string;
   optionalSettings: string;
@@ -244,7 +246,7 @@ function generateReadmeContent(options: ProjectConfig, extras: ReadmeExtras): st
 
   return `# ${projectName}
 
-This project was created with [Better-T-Stack](https://github.com/AmanVarshney01/create-better-t-stack), a modern TypeScript stack${
+This project was created with [Projector](https://github.com/enact-on/projector) (built on [Better-T-Stack](https://github.com/AmanVarshney01/create-better-t-stack)), a modern TypeScript stack${
     stackDescription ? ` that combines ${stackDescription}` : ""
   }.
 
@@ -349,7 +351,7 @@ ${extras.reference}
 ## Project Structure
 
 \`\`\`
-${generateProjectStructure(options)}
+${extras.structure}
 \`\`\`
 
 ## Available Scripts
@@ -573,92 +575,94 @@ function generateI18nSection(config: ProjectConfig, packageManagerRunCmd: string
   return `\n${sections.join("\n")}`;
 }
 
-function generateProjectStructure(config: ProjectConfig): string {
-  const { projectName, frontend, backend, addons, api, auth, database, orm } = config;
-  const isConvex = backend === "convex";
-  const structure: string[] = [`${projectName}/`, "├── apps/"];
-  const hasAppWebFrontend = hasWebFrontend(frontend);
-  const isBackendSelf = backend === "self";
-  const hasReactWeb = frontend.some((f) =>
-    ["tanstack-router", "react-router", "tanstack-start", "next"].includes(f),
-  );
-  const hasNative = hasNativeFrontend(frontend);
-  const hasDbPackage = !isConvex && database !== "none" && orm !== "none";
-
-  if (hasAppWebFrontend) {
-    const frontendTypes = {
-      "tanstack-router": "React + TanStack Router",
-      "react-router": "React + React Router",
-      next: "Next.js",
-      "tanstack-start": "React + TanStack Start",
-      svelte: "SvelteKit",
-      nuxt: "Nuxt",
-      solid: "Solid",
-      astro: "Astro",
-    } satisfies Record<string, string>;
-    let frontendType = "";
-    for (const selectedFrontend of frontend) {
-      if (hasOwnKey(frontendTypes, selectedFrontend)) {
-        frontendType = frontendTypes[selectedFrontend];
-        break;
-      }
-    }
-
-    const prefix = isBackendSelf ? "└──" : "├──";
-    const desc = isBackendSelf ? "Fullstack application" : "Frontend application";
-    structure.push(`│   ${prefix} web/         # ${desc} (${frontendType})`);
+/** The names of the workspaces the project has in `apps` or `packages`. */
+function workspaceNames(vfs: VirtualFileSystem, root: "apps" | "packages"): string[] {
+  const names = new Set<string>();
+  for (const file of vfs.getAllFiles()) {
+    const name = new RegExp(`^${root}/([^/]+)/`, "u").exec(file)?.[1];
+    if (name) names.add(name);
   }
+  return [...names].sort();
+}
 
-  if (hasNative) {
-    structure.push("│   ├── native/      # Mobile application (React Native, Expo)");
-  }
+const WEB_FRAMEWORK_NAMES = {
+  "tanstack-router": "React + TanStack Router",
+  "react-router": "React + React Router",
+  next: "Next.js",
+  "tanstack-start": "React + TanStack Start",
+  svelte: "SvelteKit",
+  nuxt: "Nuxt",
+  solid: "Solid",
+  astro: "Astro",
+} satisfies Record<string, string>;
 
-  if (addons.includes("starlight")) {
-    structure.push("│   ├── docs/        # Documentation site (Astro Starlight)");
-  }
+function webFrameworkName(frontend: ProjectConfig["frontend"]): string {
+  for (const value of frontend)
+    if (hasOwnKey(WEB_FRAMEWORK_NAMES, value)) return WEB_FRAMEWORK_NAMES[value];
+  return "";
+}
 
-  if (!isBackendSelf && backend !== "none" && !isConvex) {
-    const backendName = (backend[0]?.toUpperCase() ?? "") + backend.slice(1);
-    const apiName = api !== "none" ? api.toUpperCase() : "";
-    const desc = apiName ? `${backendName}, ${apiName}` : backendName;
-    structure.push(`│   └── server/      # Backend API (${desc})`);
-  }
+function backendName(backend: string, api: ProjectConfig["api"]): string {
+  const name = (backend[0]?.toUpperCase() ?? "") + backend.slice(1);
+  return api === "none" ? name : `${name}, ${api.toUpperCase()}`;
+}
 
-  if (isConvex || backend !== "none" || hasReactWeb || hasI18n(config)) {
-    structure.push("├── packages/");
-
-    if (hasI18n(config)) {
-      structure.push("│   ├── i18n/        # Shared locale configuration and Intl formatters");
-    }
-
-    if (hasReactWeb) {
-      structure.push("│   ├── ui/          # Shared shadcn/ui components and styles");
-    }
-
-    if (isConvex) {
-      structure.push("│   ├── backend/     # Convex backend functions and schema");
-      if (auth === "clerk") {
-        structure.push(
-          "│   │   ├── convex/    # Convex functions and schema",
-          "│   │   └── .env.local # Convex environment variables",
-        );
-      }
-    }
-
-    if (!isConvex) {
-      if (api !== "none") {
-        structure.push("│   ├── api/         # API layer / business logic");
-      }
-      if (auth === "better-auth") {
-        structure.push("│   ├── auth/        # Authentication configuration & logic");
-      }
-      if (hasDbPackage) {
-        structure.push("│   └── db/          # Database schema & queries");
-      }
+/** What each app is for, by directory name; the apps after the first of a kind included. */
+function appDescriptions(config: ProjectConfig): Map<string, string> {
+  const { frontend, backend, api } = config;
+  const webKind = backend === "self" ? "Fullstack application" : "Frontend application";
+  const descriptions = new Map([
+    ["web", `${webKind} (${webFrameworkName(frontend)})`],
+    ["native", "Mobile application (React Native, Expo)"],
+    ["docs", "Documentation site (Astro Starlight)"],
+    ["server", `Backend API (${backendName(backend, api)})`],
+  ]);
+  for (const app of config.extraApps ?? []) {
+    if (app.kind === "frontend") {
+      descriptions.set(app.name, `Frontend application (${webFrameworkName([app.frontend])})`);
+    } else if (app.kind === "mobile") {
+      descriptions.set(app.name, "Mobile application (React Native, Expo)");
+    } else {
+      descriptions.set(app.name, `Backend API (${backendName(app.backend, api)})`);
     }
   }
+  return descriptions;
+}
 
-  return structure.join("\n");
+const PACKAGE_DESCRIPTIONS = new Map([
+  ["api", "API layer / business logic"],
+  ["auth", "Authentication configuration & logic"],
+  ["backend", "Convex backend functions and schema"],
+  ["config", "Shared TypeScript configuration"],
+  ["db", "Database schema & queries"],
+  ["email", "Email templates and sending"],
+  ["i18n", "Shared locale configuration and Intl formatters"],
+  ["infra", "Cloud resources and deployment (Alchemy)"],
+  ["ui", "Shared shadcn/ui components and styles"],
+]);
+
+function treeRows(names: string[], descriptions: Map<string, string>): string[] {
+  return names.map((name, index) => {
+    const branch = index === names.length - 1 ? "└──" : "├──";
+    const description = descriptions.get(name);
+    const label = `${name}/`;
+    return `│   ${branch} ${description ? `${label.padEnd(12)} # ${description}` : label}`;
+  });
+}
+
+function generateProjectStructure(config: ProjectConfig, vfs: VirtualFileSystem): string {
+  const apps = [
+    ...workspaceNames(vfs, "apps"),
+    ...(config.extraApps ?? []).map((app) => app.name),
+  ].sort();
+  const packages = workspaceNames(vfs, "packages");
+  return [
+    `${config.projectName}/`,
+    ...(apps.length > 0
+      ? ["├── apps/", ...treeRows([...new Set(apps)], appDescriptions(config))]
+      : []),
+    ...(packages.length > 0 ? ["├── packages/", ...treeRows(packages, PACKAGE_DESCRIPTIONS)] : []),
+  ].join("\n");
 }
 
 function generateFeaturesList(

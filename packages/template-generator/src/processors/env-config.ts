@@ -13,6 +13,7 @@ import {
   writeEnvCheckScripts,
   writeEnvSpec,
 } from "./env-check";
+import { getProductionOnlyEnvKeys } from "./production-env";
 
 type Package = {
   scripts?: Record<string, string>;
@@ -96,6 +97,7 @@ function schema(keys: Set<string>, config: ProjectConfig, envFile: string, app: 
     );
   }
   const optionalAuthKeys = getOptionalAuthEnvKeys(config);
+  const productionOnlyKeys = getProductionOnlyEnvKeys(config);
   for (const key of keys) {
     if (key === "NODE_ENV") continue;
     if (optionalAuthKeys.has(key)) {
@@ -122,6 +124,15 @@ function schema(keys: Set<string>, config: ProjectConfig, envFile: string, app: 
       lines.push(
         "# Google AI key for the agent. Required in production; in development the",
         "# server starts without it and agent requests fail until it is set.",
+        "# @required=forEnv(production) @type=string(minLength=1)",
+        `${key}=`,
+        "",
+      );
+      continue;
+    }
+    if (productionOnlyKeys.has(key)) {
+      lines.push(
+        "# Sends email. Required in production; development prints auth emails to the console.",
         "# @required=forEnv(production) @type=string(minLength=1)",
         `${key}=`,
         "",

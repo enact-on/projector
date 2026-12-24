@@ -3289,11 +3289,14 @@ console.log(\`env:check passed\${examplesOnly ? " (.env.example and formatting o
 **/.source
 **/convex/_generated
 **/.wxt
+**/pnpm-lock.yaml
+**/package-lock.json
 `],
   ["addons/eslint/.prettierrc", `{
   "$schema": "https://json.schemastore.org/prettierrc",
   "semi": true,
   "singleQuote": false,
+  "printWidth": 100,
   "tabWidth": 2,
   "trailingComma": "all"
 }
@@ -17433,7 +17436,7 @@ return (
         <ExpoUIText
           textStyle=\\{{ color: theme.text, fontSize: 24, fontWeight: "bold", textAlign: "center" }}
         >
-          BETTER T STACK
+          {{projectName}}
         </ExpoUIText>
       </Host>
 
@@ -18193,7 +18196,7 @@ export default function Home() {
     <Container>
       <ScrollView>
         <View style={styles.pageContainer}>
-          <Text style={styles.headerTitle}>BETTER T STACK</Text>
+          <Text style={styles.headerTitle}>{{projectName}}</Text>
           {session?.user ? (
             <View style={styles.sessionInfoCard}>
               <View style={styles.sessionUserRow}>
@@ -18903,7 +18906,7 @@ return (
 <Container className="p-6">
   <View className="py-4 mb-6">
     <Text className="text-4xl font-bold text-foreground mb-2">
-      BETTER T STACK
+      {{projectName}}
     </Text>
   </View>
 
@@ -35126,25 +35129,11 @@ const message =
 `],
   ["frontend/astro/src/pages/index.astro.hbs", `---
 import Layout from "../layouts/Layout.astro";
-
-const TITLE_TEXT = \`
- _|_|_|    _|_|_|_|  _|_|_|_|_|  _|_|_|_|_|  _|_|_|_|  _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|        _|          _|      _|_|_|    _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|_|      _|          _|      _|_|_|_|  _|    _|
-
- _|_|_|_|_|        _|_|_|  _|_|_|_|_|    _|_|      _|_|_|  _|    _|
-     _|          _|            _|      _|    _|  _|        _|  _|
-     _|            _|_|        _|      _|_|_|_|  _|        _|_|
-     _|                _|      _|      _|    _|  _|        _|  _|
-     _|          _|_|_|        _|      _|    _|    _|_|_|  _|    _|
- \`;
 ---
 
 <Layout title="{{projectName}}">
-  <div class="container mx-auto max-w-3xl px-4 py-2">
-    <pre class="overflow-x-auto font-mono text-sm text-white">{TITLE_TEXT}</pre>
+  <div class="container mx-auto max-w-3xl px-4 py-10">
+    <h1 class="mb-6 text-3xl font-semibold tracking-tight">{{projectName}}</h1>
     <div class="grid gap-6">
       {{#if (eq api "orpc")}}
       <section class="rounded-lg border border-neutral-700 p-4">
@@ -35805,7 +35794,7 @@ return (
         <ExpoUIText
           textStyle=\\{{ color: theme.text, fontSize: 24, fontWeight: "bold", textAlign: "center" }}
         >
-          BETTER T STACK
+          {{projectName}}
         </ExpoUIText>
       </Host>
 
@@ -37098,7 +37087,7 @@ export default function Home() {
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.heroTitle}>
-          BETTER T STACK
+          {{projectName}}
         </Text>
 
         {{#if (and (not (and (eq backend "convex") (eq auth "better-auth"))) (or (eq backend "convex") (ne api "none")))}}
@@ -39098,20 +39087,6 @@ const { $orpc } = useNuxtApp()
   {{/unless}}
 {{/if}}
 
-const TITLE_TEXT = \`
- _|_|_|    _|_|_|_|  _|_|_|_|_|  _|_|_|_|_|  _|_|_|_|  _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|        _|          _|      _|_|_|    _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|_|      _|          _|      _|_|_|_|  _|    _|
-
- _|_|_|_|_|        _|_|_|  _|_|_|_|_|    _|_|      _|_|_|  _|    _|
-     _|          _|            _|      _|    _|  _|        _|  _|
-     _|            _|_|        _|      _|_|_|_|  _|        _|_|
-     _|                _|      _|      _|    _|  _|        _|  _|
-     _|          _|_|_|        _|      _|    _|    _|_|_|  _|    _|
- \`;
-
 {{#if (eq backend "convex")}}
 const { data: healthData, isPending: healthPending, error: healthError } = useConvexQuery(
   api.healthCheck.get,
@@ -39132,7 +39107,7 @@ onServerPrefetch(async () => {
 
 <template>
   <UContainer class="py-8">
-    <pre class="overflow-x-auto font-mono text-sm whitespace-pre-wrap">\\{{ TITLE_TEXT }}</pre>
+    <h1 class="text-3xl font-semibold tracking-tight">{{projectName}}</h1>
 
     <div class="grid gap-6 mt-6">
 {{#if (or (eq backend "convex") (ne api "none"))}}
@@ -39733,20 +39708,6 @@ const API_STATUS_LABELS = {
 
 {{/unless}}
 {{/unless}}
-const TITLE_TEXT = \`
- _|_|_|    _|_|_|_|  _|_|_|_|_|  _|_|_|_|_|  _|_|_|_|  _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|        _|          _|      _|_|_|    _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|_|      _|          _|      _|_|_|_|  _|    _|
-
- _|_|_|_|_|        _|_|_|  _|_|_|_|_|    _|_|      _|_|_|  _|    _|
-     _|          _|            _|      _|    _|  _|        _|  _|
-     _|            _|_|        _|      _|_|_|_|  _|        _|_|
-     _|                _|      _|      _|    _|  _|        _|  _|
-     _|          _|_|_|        _|      _|    _|    _|_|_|  _|    _|
- \`;
-
 export default function Home() {
   {{#if (eq backend "convex")}}
   const healthCheck = useQuery(api.healthCheck.get);
@@ -39758,8 +39719,8 @@ export default function Home() {
   {{/if}}
 
   return (
-    <div className="container mx-auto max-w-3xl px-4 py-2">
-      <pre className="overflow-x-auto font-mono text-sm">{TITLE_TEXT}</pre>
+    <div className="container mx-auto max-w-3xl px-4 py-10">
+      <h1 className="mb-6 text-3xl font-semibold tracking-tight">{{projectName}}</h1>
       <div className="grid gap-6">
 {{#if (or (eq backend "convex") (ne api "none"))}}
         <section className="rounded-lg border p-4">
@@ -40495,20 +40456,6 @@ const API_STATUS_LABELS = {
 
 {{/unless}}
 {{/unless}}
-const TITLE_TEXT = \`
- _|_|_|    _|_|_|_|  _|_|_|_|_|  _|_|_|_|_|  _|_|_|_|  _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|        _|          _|      _|_|_|    _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|_|      _|          _|      _|_|_|_|  _|    _|
-
- _|_|_|_|_|        _|_|_|  _|_|_|_|_|    _|_|      _|_|_|  _|    _|
-     _|          _|            _|      _|    _|  _|        _|  _|
-     _|            _|_|        _|      _|_|_|_|  _|        _|_|
-     _|                _|      _|      _|    _|  _|        _|  _|
-     _|          _|_|_|        _|      _|    _|    _|_|_|  _|    _|
- \`;
-
 export function meta(_args: Route.MetaArgs) {
   return [{ title: "{{projectName}}" }, { name: "description", content: "{{projectName}} is a web application" }];
 }
@@ -40523,8 +40470,8 @@ export default function Home() {
   {{/if}}
 
   return (
-    <div className="container mx-auto max-w-3xl px-4 py-2">
-      <pre className="overflow-x-auto font-mono text-sm">{TITLE_TEXT}</pre>
+    <div className="container mx-auto max-w-3xl px-4 py-10">
+      <h1 className="mb-6 text-3xl font-semibold tracking-tight">{{projectName}}</h1>
       <div className="grid gap-6">
 {{#if (or (eq backend "convex") (ne api "none"))}}
         <section className="rounded-lg border p-4">
@@ -41083,20 +41030,6 @@ const API_STATUS_LABELS = {
 
 {{/unless}}
 {{/unless}}
-const TITLE_TEXT = \`
- _|_|_|    _|_|_|_|  _|_|_|_|_|  _|_|_|_|_|  _|_|_|_|  _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|        _|          _|      _|_|_|    _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|_|      _|          _|      _|_|_|_|  _|    _|
-
- _|_|_|_|_|        _|_|_|  _|_|_|_|_|    _|_|      _|_|_|  _|    _|
-     _|          _|            _|      _|    _|  _|        _|  _|
-     _|            _|_|        _|      _|_|_|_|  _|        _|_|
-     _|                _|      _|      _|    _|  _|        _|  _|
-     _|          _|_|_|        _|      _|    _|    _|_|_|  _|    _|
- \`;
-
 function HomeComponent() {
   {{#if (eq api "orpc")}}
   const healthCheck = useQuery(orpc.healthCheck.queryOptions());
@@ -41109,8 +41042,8 @@ function HomeComponent() {
   {{/if}}
 
   return (
-    <div className="container mx-auto max-w-3xl px-4 py-2">
-      <pre className="overflow-x-auto font-mono text-sm">{TITLE_TEXT}</pre>
+    <div className="container mx-auto max-w-3xl px-4 py-10">
+      <h1 className="mb-6 text-3xl font-semibold tracking-tight">{{projectName}}</h1>
       <div className="grid gap-6">
 {{#if (or (eq backend "convex") (ne api "none"))}}
         <section className="rounded-lg border p-4">
@@ -41845,20 +41778,6 @@ const API_STATUS_LABELS = {
 
 {{/unless}}
 {{/unless}}
-const TITLE_TEXT = \`
- _|_|_|    _|_|_|_|  _|_|_|_|_|  _|_|_|_|_|  _|_|_|_|  _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|        _|          _|      _|_|_|    _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|_|      _|          _|      _|_|_|_|  _|    _|
-
- _|_|_|_|_|        _|_|_|  _|_|_|_|_|    _|_|      _|_|_|  _|    _|
-     _|          _|            _|      _|    _|  _|        _|  _|
-     _|            _|_|        _|      _|_|_|_|  _|        _|_|
-     _|                _|      _|      _|    _|  _|        _|  _|
-     _|          _|_|_|        _|      _|    _|    _|_|_|  _|    _|
- \`;
-
 function HomeComponent() {
   {{#if (eq backend "convex")}}
   const healthCheck = useQuery(convexQuery(api.healthCheck.get, {}));
@@ -41870,8 +41789,8 @@ function HomeComponent() {
   {{/if}}
 
   return (
-    <div className="container mx-auto max-w-3xl px-4 py-2">
-      <pre className="overflow-x-auto font-mono text-sm">{TITLE_TEXT}</pre>
+    <div className="container mx-auto max-w-3xl px-4 py-10">
+      <h1 className="mb-6 text-3xl font-semibold tracking-tight">{{projectName}}</h1>
       <div className="grid gap-6">
 {{#if (or (eq backend "convex") (ne api "none"))}}
         <section className="rounded-lg border p-4">
@@ -42512,20 +42431,6 @@ import { useQuery } from "@tanstack/solid-query";
 import { orpc } from "~/utils/orpc";
 {{/if}}
 
-const TITLE_TEXT = \`
- _|_|_|    _|_|_|_|  _|_|_|_|_|  _|_|_|_|_|  _|_|_|_|  _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|        _|          _|      _|_|_|    _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|_|      _|          _|      _|_|_|_|  _|    _|
-
- _|_|_|_|_|        _|_|_|  _|_|_|_|_|    _|_|      _|_|_|  _|    _|
-     _|          _|            _|      _|    _|  _|        _|  _|
-     _|            _|_|        _|      _|_|_|_|  _|        _|_|
-     _|                _|      _|      _|    _|  _|        _|  _|
-     _|          _|_|_|        _|      _|    _|    _|_|_|  _|    _|
- \`;
-
 export default function Home() {
   {{#if (eq api "orpc")}}
   const healthCheck = useQuery(() => ({
@@ -42536,8 +42441,8 @@ export default function Home() {
   {{/if}}
 
   return (
-    <div class="container mx-auto max-w-3xl px-4 py-2">
-      <pre class="overflow-x-auto font-mono text-sm">{TITLE_TEXT}</pre>
+    <div class="container mx-auto max-w-3xl px-4 py-10">
+      <h1 class="mb-6 text-3xl font-semibold tracking-tight">{{projectName}}</h1>
       <div class="grid gap-6">
         {{#if (eq api "orpc")}}
         <section class="rounded-lg border p-4">
@@ -42942,24 +42847,10 @@ import { useQuery } from 'convex-svelte';
 import { api } from "@{{projectName}}/backend/convex/_generated/api";
 
 const healthCheck = useQuery(api.healthCheck.get, {});
-
-const TITLE_TEXT = \`
- _|_|_|    _|_|_|_|  _|_|_|_|_|  _|_|_|_|_|  _|_|_|_|  _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|        _|          _|      _|_|_|    _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|_|      _|          _|      _|_|_|_|  _|    _|
-
- _|_|_|_|_|        _|_|_|  _|_|_|_|_|    _|_|      _|_|_|  _|    _|
-     _|          _|            _|      _|    _|  _|        _|  _|
-     _|            _|_|        _|      _|_|_|_|  _|        _|_|
-     _|                _|      _|      _|    _|  _|        _|  _|
-     _|          _|_|_|        _|      _|    _|    _|_|_|  _|    _|
- \`;
 </script>
 
-<div class="container mx-auto max-w-3xl px-4 py-2">
-	<pre class="overflow-x-auto font-mono text-sm">{TITLE_TEXT}</pre>
+<div class="container mx-auto max-w-3xl px-4 py-10">
+	<h1 class="mb-6 text-3xl font-semibold tracking-tight">{{projectName}}</h1>
 	<div class="grid gap-6">
 		<section class="rounded-lg border p-4">
 			<h2 class="mb-2 font-medium">API Status</h2>
@@ -42985,24 +42876,10 @@ import { orpc } from "#lib/orpc.ts";
 import { createQuery } from "@tanstack/svelte-query";
 const healthCheck = createQuery(() => orpc.healthCheck.queryOptions());
 {{/if}}
-
-const TITLE_TEXT = \`
- _|_|_|    _|_|_|_|  _|_|_|_|_|  _|_|_|_|_|  _|_|_|_|  _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|        _|          _|      _|_|_|    _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|_|      _|          _|      _|_|_|_|  _|    _|
-
- _|_|_|_|_|        _|_|_|  _|_|_|_|_|    _|_|      _|_|_|  _|    _|
-     _|          _|            _|      _|    _|  _|        _|  _|
-     _|            _|_|        _|      _|_|_|_|  _|        _|_|
-     _|                _|      _|      _|    _|  _|        _|  _|
-     _|          _|_|_|        _|      _|    _|    _|_|_|  _|    _|
- \`;
 </script>
 
-<div class="container mx-auto max-w-3xl px-4 py-2">
-	<pre class="overflow-x-auto font-mono text-sm">{TITLE_TEXT}</pre>
+<div class="container mx-auto max-w-3xl px-4 py-10">
+	<h1 class="mb-6 text-3xl font-semibold tracking-tight">{{projectName}}</h1>
 	<div class="grid gap-6">
 	    {{#if (eq api "orpc")}}
 		<section class="rounded-lg border p-4">
@@ -56517,7 +56394,7 @@ export interface WelcomeEmailProps {
   productName?: string;
 }
 
-function WelcomeEmail({ name, url, productName = "Better T Stack" }: WelcomeEmailProps) {
+function WelcomeEmail({ name, url, productName = "{{projectName}}" }: WelcomeEmailProps) {
   return (
     <Html>
       <Head />

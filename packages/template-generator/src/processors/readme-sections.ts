@@ -2,6 +2,7 @@ import { AUTH_EMAIL_ADDONS, type ProjectConfig } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { isOptionalTelemetryEnvKey } from "./env-check";
+import { SES_ENV_KEYS } from "./production-env";
 
 type Scripts = Record<string, string>;
 
@@ -72,6 +73,12 @@ function optionalKey(key: string): OptionalKey | undefined {
     : undefined;
 }
 
+/** Amazon SES needs all of these in production; the README lists them as one row. */
+const SES_ENV: OptionalKey = {
+  enables: "Sending email through Amazon SES; needs all four. Required in production",
+  without: "Development prints auth emails to the server console.",
+};
+
 function telemetryService(key: string): string | undefined {
   if (!isOptionalTelemetryEnvKey(key)) return undefined;
   if (key.includes("SENTRY")) return "Sentry error reporting";
@@ -93,13 +100,18 @@ function appEnvExamples(vfs: VirtualFileSystem): [app: string, keys: string[]][]
 }
 
 /** A table of the variables the apps start without, and what changes while they are empty. */
-export function generateOptionalSettingsSection(vfs: VirtualFileSystem): string {
+export function generateOptionalSettingsSection(
+  vfs: VirtualFileSystem,
+  config: ProjectConfig,
+): string {
+  const usesSes = config.emailDeploy === "ses";
   // Keys that act together (an OAuth client ID and secret) share one row.
   const rows = new Map<string, { keys: string[]; app: string; enables: string; without: string }>();
   for (const [app, keys] of appEnvExamples(vfs)) {
     for (const key of keys) {
       const service = telemetryService(key);
       const entry =
+        (usesSes && SES_ENV_KEYS.includes(key) ? SES_ENV : undefined) ??
         optionalKey(key) ??
         (service ? { enables: service, without: "The SDK stays off." } : undefined);
       if (!entry) continue;

@@ -142,14 +142,14 @@ const cases: Array<{ name: string; suffix: string; config: CreateOptions }> = [
   },
 ];
 
-describe("ASCII-only banner", () => {
+describe("home page title", () => {
   for (const testCase of cases) {
-    it(`renders an ASCII-only banner for ${testCase.name}`, async () => {
-      const files = await generateFiles(testCase.config);
+    it(`shows the project name, not an upstream banner, for ${testCase.name}`, async () => {
+      const files = await generateFiles({ ...testCase.config, projectName: "harbor-desk" });
       const content = findFile(files, testCase.suffix);
 
-      expect(content).toContain("_|_|_|");
-      expect(content).not.toContain("\\");
+      expect(content).toMatch(/<h1[^>]*>\s*harbor-desk\s*<\/h1>/);
+      expect(content).not.toContain("TITLE_TEXT");
       expect(BLOCK_RANGE.test(content)).toBe(false);
     });
   }

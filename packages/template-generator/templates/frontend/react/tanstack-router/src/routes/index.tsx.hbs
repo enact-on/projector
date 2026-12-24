@@ -26,20 +26,6 @@ const API_STATUS_LABELS = {
 
 {{/unless}}
 {{/unless}}
-const TITLE_TEXT = `
- _|_|_|    _|_|_|_|  _|_|_|_|_|  _|_|_|_|_|  _|_|_|_|  _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|        _|          _|      _|_|_|    _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|_|      _|          _|      _|_|_|_|  _|    _|
-
- _|_|_|_|_|        _|_|_|  _|_|_|_|_|    _|_|      _|_|_|  _|    _|
-     _|          _|            _|      _|    _|  _|        _|  _|
-     _|            _|_|        _|      _|_|_|_|  _|        _|_|
-     _|                _|      _|      _|    _|  _|        _|  _|
-     _|          _|_|_|        _|      _|    _|    _|_|_|  _|    _|
- `;
-
 function HomeComponent() {
   {{#if (eq api "orpc")}}
   const healthCheck = useQuery(orpc.healthCheck.queryOptions());
@@ -52,8 +38,8 @@ function HomeComponent() {
   {{/if}}
 
   return (
-    <div className="container mx-auto max-w-3xl px-4 py-2">
-      <pre className="overflow-x-auto font-mono text-sm">{TITLE_TEXT}</pre>
+    <div className="container mx-auto max-w-3xl px-4 py-10">
+      <h1 className="mb-6 text-3xl font-semibold tracking-tight">{{projectName}}</h1>
       <div className="grid gap-6">
 {{#if (or (eq backend "convex") (ne api "none"))}}
         <section className="rounded-lg border p-4">

@@ -4,6 +4,7 @@ import type { VirtualFileSystem } from "../core/virtual-fs";
 import { addPackageDependency } from "../utils/add-deps";
 import { getOptionalAuthEnvKeys } from "./auth-env";
 import { isOptionalTelemetryEnvKey, zodTypeFor } from "./env-check";
+import { getProductionOnlyEnvKeys } from "./production-env";
 
 /**
  * Writes an app's public env module (`src/env.ts`; `env.public.ts` on Cloudflare,
@@ -166,12 +167,24 @@ export function writeDefaultServerEnv(
       "",
     );
   }
+  const productionOnlyKeys = getProductionOnlyEnvKeys(config);
+  if ([...keys].some((key) => productionOnlyKeys.has(key))) {
+    lines.push(
+      "/** Optional in local development, where the feature stays off until it is set. */",
+      "function requiredInProduction(key: string) {",
+      '  const local = process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test";',
+      "  return local ? process.env[key] || undefined : required(key);",
+      "}",
+      "",
+    );
+  }
   const optionalKeys = getOptionalAuthEnvKeys(config);
   lines.push("export const ENV = {");
   for (const key of keys) {
     let value = `required("${key}")`;
     if (key.startsWith("AXIOM_") || isOptionalTelemetryEnvKey(key) || optionalKeys.has(key))
       value = `process.env.${key}`;
+    else if (productionOnlyKeys.has(key)) value = `requiredInProduction("${key}")`;
     else if (hasVercelOrigin && key === "CORS_ORIGIN")
       value = 'required("CORS_ORIGIN", vercelOrigin)';
     else if (hasVercelOrigin && key === "BETTER_AUTH_URL") {

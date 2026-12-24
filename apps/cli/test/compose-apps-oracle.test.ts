@@ -147,6 +147,9 @@ async function expectCreateAppsMatchesGenerateApp(
     for (const [path, content] of files) {
       files.set(path, content.replace(/^BETTER_AUTH_SECRET=.*$/m, "BETTER_AUTH_SECRET=<random>"));
     }
+    // `create` lists every app in the README; `generate app` leaves a README the user owns as is.
+    const readme = files.get("README.md") ?? "";
+    files.set("README.md", readme.replace(/(## Project Structure\s+```\n).*?```/su, "$1```"));
   }
   expect([...actual.keys()].sort()).toEqual([...expected.keys()].sort());
   for (const [path, content] of expected) {

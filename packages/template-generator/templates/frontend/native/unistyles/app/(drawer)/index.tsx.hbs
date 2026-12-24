@@ -118,7 +118,7 @@ export default function Home() {
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.heroTitle}>
-          BETTER T STACK
+          {{projectName}}
         </Text>
 
         {{#if (and (not (and (eq backend "convex") (eq auth "better-auth"))) (or (eq backend "convex") (ne api "none")))}}

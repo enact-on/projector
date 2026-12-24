@@ -334,6 +334,18 @@ async function knipConfig(overrides: Partial<CreateOptions>) {
 }
 
 describe("knip addon", () => {
+  it("lists the Alchemy stack as an entry when the project has an infra package", async () => {
+    // Email through SES alone adds packages/infra, with every app deployed elsewhere.
+    const files = await generate({ addons: ["turborepo", "knip"], emailDeploy: "ses" });
+    expect(files.has("packages/infra/alchemy.run.ts")).toBe(true);
+    const { workspaces } = JSON.parse(file(files, "knip.json")) as KnipConfig;
+    expect(workspaces?.["packages/infra"]).toEqual({ entry: ["alchemy.run.ts"] });
+
+    const without = await generate({ addons: ["turborepo", "knip"] });
+    const config = JSON.parse(file(without, "knip.json")) as KnipConfig;
+    expect(config.workspaces?.["packages/infra"]).toBeUndefined();
+  });
+
   it("adds knip.json and lint:unused", async () => {
     const files = await generate({ addons: ["turborepo", "knip"] });
     const pkg = JSON.parse(file(files, "package.json")) as { scripts: Record<string, string> };

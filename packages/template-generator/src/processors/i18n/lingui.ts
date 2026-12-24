@@ -529,18 +529,19 @@ function patchNextLayout(vfs: VirtualFileSystem): void {
 
 // --- demos ------------------------------------------------------------------
 
-const REACT_HOME_PRE = '<pre className="overflow-x-auto font-mono text-sm">{TITLE_TEXT}</pre>';
-const SOLID_HOME_PRE = '<pre class="overflow-x-auto font-mono text-sm">{TITLE_TEXT}</pre>';
+/** The home page's list of status cards; the demo goes above it. */
+const REACT_HOME_CARDS = '<div className="grid gap-6">';
+const HOME_CARDS = '<div class="grid gap-6">';
 
 function insertIntoHome(
   vfs: VirtualFileSystem,
   file: string,
   anchor: string,
-  after: string,
+  before: string,
   importStatement?: string,
 ): void {
   patch(vfs, file, (content) => {
-    const withDemo = insertAfterOnce(content, anchor, after);
+    const withDemo = insertBeforeOnce(content, anchor, before);
     if (!withDemo) return undefined;
     return importStatement ? appendAfterLastImport(withDemo, importStatement) : withDemo;
   });
@@ -572,8 +573,8 @@ function insertDemos(vfs: VirtualFileSystem): void {
     insertIntoHome(
       vfs,
       page,
-      REACT_HOME_PRE,
-      "\n      <I18nDemo />",
+      REACT_HOME_CARDS,
+      "<I18nDemo />\n      ",
       'import { I18nDemo } from "@/components/i18n-demo";',
     );
   }
@@ -581,8 +582,8 @@ function insertDemos(vfs: VirtualFileSystem): void {
   insertIntoHome(
     vfs,
     "apps/web/src/routes/index.tsx",
-    SOLID_HOME_PRE,
-    "\n      <I18nDemo />",
+    HOME_CARDS,
+    "<I18nDemo />\n      ",
     'import { I18nDemo } from "~/components/i18n-demo";',
   );
 
@@ -593,8 +594,8 @@ function insertDemos(vfs: VirtualFileSystem): void {
   insertIntoHome(
     vfs,
     "apps/web/src/pages/index.astro",
-    '<pre class="overflow-x-auto font-mono text-sm text-white">{TITLE_TEXT}</pre>',
-    "\n    <I18nDemo />",
+    HOME_CARDS,
+    "<I18nDemo />\n    ",
     'import I18nDemo from "../components/I18nDemo.astro";',
   );
 

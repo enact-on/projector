@@ -3,6 +3,7 @@ import type { ProjectConfig } from "@better-t-stack/types";
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { addPackageDependency } from "../utils/add-deps";
 import { getOptionalAuthEnvKeys } from "./auth-env";
+import { getProductionOnlyEnvKeys } from "./production-env";
 
 /**
  * Sentry DSNs, PostHog settings and the OneSignal app ID are optional: the SDKs stay
@@ -41,6 +42,8 @@ export function zodTypeFor(key: string, config: ProjectConfig): string {
   if (key === "ADDITIONAL_CORS_ORIGINS") return "z.string().min(1).optional()";
   // Better Auth plugin keys that switch a feature off while empty (social providers, Stripe prices).
   if (getOptionalAuthEnvKeys(config).has(key)) return "z.string().min(1).optional()";
+  // Checked by `env.runtime.ts` where NODE_ENV is known; a local .env may leave them empty.
+  if (getProductionOnlyEnvKeys(config).has(key)) return "z.string().min(1).optional()";
   // On Vercel these fall back to the deployment URL when unset.
   const vercelFallback =
     usesVercelOrigin(config) && (key === "BETTER_AUTH_URL" || key === "CORS_ORIGIN");
@@ -67,6 +70,7 @@ export function writeEnvSpec(
   config: ProjectConfig,
 ): void {
   const sorted = [...keys].sort();
+  const productionOnlyKeys = getProductionOnlyEnvKeys(config);
   const publicKeys = sorted.filter((key) => PUBLIC_ENV_PREFIX.test(key));
   const lines = [
     'import z from "zod";',
@@ -74,7 +78,10 @@ export function writeEnvSpec(
     "// The environment spec for this app. `env:check` validates .env, .env.local and",
     "// .env.example against it, and the server reads its variables through it.",
     "const fields = {",
-    ...sorted.map((key) => `  ${key}: ${zodTypeFor(key, config)},`),
+    ...sorted.flatMap((key) => [
+      ...(productionOnlyKeys.has(key) ? ["  // Required in production."] : []),
+      `  ${key}: ${zodTypeFor(key, config)},`,
+    ]),
     "};",
     "",
     "export const envSchema = z.object(fields);",

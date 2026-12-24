@@ -1,8 +1,9 @@
-import { isAlchemyDeployTarget, type ProjectConfig } from "@better-t-stack/types";
+import type { ProjectConfig } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { processAlchemyRun } from "../generators/alchemy/render";
 import { isDatabaseConsumedByDocker } from "../utils/docker-database";
+import { usesInfraPackage } from "../utils/infra";
 import { type TemplateData, processTemplatesFromPrefix } from "./utils";
 
 function hasOwnKey<T extends object>(object: T, key: PropertyKey): key is keyof T {
@@ -16,15 +17,7 @@ export async function processDeployTemplates(
 ): Promise<void> {
   const isBackendSelf = config.backend === "self";
 
-  if (
-    ["cloudflare", "prisma"].includes(config.webDeploy) ||
-    ["cloudflare", "prisma"].includes(config.serverDeploy) ||
-    isAlchemyDeployTarget(config.webDeploy) ||
-    isAlchemyDeployTarget(config.serverDeploy) ||
-    config.addons.includes("axiom") ||
-    config.addons.includes("turnstile") ||
-    config.emailDeploy === "ses"
-  ) {
+  if (usesInfraPackage(config)) {
     processTemplatesFromPrefix(vfs, templates, "packages/infra", "packages/infra", config);
     processAlchemyRun(vfs, config);
   }

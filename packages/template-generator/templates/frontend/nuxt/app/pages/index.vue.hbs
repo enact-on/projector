@@ -10,20 +10,6 @@ const { $orpc } = useNuxtApp()
   {{/unless}}
 {{/if}}
 
-const TITLE_TEXT = `
- _|_|_|    _|_|_|_|  _|_|_|_|_|  _|_|_|_|_|  _|_|_|_|  _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|        _|          _|      _|_|_|    _|_|_|
- _|    _|  _|            _|          _|      _|        _|    _|
- _|_|_|    _|_|_|_|      _|          _|      _|_|_|_|  _|    _|
-
- _|_|_|_|_|        _|_|_|  _|_|_|_|_|    _|_|      _|_|_|  _|    _|
-     _|          _|            _|      _|    _|  _|        _|  _|
-     _|            _|_|        _|      _|_|_|_|  _|        _|_|
-     _|                _|      _|      _|    _|  _|        _|  _|
-     _|          _|_|_|        _|      _|    _|    _|_|_|  _|    _|
- `;
-
 {{#if (eq backend "convex")}}
 const { data: healthData, isPending: healthPending, error: healthError } = useConvexQuery(
   api.healthCheck.get,
@@ -44,7 +30,7 @@ onServerPrefetch(async () => {
 
 <template>
   <UContainer class="py-8">
-    <pre class="overflow-x-auto font-mono text-sm whitespace-pre-wrap">\{{ TITLE_TEXT }}</pre>
+    <h1 class="text-3xl font-semibold tracking-tight">{{projectName}}</h1>
 
     <div class="grid gap-6 mt-6">
 {{#if (or (eq backend "convex") (ne api "none"))}}

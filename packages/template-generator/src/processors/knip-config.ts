@@ -1,6 +1,7 @@
 import { NATIVE_FRONTENDS, type ProjectConfig } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
+import { usesInfraPackage } from "../utils/infra";
 import { hasEnvCheck } from "./env-check";
 
 /** React frontends whose routes are files under `src/routes`, wired up by `routeTree.gen.ts`. */
@@ -37,6 +38,7 @@ type KnipWorkspaces = {
   "apps/native"?: KnipWorkspace;
   "packages/db"?: KnipWorkspace;
   "packages/i18n"?: KnipWorkspace;
+  "packages/infra"?: KnipWorkspace;
 };
 
 type KnipConfig = {
@@ -156,6 +158,12 @@ function getWorkspaces(vfs: VirtualFileSystem, config: ProjectConfig): KnipWorks
     // Knip's Prisma plugin loads prisma.config.ts, which reads DATABASE_URL and fails
     // without a .env, so the config is listed as a plain entry instead.
     workspaces["packages/db"] = { entry: ["prisma.config.ts"], prisma: false };
+  }
+
+  // `create` writes this file before the infra package; `add` sees the package on disk.
+  if (usesInfraPackage(config) || vfs.exists("packages/infra/alchemy.run.ts")) {
+    // The Alchemy CLI loads the stack by its default file name; nothing imports it.
+    workspaces["packages/infra"] = { entry: ["alchemy.run.ts"] };
   }
 
   return workspaces;

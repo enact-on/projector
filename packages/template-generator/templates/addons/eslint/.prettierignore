@@ -18,3 +18,5 @@
 **/.source
 **/convex/_generated
 **/.wxt
+**/pnpm-lock.yaml
+**/package-lock.json

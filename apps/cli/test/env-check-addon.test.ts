@@ -67,6 +67,45 @@ describe("env-check addon", () => {
     expect(server).toContain("RECAPTCHA_SECRET_KEY: z.string().min(1),");
   });
 
+  it("needs deploy-only variables in production, not in a local .env", async () => {
+    const files = await generate({
+      runtime: "node",
+      emailDeploy: "ses",
+      addons: ["turborepo", "env-check", "auth-emails"],
+    });
+    expect(file(files, "apps/server/src/env.schema.ts")).toContain(
+      "EMAIL_FROM: z.string().min(1).optional()",
+    );
+
+    // Run the generated module: development reads undefined, anything else throws.
+    const directory = join(SMOKE_DIR, "deploy-only-env");
+    await mkdir(directory, { recursive: true });
+    const runtime = file(files, "apps/server/src/env.runtime.ts")
+      .replace('import { config } from "dotenv";', "const config = (_options: unknown) => {};")
+      .replace(
+        'import { parseEnvValue } from "./env.schema";',
+        "const parseEnvValue = (_key: string, value: string) => value;",
+      );
+    const module = join(directory, "env.runtime.ts");
+    await writeFile(module, runtime);
+    const read = (nodeEnv: string | undefined, value = "") =>
+      execa(
+        "bun",
+        ["-e", `import { ENV } from ${JSON.stringify(module)}; console.log(ENV.EMAIL_FROM);`],
+        {
+          cwd: directory,
+          reject: false,
+          extendEnv: false,
+          env: { PATH: process.env.PATH, NODE_ENV: nodeEnv, EMAIL_FROM: value },
+        },
+      );
+    expect((await read("development")).stdout).toBe("undefined");
+    expect((await read("production", "app@example.com")).stdout).toBe("app@example.com");
+    for (const nodeEnv of ["production", undefined]) {
+      expect((await read(nodeEnv)).stderr).toContain("Missing environment variable: EMAIL_FROM");
+    }
+  });
+
   it("validates server variables on first read", async () => {
     const files = await generate();
     const runtime = file(files, "apps/server/src/env.runtime.ts");
