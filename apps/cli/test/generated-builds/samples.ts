@@ -45,6 +45,12 @@ export type SampleCheck =
    */
   | "verify-fresh"
   /**
+   * After `verify-fresh`: the project passes its own Prettier check, and a real browser signs up
+   * with the verification link the server prints. Next.js with a separate server and pnpm.
+   * Skips the browser without Chromium, unless BTS_REQUIRE_BROWSER=1.
+   */
+  | "first-run"
+  /**
    * Run `ultracite init` as `create` does on a real install (biome), then `ultracite fix`, and
    * require `ultracite check` to pass: a fresh project lints clean.
    */
@@ -687,6 +693,39 @@ const buildSamples: BuildSample[] = [
       i18n: "i18next",
       i18nOptions: { sourceLocale: "en", locales: ["en", "fr"], translateSkill: false },
       addons: ["turborepo", "knip", "env-check", "auth-organization", "auth-admin", "stylelint"],
+    },
+  },
+  {
+    // Everything that touches the first sign-up: a separate server behind CORS, i18n headers,
+    // verification emails with a provider that has no keys yet, and the strictest checks.
+    name: "next-hono-ses-first-run",
+    packageManagers: ["pnpm"],
+    checks: ["verify-fresh", "first-run"],
+    config: {
+      ...baseConfig,
+      apps: [
+        { kind: "frontend", frontend: "next" },
+        { kind: "backend", backend: "hono", runtime: "node" },
+      ],
+      database: "sqlite",
+      orm: "drizzle",
+      api: "orpc",
+      auth: "better-auth",
+      payments: "none",
+      emailRenderer: "react-email",
+      emailDeploy: "ses",
+      i18n: "i18next",
+      i18nOptions: { sourceLocale: "en", locales: ["en", "fr"], translateSkill: false },
+      addons: [
+        "turborepo",
+        "eslint",
+        "knip",
+        "vitest",
+        "playwright",
+        "env-check",
+        "auth-emails",
+        "auth-organization",
+      ],
     },
   },
   {

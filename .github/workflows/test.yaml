@@ -152,4 +152,5 @@ jobs:
           AGENT: 1
           BTS_TELEMETRY: 0
           BTS_BUILD_SAMPLES: 1
+          BTS_REQUIRE_BROWSER: 1
           BTS_BUILD_SAMPLE_SHARD: ${{ matrix.shard }}/8

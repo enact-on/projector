@@ -8,6 +8,7 @@ import { bootAndValidateAccessRuntime, writeAccessFixture } from "./generated-bu
 import { bootAndValidateAppSessionsRuntime } from "./generated-builds/app-sessions";
 import { bootAndValidateBootstrap, validateVerifyFresh } from "./generated-builds/bootstrap";
 import { validateE2ePorts } from "./generated-builds/e2e-ports";
+import { validateFirstRun } from "./generated-builds/first-run";
 import {
   getPackageManagerCommand,
   runCommand,
@@ -51,7 +52,7 @@ import {
 } from "./generated-builds/quality-tooling";
 import { getSelectedBuildSamples } from "./generated-builds/samples";
 import { bootAndValidateTenancyRuntime } from "./generated-builds/tenancy";
-import { SMOKE_DIR } from "./setup";
+import { ensureSmokeDirectory, SMOKE_DIR } from "./setup";
 
 // Generated projects install real dependencies, typecheck, build and, where a
 // sample asks for it, boot. Run with BTS_BUILD_SAMPLES=1. CI shards the samples
@@ -63,6 +64,21 @@ if (shouldRunBuildSamples) {
   process.env.BTS_TEST_MODE = "1";
 }
 
+/**
+ * `create` only accepts projects under the working directory, and BTS_SMOKE_DIR may be on
+ * another drive, so each sample is generated from inside the smoke directory.
+ */
+async function createInSmokeDirectory(...args: Parameters<typeof create>) {
+  const previous = process.cwd();
+  await ensureSmokeDirectory();
+  process.chdir(SMOKE_DIR);
+  try {
+    return await create(...args);
+  } finally {
+    process.chdir(previous);
+  }
+}
+
 describe.skipIf(!shouldRunBuildSamples)("Generated project install/build samples", () => {
   for (const sample of shouldRunBuildSamples ? getSelectedBuildSamples() : []) {
     it(
@@ -72,7 +88,7 @@ describe.skipIf(!shouldRunBuildSamples)("Generated project install/build samples
         await fs.remove(projectDir);
 
         try {
-          const createResult = await create(projectDir, sample.config);
+          const createResult = await createInSmokeDirectory(projectDir, sample.config);
           expect(createResult.isOk()).toBe(true);
           await writeSyntheticBuildConfig(projectDir);
           await generateAdditionalWebApp(sample, projectDir);
@@ -150,6 +166,7 @@ describe.skipIf(!shouldRunBuildSamples)("Generated project install/build samples
           await bootAndValidateProductionDefault(sample, projectDir);
           await validateE2ePorts(sample, projectDir);
           await validateVerifyFresh(sample, projectDir);
+          await validateFirstRun(sample, projectDir);
           await bootAndValidateStartCsrf(sample, projectDir);
           await bootAndValidateNuxtAuthRuntime(sample, projectDir);
           await bootAndValidateSolidDevRuntime(sample, projectDir);
