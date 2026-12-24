@@ -868,6 +868,9 @@ describe("User types, app access and row-level security", () => {
       relativePath: ".",
       extraApps: adminApp,
       separateSessions: true,
+      emailRenderer: "none",
+      emailDeploy: "none",
+      i18n: "none",
     } satisfies Partial<ProjectConfig>;
     expect(generateReproducibleCommand(config as ProjectConfig)).toContain("--separate-sessions");
   });

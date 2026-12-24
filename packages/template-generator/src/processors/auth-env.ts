@@ -19,6 +19,7 @@ type AuthEnvConfig = Pick<ProjectConfig, "auth" | "addons" | "payments" | "email
       | "separateSessions"
       | "backend"
       | "runtime"
+      | "serverDeploy"
     >
   >;
 
@@ -80,6 +81,9 @@ export function getAuthAddonServerEnv(config: AuthEnvConfig): AuthAddonEnvVar[] 
         database: config.database ?? "none",
         dbSetup: config.dbSetup ?? "none",
         api: config.api ?? "none",
+        backend: config.backend ?? "none",
+        runtime: config.runtime ?? "none",
+        serverDeploy: config.serverDeploy ?? "none",
       }))
   ) {
     // Extra apps add `name=origin` here as they are generated.
