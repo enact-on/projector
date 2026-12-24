@@ -403,7 +403,11 @@ export function getPackageManagerConfig(
       dev: "turbo run dev",
       build: "turbo run build",
       checkTypes: "turbo run check-types",
-      filter: (workspace, script) => `turbo run ${script} -F ${workspace} --`,
+      // Turbo requires a terminal for interactive tasks and filters Alchemy's stage and credentials.
+      filter: (workspace, script) =>
+        ["db:generate", "deploy", "destroy"].includes(script)
+          ? getWorkspaceCommands(packageManager).filter(workspace, script)
+          : `turbo run ${script} -F ${workspace} --`,
     };
   }
 
@@ -425,6 +429,12 @@ export function getPackageManagerConfig(
     };
   }
 
+  return getWorkspaceCommands(packageManager);
+}
+
+function getWorkspaceCommands(
+  packageManager: ProjectConfig["packageManager"],
+): PackageManagerConfig {
   switch (packageManager) {
     case "pnpm":
       return {

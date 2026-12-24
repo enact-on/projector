@@ -2990,7 +2990,7 @@ export default {
   "type": "module",
   "scripts": {},
   "devDependencies": {
-    "@types/bun": "^1.4.4",
+    "@types/bun": "^1.4.5",
     "concurrently": "^10.1.0",
     "electrobun": "^2.0.8",
     "typescript": "^6.0.3"
@@ -29659,7 +29659,7 @@ export default defineSchema({
   "license": "ISC",
   "description": "",
   "devDependencies": {
-    "@types/node": "^26.6.6"
+    "@types/node": "^26.6.12"
   },
   "dependencies": {}
 }
@@ -31048,7 +31048,7 @@ temp
   ],
 {{#if (and (includes frontend "solid") (ne packageManager "pnpm"))}}
   "overrides": {
-    "solid-js": "^2.0.0"
+    "solid-js": "^2.0.5"
   },
 {{/if}}
   "scripts": {}
@@ -34955,7 +34955,7 @@ export default defineConfig({
     "astro": "astro"
   },
   "dependencies": {
-    "astro": "^7.4.14"
+    "astro": "^7.5.2"
   },
   "devDependencies": {
 		"@astrojs/check": "^0.9.12",
@@ -35196,6 +35196,7 @@ const TITLE_TEXT = \`
   ["frontend/astro/tsconfig.json.hbs", `{
   {{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}
   "references": [{ "path": "../../packages/api" }],
+  "compilerOptions": { "disableSourceOfProjectReferenceRedirect": true },
   {{/if}}
   "extends": "astro/tsconfigs/strict",
   "include": [".astro/types.d.ts", "**/*"],
@@ -36362,34 +36363,34 @@ module.exports = {{#if (includes addons "varlock")}}withVarlockMetroConfig(confi
     "check-types": "{{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}tsc -b ../../packages/api && {{/if}}tsc --noEmit"
   },
   "dependencies": {
-    "@expo/ui": "~58.1.0",
-    "@expo/vector-icons": "^15.0.2",
+    "@expo/ui": "~58.1.2",
+    "@expo/vector-icons": "^15.1.1",
     "@tanstack/react-query": "^5.108.7",
-    "expo": "~58.1.0",
+    "expo": "~58.1.3",
     "expo-constants": "~58.0.16",
-    "expo-dev-client": "~58.0.22",
+    "expo-dev-client": "~58.0.23",
     "expo-crypto": "~58.0.9",
     "expo-font": "~58.0.12",
     "expo-linking": "~58.0.17",
     "expo-network": "~58.0.6",
-    "expo-router": "~58.0.34",
-    "expo-secure-store": "~58.0.3",
+    "expo-router": "~58.1.0",
+    "expo-secure-store": "~58.0.4",
     "expo-splash-screen": "~58.0.15",
-    "expo-status-bar": "~58.0.5",
+    "expo-status-bar": "~58.0.6",
     "expo-system-ui": "~58.0.7",
     "expo-web-browser": "~58.1.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "react-native": "0.88.1",
+    "react-native": "0.88.2",
     "react-native-gesture-handler": "~3.3.0",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
-    "react-native-screens": "~4.30.1",
+    "react-native-screens": "~4.31.0",
     "react-native-web": "~0.21.4",
     "react-native-worklets": "0.13.0"
   },
   "devDependencies": {
-    "@types/react": "~19.3.0",
+    "@types/react": "~19.3.4",
     "typescript": "~6.0.3"
   },
   "private": true
@@ -37716,36 +37717,36 @@ module.exports = {{#if (includes addons "varlock")}}withVarlockMetroConfig(confi
     "check-types": "{{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}tsc -b ../../packages/api && {{/if}}tsc --noEmit"
   },
   "dependencies": {
-    "@expo/vector-icons": "^15.0.2",
-    "expo": "~58.1.0",
+    "@expo/vector-icons": "^15.1.1",
+    "expo": "~58.1.3",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
-    "expo-dev-client": "~58.0.22",
+    "expo-dev-client": "~58.0.23",
     "expo-font": "~58.0.12",
     "expo-linking": "~58.0.17",
     "expo-network": "~58.0.6",
-    "expo-router": "~58.0.34",
-    "expo-secure-store": "~58.0.3",
+    "expo-router": "~58.1.0",
+    "expo-secure-store": "~58.0.4",
     "expo-splash-screen": "~58.0.15",
-    "expo-status-bar": "~58.0.5",
+    "expo-status-bar": "~58.0.6",
     "expo-system-ui": "~58.0.7",
     "expo-web-browser": "~58.1.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "react-native": "0.88.1",
+    "react-native": "0.88.2",
     "react-native-gesture-handler": "~3.3.0",
     "react-native-nitro-modules": "0.37.2",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
-    "react-native-screens": "~4.30.1",
+    "react-native-screens": "~4.31.0",
     "react-native-unistyles": "^3.9.1",
     "react-native-web": "~0.21.4",
     "react-native-worklets": "0.13.0"
   },
   "devDependencies": {
     "ajv": "^8.20.0",
-    "@babel/core": "^7.29.17",
-    "@types/react": "~19.3.0",
+    "@babel/core": "^7.29.19",
+    "@types/react": "~19.3.4",
     "typescript": "~6.0.3"
   }
 }
@@ -38879,42 +38880,42 @@ module.exports = {{#if (includes addons "varlock")}}withVarlockMetroConfig(uniwi
     "check-types": "{{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}tsc -b ../../packages/api && {{/if}}tsc --noEmit"
   },
   "dependencies": {
-    "@expo/metro-runtime": "~58.0.17",
-    "@expo/vector-icons": "^15.0.2",
+    "@expo/metro-runtime": "~58.0.19",
+    "@expo/vector-icons": "^15.1.1",
     "@gorhom/bottom-sheet": "^5.2.14",
-    "expo": "~58.1.0",
+    "expo": "~58.1.3",
     "expo-constants": "~58.0.16",
-    "expo-dev-client": "~58.0.22",
+    "expo-dev-client": "~58.0.23",
     "expo-font": "~58.0.12",
     "expo-haptics": "~58.0.8",
     "expo-linking": "~58.0.17",
     "expo-network": "~58.0.6",
-    "expo-router": "~58.0.34",
-    "expo-secure-store": "~58.0.3",
+    "expo-router": "~58.1.0",
+    "expo-secure-store": "~58.0.4",
     "expo-splash-screen": "~58.0.15",
-    "expo-status-bar": "~58.0.5",
+    "expo-status-bar": "~58.0.6",
     "expo-system-ui": "~58.0.7",
     "expo-web-browser": "~58.1.0",
-    "heroui-native": "^1.0.11",
+    "heroui-native": "^1.1.2",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "react-native": "0.88.1",
+    "react-native": "0.88.2",
     "react-native-gesture-handler": "~3.3.0",
     "react-native-keyboard-controller": "1.22.7",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
-    "react-native-screens": "~4.30.1",
+    "react-native-screens": "~4.31.0",
     "react-native-svg": "15.16.0",
     "react-native-web": "~0.21.4",
     "react-native-worklets": "0.13.0",
-    "tailwind-merge": "^3.7.0",
-    "tailwind-variants": "^3.3.1",
+    "tailwind-merge": "^3.7.3",
+    "tailwind-variants": "^4.1.0",
     "tailwindcss": "^4.3.5",
     "uniwind": "^1.14.1"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
-    "@types/react": "~19.3.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "~19.3.4",
     "typescript": "~6.0.3"
   }
 }
@@ -39297,6 +39298,10 @@ export default defineNuxtConfig({
   },
   {{/if}}
   vite: {
+{{#if (and (eq backend "self") (eq database "postgres") (eq orm "drizzle") (ne dbSetup "neon") (ne webDeploy "cloudflare"))}}
+    // Keep pg's CommonJS pool constructor intact in the server bundle.
+    ssr: { external: ["pg"] },
+{{/if}}
     optimizeDeps: {
       include: [
 {{#if (eq packageManager "npm")}}
@@ -39406,15 +39411,15 @@ export default defineNuxtConfig({
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
-    "@nuxt/ui": "^4.13.1",
-    "nuxt": "^4.6.4",
-    "vue": "^3.5.45",
-    "vue-router": "^5.6.1"
+    "@nuxt/ui": "^4.13.2",
+    "nuxt": "^4.7.1",
+    "vue": "^3.5.47",
+    "vue-router": "^5.7.1"
   },
   "devDependencies": {
     "tailwindcss": "^4.3.5",
-    "@iconify-json/lucide": "^1.2.165",
-    "vue-tsc": "^3.3.14"
+    "@iconify-json/lucide": "^1.2.166",
+    "vue-tsc": "^3.4.1"
   },
   "engines": {
     "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
@@ -39531,8 +39536,8 @@ initOpenNextCloudflareForDev();
   "dependencies": {
     "@{{projectName}}/ui": "{{#if (eq packageManager "npm")}}*{{else}}workspace:*{{/if}}",
     "@swc/helpers": "^0.5.24",
-    "lucide-react": "^1.89.0",
-    "next": "^16.4.6",
+    "lucide-react": "^1.92.0",
+    "next": "^16.5.2",
     "@wrksz/themes": "^2.0.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -39541,8 +39546,8 @@ initOpenNextCloudflareForDev();
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
-    "@types/node": "^26.6.6",
-    "@types/react": "^19.3.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "tailwindcss": "^4.3.5"
   }
@@ -40047,25 +40052,25 @@ export default function Providers({
   },
   "dependencies": {
     "@{{projectName}}/ui": "{{#if (eq packageManager "npm")}}*{{else}}workspace:*{{/if}}",
-    "@react-router/fs-routes": "^8.5.1",
-    "@react-router/node": "^8.5.1",
-    "@react-router/serve": "^8.5.1",
-    "isbot": "^5.2.3",
-    "lucide-react": "^1.89.0",
+    "@react-router/fs-routes": "^8.5.4",
+    "@react-router/node": "^8.5.4",
+    "@react-router/serve": "^8.5.4",
+    "isbot": "^5.2.5",
+    "lucide-react": "^1.92.0",
     "@wrksz/themes": "^2.0.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router": "^8.5.1",
+    "react-router": "^8.5.4",
     "sonner": "^2.0.8"
   },
   "devDependencies": {
-    "@react-router/dev": "^8.5.1",
+    "@react-router/dev": "^8.5.4",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/node": "^26.6.6",
-    "@types/react": "^19.3.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "tailwindcss": "^4.3.5",
-    "vite": "^8.3.8"
+    "vite": "^8.4.4"
   }
 }
 `],
@@ -40672,23 +40677,23 @@ export default defineConfig({{#if (and (or (eq webDeploy "vercel") (eq webDeploy
 	"dependencies": {
         "@{{projectName}}/ui": "{{#if (eq packageManager "npm")}}*{{else}}workspace:*{{/if}}",
 		"@tailwindcss/vite": "^4.3.5",
-		"@tanstack/react-router": "^1.170.46",
-		"lucide-react": "^1.89.0",
+		"@tanstack/react-router": "^1.171.0",
+		"lucide-react": "^1.92.0",
         "@wrksz/themes": "^2.0.2",
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1",
         "sonner": "^2.0.8"
 	},
 	"devDependencies": {
-		"@tanstack/react-router-devtools": "^1.167.3",
-		"@tanstack/router-plugin": "^1.169.0",
-		"@types/node": "^26.6.6",
-		"@types/react": "^19.3.0",
+		"@tanstack/react-router-devtools": "^1.167.5",
+		"@tanstack/router-plugin": "^1.170.1",
+		"@types/node": "^26.6.12",
+		"@types/react": "^19.3.4",
 		"@types/react-dom": "^19.3.0",
-		"@vitejs/plugin-react": "^6.3.0",
-		"postcss": "^8.5.34",
+		"@vitejs/plugin-react": "^6.3.1",
+		"postcss": "^8.5.35",
 		"tailwindcss": "^4.3.5",
-		"vite": "^8.3.8"
+		"vite": "^8.4.4"
 	}
 }
 `],
@@ -41206,24 +41211,24 @@ export default defineConfig({
     "@{{projectName}}/ui": "{{#if (eq packageManager "npm")}}*{{else}}workspace:*{{/if}}",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.108.7",
-    "@tanstack/react-router": "^1.170.46",
-    "@tanstack/react-start": "^1.169.5",
+    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-start": "^1.170.1",
     "@wrksz/themes": "^2.0.2",
-    "lucide-react": "^1.89.0",
+    "lucide-react": "^1.92.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sonner": "^2.0.8",
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
-    "@tanstack/react-router-devtools": "^1.167.3",
+    "@tanstack/react-router-devtools": "^1.167.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
-    "jsdom": "^31.0.1",
-    "vite": "^8.3.8",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.3.0",
+    "vite": "^8.4.4",
     "web-vitals": "^6.2.3"
   }
 }
@@ -42303,17 +42308,17 @@ dist
   },
   "dependencies": {
     "@solidjs/meta": "^2.0.0",
-    "@solidjs/router": "^2.0.0",
-    "@solidjs/web": "^2.0.0",
-    "solid-js": "^2.0.0"
+    "@solidjs/router": "^2.0.1",
+    "@solidjs/web": "^2.0.5",
+    "solid-js": "^2.0.5"
   },
   "devDependencies": {
     "@solidjs/vite-plugin": "^3.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "filesystem-routing": "0.5.0",
     "tailwindcss": "^4.3.5",
-    "vite": "^8.3.8"{{#unless (eq webDeploy "cloudflare")}},
-    "nitro": "3.0.261103-rc"{{/unless}}
+    "vite": "^8.4.4"{{#unless (eq webDeploy "cloudflare")}},
+    "nitro": "3.0.261211-rc"{{/unless}}
   },
   "engines": {
     "node": ">=24"
@@ -42748,15 +42753,15 @@ vite.config.ts.timestamp-*
 		{{else if (eq webDeploy "prisma")}}
 		"@sveltejs/adapter-node": "^6.0.7",
 		{{else}}
-		"@sveltejs/adapter-auto": "^9.0.0",
+		"@sveltejs/adapter-auto": "^10.0.0",
 		{{/if}}
-		"@sveltejs/kit": "^3.5.2",
-		"@sveltejs/vite-plugin-svelte": "^7.3.1",
+		"@sveltejs/kit": "^3.5.3",
+		"@sveltejs/vite-plugin-svelte": "^7.3.3",
 		"@tailwindcss/vite": "^4.3.5",
-		"svelte": "^5.57.3",
-		"svelte-check": "^4.7.8",
+		"svelte": "^5.61.1",
+		"svelte-check": "^4.8.1",
 		"tailwindcss": "^4.3.5",
-		"vite": "^8.3.8"
+		"vite": "^8.4.4"
 	},
 	"dependencies": {}
 }
@@ -56083,7 +56088,7 @@ export function createSesEmailSender(config: SesEmailSenderConfig = {}): SesEmai
   },
   "devDependencies": {
 {{#if (eq emailRenderer "react-email")}}
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
 {{/if}}
     "typescript": "^6.0.3"
@@ -56617,19 +56622,19 @@ export default WelcomeEmail;
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@shadcn/react": "^0.3.1",
-    "shadcn": "^4.23.0",
+    "shadcn": "^4.24.1",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
-    "lucide-react": "^1.89.0",
+    "lucide-react": "^1.92.0",
     "@wrksz/themes": "^2.0.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sonner": "^2.0.8",
-    "tw-animate-css": "^1.4.0"
+    "tw-animate-css": "^1.5.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "tailwindcss": "^4.3.5"
   },

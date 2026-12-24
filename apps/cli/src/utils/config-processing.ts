@@ -189,7 +189,7 @@ export function processFlags(options: ShadcnFlaggedInput, projectName?: string) 
     config.frontend = processArrayOption(options.frontend);
   }
 
-  if (options.addons && options.addons.length > 0) {
+  if (options.addons) {
     config.addons = processArrayOption(options.addons);
   }
 

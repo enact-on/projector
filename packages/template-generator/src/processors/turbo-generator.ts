@@ -72,7 +72,10 @@ export function generateTurboConfig(config: ProjectConfig): TurboConfig {
   if (isDocker) Object.assign(tasks, getDockerTasks());
   if (isSqliteLocal) Object.assign(tasks, getSqliteLocalTask());
   if (hasLocalD1) Object.assign(tasks, getLocalD1Task());
-  if (hasAlchemy) Object.assign(tasks, getDeployTasks());
+  if (hasAlchemy) {
+    Object.assign(tasks, getDeployTasks());
+    tasks.dev = { ...tasks.dev, passThroughEnv: ["ALCHEMY_STAGE"] };
+  }
   if (hasI18n(config)) Object.assign(tasks, getI18nTasks());
 
   return {

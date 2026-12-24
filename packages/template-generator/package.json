@@ -1,6 +1,6 @@
 {
   "name": "@better-t-stack/template-generator",
-  "version": "3.49.6",
+  "version": "3.49.7",
   "description": "Virtual file system generator for Better-T-Stack templates - works in browsers and Node.js",
   "keywords": [
     "better-t-stack",
@@ -50,7 +50,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@better-t-stack/types": "^3.49.6",
+    "@better-t-stack/types": "^3.49.7",
     "better-result": "^3.0.1",
     "handlebars": "^4.7.10",
     "memfs": "^4.80.1",
@@ -61,12 +61,12 @@
   "devDependencies": {
     "@google/design.md": "^0.4.0",
     "@types/fs-extra": "^11.0.4",
-    "@types/node": "^26.6.11",
-    "@vercel/build-utils": "15.11.0",
+    "@types/node": "^26.6.12",
+    "@vercel/build-utils": "15.14.0",
     "fs-extra": "^11.4.1",
     "is-binary-path": "^3.0.0",
     "tinyglobby": "^0.2.17",
-    "tsdown": "^0.23.9",
+    "tsdown": "^0.23.10",
     "typescript": "^6.0.3"
   }
 }

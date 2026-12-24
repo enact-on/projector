@@ -123,3 +123,12 @@ Each is a separate, larger task; not started.
   - Typing gotcha: react-native-webview 14 types props as `WebViewProps & P` with `P = undefined`, which is `never`; use `WebView<unknown>`.
   - The offline screen overlays the WebView (unmounting it would make retry a no-op); launch links only open same-origin pages.
   - Verify with `expo export --platform android` in CI; screens themselves need a device.
+
+---
+
+## Left out of the upstream 3.49.7 merge
+
+Upstream changes that clash with ours, so the merge kept our version. Each needs its own task to adopt.
+
+- [ ] U1 Alchemy "Website" providers for Cloudflare Next.js and SvelteKit and for Prisma web deploys (upstream commit `2dc74af`). Upstream's version always needs Varlock, and it removes the hooks that our Sentry worker wrapper, local D1 and `generate app` use. It also pins Next.js 16.4.6 on Cloudflare, runs a standalone Prisma server without the Varlock CLI, and unsets `__VARLOCK_ENV` for managed-database migrations; check whether our templates need those three fixes on their own.
+- [ ] U2 Starter catalog: `--template <slug>`, 251 starters and the `bts_search_stacks` MCP tool (upstream commit `cf1c74e`). It depends on the removed `examples` option. The idea fits our own team presets; the list does not.
