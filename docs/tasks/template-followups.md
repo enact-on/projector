@@ -1,39 +1,78 @@
 # Follow-up tasks from a reference app build
 
-Source: building a private reference app (a multi-tenant SaaS) with this CLI (December 2026; last updated 2026-12-10). Each task stands alone; take them in any order. Status: `[ ]` open, `[x]` done.
+Source: building a private reference app (a multi-tenant SaaS) with this CLI (December 2026; last updated 2026-12-25). Each task stands alone; take them in any order. Status: `[ ]` open, `[x]` done.
 Evidence for each gap is in the reference app's history and in private build notes kept outside this repo (numbers in brackets).
 
 ---
 
 ## Feature tasks
 
-### T1 [ ] Prompt: "Do you have an admin app?" (Next.js only for now)
+### T1 [ ] Mark one app as the admin app
 
-Requested by the user. After the apps are chosen, if at least one Next.js app (full-stack) is in the setup, ask:
+Requested by the user. Next.js only for now. After the apps are chosen, if at least one Next.js app is in the setup, ask:
 
 1. "Is one of these apps an admin app?" (yes / no; default no).
-2. If yes: "Which one?", listing only the Next.js apps picked in this run. TanStack Start is out of scope for now; design the check so another full-stack frontend can be added to the allowed list later.
+2. If yes: "Which one?", listing only the Next.js apps picked in this run. Design the check so TanStack Start can be added to the allowed list later.
 
-Wire it through every entry point: interactive prompts, `--apps` JSON (an `admin: true` flag on one app), and config validation (at most one admin app, and it must be Next.js). Add it to `packages/types` schemas and to the reproducible-command output. Tests: prompt flow, JSON validation errors, generated output differs only for the chosen app.
+Wire it through every entry point:
+
+- **Schema**: an `admin: true` flag on one app in `--apps` (`ExtraAppSchema` in `packages/types/src/schemas.ts` covers apps after the first).
+- **Prompts**: `promptExtraApps` and `promptAccess` run after the main questions, once the list of apps is final. The question belongs next to separate sign-in in `apps/cli/src/prompts/access.ts`.
+- **Validation**: at most one admin app, and it must be Next.js. Say why the option is unavailable without Better Auth and `auth-organization`. `validateAccessConfig` in `packages/types/src/access.ts` is the place.
+- **`bts.jsonc`** and the reproducible command. `update` generates from `bts.jsonc`, so a flag it does not store would turn the admin app back into a customer app.
+- **`generate app`**: decide whether an admin app can be added later.
+
+Tests: prompt flow, JSON validation errors, and that only the chosen app's output differs.
 
 ### T2 [ ] Generate the admin app as a staff console, not a copy of the customer app
 
-Depends on T1. When an app is marked admin, generate what the reference app's admin app now has (its staff console), instead of the customer scaffold [29]:
+Depends on T1. The list below is what the reference app's admin app has (its staff console) [29].
 
-- A separate Better Auth instance for staff: `admin_*` tables, its own secret (`ADMIN_AUTH_SECRET`) and cookie prefix, no sign-up, mounted at `/api/admin-auth` in the admin app; a browser-safe constants module. `--separate-sessions` (item 1 in `real-build-improvements.md`) already gives an extra app its own instance at `/api/<name>-auth` with its own cookie prefix and a derived secret; the staff console would add its own tables and secret on top.
+#### What exists to build on
+
+Paths under `packages/{auth,db,api}` are in a generated project; their templates are in `packages/template-generator/templates`.
+
+- `--separate-sessions` (item 1 in `real-build-improvements.md`) gives an extra app its own Better Auth instance at `/api/<name>-auth`, with its own cookie names and a derived secret. It runs on the API server, for Hono on Bun or Node only. Users and accounts are shared with the customer app.
+- `auth-admin` generates an `/admin` page with user roles, bans and impersonation in the web app, for customer accounts with the admin role.
+- `packages/auth/src/permissions.ts` declares permissions per role; `src/template-handlers/access-control.ts` writes it.
+- `withSystem` in `packages/db/src/tenant.ts` is the way across tenants in `--rls` projects. It takes a reason.
+- `packages/api/test/database.ts`, from the example feature, runs tests on an in-memory Postgres (PGlite) with the project's schema and its row-level security roles. The operations tests can use it, so they need no database server.
+- The example feature is the pattern for screens: `app-shell.tsx` (sidebar), list with search and paging in the URL, forms that share the API's schema, and an in-place delete confirmation.
+- `packages/db/scripts/seed.ts` shows how to create an account with a password from a script (`better-auth/crypto`), which `admin:create` needs.
+- `APP_SCOPED_ADDONS` in `src/generators/workspace-app-wiring.ts` keeps addons out of extra apps.
+
+#### Settle first, with the user
+
+1. **Separate staff accounts or shared ones?** The reference app has its own `admin_*` tables and `ADMIN_AUTH_SECRET`, so a leaked customer secret or account never reaches the console. Building on `--separate-sessions` is much less work, but staff would be customer accounts with a role.
+2. **Where does staff sign-in run?** The reference app mounts it in the admin app (`/api/admin-auth`), which works with every API server. `--separate-sessions` mounts instances on the Hono server.
+3. **What does the first version include?** Credits and credit adjustments come from the reference product and have no counterpart in Projector (A3 below). Suggested first version: staff sign-in with 2FA, users, organizations, staff and the audit log, with impersonation as a second step.
+4. **Which stacks?** Suggested: the example feature's stack (Next.js, oRPC, Drizzle, Postgres, organizations). `getOrganizationFeatureIssue` in `packages/types/src/compatibility.ts` already checks it.
+
+#### What the staff console has
+
+- A separate Better Auth instance for staff: `admin_*` tables, its own secret (`ADMIN_AUTH_SECRET`) and cookie prefix, no sign-up, mounted at `/api/admin-auth` in the admin app; a browser-safe constants module.
 - Admin roles and permissions (`super_admin`, `admin`, `support`) with an access-control statement for users, workspaces, credits, billing, staff and audit.
 - Login, TOTP or backup-code challenge, mandatory 2FA enrolment, password reset.
 - `requireStaff(permissions)` guard used by every page and server action.
 - Operations module: each operation re-checks permission and writes the audit log in the same transaction. Users (search, suspend/lift, impersonate), workspaces (members, credit history, adjustments), staff (create, role change, disable; protect the last super admin), audit log.
 - Impersonation: single-use one-minute grant, exchange endpoint on the customer auth, banner and stop on the web app, endpoints blocked while impersonating, `pathMethods` for stop [27], read-only subscription list allowed [31].
-- `admin:create` bootstrap script (the admin package is `"type": "module"` so tsx allows top-level await) [32]; `check-types` runs `next typegen` first [30].
+- `admin:create` bootstrap script (the admin package is `"type": "module"` so tsx allows top-level await) [32].
 - Forms post with `method="post"` and stay disabled until hydrated (F28); field ids from `useId` (F33).
 - Staff role changes lock the super-admin rows (`FOR UPDATE`) so two concurrent demotions cannot remove the last super admin.
 - Playwright E2E against `next build && next start` (dev compiles time out), with a global setup that creates a staff account and enrols TOTP through the API.
-- English-only by default (no Paraglide in the admin app); no oRPC client or customer billing UI.
-- Tests: operations and server actions against a real test database, guard with mocks, nav by role; coverage scope `src/server`, `src/lib`.
+- English-only by default (no i18n library in the admin app); no oRPC client or customer billing UI.
+- Tests: operations and server actions against a test database, guard with mocks, nav by role; coverage scope `src/server`, `src/lib`.
 
-Only offer this when Better Auth with organizations is selected; otherwise explain why the admin option is unavailable.
+#### Suggested order
+
+1. T1: the flag, prompts, validation, `bts.jsonc` and `update`. The output stays the same.
+2. Staff sign-in: tables, auth instance, login with 2FA, `requireStaff`, `admin:create`, and its keys in `.env.example`, `bootstrap` and env-check.
+3. The shell and read-only screens: users, organizations, audit log.
+4. Operations with their audit entries and tests: suspend and lift, staff management, the last super admin.
+5. Impersonation.
+6. A build sample that signs in to the console in a browser, docs, and a line in the generated `AGENTS.md`.
+
+Each step can be merged on its own. Done means: a new project passes `verify:fresh` with the console, a customer account cannot reach any admin page or operation, and the customer app's output is unchanged apart from impersonation.
 
 ### T3 [ ] Port the remaining reference-app learnings into the central templates
 
@@ -69,7 +108,7 @@ Everything below that is a plain fix. Each is its own task so it can land in a s
   - Status: Hono, Express, Fastify and Elysia all close gracefully and hide 5xx messages.
 - [x] F20 [20] lefthook never installed: add a root `prepare: lefthook install`.
 - [ ] F21 [21] Turbo strict env hides `TEST_DATABASE_URL`, so DB tests silently skip; give each package its own test database.
-  - Status: Not applicable yet: generated projects ship no database tests, so nothing reads `TEST_DATABASE_URL`. Do it together with the first generated DB tests (T2's operations tests).
+  - Status: Not applicable yet: generated projects shipped no database tests, so nothing reads `TEST_DATABASE_URL`. The example feature and `generate resource` since brought database tests that run on PGlite in memory, so they need no URL. Only tests on a real server would need this.
 - [x] F22 [22] `ultracite fix` leaves empty `if (error) {}` blocks in web `payments.ts`.
 - [x] F23 [23] Server `jsxImportSource: hono/jsx` breaks React Email under tsx; add pragmas to email templates.
   - Status: Also fixed packages/auth tsconfig (jsx + .tsx include) for auth-emails + react-email; a full sample now typechecks.

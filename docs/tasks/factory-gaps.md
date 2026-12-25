@@ -115,6 +115,8 @@ Sample B reported 385 errors in 47 generated files under this config. Most need 
 
 With `--i18n i18next` the auth screens still contain English literals (`sign-in-form.tsx`: "Sign in successful", "Email", ...); Sample B counted 234 such strings across the two Next.js apps. When an i18n library is chosen, generate the auth flows, settings, organization and admin screens with keys in the source catalog. Toast texts count too.
 
+Status: started. The example feature and generated resources are translated with i18next, through the `msg` and `msgText` template helpers (`src/core/message-helpers.ts`). The auth, settings, organization and admin screens still have English literals; moving them to the same helpers is the next step.
+
 ### G4 [ ] Database access only in `packages/db`
 
 `packages/api/src/access.ts` runs the membership query (`findMembership`, drizzle `and`/`eq` on `member`) inside the API package. Factory forbids ORM imports outside `packages/db` with both depcruise and ESLint, so it moves the query to `packages/db/src/repositories/membership.ts` on every project. Generate it there and keep `hasRole` and the role lists in `access.ts`. A `--rls` project's `withTenant` import from `@<scope>/db/tenant` already follows this layout.
@@ -128,13 +130,14 @@ Factory's schema skill writes its own tenancy layer instead of `--rls`, because 
 - A production login role that is not the owner (`NOSUPERUSER NOBYPASSRLS`, granted `app_tenant` and `app_system`), so a query outside both helpers sees no rows.
 - A branded `TenantId` type, and shared filters (`scopedToTenant`, `notDeleted`) for tables that use query scoping without RLS.
 - An isolation test template (tenant A reads none of B's rows and cannot write one) that runs as `app_tenant`. A superuser or PGlite ignores RLS, so a test that runs as either proves nothing.
+  Status: done with `example-feature` and `generate resource`: their tests switch to `app_tenant` through `withTenant` on PGlite, and fail when that switch is removed.
 
 With these in `--rls`, factory could pass `--rls` and drop its templates.
 
 Status: partly done (item 9 in `real-build-improvements.md`). `--rls` now has `withSystem` under `app_system` (a
 policy per tenant table rather than `BYPASSRLS`, so the owner needs no `BYPASSRLS` to create it), `FORCE ROW LEVEL
 SECURITY`, and a server login that is not the owner and holds no rights on tenant tables. Still open: the branded
-`TenantId`, the shared filters and the isolation test template.
+`TenantId` and the shared filters.
 
 ### G6 [x] A CI workflow with the checks
 
@@ -200,6 +203,8 @@ For staff-only apps: `emailAndPassword.disableSignUp: true`, no sign-up form and
 ### G14 [ ] Starter pages are marked or left out
 
 `/` and `/dashboard` are placeholders that no requirement asks for. Factory marks them `// factory:starter-page`, and its QA lists the ones still live before a milestone. Generate them with a marker comment, or offer `--no-starter-pages`.
+
+Status: partly answered. With `example-feature`, `/dashboard` shows real data. `/` is still a placeholder, and there is no marker or option.
 
 ### G15 [x] anti-slop addon
 

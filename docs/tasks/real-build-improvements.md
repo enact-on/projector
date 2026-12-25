@@ -101,6 +101,8 @@ Does not apply yet: generated projects ship no database test suites, and their V
 The 15 s and 30 s limits were the product's own. Do it with the first generated database tests (F21 and T2 in
 `template-followups.md`): their own Vitest project, limits from measured run times.
 
+Status 2026-12-25: the example feature and `generate resource` ship database tests on PGlite. Their only raised limit is 60 seconds for creating the database.
+
 ### 7 [-] The test world ends its own connections only
 
 Does not apply: no generated code ends database backends. This repository's own build probes drop their databases
@@ -180,8 +182,8 @@ Not done: a Windows CI job. It could not be tried from here; it would run the te
 
 ### 11 [ ] Open question: Azure deploy, staff console, worker with a job queue, per-app auth
 
-For a decision. Per-app auth is item 1 (`--separate-sessions`). The staff console is T1 and T2 in
-`template-followups.md`; it can build on item 1's per-app instance. A worker app is already possible as a second backend
+For a decision. Per-app auth is item 1 (`--separate-sessions`). The staff console is next: T1 and T2 in
+`template-followups.md`, which also list what to decide first. A worker app is already possible as a second backend
 in `--apps`; a job queue for it (pg-boss on Postgres) would fit as an addon, and would use `withSystem` to list work
 across tenants. An Azure deploy target (Container Apps with Bicep) is the largest of the four and has no precedent here
 yet.

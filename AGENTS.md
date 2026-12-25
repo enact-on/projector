@@ -69,6 +69,10 @@ This repo is a Bun + Turborepo monorepo.
   - verification steps run (`bun run check`, relevant tests),
   - screenshots/GIFs for web UI changes.
 
+## Open work
+
+`docs/tasks/README.md` says what is next, what is unverified, and how to build and check templates. Update it when you finish or find something.
+
 ## Agent skills
 
 ### Issue tracker
