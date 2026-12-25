@@ -1,0 +1,227 @@
+"use client";
+
+import { PROJECT_STATUSES, type ProjectStatus } from "@{{projectName}}/api/schemas/projects";
+import { Button, buttonVariants } from "@{{projectName}}/ui/components/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@{{projectName}}/ui/components/empty";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Skeleton } from "@{{projectName}}/ui/components/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@{{projectName}}/ui/components/table";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useRef } from "react";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+
+import { useFormat } from "@/i18n";
+{{/if}}
+import { orpc } from "@/utils/orpc";
+
+import { ProjectStatusBadge, selectClassName, {{#if (eq i18n "i18next")}}useStatusLabels{{else}}STATUS_LABELS{{/if}} } from "./project-status";
+
+{{#unless (eq i18n "i18next")}}
+const DATE_FORMAT = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
+{{/unless}}
+const LOADING_ROWS = ["first", "second", "third", "fourth", "fifth"];
+
+function toStatus(value: string | null): ProjectStatus | undefined {
+  return PROJECT_STATUSES.find((status) => status === value);
+}
+
+/** Search, status and page live in the URL, so a filtered list can be shared and reloaded. */
+function useListFilters() {
+  const router = useRouter();
+  const params = useSearchParams();
+
+  const setFilters = (changes: { search?: string; status?: string; page?: number }) => {
+    const next = new URLSearchParams(params);
+    // A new filter starts at the first page again.
+    if (changes.page === undefined) next.delete("page");
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, String(value));
+      else next.delete(key);
+    }
+    const query = next.toString();
+    router.push(query ? `/projects?${query}` : "/projects", { scroll: false });
+  };
+
+  return {
+    search: params.get("search") ?? "",
+    status: toStatus(params.get("status")),
+    page: Math.max(1, Math.trunc(Number(params.get("page"))) || 1),
+    setFilters,
+  };
+}
+
+export function ProjectList() {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  const format = useFormat();
+  const statusLabels = useStatusLabels();
+  {{/if}}
+  const { search, status, page, setFilters } = useListFilters();
+  const searchInput = useRef<HTMLInputElement>(null);
+  const { data, isPending, isError, isPlaceholderData } = useQuery(
+    orpc.projects.list.queryOptions({
+      input: { search: search || undefined, status, page },
+      // Keep the current rows on screen while the next page loads.
+      placeholderData: keepPreviousData,
+    }),
+  );
+  const pageCount = data?.pageCount ?? 1;
+  const isFiltered = search !== "" || status !== undefined;
+
+  return (
+    <div className="mx-auto w-full max-w-5xl space-y-4 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight">{{msgText "Projects"}}</h1>
+        {data?.canCreate ? (
+          <Link href="/projects/new" className={buttonVariants()}>
+            {{msgText "New project"}}
+          </Link>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <form
+          // Remounts when the URL changes elsewhere, such as the back button.
+          key={search}
+          className="flex flex-1 gap-2 sm:max-w-sm"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setFilters({ search: searchInput.current?.value.trim() });
+          }}
+        >
+          <Input
+            ref={searchInput}
+            type="search"
+            aria-label={ {{~msg "Search projects"~}} }
+            placeholder={ {{~msg "Search projects"~}} }
+            defaultValue={search}
+          />
+          <Button type="submit" variant="outline">
+            {{msgText "Search"}}
+          </Button>
+        </form>
+        <select
+          aria-label={ {{~msg "Status"~}} }
+          className={selectClassName}
+          value={status ?? ""}
+          onChange={(event) => setFilters({ status: event.target.value })}
+        >
+          <option value="">{{msgText "All statuses"}}</option>
+          {PROJECT_STATUSES.map((value) => (
+            <option key={value} value={value}>
+              { {{~#if (eq i18n "i18next")}}statusLabels{{else}}STATUS_LABELS{{/if~}} [value]}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {isError ? (
+        <p role="alert" className="text-destructive">
+          {{msgText "The projects could not be loaded. Try again in a moment."}}
+        </p>
+      ) : isPending ? (
+        <div className="space-y-2" aria-busy>
+          {LOADING_ROWS.map((row) => (
+            <Skeleton key={row} className="h-10 w-full" />
+          ))}
+        </div>
+      ) : data.items.length === 0 ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyTitle>
+              {isFiltered ? {{msg "No projects match"}} : {{msg "No projects yet"}} }
+            </EmptyTitle>
+            <EmptyDescription>
+              {isFiltered
+                ? {{msg "Try another search or status."}}
+                : {{msg "Projects you create appear here for your whole organization."}} }
+            </EmptyDescription>
+          </EmptyHeader>
+          {isFiltered ? (
+            <EmptyContent>
+              <Button variant="outline" onClick={() => setFilters({ search: "", status: "" })}>
+                {{msgText "Clear filters"}}
+              </Button>
+            </EmptyContent>
+          ) : null}
+        </Empty>
+      ) : (
+        <div className="rounded-lg border" aria-busy={isPlaceholderData}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{{msgText "Name"}}</TableHead>
+                <TableHead>{{msgText "Status"}}</TableHead>
+                <TableHead className="hidden sm:table-cell">{{msgText "Created by"}}</TableHead>
+                <TableHead className="text-right">{{msgText "Updated"}}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.items.map((project) => (
+                <TableRow key={project.id}>
+                  <TableCell className="font-medium">
+                    <Link
+                      href={`/projects/${project.id}`}
+                      className="underline-offset-4 hover:underline"
+                    >
+                      {project.name}
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    <ProjectStatusBadge status={project.status} />
+                  </TableCell>
+                  <TableCell className="hidden text-muted-foreground sm:table-cell">
+                    {project.createdBy ?? {{msg "Former member"}} }
+                  </TableCell>
+                  <TableCell className="text-right whitespace-nowrap text-muted-foreground">
+                    { {{~#if (eq i18n "i18next")}}format.date(project.updatedAt){{else}}DATE_FORMAT.format(project.updatedAt){{/if~}} }
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      {pageCount > 1 || page > 1 ? (
+        <nav aria-label={ {{~msg "Pages"~}} } className="flex items-center justify-end gap-2 text-sm">
+          <span className="text-muted-foreground">
+            {{msgText "Page {{page}} of {{pageCount}}"}}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => setFilters({ page: page - 1 })}
+          >
+            {{msgText "Previous"}}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page >= pageCount}
+            onClick={() => setFilters({ page: page + 1 })}
+          >
+            {{msgText "Next"}}
+          </Button>
+        </nav>
+      ) : null}
+    </div>
+  );
+}

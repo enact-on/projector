@@ -13,6 +13,7 @@ import { processDatabaseDeps } from "./db-deps";
 import { processDeployDeps } from "./deploy-deps";
 import { processEnvDeps } from "./env-deps";
 import { processEnvVariables } from "./env-vars";
+import { processExampleFeatureDeps } from "./example-feature";
 import { processFrontendDeps } from "./frontend-deps";
 import { processI18nDeps } from "./i18n-deps";
 import { processInfraDeps } from "./infra-deps";
@@ -46,6 +47,7 @@ export function processDependencies(vfs: VirtualFileSystem, config: ProjectConfi
   processI18nDeps(vfs, config);
   processDeployDeps(vfs, config);
   processAddonsDeps(vfs, config);
+  processExampleFeatureDeps(vfs, config);
   processTelemetryDeps(vfs, config);
   processOneSignalDeps(vfs, config);
   processAiAddonDeps(vfs, config);

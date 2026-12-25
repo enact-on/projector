@@ -358,6 +358,7 @@ export const ADDON_COMPATIBILITY = {
   knip: [],
   "anti-slop": [],
   stylelint: [],
+  "example-feature": ["next"],
   "bundle-analyzer": [
     "tanstack-router",
     "react-router",
@@ -605,6 +606,42 @@ export function validateBetterAuthPluginDatabase(
     };
   }
   return { isCompatible: true };
+}
+
+/**
+ * The example feature is written for one stack: Next.js, oRPC, Drizzle, Postgres and
+ * organizations. Options that are not chosen yet pass; the frontend is checked with every
+ * other addon's.
+ */
+export function validateExampleFeatureCompatibility(config: {
+  addons?: readonly Addons[];
+  auth?: Auth;
+  api?: API;
+  orm?: ORM;
+  database?: Database;
+  dbSetup?: DatabaseSetup;
+}): AddonCompatibility {
+  if (config.addons?.some((addon) => addon === "tauri" || addon === "electrobun")) {
+    return {
+      isCompatible: false,
+      reason:
+        "The example-feature addon does not work with Tauri or Electrobun: desktop builds export Next.js statically, and the project pages have dynamic URLs.",
+    };
+  }
+  const isOther = <T>(value: T | undefined, needed: T) => value !== undefined && value !== needed;
+  const missing: string[] = [];
+  if (isOther(config.auth, "better-auth") || !config.addons?.includes("auth-organization")) {
+    missing.push("Better Auth with the auth-organization addon");
+  }
+  if (isOther(config.api, "orpc")) missing.push("oRPC");
+  if (isOther(config.orm, "drizzle") || isOther(config.database, "postgres")) {
+    missing.push("Drizzle with Postgres");
+  }
+  // The Aurora Data API has no connection string for the seed.
+  if (config.dbSetup === "aurora") missing.push("a Postgres setup other than aurora");
+  return missing.length === 0
+    ? { isCompatible: true }
+    : { isCompatible: false, reason: `The example-feature addon needs ${missing.join(", ")}.` };
 }
 
 export function validateTurnstileCompatibility(config: {

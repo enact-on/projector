@@ -198,6 +198,9 @@ export async function gatherConfig(
           results.runtime,
           previousAnswer,
           results.api,
+          results.orm,
+          results.database,
+          results.dbSetup,
         ),
       i18n: ({ results, previousAnswer }) =>
         getI18nLibraryChoice(flags.i18n, buildI18nPromptContext(flags, results), previousAnswer),

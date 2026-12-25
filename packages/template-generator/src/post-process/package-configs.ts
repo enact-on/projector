@@ -204,6 +204,10 @@ function updateRootPackageJson(vfs: VirtualFileSystem, config: ProjectConfig): v
     }
   }
 
+  if (dbSupport.hasDbSeed) {
+    scripts["db:seed"] = pmConfig.filter(dbPackageName, "db:seed");
+  }
+
   if (usesTursoDevServer(config)) {
     scripts["db:local"] = pmConfig.filter(dbPackageName, "db:local");
   }
@@ -664,6 +668,7 @@ function updateDbPackageJson(vfs: VirtualFileSystem, config: ProjectConfig): voi
         scripts["db:studio"] = "drizzle-kit studio";
         scripts["db:migrate"] = "drizzle-kit migrate";
       }
+      if (dbSupport.hasDbSeed) scripts["db:seed"] = "tsx scripts/seed.ts";
       if (config.rls && database === "postgres") {
         // The tenant policies name the roles, so they exist before a schema change; the tables
         // it creates get their grants and FORCE ROW LEVEL SECURITY after it.

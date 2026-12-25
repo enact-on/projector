@@ -1,0 +1,11 @@
+import { EditProject } from "@/components/projects/edit-project";
+import { RequireOrganization } from "@/components/require-organization";
+
+export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return (
+    <RequireOrganization>
+      <EditProject id={id} />
+    </RequireOrganization>
+  );
+}

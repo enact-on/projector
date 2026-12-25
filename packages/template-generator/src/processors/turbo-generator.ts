@@ -195,6 +195,10 @@ function getDatabaseTasks(dbSupport: DbScriptSupport, orm: ProjectConfig["orm"])
     tasks["db:push"] = { cache: false, interactive: true };
   }
 
+  if (dbSupport.hasDbSeed) {
+    tasks["db:seed"] = { cache: false };
+  }
+
   if (dbSupport.hasDbGenerate) {
     // prisma generate never prompts, and Vercel builds run it without a terminal
     tasks["db:generate"] = { cache: false, interactive: orm === "drizzle" };

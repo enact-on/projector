@@ -1,0 +1,31 @@
+import { PROJECT_STATUSES } from "@{{projectName}}/db/project-status";
+import z from "zod";
+
+/*
+ * Input schemas the API and the web forms share. Files in this folder are the one part of
+ * packages/api that browser code may import, so keep them free of server modules.
+ */
+
+export { PROJECT_STATUSES };
+export type { ProjectStatus } from "@{{projectName}}/db/project-status";
+
+export const PROJECT_NAME_MAX = 120;
+export const PROJECT_DESCRIPTION_MAX = 2000;
+
+export const projectFormSchema = z.object({
+  name: z.string().trim().min(1).max(PROJECT_NAME_MAX),
+  description: z.string().trim().max(PROJECT_DESCRIPTION_MAX),
+  status: z.enum(PROJECT_STATUSES),
+});
+export type ProjectFormValues = z.infer<typeof projectFormSchema>;
+
+const projectId = z.string().min(1);
+
+export const projectIdSchema = z.object({ id: projectId });
+export const projectUpdateSchema = projectFormSchema.extend({ id: projectId });
+
+export const projectListSchema = z.object({
+  search: z.string().trim().max(PROJECT_NAME_MAX).optional(),
+  status: z.enum(PROJECT_STATUSES).optional(),
+  page: z.number().int().min(1).default(1),
+});

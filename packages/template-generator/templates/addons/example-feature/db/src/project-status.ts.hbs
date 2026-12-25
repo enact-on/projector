@@ -1,0 +1,4 @@
+/** Plain values, so browser code can share them without loading the database schema. */
+export const PROJECT_STATUSES = ["planned", "active", "completed"] as const;
+
+export type ProjectStatus = (typeof PROJECT_STATUSES)[number];

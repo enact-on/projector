@@ -103,7 +103,10 @@ function renderPlatformSection(config: AccessControlConfig): string[] {
   return lines;
 }
 
-function renderOrganizationSection(): string[] {
+function renderOrganizationSection(config: AccessControlConfig): string[] {
+  const hasProjects = config.addons.includes("example-feature");
+  const manageProjects = hasProjects ? ', project: ["create", "update", "delete"]' : "";
+  const editProjects = hasProjects ? ', project: ["create", "update"]' : "";
   return [
     "/**",
     " * Organization permissions: Better Auth's own (organization, member, invitation,",
@@ -112,12 +115,13 @@ function renderOrganizationSection(): string[] {
     "export const organizationAc = createAccessControl({",
     "  ...organizationStatements,",
     '  billing: ["view", "manage"],',
+    ...(hasProjects ? ['  project: ["create", "update", "delete"],'] : []),
     "} as const);",
     "",
     "export const organizationRoles = {",
-    '  owner: organizationAc.newRole({ ...ownerAc.statements, billing: ["view", "manage"] }),',
-    '  admin: organizationAc.newRole({ ...organizationAdminAc.statements, billing: ["view"] }),',
-    "  member: organizationAc.newRole({ ...memberAc.statements }),",
+    `  owner: organizationAc.newRole({ ...ownerAc.statements, billing: ["view", "manage"]${manageProjects} }),`,
+    `  admin: organizationAc.newRole({ ...organizationAdminAc.statements, billing: ["view"]${manageProjects} }),`,
+    `  member: organizationAc.newRole({ ...memberAc.statements${editProjects} }),`,
     "};",
     "export type OrganizationRole = keyof typeof organizationRoles;",
     "",
@@ -178,7 +182,7 @@ export function renderPermissions(config: AccessControlConfig): string {
     "}",
   );
   if (admin) lines.push("", ...renderPlatformSection(config));
-  if (organization) lines.push("", ...renderOrganizationSection());
+  if (organization) lines.push("", ...renderOrganizationSection(config));
   return `${lines.join("\n")}\n`;
 }
 

@@ -478,6 +478,7 @@ Additional features to include:
 - `anti-slop`: Oxlint rules against type casts, unknown inputs and widened types, run with `lint:slop` and `lint`
 - `stylelint`: Strict CSS rules that keep stylesheets on the design tokens, run with `lint:css` and `lint`
 - `bundle-analyzer`: Client bundle reports with `analyze` and a size budget with `size`
+- `example-feature`: A complete Projects feature to copy from: table, form, permissions, seed data and tests, inside a dashboard layout (select during project creation; Next.js, oRPC, Drizzle, Postgres and `auth-organization`)
 - `turborepo`: Turborepo monorepo setup
 - `nx`: Nx monorepo setup
 - `vite-plus`: Vite+ unified toolchain, workspace task runner, linting, formatting, and optional native Git hooks
@@ -607,6 +608,22 @@ The `stylelint` addon adds `stylelint.config.mjs` and a `lint:css` script that r
 - Disable comments must say why, and needless or misplaced ones fail.
 
 In projects with `DESIGN.md`, `lint:css` also runs `design:check`. It fails when a theme color in `globals.css` has a light value but no dark value (or the reverse), when a color has no `--color-<name>` entry in `@theme inline` (so `bg-<name>` would not exist), and when `DESIGN.md` drifts from `globals.css`. `add stylelint` on an existing project wires the same check.
+
+### Example Feature
+
+The `example-feature` addon generates one complete feature, projects that belong to an organization, as a pattern for your own:
+
+- **Database**: a `project` table with an index on its organization, and queries in `packages/db/src/queries/projects.ts` that always filter by organization. With `--rls`, the table also gets row-level security.
+- **API**: a router with `list` (search, status filter, paging), `summary`, `get`, `create`, `update` and `delete`, and Zod schemas the forms share. Members create and edit projects; only owners and admins delete them.
+- **Screens**: a sidebar layout with an organization switcher for the dashboard, projects, organization and settings pages, plus list, create and edit pages. Search, filter and page are in the URL. With `--i18n i18next`, the text is translated and already in the source catalog.
+- **Seed data**: `db:seed` adds an organization with 12 projects and two people to sign in as, an owner and a member. It replaces only its own data when you run it again, and refuses remote databases unless you pass `--allow-remote`.
+- **Tests** (with `vitest`): the router runs against an in-memory Postgres ([PGlite](https://pglite.dev)), covering permissions and isolation between organizations.
+
+```bash
+create-better-t-stack my-app --frontend next --backend hono --runtime node \
+  --database postgres --orm drizzle --api orpc --auth better-auth \
+  --addons turborepo vitest auth-organization example-feature
+```
 
 ### Bundle Analyzer
 

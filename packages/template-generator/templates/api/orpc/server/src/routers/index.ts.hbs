@@ -9,11 +9,17 @@ import { {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adm
 {{/if}}
 import type { RouterClient } from "@orpc/server";
 
+{{#if (includes addons "example-feature")}}
+import { projectsRouter } from "./projects";
+{{/if}}
 import { publicProcedures } from "./public";
 
 export const appRouter = {
   // Public procedures live in ./public, the one list of procedures anyone may call.
   ...publicProcedures,
+  {{#if (includes addons "example-feature")}}
+  projects: projectsRouter,
+  {{/if}}
   {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
   privateData: protectedProcedure.handler(({ context }) => {
     return {

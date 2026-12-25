@@ -1,0 +1,94 @@
+import { hasOrganizationPermission } from "@{{projectName}}/auth/permissions";
+import {
+  countProjectsByStatus,
+  createProject,
+  deleteProject,
+  findProject,
+  listProjects,
+  updateProject,
+} from "@{{projectName}}/db/queries/projects";
+import { ORPCError } from "@orpc/server";
+
+import { orgPermissionProcedure, orgProcedure } from "../index";
+import { projectFormSchema, projectIdSchema, projectListSchema, projectUpdateSchema } from "../schemas/projects";
+
+const PAGE_SIZE = 10;
+
+/*
+ * Projects of the active organization. Copy this file, its queries, schemas and screens to
+ * start your own feature.
+ *
+ * Any member may read. Writing needs a permission from packages/auth/src/permissions.ts:
+ * members create and update, owners and admins also delete.
+ */
+
+/** What the member may do, so screens can hide what the API would refuse. */
+function projectPermissions(role: string) {
+  return {
+    canCreate: hasOrganizationPermission(role, { project: ["create"] }),
+    canUpdate: hasOrganizationPermission(role, { project: ["update"] }),
+    canDelete: hasOrganizationPermission(role, { project: ["delete"] }),
+  };
+}
+
+function notFound() {
+  return new ORPCError("NOT_FOUND", { message: "Project not found" });
+}
+
+export const projectsRouter = {
+  list: orgProcedure.input(projectListSchema).handler(async ({ context, input }) => {
+    const { organization } = context;
+    const { items, total } = await {{#if rls}}context.withTenant((tx) =>
+      listProjects(tx, organization.id, { ...input, pageSize: PAGE_SIZE }),
+    ){{else}}listProjects(context.db, organization.id, {
+      ...input,
+      pageSize: PAGE_SIZE,
+    }){{/if}};
+    return {
+      items,
+      total,
+      pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+      ...projectPermissions(organization.role),
+    };
+  }),
+
+  summary: orgProcedure.handler(({ context }) =>
+    {{#if rls}}context.withTenant((tx) => countProjectsByStatus(tx, context.organization.id)){{else}}countProjectsByStatus(context.db, context.organization.id){{/if}},
+  ),
+
+  get: orgProcedure.input(projectIdSchema).handler(async ({ context, input }) => {
+    const { organization } = context;
+    const project = await {{#if rls}}context.withTenant((tx) => findProject(tx, organization.id, input.id)){{else}}findProject(context.db, organization.id, input.id){{/if}};
+    if (!project) throw notFound();
+    return { project, ...projectPermissions(organization.role) };
+  }),
+
+  create: orgPermissionProcedure({ project: ["create"] })
+    .input(projectFormSchema)
+    .handler(({ context, input }) => {
+      const values = { ...input, createdById: context.session.user.id };
+      return {{#if rls}}context.withTenant((tx) => createProject(tx, context.organization.id, values)){{else}}createProject(context.db, context.organization.id, values){{/if}};
+    }),
+
+  update: orgPermissionProcedure({ project: ["update"] })
+    .input(projectUpdateSchema)
+    .handler(async ({ context, input: { id, ...values } }) => {
+      const { organization } = context;
+      const project = await {{#if rls}}context.withTenant((tx) =>
+        updateProject(tx, organization.id, id, values),
+      ){{else}}updateProject(context.db, organization.id, id, values){{/if}};
+      if (!project) throw notFound();
+      return project;
+    }),
+
+  delete: orgPermissionProcedure({ project: ["delete"] })
+    .input(projectIdSchema)
+    .handler(async ({ context, input }) => {
+      const { organization } = context;
+      const project = await {{#if rls}}context.withTenant((tx) =>
+        deleteProject(tx, organization.id, input.id),
+      ){{else}}deleteProject(context.db, organization.id, input.id){{/if}};
+      if (!project) throw notFound();
+      return project;
+    }),
+};

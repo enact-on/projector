@@ -31,6 +31,8 @@ export default defineConfig({
       // The bare `**/node_modules/**` form does not match that leading `../`.
       "../../node_modules/**",
       "../../**/node_modules/**",
+      // Sibling packages resolve to `../<name>`, which the pattern above does not match.
+      "../*/node_modules/**",
       "**/node_modules/**",
       "**/dist/**",
       "**/.next/**",

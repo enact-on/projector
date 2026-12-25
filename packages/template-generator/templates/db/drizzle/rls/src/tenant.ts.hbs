@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { type AnyPgColumnBuilder, pgPolicy, pgTable, text } from "drizzle-orm/pg-core";
+import { type AnyPgColumnBuilder, index, pgPolicy, pgTable, text } from "drizzle-orm/pg-core";
 
 import type { Database } from "./index";
 import { organization } from "./schema/auth";
@@ -14,7 +14,7 @@ export const SYSTEM_ROLE = "app_system";
 const currentOrganizationId = sql`current_setting('app.organization_id', true)`;
 
 /**
- * A table whose rows belong to one organization. It gets an `organization_id`
+ * A table whose rows belong to one organization. It gets an indexed `organization_id`
  * column, filled in from the tenant transaction, and row-level security
  * policies: inside `withTenant`, queries only read and write the active
  * organization's rows, even when a `where` is forgotten; inside `withSystem`,
@@ -41,7 +41,9 @@ export function tenantTable<
         .default(currentOrganizationId)
         .references(() => organization.id, { onDelete: "cascade" }),
     },
-    () => [
+    (table) => [
+      // Every query filters by it, through the policy below if nowhere else.
+      index(`${name}_organization_id_idx`).on(table.organizationId),
       pgPolicy(`${name}_tenant_isolation`, {
         for: "all",
         using: sql`organization_id = ${currentOrganizationId}`,

@@ -2871,7 +2871,7 @@ module.exports = {
             severity: "error",
             comment:
               "Runtime code imports a devDependency, which is missing from production installs. Move it to dependencies, or use \`import type\`.",
-            from: { pathNot: String.raw\`\\.(test|spec)\\.[cm]?[jt]sx?$\` },
+            from: { pathNot: String.raw\`\\.(test|spec)\\.[cm]?[jt]sx?$|^(test|tests|e2e)/\` },
             to: {
               dependencyTypes: ["npm-dev"],
               dependencyTypesNot: ["type-only"],
@@ -3361,6 +3361,1553 @@ export default tseslint.config(
   },
   eslintConfigPrettier,
 );
+`],
+  ["addons/example-feature/api-test/src/routers/projects.test.ts.hbs", `import type { Database } from "@{{projectName}}/db";
+import { member, organization, session, user } from "@{{projectName}}/db/schema/auth";
+import { project } from "@{{projectName}}/db/schema/projects";
+{{#if rls}}
+import { withTenant } from "@{{projectName}}/db/tenant";
+{{/if}}
+import { createRouterClient } from "@orpc/server";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { createTestDatabase } from "../../test/database";
+import { projectsRouter } from "./projects";
+
+const ACME = "org-acme";
+const RIVAL = "org-rival";
+
+let db: Database;
+let close: () => Promise<void>;
+
+/** A session for \`userId\` with \`organizationId\` selected, as signing in leaves it. */
+async function signIn(userId: string, organizationId: string) {
+  const [signedIn] = await db
+    .insert(session)
+    .values({
+      id: crypto.randomUUID(),
+      token: crypto.randomUUID(),
+      userId,
+      activeOrganizationId: organizationId,
+      expiresAt: new Date(Date.now() + 60_000),
+      updatedAt: new Date(),
+    })
+    .returning();
+  const [person] = await db.select().from(user).where(eq(user.id, userId));
+  if (!signedIn || !person) throw new Error(\`No user \${userId}\`);
+  return { session: signedIn, user: person };
+}
+
+/** The router as \`userId\` calls it. */
+async function clientFor(userId: string | null, organizationId = ACME) {
+  const current = userId === null ? null : await signIn(userId, organizationId);
+  return createRouterClient(projectsRouter, { context: { session: current, db } });
+}
+
+const draft = { name: "Website", description: "", status: "planned" } as const;
+
+beforeAll(async () => {
+  ({ db, close } = await createTestDatabase());
+  const createdAt = new Date();
+  await db.insert(user).values(
+    ["owner", "member", "rival", "outsider"].map((id) => ({
+      id,
+      name: id,
+      email: \`\${id}@example.com\`,
+    })),
+  );
+  await db.insert(organization).values([
+    { id: ACME, name: "Acme", slug: "acme", createdAt },
+    { id: RIVAL, name: "Rival", slug: "rival", createdAt },
+  ]);
+  await db.insert(member).values([
+    { id: "1", organizationId: ACME, userId: "owner", role: "owner", createdAt },
+    { id: "2", organizationId: ACME, userId: "member", role: "member", createdAt },
+    { id: "3", organizationId: RIVAL, userId: "rival", role: "owner", createdAt },
+  ]);
+}, 60_000);
+
+afterAll(() => close());
+
+beforeEach(async () => {
+  await db.delete(project);
+});
+
+describe("projects", () => {
+  it("creates, reads, updates and deletes a project", async () => {
+    const owner = await clientFor("owner");
+    const created = await owner.create({ ...draft, name: "  Website  " });
+    expect(created).toMatchObject({ name: "Website", organizationId: ACME, createdById: "owner" });
+
+    await owner.update({ ...draft, id: created.id, status: "active" });
+    const { project: updated } = await owner.get({ id: created.id });
+    expect(updated.status).toBe("active");
+    await expect(owner.summary()).resolves.toEqual({ planned: 0, active: 1, completed: 0 });
+
+    await owner.delete({ id: created.id });
+    await expect(owner.get({ id: created.id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("refuses an empty name", async () => {
+    const owner = await clientFor("owner");
+    await expect(owner.create({ ...draft, name: "   " })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
+  });
+
+  it("searches, filters and pages", async () => {
+    const owner = await clientFor("owner");
+    for (let index = 1; index <= 12; index++) {
+      await owner.create({ ...draft, name: \`Project \${index}\`, status: "active" });
+    }
+    await owner.create({ ...draft, name: "Reach 50% growth" });
+
+    const first = await owner.list({});
+    expect(first).toMatchObject({ total: 13, pageCount: 2 });
+    const second = await owner.list({ page: 2 });
+    const ids = [...first.items, ...second.items].map((item) => item.id);
+    expect(new Set(ids).size).toBe(13);
+
+    await expect(owner.list({ status: "planned" })).resolves.toMatchObject({ total: 1 });
+    // A wildcard in the search matches itself, not everything.
+    await expect(owner.list({ search: "50%" })).resolves.toMatchObject({ total: 1 });
+    await expect(owner.list({ search: "%" })).resolves.toMatchObject({ total: 1 });
+  });
+});
+
+describe("permissions", () => {
+  it("lets members create and update, and only owners and admins delete", async () => {
+    const teammate = await clientFor("member");
+    const { id } = await teammate.create(draft);
+    await teammate.update({ ...draft, id, status: "active" });
+    await expect(teammate.delete({ id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(teammate.list({})).resolves.toMatchObject({ canCreate: true, canDelete: false });
+
+    const owner = await clientFor("owner");
+    await expect(owner.delete({ id })).resolves.toEqual({ id });
+  });
+
+  it("refuses visitors who are signed out or not in the organization", async () => {
+    const visitor = await clientFor(null);
+    await expect(visitor.list({})).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    const outsider = await clientFor("outsider");
+    await expect(outsider.list({})).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("tenant isolation", () => {
+  it("hides one organization's projects from another", async () => {
+    const owner = await clientFor("owner");
+    const { id } = await owner.create(draft);
+    const rival = await clientFor("rival", RIVAL);
+
+    await expect(rival.list({})).resolves.toMatchObject({ total: 0 });
+    await expect(rival.get({ id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(rival.update({ ...draft, id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(rival.delete({ id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(owner.get({ id })).resolves.toMatchObject({ project: { id } });
+  });
+{{#if rls}}
+
+  it("holds in Postgres when a query forgets the filter", async () => {
+    const owner = await clientFor("owner");
+    await owner.create(draft);
+
+    const seen = await withTenant(db, RIVAL, (tx) => tx.select().from(project));
+    expect(seen).toEqual([]);
+    await expect(
+      withTenant(db, RIVAL, (tx) =>
+        tx.insert(project).values({ ...draft, organizationId: ACME }),
+      ),
+    ).rejects.toThrow();
+  });
+{{/if}}
+});
+`],
+  ["addons/example-feature/api-test/test/database.ts.hbs", `import type { Database } from "@{{projectName}}/db";
+import { relations } from "@{{projectName}}/db/relations";
+import * as schema from "@{{projectName}}/db/schema/index";
+{{#if rls}}
+import { SYSTEM_ROLE, TENANT_ROLE } from "@{{projectName}}/db/tenant";
+{{/if}}
+import { PGlite } from "@electric-sql/pglite";
+import { pushSchema } from "drizzle-kit/api-postgres";
+import { drizzle } from "drizzle-orm/pglite";
+
+/**
+ * An empty in-memory Postgres with the project's schema, so tests run real SQL without a
+ * database server. Close it when the test file is done.
+ */
+export async function createTestDatabase() {
+  const client = new PGlite();
+{{#if rls}}
+  // The policies name these roles, which scripts/rls-setup.ts makes in a real database.
+  await client.exec(\`CREATE ROLE \${TENANT_ROLE} NOLOGIN; CREATE ROLE \${SYSTEM_ROLE} NOLOGIN;\`);
+{{/if}}
+  const db = drizzle({ client, relations });
+  const { apply } = await pushSchema(schema, db);
+  await apply();
+{{#if rls}}
+  // \`withTenant\` switches to the tenant role, which row-level security binds: PGlite's own
+  // user is a superuser and would read every row.
+  await client.exec(\`
+    GRANT USAGE ON SCHEMA public TO \${TENANT_ROLE}, \${SYSTEM_ROLE};
+    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO \${TENANT_ROLE}, \${SYSTEM_ROLE};
+  \`);
+{{/if}}
+  // PGlite's driver runs the same queries as the server's; only the client type differs.
+  {{#if (includes addons "anti-slop")}}
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions
+  {{/if}}
+  return { db: db as unknown as Database, close: () => client.close() };
+}
+`],
+  ["addons/example-feature/api/src/routers/projects.ts.hbs", `import { hasOrganizationPermission } from "@{{projectName}}/auth/permissions";
+import {
+  countProjectsByStatus,
+  createProject,
+  deleteProject,
+  findProject,
+  listProjects,
+  updateProject,
+} from "@{{projectName}}/db/queries/projects";
+import { ORPCError } from "@orpc/server";
+
+import { orgPermissionProcedure, orgProcedure } from "../index";
+import { projectFormSchema, projectIdSchema, projectListSchema, projectUpdateSchema } from "../schemas/projects";
+
+const PAGE_SIZE = 10;
+
+/*
+ * Projects of the active organization. Copy this file, its queries, schemas and screens to
+ * start your own feature.
+ *
+ * Any member may read. Writing needs a permission from packages/auth/src/permissions.ts:
+ * members create and update, owners and admins also delete.
+ */
+
+/** What the member may do, so screens can hide what the API would refuse. */
+function projectPermissions(role: string) {
+  return {
+    canCreate: hasOrganizationPermission(role, { project: ["create"] }),
+    canUpdate: hasOrganizationPermission(role, { project: ["update"] }),
+    canDelete: hasOrganizationPermission(role, { project: ["delete"] }),
+  };
+}
+
+function notFound() {
+  return new ORPCError("NOT_FOUND", { message: "Project not found" });
+}
+
+export const projectsRouter = {
+  list: orgProcedure.input(projectListSchema).handler(async ({ context, input }) => {
+    const { organization } = context;
+    const { items, total } = await {{#if rls}}context.withTenant((tx) =>
+      listProjects(tx, organization.id, { ...input, pageSize: PAGE_SIZE }),
+    ){{else}}listProjects(context.db, organization.id, {
+      ...input,
+      pageSize: PAGE_SIZE,
+    }){{/if}};
+    return {
+      items,
+      total,
+      pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+      ...projectPermissions(organization.role),
+    };
+  }),
+
+  summary: orgProcedure.handler(({ context }) =>
+    {{#if rls}}context.withTenant((tx) => countProjectsByStatus(tx, context.organization.id)){{else}}countProjectsByStatus(context.db, context.organization.id){{/if}},
+  ),
+
+  get: orgProcedure.input(projectIdSchema).handler(async ({ context, input }) => {
+    const { organization } = context;
+    const project = await {{#if rls}}context.withTenant((tx) => findProject(tx, organization.id, input.id)){{else}}findProject(context.db, organization.id, input.id){{/if}};
+    if (!project) throw notFound();
+    return { project, ...projectPermissions(organization.role) };
+  }),
+
+  create: orgPermissionProcedure({ project: ["create"] })
+    .input(projectFormSchema)
+    .handler(({ context, input }) => {
+      const values = { ...input, createdById: context.session.user.id };
+      return {{#if rls}}context.withTenant((tx) => createProject(tx, context.organization.id, values)){{else}}createProject(context.db, context.organization.id, values){{/if}};
+    }),
+
+  update: orgPermissionProcedure({ project: ["update"] })
+    .input(projectUpdateSchema)
+    .handler(async ({ context, input: { id, ...values } }) => {
+      const { organization } = context;
+      const project = await {{#if rls}}context.withTenant((tx) =>
+        updateProject(tx, organization.id, id, values),
+      ){{else}}updateProject(context.db, organization.id, id, values){{/if}};
+      if (!project) throw notFound();
+      return project;
+    }),
+
+  delete: orgPermissionProcedure({ project: ["delete"] })
+    .input(projectIdSchema)
+    .handler(async ({ context, input }) => {
+      const { organization } = context;
+      const project = await {{#if rls}}context.withTenant((tx) =>
+        deleteProject(tx, organization.id, input.id),
+      ){{else}}deleteProject(context.db, organization.id, input.id){{/if}};
+      if (!project) throw notFound();
+      return project;
+    }),
+};
+`],
+  ["addons/example-feature/api/src/schemas/projects.ts.hbs", `import { PROJECT_STATUSES } from "@{{projectName}}/db/project-status";
+import z from "zod";
+
+/*
+ * Input schemas the API and the web forms share. Files in this folder are the one part of
+ * packages/api that browser code may import, so keep them free of server modules.
+ */
+
+export { PROJECT_STATUSES };
+export type { ProjectStatus } from "@{{projectName}}/db/project-status";
+
+export const PROJECT_NAME_MAX = 120;
+export const PROJECT_DESCRIPTION_MAX = 2000;
+
+export const projectFormSchema = z.object({
+  name: z.string().trim().min(1).max(PROJECT_NAME_MAX),
+  description: z.string().trim().max(PROJECT_DESCRIPTION_MAX),
+  status: z.enum(PROJECT_STATUSES),
+});
+export type ProjectFormValues = z.infer<typeof projectFormSchema>;
+
+const projectId = z.string().min(1);
+
+export const projectIdSchema = z.object({ id: projectId });
+export const projectUpdateSchema = projectFormSchema.extend({ id: projectId });
+
+export const projectListSchema = z.object({
+  search: z.string().trim().max(PROJECT_NAME_MAX).optional(),
+  status: z.enum(PROJECT_STATUSES).optional(),
+  page: z.number().int().min(1).default(1),
+});
+`],
+  ["addons/example-feature/db/scripts/seed.ts.hbs", `{{> databaseEnvImport}}
+import { hashPassword } from "better-auth/crypto";
+import { eq, inArray } from "drizzle-orm";
+
+import { createDb } from "../src/index";
+import type { ProjectStatus } from "../src/project-status";
+import { createProject } from "../src/queries/projects";
+import { account, member, organization, user } from "../src/schema/auth";
+{{#if rls}}
+import { withTenant } from "../src/tenant";
+{{/if}}
+
+{{> databaseEnvConfig}}
+
+/*
+ * Demo data for local development: an organization with projects, and two people to sign in
+ * as, so you can compare what an owner and a member may do. Each run removes the demo data
+ * first and starts over; nothing else in the database changes.
+ *
+ * The accounts have a published password, so this refuses a database on another machine
+ * unless you pass --allow-remote.
+ */
+const PASSWORD = "demo-password";
+const ORGANIZATION = { name: "Demo Inc.", slug: "demo-inc" };
+const PEOPLE = [
+  { id: crypto.randomUUID(), name: "Demo Owner", email: "demo-owner@example.com", role: "owner" },
+  { id: crypto.randomUUID(), name: "Demo Member", email: "demo-member@example.com", role: "member" },
+];
+
+const PROJECTS: [name: string, status: ProjectStatus, description: string][] = [
+  ["Website relaunch", "active", "New marketing site with a faster checkout."],
+  ["Mobile app", "active", "First release for iOS and Android."],
+  ["Customer portal", "active", "Self-service invoices and support tickets."],
+  ["Data warehouse", "planned", "One place for product and billing metrics."],
+  ["Security review", "planned", "Yearly review with an outside team."],
+  ["Partner program", "planned", ""],
+  ["Office move", "planned", "Find a space for forty people."],
+  ["Brand guidelines", "completed", "Logo, colors and tone of voice."],
+  ["Support handbook", "completed", ""],
+  ["Payment provider switch", "completed", "Moved all subscriptions without downtime."],
+  ["Onboarding emails", "completed", "Five messages over the first two weeks."],
+  ["Quarterly planning", "completed", ""],
+];
+
+const url = process.env.DATABASE_URL;
+if (!url) {
+  console.error("Set DATABASE_URL first; bootstrap writes one.");
+  process.exit(1);
+}
+const { hostname } = new URL(url);
+const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
+const isAllowed = isLocal || process.argv.includes("--allow-remote");
+if (process.env.NODE_ENV === "production" || !isAllowed) {
+  console.error(
+    \`Not seeding \${hostname}: the demo accounts have a published password. Pass --allow-remote for a development database hosted elsewhere.\`,
+  );
+  process.exit(1);
+}
+
+const db = createDb({ DATABASE_URL: url });
+const now = new Date();
+const organizationId = crypto.randomUUID();
+const password = await hashPassword(PASSWORD);
+
+// Members, projects and accounts go with the rows they belong to.
+await db.delete(organization).where(eq(organization.slug, ORGANIZATION.slug));
+await db.delete(user).where(
+  inArray(
+    user.email,
+    PEOPLE.map(({ email }) => email),
+  ),
+);
+
+await db
+  .insert(user)
+  .values(PEOPLE.map(({ id, name, email }) => ({ id, name, email, emailVerified: true })));
+await db.insert(account).values(
+  PEOPLE.map(({ id }) => ({
+    id: crypto.randomUUID(),
+    accountId: id,
+    providerId: "credential",
+    userId: id,
+    password,
+    updatedAt: now,
+  })),
+);
+await db.insert(organization).values({ ...ORGANIZATION, id: organizationId, createdAt: now });
+await db.insert(member).values(
+  PEOPLE.map(({ id, role }) => ({
+    id: crypto.randomUUID(),
+    organizationId,
+    userId: id,
+    role,
+    createdAt: now,
+  })),
+);
+
+{{#if rls}}
+await withTenant(db, organizationId, async (tx) => {
+  for (const [index, [name, status, description]] of PROJECTS.entries()) {
+    const createdById = PEOPLE[index % PEOPLE.length]?.id ?? "";
+    await createProject(tx, organizationId, { name, status, description, createdById });
+  }
+});
+{{else}}
+for (const [index, [name, status, description]] of PROJECTS.entries()) {
+  const createdById = PEOPLE[index % PEOPLE.length]?.id ?? "";
+  await createProject(db, organizationId, { name, status, description, createdById });
+}
+{{/if}}
+
+console.info(\`Added \${ORGANIZATION.name} with \${PROJECTS.length} projects.\`);
+console.info(\`Sign in as \${PEOPLE.map(({ email }) => email).join(" or ")}, password "\${PASSWORD}".\`);
+// Open database connections would keep the process alive.
+process.exit(0);
+`],
+  ["addons/example-feature/db/src/project-status.ts.hbs", `/** Plain values, so browser code can share them without loading the database schema. */
+export const PROJECT_STATUSES = ["planned", "active", "completed"] as const;
+
+export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
+`],
+  ["addons/example-feature/db/src/queries/projects.ts.hbs", `import { and, count, desc, eq, ilike, or } from "drizzle-orm";
+
+import type { Database } from "../index";
+import type { ProjectStatus } from "../project-status";
+import { user } from "../schema/auth";
+import { project } from "../schema/projects";
+
+/** What these queries run on: the database, or a transaction on it. */
+export type ProjectStore = Pick<Database, "select" | "insert" | "update" | "delete">;
+
+/*
+ * Every function takes the organization's id and filters by it, so a caller cannot reach
+ * another organization's rows by guessing an id.{{#if rls}} Row-level security (../tenant.ts) enforces the
+ * same rule in Postgres, for the day someone forgets.{{/if}}
+ */
+
+export interface ProjectFilters {
+  search?: string;
+  status?: ProjectStatus;
+  page: number;
+  pageSize: number;
+}
+
+export interface ProjectValues {
+  name: string;
+  description: string;
+  status: ProjectStatus;
+}
+
+/** \`%\` and \`_\` are wildcards in LIKE; a search for "50%" should match them literally. */
+function containsPattern(search: string): string {
+  return \`%\${search.replace(/[\\\\%_]/gu, "\\\\$&")}%\`;
+}
+
+export async function listProjects(
+  db: ProjectStore,
+  organizationId: string,
+  { search, status, page, pageSize }: ProjectFilters,
+) {
+  const where = and(
+    eq(project.organizationId, organizationId),
+    status ? eq(project.status, status) : undefined,
+    search
+      ? or(
+          ilike(project.name, containsPattern(search)),
+          ilike(project.description, containsPattern(search)),
+        )
+      : undefined,
+  );
+  const items = await db
+    .select({
+      id: project.id,
+      name: project.name,
+      status: project.status,
+      updatedAt: project.updatedAt,
+      createdBy: user.name,
+    })
+    .from(project)
+    .leftJoin(user, eq(project.createdById, user.id))
+    .where(where)
+    // The id breaks ties, so a row never appears on two pages.
+    .orderBy(desc(project.updatedAt), desc(project.id))
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
+  const [totals] = await db.select({ total: count() }).from(project).where(where);
+  return { items, total: totals?.total ?? 0 };
+}
+
+export async function countProjectsByStatus(
+  db: ProjectStore,
+  organizationId: string,
+): Promise<Record<ProjectStatus, number>> {
+  const rows = await db
+    .select({ status: project.status, total: count() })
+    .from(project)
+    .where(eq(project.organizationId, organizationId))
+    .groupBy(project.status);
+  const counts = { planned: 0, active: 0, completed: 0 };
+  for (const row of rows) counts[row.status] = row.total;
+  return counts;
+}
+
+export async function findProject(db: ProjectStore, organizationId: string, id: string) {
+  const [row] = await db
+    .select()
+    .from(project)
+    .where(and(eq(project.organizationId, organizationId), eq(project.id, id)));
+  return row;
+}
+
+export async function createProject(
+  db: ProjectStore,
+  organizationId: string,
+  values: ProjectValues & { createdById: string },
+) {
+  const [row] = await db
+    .insert(project)
+    .values({ ...values, organizationId })
+    .returning();
+  if (!row) throw new Error("The project was not created");
+  return row;
+}
+
+/** Returns undefined when the organization has no such project. */
+export async function updateProject(
+  db: ProjectStore,
+  organizationId: string,
+  id: string,
+  values: ProjectValues,
+) {
+  const [row] = await db
+    .update(project)
+    .set(values)
+    .where(and(eq(project.organizationId, organizationId), eq(project.id, id)))
+    .returning();
+  return row;
+}
+
+/** Returns undefined when the organization has no such project. */
+export async function deleteProject(db: ProjectStore, organizationId: string, id: string) {
+  const [row] = await db
+    .delete(project)
+    .where(and(eq(project.organizationId, organizationId), eq(project.id, id)))
+    .returning({ id: project.id });
+  return row;
+}
+`],
+  ["addons/example-feature/db/src/schema/projects.ts.hbs", `{{#if rls}}
+import { text, timestamp } from "drizzle-orm/pg-core";
+
+import { PROJECT_STATUSES } from "../project-status";
+import { tenantTable } from "../tenant";
+import { user } from "./auth";
+
+/** \`tenantTable\` adds the organization, its index and the row-level security policies. */
+export const project = tenantTable("project", {
+{{else}}
+import { index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+
+import { PROJECT_STATUSES } from "../project-status";
+import { organization, user } from "./auth";
+
+/** Rows belong to one organization: every query in ../queries/projects.ts filters by it. */
+export const project = pgTable(
+  "project",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+{{/if}}
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  status: text("status", { enum: PROJECT_STATUSES }).notNull().default("planned"),
+  // Projects outlive the people who created them.
+  createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at")
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+{{#if rls}}
+});
+{{else}}
+  },
+  (table) => [index("project_organization_id_idx").on(table.organizationId)],
+);
+{{/if}}
+`],
+  ["addons/example-feature/ui/src/components/badge.tsx.hbs", `import { cva, type VariantProps } from "class-variance-authority";
+import { cn } from "cn";
+import type * as React from "react";
+
+const badgeVariants = cva(
+  "inline-flex w-fit shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap",
+  {
+    variants: {
+      variant: {
+        default: "border-transparent bg-primary text-primary-foreground",
+        secondary: "border-transparent bg-secondary text-secondary-foreground",
+        outline: "text-foreground",
+      },
+    },
+    defaultVariants: { variant: "default" },
+  },
+);
+
+function Badge({
+  className,
+  variant,
+  ...props
+}: React.ComponentProps<"span"> & VariantProps<typeof badgeVariants>) {
+  return (
+    <span data-slot="badge" className={cn(badgeVariants({ variant }), className)} {...props} />
+  );
+}
+
+export { Badge };
+`],
+  ["addons/example-feature/ui/src/components/table.tsx.hbs", `import { cn } from "cn";
+import type * as React from "react";
+
+function Table({ className, ...props }: React.ComponentProps<"table">) {
+  return (
+    <div data-slot="table-container" className="relative w-full overflow-x-auto">
+      <table
+        data-slot="table"
+        className={cn("w-full caption-bottom text-sm", className)}
+        {...props}
+      />
+    </div>
+  );
+}
+
+function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
+  return (
+    <thead data-slot="table-header" className={cn("[&_tr]:border-b", className)} {...props} />
+  );
+}
+
+function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
+  return (
+    <tbody
+      data-slot="table-body"
+      className={cn("[&_tr:last-child]:border-0", className)}
+      {...props}
+    />
+  );
+}
+
+function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
+  return (
+    <tr
+      data-slot="table-row"
+      className={cn("border-b transition-colors hover:bg-muted/50", className)}
+      {...props}
+    />
+  );
+}
+
+function TableHead({ className, ...props }: React.ComponentProps<"th">) {
+  return (
+    <th
+      data-slot="table-head"
+      className={cn(
+        "h-10 px-3 text-left align-middle font-medium whitespace-nowrap text-muted-foreground",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+function TableCell({ className, ...props }: React.ComponentProps<"td">) {
+  return (
+    <td data-slot="table-cell" className={cn("px-3 py-2.5 align-middle", className)} {...props} />
+  );
+}
+
+export { Table, TableBody, TableCell, TableHead, TableHeader, TableRow };
+`],
+  ["addons/example-feature/web/next/src/app/dashboard/layout.tsx.hbs", `export { default } from "@/components/app-shell";
+`],
+  ["addons/example-feature/web/next/src/app/organization/layout.tsx.hbs", `export { default } from "@/components/app-shell";
+`],
+  ["addons/example-feature/web/next/src/app/projects/[id]/page.tsx.hbs", `import { EditProject } from "@/components/projects/edit-project";
+import { RequireOrganization } from "@/components/require-organization";
+
+export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return (
+    <RequireOrganization>
+      <EditProject id={id} />
+    </RequireOrganization>
+  );
+}
+`],
+  ["addons/example-feature/web/next/src/app/projects/layout.tsx.hbs", `export { default } from "@/components/app-shell";
+`],
+  ["addons/example-feature/web/next/src/app/projects/new/page.tsx.hbs", `import { CreateProject } from "@/components/projects/create-project";
+import { RequireOrganization } from "@/components/require-organization";
+
+export default function NewProjectPage() {
+  return (
+    <RequireOrganization>
+      <CreateProject />
+    </RequireOrganization>
+  );
+}
+`],
+  ["addons/example-feature/web/next/src/app/projects/page.tsx.hbs", `import { Suspense } from "react";
+
+import { ProjectList } from "@/components/projects/project-list";
+import { RequireOrganization } from "@/components/require-organization";
+
+export default function ProjectsPage() {
+  return (
+    <RequireOrganization>
+      {/* The list reads the URL's search parameters, which are unknown while prerendering. */}
+      <Suspense>
+        <ProjectList />
+      </Suspense>
+    </RequireOrganization>
+  );
+}
+`],
+  ["addons/example-feature/web/next/src/app/settings/layout.tsx.hbs", `export { default } from "@/components/app-shell";
+`],
+  ["addons/example-feature/web/next/src/components/app-shell.tsx.hbs", `"use client";
+
+import { cn } from "@{{projectName}}/ui/lib/utils";
+import { useQueryClient } from "@tanstack/react-query";
+import { Building2, FolderKanban, LayoutDashboard, Settings } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+{{/if}}
+
+{{#if (eq i18n "i18next")}}
+import "@/i18n";
+{{/if}}
+import { OrganizationSwitcher } from "@/components/auth/organization-settings";
+import { authClient } from "@/lib/auth-client";
+
+/** Every query may hold the previous organization's data, so start over when it changes. */
+function useResetOnOrganizationChange() {
+  const queryClient = useQueryClient();
+  const { data: organization } = authClient.useActiveOrganization();
+  const organizationId = organization?.id;
+  const previousId = useRef(organizationId);
+
+  useEffect(() => {
+    if (previousId.current && previousId.current !== organizationId) {
+      void queryClient.resetQueries();
+    }
+    previousId.current = organizationId;
+  }, [organizationId, queryClient]);
+}
+
+/** Navigation around every signed-in screen: a sidebar, or a scrolling row on small screens. */
+export default function AppShell({ children }: { children: React.ReactNode }) {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  {{/if}}
+  const pathname = usePathname();
+  const { data: session } = authClient.useSession();
+  useResetOnOrganizationChange();
+
+  const links = [
+    { href: "/dashboard", label: {{msg "Dashboard"}}, icon: LayoutDashboard },
+    { href: "/projects", label: {{msg "Projects"}}, icon: FolderKanban },
+    { href: "/organization", label: {{msg "Organization"}}, icon: Building2 },
+    { href: "/settings", label: {{msg "Settings"}}, icon: Settings },
+  ] as const;
+
+  return (
+    <div className="flex min-h-0 min-w-0 flex-col md:flex-row">
+      {session ? (
+        <aside className="flex shrink-0 flex-col gap-3 border-b bg-sidebar p-3 text-sidebar-foreground md:w-56 md:border-r md:border-b-0">
+          <OrganizationSwitcher />
+          <nav aria-label={ {{~msg "Main navigation"~}} } className="flex gap-1 overflow-x-auto md:flex-col">
+            {links.map(({ href, label, icon: Icon }) => {
+              const active = pathname === href || pathname.startsWith(\`\${href}/\`);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm whitespace-nowrap transition-colors hover:bg-sidebar-accent",
+                    active && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+                  )}
+                >
+                  <Icon className="size-4" aria-hidden />
+                  {label}
+                </Link>
+              );
+            })}
+          </nav>
+        </aside>
+      ) : null}
+      <main className="min-w-0 flex-1 overflow-y-auto">{children}</main>
+    </div>
+  );
+}
+`],
+  ["addons/example-feature/web/next/src/components/projects/create-project.tsx.hbs", `"use client";
+
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+{{/if}}
+import { toast } from "sonner";
+
+import { orpc } from "@/utils/orpc";
+
+import { ProjectForm } from "./project-form";
+
+export function CreateProject() {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  {{/if}}
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const create = useMutation(
+    orpc.projects.create.mutationOptions({
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({ queryKey: orpc.projects.key() });
+        toast.success({{msg "Project created"}});
+        router.push("/projects");
+      },
+      onError: () => toast.error({{msg "The project could not be saved."}}),
+    }),
+  );
+
+  return (
+    <div className="mx-auto w-full max-w-2xl space-y-6 p-6">
+      <h1 className="text-2xl font-semibold tracking-tight">{{msgText "New project"}}</h1>
+      <ProjectForm
+        submitLabel={ {{~msg "Create project"~}} }
+        // The form keeps its values on failure; onError has told the user.
+        onSubmit={(values) => create.mutateAsync(values).catch(() => undefined)}
+      />
+    </div>
+  );
+}
+`],
+  ["addons/example-feature/web/next/src/components/projects/edit-project.tsx.hbs", `"use client";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { ORPCError } from "@orpc/client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+{{/if}}
+import { toast } from "sonner";
+
+import Loader from "@/components/loader";
+import { orpc } from "@/utils/orpc";
+
+import { ProjectForm } from "./project-form";
+
+/** Asks once more before deleting, in place, so it works with a keyboard and a screen reader. */
+function DeleteProject({ id, name }: { id: string; name: string }) {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  {{/if}}
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const remove = useMutation(
+    orpc.projects.delete.mutationOptions({
+      onSuccess: () => {
+        toast.success({{msg "Project deleted"}});
+        // Leave first: refetching the open project would only report that it is gone.
+        router.push("/projects");
+        queryClient.removeQueries({ queryKey: orpc.projects.get.key({ input: { id } }) });
+        void queryClient.invalidateQueries({ queryKey: orpc.projects.list.key() });
+        void queryClient.invalidateQueries({ queryKey: orpc.projects.summary.key() });
+      },
+      onError: () => toast.error({{msg "The project could not be deleted."}}),
+    }),
+  );
+
+  return (
+    <section className="space-y-2 rounded-lg border border-destructive/40 p-4">
+      <h2 className="font-medium">{{msgText "Delete project"}}</h2>
+      {confirming ? (
+        <div role="alert" className="flex flex-wrap items-center gap-2">
+          <p className="text-sm">{{msgText "Delete {{name}}? This cannot be undone."}}</p>
+          <Button
+            variant="destructive"
+            disabled={remove.isPending}
+            onClick={() => remove.mutate({ id })}
+          >
+            {{msgText "Yes, delete"}}
+          </Button>
+          <Button variant="outline" onClick={() => setConfirming(false)}>
+            {{msgText "Cancel"}}
+          </Button>
+        </div>
+      ) : (
+        <Button variant="destructive" onClick={() => setConfirming(true)}>
+          {{msgText "Delete"}}
+        </Button>
+      )}
+    </section>
+  );
+}
+
+export function EditProject({ id }: { id: string }) {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  {{/if}}
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const { data, error } = useQuery(
+    orpc.projects.get.queryOptions({
+      input: { id },
+      // Asking again does not bring back a project that is gone.
+      retry: (failures, cause) =>
+        failures < 3 && !(cause instanceof ORPCError && cause.code === "NOT_FOUND"),
+    }),
+  );
+  const update = useMutation(
+    orpc.projects.update.mutationOptions({
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({ queryKey: orpc.projects.key() });
+        toast.success({{msg "Project saved"}});
+        router.push("/projects");
+      },
+      onError: () => toast.error({{msg "The project could not be saved."}}),
+    }),
+  );
+
+  if (error) {
+    return (
+      <div className="mx-auto w-full max-w-2xl space-y-2 p-6">
+        <p role="alert">{{msgText "This project does not exist, or you cannot see it."}}</p>
+        <Link href="/projects" className="underline underline-offset-4">
+          {{msgText "Back to projects"}}
+        </Link>
+      </div>
+    );
+  }
+  if (!data) return <Loader />;
+
+  return (
+    <div className="mx-auto w-full max-w-2xl space-y-6 p-6">
+      <h1 className="text-2xl font-semibold tracking-tight">{data.project.name}</h1>
+      <ProjectForm
+        project={data.project}
+        submitLabel={ {{~msg "Save changes"~}} }
+        readOnly={!data.canUpdate}
+        onSubmit={(values) => update.mutateAsync({ ...values, id }).catch(() => undefined)}
+      />
+      {data.canDelete ? <DeleteProject id={id} name={data.project.name} /> : null}
+    </div>
+  );
+}
+`],
+  ["addons/example-feature/web/next/src/components/projects/project-form.tsx.hbs", `"use client";
+
+import {
+  PROJECT_DESCRIPTION_MAX,
+  PROJECT_NAME_MAX,
+  PROJECT_STATUSES,
+  type ProjectFormValues,
+  type ProjectStatus,
+  projectFormSchema,
+} from "@{{projectName}}/api/schemas/projects";
+import { Button, buttonVariants } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+import { Textarea } from "@{{projectName}}/ui/components/textarea";
+import { cn } from "@{{projectName}}/ui/lib/utils";
+import { useForm } from "@tanstack/react-form";
+import Link from "next/link";
+import { useId } from "react";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+{{/if}}
+
+import { useHydrated } from "@/lib/use-hydrated";
+
+import { selectClassName, {{#if (eq i18n "i18next")}}useStatusLabels{{else}}STATUS_LABELS{{/if}} } from "./project-status";
+
+const EMPTY_PROJECT: ProjectFormValues = { name: "", description: "", status: "planned" };
+
+/** The create and edit form. It validates with the same schema the API checks. */
+export function ProjectForm({
+  project = EMPTY_PROJECT,
+  submitLabel,
+  readOnly = false,
+  onSubmit,
+}: {
+  project?: ProjectFormValues;
+  submitLabel: string;
+  readOnly?: boolean;
+  onSubmit: (values: ProjectFormValues) => Promise<unknown>;
+}) {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  const statusLabels = useStatusLabels();
+  {{/if}}
+  const hydrated = useHydrated();
+  const id = useId();
+  const { name, description, status } = project;
+  const form = useForm({
+    defaultValues: { name, description, status },
+    validators: { onSubmit: projectFormSchema },
+    onSubmit: ({ value }) => onSubmit(projectFormSchema.parse(value)),
+  });
+
+  return (
+    <form
+      method="post"
+      className="space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
+      <fieldset disabled={readOnly} className="space-y-4">
+        <form.Field name="name">
+          {(field) => {
+            const invalid = field.state.meta.errors.length > 0;
+            return (
+              <div className="space-y-2">
+                <Label htmlFor={\`\${id}-name\`}>{{msgText "Name"}}</Label>
+                <Input
+                  id={\`\${id}-name\`}
+                  name={field.name}
+                  maxLength={PROJECT_NAME_MAX}
+                  value={field.state.value}
+                  aria-invalid={invalid}
+                  aria-describedby={invalid ? \`\${id}-name-error\` : undefined}
+                  onBlur={field.handleBlur}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                />
+                {invalid ? (
+                  <p id={\`\${id}-name-error\`} className="text-sm text-destructive">
+                    {{msgText "Enter a name."}}
+                  </p>
+                ) : null}
+              </div>
+            );
+          }}
+        </form.Field>
+
+        <form.Field name="status">
+          {(field) => (
+            <div className="space-y-2">
+              <Label htmlFor={\`\${id}-status\`}>{{msgText "Status"}}</Label>
+              <select
+                id={\`\${id}-status\`}
+                name={field.name}
+                className={cn(selectClassName, "block")}
+                value={field.state.value}
+                onBlur={field.handleBlur}
+                onChange={(event) => field.handleChange(event.target.value as ProjectStatus)}
+              >
+                {PROJECT_STATUSES.map((value) => (
+                  <option key={value} value={value}>
+                    { {{~#if (eq i18n "i18next")}}statusLabels{{else}}STATUS_LABELS{{/if~}} [value]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </form.Field>
+
+        <form.Field name="description">
+          {(field) => (
+            <div className="space-y-2">
+              <Label htmlFor={\`\${id}-description\`}>{{msgText "Description"}}</Label>
+              <Textarea
+                id={\`\${id}-description\`}
+                name={field.name}
+                rows={5}
+                maxLength={PROJECT_DESCRIPTION_MAX}
+                value={field.state.value}
+                onBlur={field.handleBlur}
+                onChange={(event) => field.handleChange(event.target.value)}
+              />
+            </div>
+          )}
+        </form.Field>
+      </fieldset>
+
+      <div className="flex gap-2">
+        {readOnly ? null : (
+          <form.Subscribe selector={(state) => state.isSubmitting}>
+            {(isSubmitting) => (
+              <Button type="submit" disabled={!hydrated || isSubmitting}>
+                {isSubmitting ? {{msg "Saving..."}} : submitLabel}
+              </Button>
+            )}
+          </form.Subscribe>
+        )}
+        <Link href="/projects" className={cn(buttonVariants({ variant: "outline" }))}>
+          {readOnly ? {{msg "Back"}} : {{msg "Cancel"}} }
+        </Link>
+      </div>
+    </form>
+  );
+}
+`],
+  ["addons/example-feature/web/next/src/components/projects/project-list.tsx.hbs", `"use client";
+
+import { PROJECT_STATUSES, type ProjectStatus } from "@{{projectName}}/api/schemas/projects";
+import { Button, buttonVariants } from "@{{projectName}}/ui/components/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@{{projectName}}/ui/components/empty";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Skeleton } from "@{{projectName}}/ui/components/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@{{projectName}}/ui/components/table";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useRef } from "react";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+
+import { useFormat } from "@/i18n";
+{{/if}}
+import { orpc } from "@/utils/orpc";
+
+import { ProjectStatusBadge, selectClassName, {{#if (eq i18n "i18next")}}useStatusLabels{{else}}STATUS_LABELS{{/if}} } from "./project-status";
+
+{{#unless (eq i18n "i18next")}}
+const DATE_FORMAT = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
+{{/unless}}
+const LOADING_ROWS = ["first", "second", "third", "fourth", "fifth"];
+
+function toStatus(value: string | null): ProjectStatus | undefined {
+  return PROJECT_STATUSES.find((status) => status === value);
+}
+
+/** Search, status and page live in the URL, so a filtered list can be shared and reloaded. */
+function useListFilters() {
+  const router = useRouter();
+  const params = useSearchParams();
+
+  const setFilters = (changes: { search?: string; status?: string; page?: number }) => {
+    const next = new URLSearchParams(params);
+    // A new filter starts at the first page again.
+    if (changes.page === undefined) next.delete("page");
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, String(value));
+      else next.delete(key);
+    }
+    const query = next.toString();
+    router.push(query ? \`/projects?\${query}\` : "/projects", { scroll: false });
+  };
+
+  return {
+    search: params.get("search") ?? "",
+    status: toStatus(params.get("status")),
+    page: Math.max(1, Math.trunc(Number(params.get("page"))) || 1),
+    setFilters,
+  };
+}
+
+export function ProjectList() {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  const format = useFormat();
+  const statusLabels = useStatusLabels();
+  {{/if}}
+  const { search, status, page, setFilters } = useListFilters();
+  const searchInput = useRef<HTMLInputElement>(null);
+  const { data, isPending, isError, isPlaceholderData } = useQuery(
+    orpc.projects.list.queryOptions({
+      input: { search: search || undefined, status, page },
+      // Keep the current rows on screen while the next page loads.
+      placeholderData: keepPreviousData,
+    }),
+  );
+  const pageCount = data?.pageCount ?? 1;
+  const isFiltered = search !== "" || status !== undefined;
+
+  return (
+    <div className="mx-auto w-full max-w-5xl space-y-4 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight">{{msgText "Projects"}}</h1>
+        {data?.canCreate ? (
+          <Link href="/projects/new" className={buttonVariants()}>
+            {{msgText "New project"}}
+          </Link>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <form
+          // Remounts when the URL changes elsewhere, such as the back button.
+          key={search}
+          className="flex flex-1 gap-2 sm:max-w-sm"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setFilters({ search: searchInput.current?.value.trim() });
+          }}
+        >
+          <Input
+            ref={searchInput}
+            type="search"
+            aria-label={ {{~msg "Search projects"~}} }
+            placeholder={ {{~msg "Search projects"~}} }
+            defaultValue={search}
+          />
+          <Button type="submit" variant="outline">
+            {{msgText "Search"}}
+          </Button>
+        </form>
+        <select
+          aria-label={ {{~msg "Status"~}} }
+          className={selectClassName}
+          value={status ?? ""}
+          onChange={(event) => setFilters({ status: event.target.value })}
+        >
+          <option value="">{{msgText "All statuses"}}</option>
+          {PROJECT_STATUSES.map((value) => (
+            <option key={value} value={value}>
+              { {{~#if (eq i18n "i18next")}}statusLabels{{else}}STATUS_LABELS{{/if~}} [value]}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {isError ? (
+        <p role="alert" className="text-destructive">
+          {{msgText "The projects could not be loaded. Try again in a moment."}}
+        </p>
+      ) : isPending ? (
+        <div className="space-y-2" aria-busy>
+          {LOADING_ROWS.map((row) => (
+            <Skeleton key={row} className="h-10 w-full" />
+          ))}
+        </div>
+      ) : data.items.length === 0 ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyTitle>
+              {isFiltered ? {{msg "No projects match"}} : {{msg "No projects yet"}} }
+            </EmptyTitle>
+            <EmptyDescription>
+              {isFiltered
+                ? {{msg "Try another search or status."}}
+                : {{msg "Projects you create appear here for your whole organization."}} }
+            </EmptyDescription>
+          </EmptyHeader>
+          {isFiltered ? (
+            <EmptyContent>
+              <Button variant="outline" onClick={() => setFilters({ search: "", status: "" })}>
+                {{msgText "Clear filters"}}
+              </Button>
+            </EmptyContent>
+          ) : null}
+        </Empty>
+      ) : (
+        <div className="rounded-lg border" aria-busy={isPlaceholderData}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{{msgText "Name"}}</TableHead>
+                <TableHead>{{msgText "Status"}}</TableHead>
+                <TableHead className="hidden sm:table-cell">{{msgText "Created by"}}</TableHead>
+                <TableHead className="text-right">{{msgText "Updated"}}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.items.map((project) => (
+                <TableRow key={project.id}>
+                  <TableCell className="font-medium">
+                    <Link
+                      href={\`/projects/\${project.id}\`}
+                      className="underline-offset-4 hover:underline"
+                    >
+                      {project.name}
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    <ProjectStatusBadge status={project.status} />
+                  </TableCell>
+                  <TableCell className="hidden text-muted-foreground sm:table-cell">
+                    {project.createdBy ?? {{msg "Former member"}} }
+                  </TableCell>
+                  <TableCell className="text-right whitespace-nowrap text-muted-foreground">
+                    { {{~#if (eq i18n "i18next")}}format.date(project.updatedAt){{else}}DATE_FORMAT.format(project.updatedAt){{/if~}} }
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      {pageCount > 1 || page > 1 ? (
+        <nav aria-label={ {{~msg "Pages"~}} } className="flex items-center justify-end gap-2 text-sm">
+          <span className="text-muted-foreground">
+            {{msgText "Page {{page}} of {{pageCount}}"}}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => setFilters({ page: page - 1 })}
+          >
+            {{msgText "Previous"}}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page >= pageCount}
+            onClick={() => setFilters({ page: page + 1 })}
+          >
+            {{msgText "Next"}}
+          </Button>
+        </nav>
+      ) : null}
+    </div>
+  );
+}
+`],
+  ["addons/example-feature/web/next/src/components/projects/project-overview.tsx.hbs", `"use client";
+
+import { PROJECT_STATUSES } from "@{{projectName}}/api/schemas/projects";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@{{projectName}}/ui/components/card";
+import { Skeleton } from "@{{projectName}}/ui/components/skeleton";
+import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+{{/if}}
+
+import { RequireOrganization } from "@/components/require-organization";
+import { orpc } from "@/utils/orpc";
+
+import { ProjectStatusBadge, {{#if (eq i18n "i18next")}}useStatusLabels{{else}}STATUS_LABELS{{/if}} } from "./project-status";
+
+const RECENT_PROJECTS = 5;
+
+function Overview() {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  const statusLabels = useStatusLabels();
+  {{/if}}
+  const summary = useQuery(orpc.projects.summary.queryOptions());
+  const recent = useQuery(orpc.projects.list.queryOptions({ input: {} }));
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-4 sm:grid-cols-3">
+        {PROJECT_STATUSES.map((status) => (
+          <Link key={status} href={\`/projects?status=\${status}\`} className="rounded-xl">
+            <Card className="transition-colors hover:bg-muted/50">
+              <CardHeader>
+                <CardDescription>{ {{~#if (eq i18n "i18next")}}statusLabels{{else}}STATUS_LABELS{{/if~}} [status]}</CardDescription>
+                <CardTitle className="text-3xl tabular-nums">
+                  {summary.data ? summary.data[status] : <Skeleton className="h-9 w-12" />}
+                </CardTitle>
+              </CardHeader>
+            </Card>
+          </Link>
+        ))}
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{{msgText "Recent projects"}}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {recent.data?.items.length === 0 ? (
+            <p className="text-muted-foreground">
+              {{msgText "No projects yet"}}.{" "}
+              <Link href="/projects/new" className="underline underline-offset-4">
+                {{msgText "Create project"}}
+              </Link>
+            </p>
+          ) : (
+            <ul className="divide-y">
+              {recent.data?.items.slice(0, RECENT_PROJECTS).map((project) => (
+                <li key={project.id} className="flex items-center justify-between gap-2 py-2">
+                  <Link
+                    href={\`/projects/\${project.id}\`}
+                    className="truncate underline-offset-4 hover:underline"
+                  >
+                    {project.name}
+                  </Link>
+                  <ProjectStatusBadge status={project.status} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+/** The dashboard's view of the active organization's projects. */
+export function ProjectOverview() {
+  return (
+    <RequireOrganization>
+      <Overview />
+    </RequireOrganization>
+  );
+}
+`],
+  ["addons/example-feature/web/next/src/components/projects/project-status.tsx.hbs", `import type { ProjectStatus } from "@{{projectName}}/api/schemas/projects";
+import { Badge } from "@{{projectName}}/ui/components/badge";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+{{/if}}
+
+{{#if (eq i18n "i18next")}}
+export function useStatusLabels() {
+  const { t } = useTranslation();
+  return { planned: {{msg "Planned"}}, active: {{msg "Active"}}, completed: {{msg "Completed"}} } satisfies Record<
+    ProjectStatus,
+    string
+  >;
+}
+{{else}}
+export const STATUS_LABELS = {
+  planned: "Planned",
+  active: "Active",
+  completed: "Completed",
+} as const satisfies Record<ProjectStatus, string>;
+{{/if}}
+
+const STATUS_VARIANTS = {
+  planned: "outline",
+  active: "default",
+  completed: "secondary",
+} as const satisfies Record<ProjectStatus, string>;
+
+export function ProjectStatusBadge({ status }: { status: ProjectStatus }) {
+  {{#if (eq i18n "i18next")}}
+  const labels = useStatusLabels();
+  return <Badge variant={STATUS_VARIANTS[status]}>{labels[status]}</Badge>;
+  {{else}}
+  return <Badge variant={STATUS_VARIANTS[status]}>{STATUS_LABELS[status]}</Badge>;
+  {{/if}}
+}
+
+export const selectClassName =
+  "h-8 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50";
+`],
+  ["addons/example-feature/web/next/src/components/require-organization.tsx.hbs", `"use client";
+
+import { buttonVariants } from "@{{projectName}}/ui/components/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@{{projectName}}/ui/components/empty";
+import Link from "next/link";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+{{/if}}
+
+import Loader from "@/components/loader";
+import { authClient } from "@/lib/auth-client";
+import { useRequiredSession } from "@/lib/use-required-session";
+
+/**
+ * Renders \`children\` once someone is signed in with an active organization, so the screens
+ * inside may call organization procedures right away. The API checks both again.
+ */
+export function RequireOrganization({ children }: { children: React.ReactNode }) {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  {{/if}}
+  const session = useRequiredSession();
+  const { data: organization, isPending } = authClient.useActiveOrganization();
+
+  if (!session || (isPending && !organization)) return <Loader />;
+  if (organization) return children;
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyTitle>{{msgText "Create an organization to get started"}}</EmptyTitle>
+        <EmptyDescription>
+          {{msgText "Projects belong to an organization, so your team can work on them together."}}
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Link href="/organization" className={buttonVariants()}>
+          {{msgText "Go to organizations"}}
+        </Link>
+      </EmptyContent>
+    </Empty>
+  );
+}
 `],
   ["addons/husky/.husky/pre-commit.hbs", `lint-staged
 {{#if (and (includes addons "env-check") (not (includes addons "varlock")))}}
@@ -6700,11 +8247,17 @@ import { {{#if (and (eq auth "better-auth") (includes addons "auth-admin"))}}adm
 {{/if}}
 import type { RouterClient } from "@orpc/server";
 
+{{#if (includes addons "example-feature")}}
+import { projectsRouter } from "./projects";
+{{/if}}
 import { publicProcedures } from "./public";
 
 export const appRouter = {
   // Public procedures live in ./public, the one list of procedures anyone may call.
   ...publicProcedures,
+  {{#if (includes addons "example-feature")}}
+  projects: projectsRouter,
+  {{/if}}
   {{#if (or (eq auth "better-auth") (eq auth "clerk"))}}
   privateData: protectedProcedure.handler(({ context }) => {
     return {
@@ -24007,7 +25560,9 @@ import { PaymentActions } from "@/components/payment-actions";
 import { usePayment } from "@/lib/payments";
 {{/if}}
 import { authClient } from "@/lib/auth-client";
-{{#if (eq api "orpc")}}
+{{#if (includes addons "example-feature")}}
+import { ProjectOverview } from "@/components/projects/project-overview";
+{{else if (eq api "orpc")}}
 import { useQuery } from "@tanstack/react-query";
 import { orpc } from "@/utils/orpc";
 {{/if}}
@@ -24027,7 +25582,7 @@ export default function Dashboard({
 	{{/if}}
 	session: typeof authClient.$Infer.Session;
 }) {
-	{{#if (eq api "orpc")}}
+	{{#if (and (eq api "orpc") (not (includes addons "example-feature")))}}
 	const privateData = useQuery(orpc.privateData.queryOptions());
 	{{/if}}
 	{{#if (eq api "trpc")}}
@@ -24042,12 +25597,16 @@ export default function Dashboard({
 	{{/if}}
 
 	return (
-		<div className="space-y-2">
+		<div className="{{#if (includes addons "example-feature")}}space-y-6{{else}}space-y-2{{/if}}">
+			{{#if (includes addons "example-feature")}}
+			<ProjectOverview />
+			{{else}}
 			{{#if (eq api "orpc")}}
 			<p>API: {privateData.data?.message}</p>
 			{{/if}}
 			{{#if (eq api "trpc")}}
 			<p>API: {privateData.data?.message}</p>
+			{{/if}}
 			{{/if}}
 			{{#if (eq payments "polar")}}
 			<p>Plan: {hasProSubscription ? "Pro" : "Free"}</p>
@@ -24100,9 +25659,11 @@ export default function DashboardPage() {
 	}
 
 	return (
-		<div>
-			<h1>Dashboard</h1>
-			<p>Welcome {session.user.name}</p>
+		<div className="mx-auto w-full max-w-5xl space-y-6 p-6">
+			<div>
+				<h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+				<p className="text-muted-foreground">Welcome {session.user.name}</p>
+			</div>
 			<Dashboard session={session} {{#if (eq payments "polar")}}customerState={customerState}{{/if}} />
 		</div>
 	);
@@ -24141,9 +25702,11 @@ export default async function DashboardPage() {
 	{{/if}}
 
 	return (
-		<div>
-			<h1>Dashboard</h1>
-			<p>Welcome {session.user.name}</p>
+		<div className="mx-auto w-full max-w-5xl space-y-6 p-6">
+			<div>
+				<h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+				<p className="text-muted-foreground">Welcome {session.user.name}</p>
+			</div>
 			<Dashboard session={session} {{#if (eq payments "polar")}}customerState={customerState}{{/if}} />
 		</div>
 	);
@@ -31535,6 +33098,9 @@ export const relations = {
   ["db/drizzle/base/src/schema/index.ts.hbs", `{{#if (eq auth "better-auth")}}
 export * from "./auth";
 {{/if}}
+{{#if (includes addons "example-feature")}}
+export * from "./projects";
+{{/if}}
 {{#if (hasProfileTables @root)}}
 export * from "./profiles";
 {{/if}}
@@ -31891,7 +33457,7 @@ try {
 }
 `],
   ["db/drizzle/rls/src/tenant.ts.hbs", `import { sql } from "drizzle-orm";
-import { type AnyPgColumnBuilder, pgPolicy, pgTable, text } from "drizzle-orm/pg-core";
+import { type AnyPgColumnBuilder, index, pgPolicy, pgTable, text } from "drizzle-orm/pg-core";
 
 import type { Database } from "./index";
 import { organization } from "./schema/auth";
@@ -31906,7 +33472,7 @@ export const SYSTEM_ROLE = "app_system";
 const currentOrganizationId = sql\`current_setting('app.organization_id', true)\`;
 
 /**
- * A table whose rows belong to one organization. It gets an \`organization_id\`
+ * A table whose rows belong to one organization. It gets an indexed \`organization_id\`
  * column, filled in from the tenant transaction, and row-level security
  * policies: inside \`withTenant\`, queries only read and write the active
  * organization's rows, even when a \`where\` is forgotten; inside \`withSystem\`,
@@ -31933,7 +33499,9 @@ export function tenantTable<
         .default(currentOrganizationId)
         .references(() => organization.id, { onDelete: "cascade" }),
     },
-    () => [
+    (table) => [
+      // Every query filters by it, through the policy below if nowhere else.
+      index(\`\${name}_organization_id_idx\`).on(table.organizationId),
       pgPolicy(\`\${name}_tenant_isolation\`, {
         for: "all",
         using: sql\`organization_id = \${currentOrganizationId}\`,
@@ -43709,6 +45277,8 @@ export default defineConfig({
       // The bare \`**/node_modules/**\` form does not match that leading \`../\`.
       "../../node_modules/**",
       "../../**/node_modules/**",
+      // Sibling packages resolve to \`../<name>\`, which the pattern above does not match.
+      "../*/node_modules/**",
       "**/node_modules/**",
       "**/dist/**",
       "**/.next/**",
@@ -60421,4 +61991,4 @@ export function usePayment(): UsePaymentResult {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 998;
+export const TEMPLATE_COUNT = 1023;

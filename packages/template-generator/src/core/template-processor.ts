@@ -15,7 +15,10 @@ import isBinaryPath from "is-binary-path";
 
 import { getProfileTableRoles, usesPermissions } from "../template-handlers/access-control";
 import { PRECOMPILED_TEMPLATES, PRECOMPILED_PARTIALS } from "../templates-precompiled.generated";
+import { registerMessageHelpers } from "./message-helpers";
 import { templatePartials } from "./template-partials";
+
+registerMessageHelpers();
 
 Handlebars.registerHelper("eq", (a, b) => a === b);
 Handlebars.registerHelper("ne", (a, b) => a !== b);

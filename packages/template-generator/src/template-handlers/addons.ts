@@ -13,6 +13,7 @@ import type { VirtualFileSystem } from "../core/virtual-fs";
 import { writeArchitectureLintConfig } from "../processors/architecture-lint";
 import { writeBundleAnalysis } from "../processors/bundle-analysis";
 import { DESIGN_MD_PATH, installDesignCheck } from "../processors/design-md-generator";
+import { processExampleFeatureTemplates } from "../processors/example-feature";
 import { addAntiSlopToKnipConfig, writeKnipConfig } from "../processors/knip-config";
 import { supportsShadcnLint } from "../processors/shadcn-lint-config";
 import { type TemplateData, processTemplatesFromPrefix } from "./utils";
@@ -106,6 +107,11 @@ export async function processAddonTemplates(
       processTemplatesFromPrefix(vfs, templates, "addons/anti-slop", "", config);
       // Knip reads the vendored plugin through `lint:slop`; on `add`, knip.json already exists.
       addAntiSlopToKnipConfig(vfs);
+      continue;
+    }
+
+    if (addon === "example-feature") {
+      processExampleFeatureTemplates(vfs, templates, config);
       continue;
     }
 

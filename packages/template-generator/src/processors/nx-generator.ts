@@ -126,6 +126,10 @@ function getDatabaseTargets(dbSupport: DbScriptSupport): NxTargetMap {
     targets["db:push"] = { cache: false };
   }
 
+  if (dbSupport.hasDbSeed) {
+    targets["db:seed"] = { cache: false };
+  }
+
   if (dbSupport.hasDbGenerate) {
     targets["db:generate"] = { cache: false };
   }

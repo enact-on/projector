@@ -56,7 +56,7 @@ module.exports = {
             severity: "error",
             comment:
               "Runtime code imports a devDependency, which is missing from production installs. Move it to dependencies, or use `import type`.",
-            from: { pathNot: String.raw`\.(test|spec)\.[cm]?[jt]sx?$` },
+            from: { pathNot: String.raw`\.(test|spec)\.[cm]?[jt]sx?$|^(test|tests|e2e)/` },
             to: {
               dependencyTypes: ["npm-dev"],
               dependencyTypesNot: ["type-only"],

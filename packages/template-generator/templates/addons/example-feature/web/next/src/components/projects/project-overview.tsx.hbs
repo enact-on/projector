@@ -1,0 +1,84 @@
+"use client";
+
+import { PROJECT_STATUSES } from "@{{projectName}}/api/schemas/projects";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@{{projectName}}/ui/components/card";
+import { Skeleton } from "@{{projectName}}/ui/components/skeleton";
+import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+{{/if}}
+
+import { RequireOrganization } from "@/components/require-organization";
+import { orpc } from "@/utils/orpc";
+
+import { ProjectStatusBadge, {{#if (eq i18n "i18next")}}useStatusLabels{{else}}STATUS_LABELS{{/if}} } from "./project-status";
+
+const RECENT_PROJECTS = 5;
+
+function Overview() {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  const statusLabels = useStatusLabels();
+  {{/if}}
+  const summary = useQuery(orpc.projects.summary.queryOptions());
+  const recent = useQuery(orpc.projects.list.queryOptions({ input: {} }));
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-4 sm:grid-cols-3">
+        {PROJECT_STATUSES.map((status) => (
+          <Link key={status} href={`/projects?status=${status}`} className="rounded-xl">
+            <Card className="transition-colors hover:bg-muted/50">
+              <CardHeader>
+                <CardDescription>{ {{~#if (eq i18n "i18next")}}statusLabels{{else}}STATUS_LABELS{{/if~}} [status]}</CardDescription>
+                <CardTitle className="text-3xl tabular-nums">
+                  {summary.data ? summary.data[status] : <Skeleton className="h-9 w-12" />}
+                </CardTitle>
+              </CardHeader>
+            </Card>
+          </Link>
+        ))}
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{{msgText "Recent projects"}}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {recent.data?.items.length === 0 ? (
+            <p className="text-muted-foreground">
+              {{msgText "No projects yet"}}.{" "}
+              <Link href="/projects/new" className="underline underline-offset-4">
+                {{msgText "Create project"}}
+              </Link>
+            </p>
+          ) : (
+            <ul className="divide-y">
+              {recent.data?.items.slice(0, RECENT_PROJECTS).map((project) => (
+                <li key={project.id} className="flex items-center justify-between gap-2 py-2">
+                  <Link
+                    href={`/projects/${project.id}`}
+                    className="truncate underline-offset-4 hover:underline"
+                  >
+                    {project.name}
+                  </Link>
+                  <ProjectStatusBadge status={project.status} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+/** The dashboard's view of the active organization's projects. */
+export function ProjectOverview() {
+  return (
+    <RequireOrganization>
+      <Overview />
+    </RequireOrganization>
+  );
+}

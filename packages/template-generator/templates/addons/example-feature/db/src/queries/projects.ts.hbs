@@ -1,0 +1,126 @@
+import { and, count, desc, eq, ilike, or } from "drizzle-orm";
+
+import type { Database } from "../index";
+import type { ProjectStatus } from "../project-status";
+import { user } from "../schema/auth";
+import { project } from "../schema/projects";
+
+/** What these queries run on: the database, or a transaction on it. */
+export type ProjectStore = Pick<Database, "select" | "insert" | "update" | "delete">;
+
+/*
+ * Every function takes the organization's id and filters by it, so a caller cannot reach
+ * another organization's rows by guessing an id.{{#if rls}} Row-level security (../tenant.ts) enforces the
+ * same rule in Postgres, for the day someone forgets.{{/if}}
+ */
+
+export interface ProjectFilters {
+  search?: string;
+  status?: ProjectStatus;
+  page: number;
+  pageSize: number;
+}
+
+export interface ProjectValues {
+  name: string;
+  description: string;
+  status: ProjectStatus;
+}
+
+/** `%` and `_` are wildcards in LIKE; a search for "50%" should match them literally. */
+function containsPattern(search: string): string {
+  return `%${search.replace(/[\\%_]/gu, "\\$&")}%`;
+}
+
+export async function listProjects(
+  db: ProjectStore,
+  organizationId: string,
+  { search, status, page, pageSize }: ProjectFilters,
+) {
+  const where = and(
+    eq(project.organizationId, organizationId),
+    status ? eq(project.status, status) : undefined,
+    search
+      ? or(
+          ilike(project.name, containsPattern(search)),
+          ilike(project.description, containsPattern(search)),
+        )
+      : undefined,
+  );
+  const items = await db
+    .select({
+      id: project.id,
+      name: project.name,
+      status: project.status,
+      updatedAt: project.updatedAt,
+      createdBy: user.name,
+    })
+    .from(project)
+    .leftJoin(user, eq(project.createdById, user.id))
+    .where(where)
+    // The id breaks ties, so a row never appears on two pages.
+    .orderBy(desc(project.updatedAt), desc(project.id))
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
+  const [totals] = await db.select({ total: count() }).from(project).where(where);
+  return { items, total: totals?.total ?? 0 };
+}
+
+export async function countProjectsByStatus(
+  db: ProjectStore,
+  organizationId: string,
+): Promise<Record<ProjectStatus, number>> {
+  const rows = await db
+    .select({ status: project.status, total: count() })
+    .from(project)
+    .where(eq(project.organizationId, organizationId))
+    .groupBy(project.status);
+  const counts = { planned: 0, active: 0, completed: 0 };
+  for (const row of rows) counts[row.status] = row.total;
+  return counts;
+}
+
+export async function findProject(db: ProjectStore, organizationId: string, id: string) {
+  const [row] = await db
+    .select()
+    .from(project)
+    .where(and(eq(project.organizationId, organizationId), eq(project.id, id)));
+  return row;
+}
+
+export async function createProject(
+  db: ProjectStore,
+  organizationId: string,
+  values: ProjectValues & { createdById: string },
+) {
+  const [row] = await db
+    .insert(project)
+    .values({ ...values, organizationId })
+    .returning();
+  if (!row) throw new Error("The project was not created");
+  return row;
+}
+
+/** Returns undefined when the organization has no such project. */
+export async function updateProject(
+  db: ProjectStore,
+  organizationId: string,
+  id: string,
+  values: ProjectValues,
+) {
+  const [row] = await db
+    .update(project)
+    .set(values)
+    .where(and(eq(project.organizationId, organizationId), eq(project.id, id)))
+    .returning();
+  return row;
+}
+
+/** Returns undefined when the organization has no such project. */
+export async function deleteProject(db: ProjectStore, organizationId: string, id: string) {
+  const [row] = await db
+    .delete(project)
+    .where(and(eq(project.organizationId, organizationId), eq(project.id, id)))
+    .returning({ id: project.id });
+  return row;
+}

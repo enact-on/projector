@@ -1,6 +1,9 @@
 {{#if (eq auth "better-auth")}}
 export * from "./auth";
 {{/if}}
+{{#if (includes addons "example-feature")}}
+export * from "./projects";
+{{/if}}
 {{#if (hasProfileTables @root)}}
 export * from "./profiles";
 {{/if}}

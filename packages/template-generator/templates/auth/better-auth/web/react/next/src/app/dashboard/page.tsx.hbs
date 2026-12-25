@@ -25,9 +25,11 @@ export default function DashboardPage() {
 	}
 
 	return (
-		<div>
-			<h1>Dashboard</h1>
-			<p>Welcome {session.user.name}</p>
+		<div className="mx-auto w-full max-w-5xl space-y-6 p-6">
+			<div>
+				<h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+				<p className="text-muted-foreground">Welcome {session.user.name}</p>
+			</div>
 			<Dashboard session={session} {{#if (eq payments "polar")}}customerState={customerState}{{/if}} />
 		</div>
 	);
@@ -66,9 +68,11 @@ export default async function DashboardPage() {
 	{{/if}}
 
 	return (
-		<div>
-			<h1>Dashboard</h1>
-			<p>Welcome {session.user.name}</p>
+		<div className="mx-auto w-full max-w-5xl space-y-6 p-6">
+			<div>
+				<h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+				<p className="text-muted-foreground">Welcome {session.user.name}</p>
+			</div>
 			<Dashboard session={session} {{#if (eq payments "polar")}}customerState={customerState}{{/if}} />
 		</div>
 	);

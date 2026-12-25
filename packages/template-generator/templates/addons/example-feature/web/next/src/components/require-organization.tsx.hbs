@@ -1,0 +1,48 @@
+"use client";
+
+import { buttonVariants } from "@{{projectName}}/ui/components/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@{{projectName}}/ui/components/empty";
+import Link from "next/link";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+{{/if}}
+
+import Loader from "@/components/loader";
+import { authClient } from "@/lib/auth-client";
+import { useRequiredSession } from "@/lib/use-required-session";
+
+/**
+ * Renders `children` once someone is signed in with an active organization, so the screens
+ * inside may call organization procedures right away. The API checks both again.
+ */
+export function RequireOrganization({ children }: { children: React.ReactNode }) {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  {{/if}}
+  const session = useRequiredSession();
+  const { data: organization, isPending } = authClient.useActiveOrganization();
+
+  if (!session || (isPending && !organization)) return <Loader />;
+  if (organization) return children;
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyTitle>{{msgText "Create an organization to get started"}}</EmptyTitle>
+        <EmptyDescription>
+          {{msgText "Projects belong to an organization, so your team can work on them together."}}
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Link href="/organization" className={buttonVariants()}>
+          {{msgText "Go to organizations"}}
+        </Link>
+      </EmptyContent>
+    </Empty>
+  );
+}

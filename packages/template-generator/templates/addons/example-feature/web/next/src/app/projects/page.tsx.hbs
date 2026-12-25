@@ -1,0 +1,15 @@
+import { Suspense } from "react";
+
+import { ProjectList } from "@/components/projects/project-list";
+import { RequireOrganization } from "@/components/require-organization";
+
+export default function ProjectsPage() {
+  return (
+    <RequireOrganization>
+      {/* The list reads the URL's search parameters, which are unknown while prerendering. */}
+      <Suspense>
+        <ProjectList />
+      </Suspense>
+    </RequireOrganization>
+  );
+}

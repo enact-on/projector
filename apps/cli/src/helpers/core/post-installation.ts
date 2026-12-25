@@ -225,6 +225,11 @@ export async function displayPostInstallInstructions(
         ? "   (fills each .env and applies the database schema)"
         : "   (fills each .env)",
     )}\n`;
+    if (rootScripts["db:seed"] !== undefined) {
+      output += `${pc.cyan(`${stepCounter++}.`)} ${runCmd} db:seed\n${pc.dim(
+        "   (adds demo data; prints the accounts to sign in with)",
+      )}\n`;
+    }
   }
 
   if (orm === "prisma" && !hasAlchemyD1) {

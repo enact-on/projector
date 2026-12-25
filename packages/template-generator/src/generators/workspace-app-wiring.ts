@@ -19,6 +19,7 @@ export const APP_SCOPED_ADDONS = [
   "mastra",
   "assistant-ui",
   "copilotkit",
+  "example-feature",
 ] as const;
 
 /** Dev port each web framework template binds to when nothing overrides it. */

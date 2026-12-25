@@ -1,0 +1,10 @@
+import { CreateProject } from "@/components/projects/create-project";
+import { RequireOrganization } from "@/components/require-organization";
+
+export default function NewProjectPage() {
+  return (
+    <RequireOrganization>
+      <CreateProject />
+    </RequireOrganization>
+  );
+}

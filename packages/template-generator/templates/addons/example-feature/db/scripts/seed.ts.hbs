@@ -1,0 +1,115 @@
+{{> databaseEnvImport}}
+import { hashPassword } from "better-auth/crypto";
+import { eq, inArray } from "drizzle-orm";
+
+import { createDb } from "../src/index";
+import type { ProjectStatus } from "../src/project-status";
+import { createProject } from "../src/queries/projects";
+import { account, member, organization, user } from "../src/schema/auth";
+{{#if rls}}
+import { withTenant } from "../src/tenant";
+{{/if}}
+
+{{> databaseEnvConfig}}
+
+/*
+ * Demo data for local development: an organization with projects, and two people to sign in
+ * as, so you can compare what an owner and a member may do. Each run removes the demo data
+ * first and starts over; nothing else in the database changes.
+ *
+ * The accounts have a published password, so this refuses a database on another machine
+ * unless you pass --allow-remote.
+ */
+const PASSWORD = "demo-password";
+const ORGANIZATION = { name: "Demo Inc.", slug: "demo-inc" };
+const PEOPLE = [
+  { id: crypto.randomUUID(), name: "Demo Owner", email: "demo-owner@example.com", role: "owner" },
+  { id: crypto.randomUUID(), name: "Demo Member", email: "demo-member@example.com", role: "member" },
+];
+
+const PROJECTS: [name: string, status: ProjectStatus, description: string][] = [
+  ["Website relaunch", "active", "New marketing site with a faster checkout."],
+  ["Mobile app", "active", "First release for iOS and Android."],
+  ["Customer portal", "active", "Self-service invoices and support tickets."],
+  ["Data warehouse", "planned", "One place for product and billing metrics."],
+  ["Security review", "planned", "Yearly review with an outside team."],
+  ["Partner program", "planned", ""],
+  ["Office move", "planned", "Find a space for forty people."],
+  ["Brand guidelines", "completed", "Logo, colors and tone of voice."],
+  ["Support handbook", "completed", ""],
+  ["Payment provider switch", "completed", "Moved all subscriptions without downtime."],
+  ["Onboarding emails", "completed", "Five messages over the first two weeks."],
+  ["Quarterly planning", "completed", ""],
+];
+
+const url = process.env.DATABASE_URL;
+if (!url) {
+  console.error("Set DATABASE_URL first; bootstrap writes one.");
+  process.exit(1);
+}
+const { hostname } = new URL(url);
+const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
+const isAllowed = isLocal || process.argv.includes("--allow-remote");
+if (process.env.NODE_ENV === "production" || !isAllowed) {
+  console.error(
+    `Not seeding ${hostname}: the demo accounts have a published password. Pass --allow-remote for a development database hosted elsewhere.`,
+  );
+  process.exit(1);
+}
+
+const db = createDb({ DATABASE_URL: url });
+const now = new Date();
+const organizationId = crypto.randomUUID();
+const password = await hashPassword(PASSWORD);
+
+// Members, projects and accounts go with the rows they belong to.
+await db.delete(organization).where(eq(organization.slug, ORGANIZATION.slug));
+await db.delete(user).where(
+  inArray(
+    user.email,
+    PEOPLE.map(({ email }) => email),
+  ),
+);
+
+await db
+  .insert(user)
+  .values(PEOPLE.map(({ id, name, email }) => ({ id, name, email, emailVerified: true })));
+await db.insert(account).values(
+  PEOPLE.map(({ id }) => ({
+    id: crypto.randomUUID(),
+    accountId: id,
+    providerId: "credential",
+    userId: id,
+    password,
+    updatedAt: now,
+  })),
+);
+await db.insert(organization).values({ ...ORGANIZATION, id: organizationId, createdAt: now });
+await db.insert(member).values(
+  PEOPLE.map(({ id, role }) => ({
+    id: crypto.randomUUID(),
+    organizationId,
+    userId: id,
+    role,
+    createdAt: now,
+  })),
+);
+
+{{#if rls}}
+await withTenant(db, organizationId, async (tx) => {
+  for (const [index, [name, status, description]] of PROJECTS.entries()) {
+    const createdById = PEOPLE[index % PEOPLE.length]?.id ?? "";
+    await createProject(tx, organizationId, { name, status, description, createdById });
+  }
+});
+{{else}}
+for (const [index, [name, status, description]] of PROJECTS.entries()) {
+  const createdById = PEOPLE[index % PEOPLE.length]?.id ?? "";
+  await createProject(db, organizationId, { name, status, description, createdById });
+}
+{{/if}}
+
+console.info(`Added ${ORGANIZATION.name} with ${PROJECTS.length} projects.`);
+console.info(`Sign in as ${PEOPLE.map(({ email }) => email).join(" or ")}, password "${PASSWORD}".`);
+// Open database connections would keep the process alive.
+process.exit(0);

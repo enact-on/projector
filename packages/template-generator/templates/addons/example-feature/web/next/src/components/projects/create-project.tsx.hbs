@@ -1,0 +1,41 @@
+"use client";
+
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+{{/if}}
+import { toast } from "sonner";
+
+import { orpc } from "@/utils/orpc";
+
+import { ProjectForm } from "./project-form";
+
+export function CreateProject() {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  {{/if}}
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const create = useMutation(
+    orpc.projects.create.mutationOptions({
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({ queryKey: orpc.projects.key() });
+        toast.success({{msg "Project created"}});
+        router.push("/projects");
+      },
+      onError: () => toast.error({{msg "The project could not be saved."}}),
+    }),
+  );
+
+  return (
+    <div className="mx-auto w-full max-w-2xl space-y-6 p-6">
+      <h1 className="text-2xl font-semibold tracking-tight">{{msgText "New project"}}</h1>
+      <ProjectForm
+        submitLabel={ {{~msg "Create project"~}} }
+        // The form keeps its values on failure; onError has told the user.
+        onSubmit={(values) => create.mutateAsync(values).catch(() => undefined)}
+      />
+    </div>
+  );
+}

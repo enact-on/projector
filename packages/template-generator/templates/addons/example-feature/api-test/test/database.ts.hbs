@@ -1,0 +1,37 @@
+import type { Database } from "@{{projectName}}/db";
+import { relations } from "@{{projectName}}/db/relations";
+import * as schema from "@{{projectName}}/db/schema/index";
+{{#if rls}}
+import { SYSTEM_ROLE, TENANT_ROLE } from "@{{projectName}}/db/tenant";
+{{/if}}
+import { PGlite } from "@electric-sql/pglite";
+import { pushSchema } from "drizzle-kit/api-postgres";
+import { drizzle } from "drizzle-orm/pglite";
+
+/**
+ * An empty in-memory Postgres with the project's schema, so tests run real SQL without a
+ * database server. Close it when the test file is done.
+ */
+export async function createTestDatabase() {
+  const client = new PGlite();
+{{#if rls}}
+  // The policies name these roles, which scripts/rls-setup.ts makes in a real database.
+  await client.exec(`CREATE ROLE ${TENANT_ROLE} NOLOGIN; CREATE ROLE ${SYSTEM_ROLE} NOLOGIN;`);
+{{/if}}
+  const db = drizzle({ client, relations });
+  const { apply } = await pushSchema(schema, db);
+  await apply();
+{{#if rls}}
+  // `withTenant` switches to the tenant role, which row-level security binds: PGlite's own
+  // user is a superuser and would read every row.
+  await client.exec(`
+    GRANT USAGE ON SCHEMA public TO ${TENANT_ROLE}, ${SYSTEM_ROLE};
+    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${TENANT_ROLE}, ${SYSTEM_ROLE};
+  `);
+{{/if}}
+  // PGlite's driver runs the same queries as the server's; only the client type differs.
+  {{#if (includes addons "anti-slop")}}
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions
+  {{/if}}
+  return { db: db as unknown as Database, close: () => client.close() };
+}

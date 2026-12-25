@@ -116,6 +116,7 @@ const VALUE_LABELS = {
   "auth-emails": "Email verification & password reset",
   varlock: "Varlock",
   "bundle-analyzer": "Bundle Analyzer",
+  "example-feature": "Example feature",
   knip: "knip",
   "anti-slop": "Anti-slop rules",
   stylelint: "Stylelint",

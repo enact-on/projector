@@ -7,6 +7,7 @@ import {
 
 import type { VirtualFileSystem } from "../../core/virtual-fs";
 import { addPackageDependency, type AvailableDependencies } from "../../utils/add-deps";
+import { exampleFeatureMessages, hasExampleFeature } from "../example-feature";
 
 /**
  * i18next dependency wiring (lane L5c).
@@ -90,12 +91,13 @@ const EMAIL_MESSAGES = [
   "Reset your password",
   "Hi {{name}}, we received a request to reset your password.",
   "Reset password",
+  "This link expires in {{expiresIn}}. If you did not request a reset, no action is needed.",
   "For your security, never share this link with anyone.",
 ] as const;
 
-function withEmailMessages(catalog: string): string {
+function withMessages(catalog: string, keys: readonly string[]): string {
   const messages = JSON.parse(catalog) as Record<string, string>;
-  for (const key of EMAIL_MESSAGES) messages[key] ??= key;
+  for (const key of keys) messages[key] ??= key;
   return `${JSON.stringify(messages, null, 2)}\n`;
 }
 
@@ -107,9 +109,10 @@ function withEmailMessages(catalog: string): string {
 function writeCatalogs(vfs: VirtualFileSystem, config: ProjectConfig): void {
   const templateCatalog = vfs.readFile(SOURCE_CATALOG_PATH);
   if (!templateCatalog) return;
-  const sourceCatalog = getI18nSurfaces(config).includes("email")
-    ? withEmailMessages(templateCatalog)
-    : templateCatalog;
+  const sourceCatalog = withMessages(templateCatalog, [
+    ...(getI18nSurfaces(config).includes("email") ? EMAIL_MESSAGES : []),
+    ...(hasExampleFeature(config) ? exampleFeatureMessages(vfs) : []),
+  ]);
   const locales = config.i18nOptions?.locales ?? [...I18N_DEFAULT_LOCALES];
   const sourceLocale = config.i18nOptions?.sourceLocale ?? "en";
   for (const locale of locales) {

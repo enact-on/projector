@@ -1044,6 +1044,15 @@ export const TECH_OPTIONS: TechOptions = {
       default: false,
     },
     {
+      id: "example-feature",
+      name: "Example Feature",
+      description:
+        "A Projects screen to copy: table, form, permissions, translations, seed data and tests",
+      icon: "",
+      color: "from-emerald-500 to-emerald-700",
+      default: false,
+    },
+    {
       id: "recaptcha",
       name: "Google reCAPTCHA",
       description: "CAPTCHA on Better Auth sign-in, sign-up, and password reset",

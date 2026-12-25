@@ -20,6 +20,7 @@ import {
   isFrontendAllowedWithBackend,
   validateAddonCompatibility,
   validateBundleAnalyzerCompatibility,
+  validateExampleFeatureCompatibility,
   validateStrykerCompatibility,
   validateSentryCompatibility,
   validateTurnstileCompatibility,
@@ -187,6 +188,11 @@ function getAddonIssue(stack: StackState, addon: StackState["addons"][number]) {
       webDeploy: stack.webDeploy,
     });
     if (!deployResult.isCompatible) return deployResult.reason ?? "Incompatible addon";
+  }
+
+  if (addon === "example-feature") {
+    const exampleResult = validateExampleFeatureCompatibility(stack);
+    if (!exampleResult.isCompatible) return exampleResult.reason ?? "Incompatible addon";
   }
 
   if (

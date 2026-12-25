@@ -1,0 +1,43 @@
+{{#if rls}}
+import { text, timestamp } from "drizzle-orm/pg-core";
+
+import { PROJECT_STATUSES } from "../project-status";
+import { tenantTable } from "../tenant";
+import { user } from "./auth";
+
+/** `tenantTable` adds the organization, its index and the row-level security policies. */
+export const project = tenantTable("project", {
+{{else}}
+import { index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+
+import { PROJECT_STATUSES } from "../project-status";
+import { organization, user } from "./auth";
+
+/** Rows belong to one organization: every query in ../queries/projects.ts filters by it. */
+export const project = pgTable(
+  "project",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+{{/if}}
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  status: text("status", { enum: PROJECT_STATUSES }).notNull().default("planned"),
+  // Projects outlive the people who created them.
+  createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at")
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+{{#if rls}}
+});
+{{else}}
+  },
+  (table) => [index("project_organization_id_idx").on(table.organizationId)],
+);
+{{/if}}

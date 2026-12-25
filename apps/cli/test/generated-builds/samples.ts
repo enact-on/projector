@@ -51,6 +51,11 @@ export type SampleCheck =
    */
   | "first-run"
   /**
+   * Run the generated tests of the `example-feature` addon, seed a new database, and use its
+   * screens in a browser as the demo owner and member. Seed and browser need BTS_POSTGRES_URL.
+   */
+  | "example-feature"
+  /**
    * Run `ultracite init` as `create` does on a real install (biome), then `ultracite fix`, and
    * require `ultracite check` to pass: a fresh project lints clean.
    */
@@ -726,6 +731,60 @@ const buildSamples: BuildSample[] = [
         "auth-emails",
         "auth-organization",
       ],
+    },
+  },
+  {
+    // The example feature with everything that changes its code: row-level security,
+    // translations, a separate server, and a second web app that must not get it.
+    name: "next-hono-example-feature",
+    packageManagers: ["pnpm"],
+    checks: ["example-feature"],
+    config: {
+      ...baseConfig,
+      apps: [
+        { kind: "frontend", frontend: "next" },
+        { kind: "frontend", name: "admin", frontend: "next" },
+        { kind: "backend", backend: "hono", runtime: "node" },
+      ],
+      database: "postgres",
+      orm: "drizzle",
+      api: "orpc",
+      auth: "better-auth",
+      rls: true,
+      payments: "none",
+      i18n: "i18next",
+      i18nOptions: { sourceLocale: "en", locales: ["en", "fr"], translateSkill: false },
+      addons: [
+        "turborepo",
+        "eslint",
+        "vitest",
+        "playwright",
+        "boundaries",
+        "anti-slop",
+        "stylelint",
+        "dependency-cruiser",
+        "knip",
+        "auth-organization",
+        "example-feature",
+      ],
+    },
+  },
+  {
+    // The same feature in plain English, filtering by organization without row-level security.
+    name: "next-self-example-feature",
+    packageManagers: ["bun"],
+    checks: ["example-feature"],
+    config: {
+      ...baseConfig,
+      frontend: ["next"],
+      backend: "self",
+      runtime: "none",
+      database: "postgres",
+      orm: "drizzle",
+      api: "orpc",
+      auth: "better-auth",
+      payments: "none",
+      addons: ["turborepo", "vitest", "anti-slop", "auth-organization", "example-feature"],
     },
   },
   {

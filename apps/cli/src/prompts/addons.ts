@@ -5,7 +5,10 @@ import {
   type API,
   type Auth,
   type Backend,
+  type Database,
+  type DatabaseSetup,
   type Frontend,
+  type ORM,
   type ProjectConfig,
   type Runtime,
 } from "../types";
@@ -20,6 +23,7 @@ import {
   isBetterAuthPluginAddon,
   getCompatibleAddons,
   validateAddonCompatibility,
+  validateExampleFeatureCompatibility,
 } from "../utils/compatibility-rules";
 import { UserCancelledError } from "../utils/errors";
 import { isCancel, navigableGroupMultiselect } from "./navigable";
@@ -202,6 +206,10 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
       label = "Bundle Analyzer";
       hint = "Client bundle treemaps with analyze and size budgets with size";
       break;
+    case "example-feature":
+      label = "Example feature";
+      hint = "A Projects screen to copy: table, form, permissions, seed data and tests";
+      break;
     case "recaptcha":
       label = "Google reCAPTCHA";
       hint = "reCAPTCHA v3 on Better Auth sign-up, sign-in, and password reset";
@@ -290,6 +298,7 @@ const ADDON_GROUPS = {
   Security: ["turnstile", "recaptcha"],
   Configuration: ["varlock", "env-check"],
   "AI & Agent Tools": ["mastra", "assistant-ui", "copilotkit", "skills", "mcp"],
+  "Starter Code": ["example-feature"],
 };
 
 const ESLINT_VITE_PLUS_EXCLUSIVE = ["eslint", "vite-plus"] as const satisfies readonly Addons[];
@@ -349,6 +358,11 @@ function validateAddonSelection(
     return "Stryker needs Vitest: select Vitest too, since Stryker runs its tests against each mutant.";
   }
 
+  if (selected?.includes("example-feature")) {
+    const example = validateExampleFeatureCompatibility({ addons: selected });
+    if (!example.isCompatible) return example.reason;
+  }
+
   if (ROOT_SERVICE_WORKER_ADDONS.every((addon) => selected?.includes(addon))) {
     return "Choose PWA or OneSignal, not both. Each registers a service worker at the site root.";
   }
@@ -378,6 +392,9 @@ export async function getAddonsChoice(
   runtime?: Runtime,
   previousValue?: Addons[],
   api?: API,
+  orm?: ORM,
+  database?: Database,
+  dbSetup?: DatabaseSetup,
 ) {
   if (addons !== undefined) return addons;
 
@@ -390,6 +407,10 @@ export async function getAddonsChoice(
 
   for (const addon of allAddons) {
     if (addon === "stryker" && !supportsStryker(api)) continue;
+    if (addon === "example-feature") {
+      const stack = { addons: ["auth-organization"] as const, auth, api, orm, database, dbSetup };
+      if (!validateExampleFeatureCompatibility(stack).isCompatible) continue;
+    }
     const { isCompatible } = validateAddonCompatibility(
       addon,
       frontendsArray,
@@ -455,6 +476,7 @@ export async function getAddonsToAdd(config: AddonProjectConfig) {
         addon !== "varlock" &&
         addon !== "env-check" &&
         addon !== "recaptcha" &&
+        addon !== "example-feature" &&
         !isBetterAuthPluginAddon(addon) &&
         (addon !== "stryker" || supportsStryker(config.api)),
     ),

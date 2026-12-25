@@ -813,7 +813,9 @@ export type TypeBoundaryProbeClient = RouterClient<typeof typeBoundaryProbe>;\n`
     "  // @ts-expect-error Health check output is not a number.",
     "  const invalidHealth: number = await client.healthCheck();",
   ];
-  if (sample.config.auth === "better-auth") {
+  // The example feature's tests build a session from database rows, and this field has no column.
+  const hasSessionFixture = sample.config.addons?.includes("example-feature");
+  if (sample.config.auth === "better-auth" && !hasSessionFixture) {
     const authFile = path.join(projectDir, "packages/auth/src/index.ts");
     const authSource = await fs.readFile(authFile, "utf8");
     originals.set(authFile, authSource);

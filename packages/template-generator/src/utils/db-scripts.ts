@@ -6,6 +6,7 @@ export type DbScriptSupport = {
   hasDbGenerate: boolean;
   hasDbMigrate: boolean;
   hasDbStudio: boolean;
+  hasDbSeed: boolean;
   isD1Alchemy: boolean;
 };
 
@@ -28,6 +29,7 @@ export function getDbScriptSupport(config: ProjectConfig): DbScriptSupport {
       hasDbGenerate: false,
       hasDbMigrate: false,
       hasDbStudio: false,
+      hasDbSeed: false,
       isD1Alchemy,
     };
   }
@@ -42,6 +44,7 @@ export function getDbScriptSupport(config: ProjectConfig): DbScriptSupport {
     hasDbGenerate: true,
     hasDbMigrate,
     hasDbStudio,
+    hasDbSeed: config.addons.includes("example-feature"),
     isD1Alchemy,
   };
 }

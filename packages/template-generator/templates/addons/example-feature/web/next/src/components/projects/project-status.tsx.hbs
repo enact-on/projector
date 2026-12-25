@@ -1,0 +1,39 @@
+import type { ProjectStatus } from "@{{projectName}}/api/schemas/projects";
+import { Badge } from "@{{projectName}}/ui/components/badge";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+{{/if}}
+
+{{#if (eq i18n "i18next")}}
+export function useStatusLabels() {
+  const { t } = useTranslation();
+  return { planned: {{msg "Planned"}}, active: {{msg "Active"}}, completed: {{msg "Completed"}} } satisfies Record<
+    ProjectStatus,
+    string
+  >;
+}
+{{else}}
+export const STATUS_LABELS = {
+  planned: "Planned",
+  active: "Active",
+  completed: "Completed",
+} as const satisfies Record<ProjectStatus, string>;
+{{/if}}
+
+const STATUS_VARIANTS = {
+  planned: "outline",
+  active: "default",
+  completed: "secondary",
+} as const satisfies Record<ProjectStatus, string>;
+
+export function ProjectStatusBadge({ status }: { status: ProjectStatus }) {
+  {{#if (eq i18n "i18next")}}
+  const labels = useStatusLabels();
+  return <Badge variant={STATUS_VARIANTS[status]}>{labels[status]}</Badge>;
+  {{else}}
+  return <Badge variant={STATUS_VARIANTS[status]}>{STATUS_LABELS[status]}</Badge>;
+  {{/if}}
+}
+
+export const selectClassName =
+  "h-8 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50";

@@ -333,6 +333,7 @@ ${generateTelemetrySection(options)}
 ${generateOneSignalSection(options)}
 ${generateAiAgentSection(options, packageManagerRunCmd)}
 ${generateBetterAuthAddonsSection(options, extras.bootstrap)}
+${generateExampleFeatureSection(options, packageManagerRunCmd)}
 ${generateDeploymentCommands(
   packageManagerRunCmd,
   webDeploy,
@@ -1716,6 +1717,27 @@ Run it in CI. Edit the policies in the config to fit your architecture. Only Typ
 }
 
 /** Setup notes for the Better Auth plugin addons (auth-*, recaptcha). */
+function generateExampleFeatureSection(config: ProjectConfig, runCmd: string): string {
+  if (!config.addons.includes("example-feature")) return "";
+  const tests = config.addons.includes("vitest")
+    ? "\n- `packages/api/src/routers/projects.test.ts`: permissions and isolation between organizations, on an in-memory Postgres"
+    : "";
+  return `## Example Feature
+
+Projects are a complete feature to copy for your own. \`${runCmd} db:seed\` adds a demo organization with projects and two accounts, \`demo-owner@example.com\` and \`demo-member@example.com\` (password \`demo-password\`). Run it again to reset the demo data.
+
+Its parts, in the order you would write them:
+
+- \`packages/db/src/schema/projects.ts\` and \`packages/db/src/queries/projects.ts\`: the table, and queries that always filter by organization
+- \`packages/auth/src/permissions.ts\`: who may create, update and delete projects
+- \`packages/api/src/schemas/projects.ts\` and \`packages/api/src/routers/projects.ts\`: the input rules the forms share, and the procedures${tests}
+- \`apps/web/src/app/projects\` and \`apps/web/src/components/projects\`: the list, create and edit screens
+- \`apps/web/src/components/app-shell.tsx\`: the sidebar layout; add your screens to its navigation
+
+To remove it, delete these files and \`packages/db/scripts/seed.ts\`, then fix what \`${runCmd} check-types\` reports.
+`;
+}
+
 function generateBetterAuthAddonsSection(config: ProjectConfig, bootstrap: boolean): string {
   const { addons, payments } = config;
   if (config.auth !== "better-auth") return "";

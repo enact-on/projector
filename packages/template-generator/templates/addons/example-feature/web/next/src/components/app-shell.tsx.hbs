@@ -1,0 +1,79 @@
+"use client";
+
+import { cn } from "@{{projectName}}/ui/lib/utils";
+import { useQueryClient } from "@tanstack/react-query";
+import { Building2, FolderKanban, LayoutDashboard, Settings } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+{{/if}}
+
+{{#if (eq i18n "i18next")}}
+import "@/i18n";
+{{/if}}
+import { OrganizationSwitcher } from "@/components/auth/organization-settings";
+import { authClient } from "@/lib/auth-client";
+
+/** Every query may hold the previous organization's data, so start over when it changes. */
+function useResetOnOrganizationChange() {
+  const queryClient = useQueryClient();
+  const { data: organization } = authClient.useActiveOrganization();
+  const organizationId = organization?.id;
+  const previousId = useRef(organizationId);
+
+  useEffect(() => {
+    if (previousId.current && previousId.current !== organizationId) {
+      void queryClient.resetQueries();
+    }
+    previousId.current = organizationId;
+  }, [organizationId, queryClient]);
+}
+
+/** Navigation around every signed-in screen: a sidebar, or a scrolling row on small screens. */
+export default function AppShell({ children }: { children: React.ReactNode }) {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  {{/if}}
+  const pathname = usePathname();
+  const { data: session } = authClient.useSession();
+  useResetOnOrganizationChange();
+
+  const links = [
+    { href: "/dashboard", label: {{msg "Dashboard"}}, icon: LayoutDashboard },
+    { href: "/projects", label: {{msg "Projects"}}, icon: FolderKanban },
+    { href: "/organization", label: {{msg "Organization"}}, icon: Building2 },
+    { href: "/settings", label: {{msg "Settings"}}, icon: Settings },
+  ] as const;
+
+  return (
+    <div className="flex min-h-0 min-w-0 flex-col md:flex-row">
+      {session ? (
+        <aside className="flex shrink-0 flex-col gap-3 border-b bg-sidebar p-3 text-sidebar-foreground md:w-56 md:border-r md:border-b-0">
+          <OrganizationSwitcher />
+          <nav aria-label={ {{~msg "Main navigation"~}} } className="flex gap-1 overflow-x-auto md:flex-col">
+            {links.map(({ href, label, icon: Icon }) => {
+              const active = pathname === href || pathname.startsWith(`${href}/`);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm whitespace-nowrap transition-colors hover:bg-sidebar-accent",
+                    active && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+                  )}
+                >
+                  <Icon className="size-4" aria-hidden />
+                  {label}
+                </Link>
+              );
+            })}
+          </nav>
+        </aside>
+      ) : null}
+      <main className="min-w-0 flex-1 overflow-y-auto">{children}</main>
+    </div>
+  );
+}

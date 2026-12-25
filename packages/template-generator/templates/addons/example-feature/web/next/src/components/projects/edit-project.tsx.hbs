@@ -1,0 +1,116 @@
+"use client";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { ORPCError } from "@orpc/client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+{{/if}}
+import { toast } from "sonner";
+
+import Loader from "@/components/loader";
+import { orpc } from "@/utils/orpc";
+
+import { ProjectForm } from "./project-form";
+
+/** Asks once more before deleting, in place, so it works with a keyboard and a screen reader. */
+function DeleteProject({ id, name }: { id: string; name: string }) {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  {{/if}}
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const remove = useMutation(
+    orpc.projects.delete.mutationOptions({
+      onSuccess: () => {
+        toast.success({{msg "Project deleted"}});
+        // Leave first: refetching the open project would only report that it is gone.
+        router.push("/projects");
+        queryClient.removeQueries({ queryKey: orpc.projects.get.key({ input: { id } }) });
+        void queryClient.invalidateQueries({ queryKey: orpc.projects.list.key() });
+        void queryClient.invalidateQueries({ queryKey: orpc.projects.summary.key() });
+      },
+      onError: () => toast.error({{msg "The project could not be deleted."}}),
+    }),
+  );
+
+  return (
+    <section className="space-y-2 rounded-lg border border-destructive/40 p-4">
+      <h2 className="font-medium">{{msgText "Delete project"}}</h2>
+      {confirming ? (
+        <div role="alert" className="flex flex-wrap items-center gap-2">
+          <p className="text-sm">{{msgText "Delete {{name}}? This cannot be undone."}}</p>
+          <Button
+            variant="destructive"
+            disabled={remove.isPending}
+            onClick={() => remove.mutate({ id })}
+          >
+            {{msgText "Yes, delete"}}
+          </Button>
+          <Button variant="outline" onClick={() => setConfirming(false)}>
+            {{msgText "Cancel"}}
+          </Button>
+        </div>
+      ) : (
+        <Button variant="destructive" onClick={() => setConfirming(true)}>
+          {{msgText "Delete"}}
+        </Button>
+      )}
+    </section>
+  );
+}
+
+export function EditProject({ id }: { id: string }) {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  {{/if}}
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const { data, error } = useQuery(
+    orpc.projects.get.queryOptions({
+      input: { id },
+      // Asking again does not bring back a project that is gone.
+      retry: (failures, cause) =>
+        failures < 3 && !(cause instanceof ORPCError && cause.code === "NOT_FOUND"),
+    }),
+  );
+  const update = useMutation(
+    orpc.projects.update.mutationOptions({
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({ queryKey: orpc.projects.key() });
+        toast.success({{msg "Project saved"}});
+        router.push("/projects");
+      },
+      onError: () => toast.error({{msg "The project could not be saved."}}),
+    }),
+  );
+
+  if (error) {
+    return (
+      <div className="mx-auto w-full max-w-2xl space-y-2 p-6">
+        <p role="alert">{{msgText "This project does not exist, or you cannot see it."}}</p>
+        <Link href="/projects" className="underline underline-offset-4">
+          {{msgText "Back to projects"}}
+        </Link>
+      </div>
+    );
+  }
+  if (!data) return <Loader />;
+
+  return (
+    <div className="mx-auto w-full max-w-2xl space-y-6 p-6">
+      <h1 className="text-2xl font-semibold tracking-tight">{data.project.name}</h1>
+      <ProjectForm
+        project={data.project}
+        submitLabel={ {{~msg "Save changes"~}} }
+        readOnly={!data.canUpdate}
+        onSubmit={(values) => update.mutateAsync({ ...values, id }).catch(() => undefined)}
+      />
+      {data.canDelete ? <DeleteProject id={id} name={data.project.name} /> : null}
+    </div>
+  );
+}

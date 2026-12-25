@@ -8,6 +8,7 @@ import { bootAndValidateAccessRuntime, writeAccessFixture } from "./generated-bu
 import { bootAndValidateAppSessionsRuntime } from "./generated-builds/app-sessions";
 import { bootAndValidateBootstrap, validateVerifyFresh } from "./generated-builds/bootstrap";
 import { validateE2ePorts } from "./generated-builds/e2e-ports";
+import { validateExampleFeature } from "./generated-builds/example-feature";
 import { validateFirstRun } from "./generated-builds/first-run";
 import {
   getPackageManagerCommand,
@@ -167,6 +168,7 @@ describe.skipIf(!shouldRunBuildSamples)("Generated project install/build samples
           await validateE2ePorts(sample, projectDir);
           await validateVerifyFresh(sample, projectDir);
           await validateFirstRun(sample, projectDir);
+          await validateExampleFeature(sample, projectDir);
           await bootAndValidateStartCsrf(sample, projectDir);
           await bootAndValidateNuxtAuthRuntime(sample, projectDir);
           await bootAndValidateSolidDevRuntime(sample, projectDir);

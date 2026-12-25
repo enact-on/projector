@@ -1,0 +1,162 @@
+import type { Database } from "@{{projectName}}/db";
+import { member, organization, session, user } from "@{{projectName}}/db/schema/auth";
+import { project } from "@{{projectName}}/db/schema/projects";
+{{#if rls}}
+import { withTenant } from "@{{projectName}}/db/tenant";
+{{/if}}
+import { createRouterClient } from "@orpc/server";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { createTestDatabase } from "../../test/database";
+import { projectsRouter } from "./projects";
+
+const ACME = "org-acme";
+const RIVAL = "org-rival";
+
+let db: Database;
+let close: () => Promise<void>;
+
+/** A session for `userId` with `organizationId` selected, as signing in leaves it. */
+async function signIn(userId: string, organizationId: string) {
+  const [signedIn] = await db
+    .insert(session)
+    .values({
+      id: crypto.randomUUID(),
+      token: crypto.randomUUID(),
+      userId,
+      activeOrganizationId: organizationId,
+      expiresAt: new Date(Date.now() + 60_000),
+      updatedAt: new Date(),
+    })
+    .returning();
+  const [person] = await db.select().from(user).where(eq(user.id, userId));
+  if (!signedIn || !person) throw new Error(`No user ${userId}`);
+  return { session: signedIn, user: person };
+}
+
+/** The router as `userId` calls it. */
+async function clientFor(userId: string | null, organizationId = ACME) {
+  const current = userId === null ? null : await signIn(userId, organizationId);
+  return createRouterClient(projectsRouter, { context: { session: current, db } });
+}
+
+const draft = { name: "Website", description: "", status: "planned" } as const;
+
+beforeAll(async () => {
+  ({ db, close } = await createTestDatabase());
+  const createdAt = new Date();
+  await db.insert(user).values(
+    ["owner", "member", "rival", "outsider"].map((id) => ({
+      id,
+      name: id,
+      email: `${id}@example.com`,
+    })),
+  );
+  await db.insert(organization).values([
+    { id: ACME, name: "Acme", slug: "acme", createdAt },
+    { id: RIVAL, name: "Rival", slug: "rival", createdAt },
+  ]);
+  await db.insert(member).values([
+    { id: "1", organizationId: ACME, userId: "owner", role: "owner", createdAt },
+    { id: "2", organizationId: ACME, userId: "member", role: "member", createdAt },
+    { id: "3", organizationId: RIVAL, userId: "rival", role: "owner", createdAt },
+  ]);
+}, 60_000);
+
+afterAll(() => close());
+
+beforeEach(async () => {
+  await db.delete(project);
+});
+
+describe("projects", () => {
+  it("creates, reads, updates and deletes a project", async () => {
+    const owner = await clientFor("owner");
+    const created = await owner.create({ ...draft, name: "  Website  " });
+    expect(created).toMatchObject({ name: "Website", organizationId: ACME, createdById: "owner" });
+
+    await owner.update({ ...draft, id: created.id, status: "active" });
+    const { project: updated } = await owner.get({ id: created.id });
+    expect(updated.status).toBe("active");
+    await expect(owner.summary()).resolves.toEqual({ planned: 0, active: 1, completed: 0 });
+
+    await owner.delete({ id: created.id });
+    await expect(owner.get({ id: created.id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("refuses an empty name", async () => {
+    const owner = await clientFor("owner");
+    await expect(owner.create({ ...draft, name: "   " })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
+  });
+
+  it("searches, filters and pages", async () => {
+    const owner = await clientFor("owner");
+    for (let index = 1; index <= 12; index++) {
+      await owner.create({ ...draft, name: `Project ${index}`, status: "active" });
+    }
+    await owner.create({ ...draft, name: "Reach 50% growth" });
+
+    const first = await owner.list({});
+    expect(first).toMatchObject({ total: 13, pageCount: 2 });
+    const second = await owner.list({ page: 2 });
+    const ids = [...first.items, ...second.items].map((item) => item.id);
+    expect(new Set(ids).size).toBe(13);
+
+    await expect(owner.list({ status: "planned" })).resolves.toMatchObject({ total: 1 });
+    // A wildcard in the search matches itself, not everything.
+    await expect(owner.list({ search: "50%" })).resolves.toMatchObject({ total: 1 });
+    await expect(owner.list({ search: "%" })).resolves.toMatchObject({ total: 1 });
+  });
+});
+
+describe("permissions", () => {
+  it("lets members create and update, and only owners and admins delete", async () => {
+    const teammate = await clientFor("member");
+    const { id } = await teammate.create(draft);
+    await teammate.update({ ...draft, id, status: "active" });
+    await expect(teammate.delete({ id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(teammate.list({})).resolves.toMatchObject({ canCreate: true, canDelete: false });
+
+    const owner = await clientFor("owner");
+    await expect(owner.delete({ id })).resolves.toEqual({ id });
+  });
+
+  it("refuses visitors who are signed out or not in the organization", async () => {
+    const visitor = await clientFor(null);
+    await expect(visitor.list({})).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    const outsider = await clientFor("outsider");
+    await expect(outsider.list({})).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("tenant isolation", () => {
+  it("hides one organization's projects from another", async () => {
+    const owner = await clientFor("owner");
+    const { id } = await owner.create(draft);
+    const rival = await clientFor("rival", RIVAL);
+
+    await expect(rival.list({})).resolves.toMatchObject({ total: 0 });
+    await expect(rival.get({ id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(rival.update({ ...draft, id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(rival.delete({ id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(owner.get({ id })).resolves.toMatchObject({ project: { id } });
+  });
+{{#if rls}}
+
+  it("holds in Postgres when a query forgets the filter", async () => {
+    const owner = await clientFor("owner");
+    await owner.create(draft);
+
+    const seen = await withTenant(db, RIVAL, (tx) => tx.select().from(project));
+    expect(seen).toEqual([]);
+    await expect(
+      withTenant(db, RIVAL, (tx) =>
+        tx.insert(project).values({ ...draft, organizationId: ACME }),
+      ),
+    ).rejects.toThrow();
+  });
+{{/if}}
+});

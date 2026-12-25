@@ -232,7 +232,10 @@ export async function processAuthTemplates(
         reactFramework === "next" &&
         config.backend !== "convex" &&
         (config.backend !== "self" ||
-          config.addons.some((addon) => addon === "tauri" || addon === "electrobun"))
+          config.addons.some((addon) =>
+            // The example feature's screens read the session in the browser on every backend.
+            ["tauri", "electrobun", "example-feature"].includes(addon),
+          ))
       ) {
         processTemplatesFromPrefix(
           vfs,

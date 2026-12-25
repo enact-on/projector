@@ -126,6 +126,7 @@ export const AddonsSchema = z
     "anti-slop",
     "stylelint",
     "bundle-analyzer",
+    "example-feature",
     "none",
   ])
   .describe("Additional addons");

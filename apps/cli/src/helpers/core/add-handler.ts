@@ -595,6 +595,15 @@ async function addHandlerInternal(
     );
   }
 
+  if (addonsToAdd.includes("example-feature")) {
+    return Result.err(
+      new CLIError({
+        message:
+          "The example-feature addon must be selected during project creation because it changes the database schema, permissions, API router and dashboard together.",
+      }),
+    );
+  }
+
   const creationOnlyAuthAddons = addonsToAdd.filter(
     (addon) => addon === "recaptcha" || isBetterAuthPluginAddon(addon),
   );

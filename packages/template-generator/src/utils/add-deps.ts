@@ -74,6 +74,7 @@ export const dependencyVersionMap = {
 
   "drizzle-orm": "1.0.0-rc.6",
   "drizzle-kit": "1.0.0-rc.6",
+  "@electric-sql/pglite": "^0.6.4",
   // Intentional: drizzle-orm's planetscale-serverless driver still passes query params, which
   // @planetscale/database 2.0 rejects (drizzle-team/drizzle-orm#6398).
   "@planetscale/database": "^1.20.1",
