@@ -15,6 +15,7 @@ import type { ProjectConfig } from "@better-t-stack/types";
 import type { JsonValue } from "../core/json-types";
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { addPackageDependency } from "../utils/add-deps";
+import { frozenInstall, workflowSetupSteps } from "./github-actions";
 import { appendGitignoreEntries, getRunners } from "./testing";
 
 type PackageJson = {
@@ -79,27 +80,6 @@ const STRYKER_CONFIG = {
 
 type PackageManager = ProjectConfig["packageManager"];
 
-function getWorkflowSetup(packageManager: PackageManager): string {
-  const node = `      - uses: actions/setup-node@v7
-        with:
-          node-version: lts/*`;
-  switch (packageManager) {
-    case "bun":
-      return `${node}
-      - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile`;
-    case "pnpm":
-      return `      - uses: pnpm/action-setup@v6
-${node}
-      - run: pnpm install --frozen-lockfile`;
-    case "npm":
-      return `${node}
-      # npm workspaces use the allowScripts install-script policy, which needs npm 11.16 or later.
-      - run: npm install --global npm@latest
-      - run: npm ci`;
-  }
-}
-
 export function generateMutationWorkflow(packageManager: PackageManager): string {
   return `# Weekly mutation testing with Stryker (the stryker addon).
 #
@@ -131,7 +111,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-${getWorkflowSetup(packageManager)}
+${workflowSetupSteps(packageManager)}
+      - run: ${frozenInstall(packageManager)}
       - name: Run Stryker
         run: ${packageManager} run test:mutation
       - name: Summarize surviving mutants

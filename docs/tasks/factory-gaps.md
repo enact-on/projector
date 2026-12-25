@@ -136,7 +136,9 @@ policy per tenant table rather than `BYPASSRLS`, so the owner needs no `BYPASSRL
 SECURITY`, and a server login that is not the owner and holds no rights on tenant tables. Still open: the branded
 `TenantId`, the shared filters and the isolation test template.
 
-### G6 [ ] A CI workflow with the checks
+### G6 [x] A CI workflow with the checks
+
+Status: done with `--addons github-actions`, which runs `verify:fresh` (or the checks that need no environment). Lint and formatting are part of it through the new `check:ci` script. Still open: pinning actions by commit SHA, coverage thresholds (G8), an audit step and a secret scan.
 
 Projector generates only `.github/workflows/mutation-testing.yml`. Factory adds `ci.yml`:
 

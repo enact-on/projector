@@ -126,6 +126,15 @@ describe("composeGlobalsCss", () => {
     expect(first.endsWith("\n\n")).toBe(false);
   });
 
+  test("keeps the status colors the generated screens use, unless the preset has its own", () => {
+    const css = composeGlobalsCss({
+      cssVars: { light: { background: "white" }, dark: { background: "black", success: "lime" } },
+    });
+    expect(css).toContain("--color-success: var(--success);");
+    expect(css).toMatch(/:root \{[^}]*--success: oklch/u);
+    expect(css).toMatch(/\.dark \{[^}]*--success: lime;/u);
+  });
+
   test("omits empty root and dark blocks", () => {
     const css = composeGlobalsCss({ cssVars: { light: {}, dark: {} } });
 

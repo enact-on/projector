@@ -479,6 +479,7 @@ Additional features to include:
 - `stylelint`: Strict CSS rules that keep stylesheets on the design tokens, run with `lint:css` and `lint`
 - `bundle-analyzer`: Client bundle reports with `analyze` and a size budget with `size`
 - `example-feature`: A complete Projects feature to copy from: table, form, permissions, seed data and tests, inside a dashboard layout (select during project creation; Next.js, oRPC, Drizzle, Postgres and `auth-organization`)
+- `github-actions`: A GitHub Actions workflow that runs every check the project has on pull requests
 - `turborepo`: Turborepo monorepo setup
 - `nx`: Nx monorepo setup
 - `vite-plus`: Vite+ unified toolchain, workspace task runner, linting, formatting, and optional native Git hooks
@@ -626,6 +627,16 @@ create-better-t-stack my-app --frontend next --backend hono --runtime node \
 ```
 
 To add your own features in the same shape, use [`generate resource`](/docs/cli/generate).
+
+### GitHub Actions
+
+The `github-actions` addon adds `.github/workflows/ci.yml`. It runs on pull requests and on pushes to `main`.
+
+- Projects with a `verify:fresh` script run it, so CI does the same as a fresh clone on a developer's machine: install, write each `.env`, apply the schema, then every check and the build. Postgres and MySQL run as a service of the job.
+- With `playwright`, a second job runs the browser tests and keeps the report when they fail.
+- Projects that cannot be set up unattended (Convex, Varlock, MongoDB, and hosted databases such as Neon) run the checks that need no environment or database. Add the build once the job has its variables.
+
+`i18n:check` is left out, because it fails until the other locales are translated.
 
 ### Bundle Analyzer
 

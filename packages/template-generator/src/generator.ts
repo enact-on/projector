@@ -18,6 +18,8 @@ import {
 } from "./post-process";
 import {
   processDependencies,
+  processAgentsMd,
+  processGithubActions,
   processReadme,
   processAuthPlugins,
   processAlchemyPlugins,
@@ -232,6 +234,9 @@ export async function generate(
 
       // After the extra apps, so their local defaults are in the script too.
       processBootstrap(vfs, templates, config);
+      // Both describe the finished project, its scripts included.
+      processGithubActions(vfs, config);
+      processAgentsMd(vfs, config);
 
       // Write bts.jsonc config file
       if (options.version) {

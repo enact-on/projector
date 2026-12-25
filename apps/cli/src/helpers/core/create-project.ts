@@ -23,7 +23,7 @@ import {
 } from "../../utils/interrupt";
 import { runOptionalStep } from "../../utils/optional-step";
 import { cliLog } from "../../utils/terminal-output";
-import { setupAddons } from "../addons/addons-setup";
+import { runBiomeFix, setupAddons } from "../addons/addons-setup";
 import { runUltraciteFix } from "../addons/ultracite-setup";
 import { setupDatabase } from "../core/db-setup";
 import { initializeGit } from "./git";
@@ -184,6 +184,12 @@ async function* runPostScaffoldSteps(
   // Ultracite's safe fixes need its linter installed; then the first commit starts clean.
   if (install === "installed" && options.addons.includes("ultracite")) {
     const fixed = await runUltraciteFix(projectDir, options.packageManager);
+    if (fixed.isErr() && !isSilent()) cliLog.warn(pc.yellow(fixed.error.message));
+  }
+
+  // Biome sorts imports its own way, so its safe fixes run once before the first commit.
+  if (install === "installed" && options.addons.includes("biome")) {
+    const fixed = await runBiomeFix(projectDir, options.packageManager);
     if (fixed.isErr() && !isSilent()) cliLog.warn(pc.yellow(fixed.error.message));
   }
 

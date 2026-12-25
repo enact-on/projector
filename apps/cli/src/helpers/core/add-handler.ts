@@ -14,6 +14,8 @@ import {
   processTurboConfig,
   processVitePlusConfig,
   patchTestingTaskRunnerConfig,
+  CI_WORKFLOW_PATH,
+  processGithubActions,
   processMutationTesting,
   processTestingAddons,
   processTemplateString,
@@ -566,6 +568,17 @@ async function addHandlerInternal(
     return Result.err(new CLIError({ message: stryker.reason }));
   }
 
+  if (
+    addonsToAdd.includes("github-actions") &&
+    (await fs.pathExists(path.join(projectDir, CI_WORKFLOW_PATH)))
+  ) {
+    return Result.err(
+      new CLIError({
+        message: `${CI_WORKFLOW_PATH} already exists. Move it away first to generate a new one.`,
+      }),
+    );
+  }
+
   if (addonsToAdd.includes("pwa") && existingConfig.addons.includes("onesignal")) {
     return Result.err(
       new CLIError({
@@ -815,6 +828,7 @@ async function addHandlerInternal(
     if (addonsToAdd.includes("stryker")) {
       processMutationTesting(vfs, updatedConfig);
     }
+    if (addonsToAdd.includes("github-actions")) processGithubActions(vfs, updatedConfig);
     const testingAddons: readonly Addons[] = ["vitest", "playwright", "stryker"];
     if (testingAddons.some((addon) => addonsToAdd.includes(addon))) {
       patchTestingTaskRunnerConfig(vfs, addonsToAdd);

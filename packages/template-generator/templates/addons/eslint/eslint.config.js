@@ -53,7 +53,11 @@ export default tseslint.config(
       "@typescript-eslint/ban-ts-comment": ["error", { "ts-nocheck": false, "ts-ignore": false }],
       "@typescript-eslint/no-empty-object-type": ["error", { allowInterfaces: "always" }],
       "@typescript-eslint/no-require-imports": "off",
-      "@typescript-eslint/no-unused-vars": "warn",
+      // A leading underscore marks a name as unused on purpose.
+      "@typescript-eslint/no-unused-vars": [
+        "warn",
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" },
+      ],
     },
   },
   eslintConfigPrettier,

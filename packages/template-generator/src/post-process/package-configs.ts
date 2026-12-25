@@ -121,6 +121,7 @@ function updateRootPackageJson(vfs: VirtualFileSystem, config: ProjectConfig): v
 
   if (hasVitePlus) {
     scripts.check = "vp check && vp run -r check-types";
+    scripts["check:ci"] = "vp check";
     scripts.lint = "vp lint";
     scripts.format = "vp fmt";
     scripts.staged = "vp staged";

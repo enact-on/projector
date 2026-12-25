@@ -28,6 +28,7 @@ export async function setupEslint(projectDir: string): Promise<Result<void, Addo
         packageJson.scripts = {
           ...packageJson.scripts,
           check: "eslint --fix . && prettier --write .",
+          "check:ci": "eslint . && prettier --check .",
         };
 
         await fs.writeJson(packageJsonPath, packageJson, { spaces: 2 });

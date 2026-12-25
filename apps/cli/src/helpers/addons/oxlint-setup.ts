@@ -30,11 +30,11 @@ export async function setupOxlint(
         // Projects with the shared UI package get a DESIGN.md token check; run it
         // last so it sees the formatted file.
         const hasDesignCheck = await fs.pathExists(path.join(projectDir, DESIGN_CHECK_SCRIPT_PATH));
+        const designCheck = hasDesignCheck ? ` && ${DESIGN_CHECK_COMMAND}` : "";
         packageJson.scripts = {
           ...packageJson.scripts,
-          check: hasDesignCheck
-            ? `oxlint && oxfmt --write && ${DESIGN_CHECK_COMMAND}`
-            : "oxlint && oxfmt --write",
+          check: `oxlint && oxfmt --write${designCheck}`,
+          "check:ci": `oxlint && oxfmt --check${designCheck}`,
         };
 
         await fs.writeJson(packageJsonPath, packageJson, { spaces: 2 });

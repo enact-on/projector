@@ -2,6 +2,7 @@ import type { ProjectConfig } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { processAddonsDeps } from "./addons-deps";
+import { processAgentsMd } from "./agents-md";
 import { processAiAddonDeps } from "./ai-addons";
 import { processAlchemyPlugins } from "./alchemy-plugins";
 import { processApiDeps } from "./api-deps";
@@ -15,6 +16,7 @@ import { processEnvDeps } from "./env-deps";
 import { processEnvVariables } from "./env-vars";
 import { processExampleFeatureDeps } from "./example-feature";
 import { processFrontendDeps } from "./frontend-deps";
+import { processGithubActions } from "./github-actions";
 import { processI18nDeps } from "./i18n-deps";
 import { processInfraDeps } from "./infra-deps";
 import { processMutationTesting } from "./mutation-testing";
@@ -75,6 +77,8 @@ export {
   processPortlessMode,
   processNxConfig,
   processOxlintConfig,
+  processAgentsMd,
+  processGithubActions,
   processReadme,
   processRuntimeDeps,
   processTurboConfig,

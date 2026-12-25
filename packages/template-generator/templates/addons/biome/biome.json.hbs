@@ -34,12 +34,14 @@
 			"!**/.open-next",
 			"!**/coverage",
 			"!**/playwright-report",
-			"!**/test-results"
+			"!**/test-results",
+			"!**/*.svg"
 		]
 	},
 	"formatter": {
 		"enabled": true,
-		"indentStyle": "tab"
+		"indentStyle": "space",
+		"lineWidth": 100
 	},
 	"assist": { "actions": { "source": { "organizeImports": "on" } } },
 	"linter": {
@@ -78,10 +80,24 @@
 		"parser": {
 			"tailwindDirectives": true
 		}
-	}
-	{{#if (or (includes frontend "svelte") (includes frontend "nuxt"))}}
-	,
+	},
 	"overrides": [
+		{
+			"includes": ["packages/ui/src/components/**"],
+			"linter": {
+				"rules": {
+					"a11y": {
+						"noLabelWithoutControl": "off",
+						"useKeyWithClickEvents": "off",
+						"useSemanticElements": "off"
+					}
+				}
+			}
+		}{{#if (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles"))}},
+		{
+			"includes": ["apps/native/**"],
+			"linter": { "rules": { "correctness": { "noReactNativeRawText": "off" } } }
+		}{{/if}}{{#if (or (includes frontend "svelte") (includes frontend "nuxt"))}},
 		{
 			"includes": ["**/*.svelte", "**/*.vue"],
 			"linter": {
@@ -97,6 +113,6 @@
 				}
 			}
 		}
+		{{/if}}
 	]
-	{{/if}}
 }

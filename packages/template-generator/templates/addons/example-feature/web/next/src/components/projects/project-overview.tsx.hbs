@@ -28,12 +28,17 @@ function Overview() {
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-3">
         {PROJECT_STATUSES.map((status) => (
-          <Link key={status} href={`/projects?status=${status}`} className="rounded-xl">
-            <Card className="transition-colors hover:bg-muted/50">
+          <Link key={status} href={`/projects?status=${status}`} className="rounded-xl transition-opacity hover:opacity-80"
+          >
+            <Card>
               <CardHeader>
                 <CardDescription>{ {{~#if (eq i18n "i18next")}}statusLabels{{else}}STATUS_LABELS{{/if~}} [status]}</CardDescription>
-                <CardTitle className="text-3xl tabular-nums">
-                  {summary.data ? summary.data[status] : <Skeleton className="h-9 w-12" />}
+                <CardTitle>
+                  {summary.data ? (
+                    <span className="text-3xl tabular-nums">{summary.data[status]}</span>
+                  ) : (
+                    <Skeleton className="h-9 w-12" />
+                  )}
                 </CardTitle>
               </CardHeader>
             </Card>

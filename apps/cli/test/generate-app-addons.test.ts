@@ -43,6 +43,7 @@ const EVLOG_WEB_FRONTENDS: readonly string[] = [
 
 /** Files `generate app` may touch outside the new app and the packages it adds. */
 const SHARED_EDITABLE = new Set([
+  "AGENTS.md",
   // Lists the new app under extraApps.
   "bts.jsonc",
   "package.json",

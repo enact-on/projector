@@ -206,6 +206,10 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
       label = "Bundle Analyzer";
       hint = "Client bundle treemaps with analyze and size budgets with size";
       break;
+    case "github-actions":
+      label = "GitHub Actions";
+      hint = "A CI workflow that runs every check on pull requests";
+      break;
     case "example-feature":
       label = "Example feature";
       hint = "A Projects screen to copy: table, form, permissions, seed data and tests";
@@ -279,7 +283,7 @@ const ADDON_GROUPS = {
     "stylelint",
     "bundle-analyzer",
   ],
-  Testing: ["vitest", "playwright", "stryker"],
+  Testing: ["vitest", "playwright", "stryker", "github-actions"],
   Documentation: ["starlight", "fumadocs"],
   "Platform Extensions": ["pwa", "tauri", "electrobun", "opentui", "wxt"],
   Observability: ["evlog", "axiom", "sentry"],

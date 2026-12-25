@@ -70,11 +70,16 @@ export function getShadcnLintOverrides(config: ProjectConfig): JsonValue[] {
       },
     },
   ];
+  const off = Object.fromEntries(Object.keys(getShadcnLintRules()).map((rule) => [rule, "off"]));
+  // Email clients drop stylesheets, so templates style each element inline.
+  if (config.emailRenderer !== undefined && config.emailRenderer !== "none") {
+    overrides.push({ files: ["packages/email/**"], rules: off });
+  }
   if (config.frontend.some((frontend) => NATIVE_FRONTENDS.includes(frontend))) {
     // React Native styles through style objects, not the web app's shadcn classes and tokens.
     overrides.push({
       files: ["apps/native/**"],
-      rules: Object.fromEntries(Object.keys(getShadcnLintRules()).map((rule) => [rule, "off"])),
+      rules: off,
     });
   }
   return overrides;

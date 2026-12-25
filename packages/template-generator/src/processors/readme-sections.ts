@@ -2,6 +2,7 @@ import { AUTH_EMAIL_ADDONS, type ProjectConfig } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { isOptionalTelemetryEnvKey } from "./env-check";
+import { hasLinter } from "./github-actions";
 import { SES_ENV_KEYS } from "./production-env";
 
 type Scripts = Record<string, string>;
@@ -182,6 +183,13 @@ export function generateQualityGatesSection(
       1,
       0,
       `- \`${execCommand(config, "ultracite check")}\`: Lint and formatting (\`ultracite fix\` applies the fixes)`,
+    );
+  }
+  if (hasLinter(config)) {
+    lines.splice(
+      1,
+      0,
+      `- \`${runCommand(config, "check:ci")}\`: Lint and formatting (\`check\` applies the fixes)`,
     );
   }
   if (lines.length === 0) return "";

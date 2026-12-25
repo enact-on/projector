@@ -16,6 +16,7 @@ import { Result } from "better-result";
 import { VirtualFileSystem } from "../core/virtual-fs";
 import { runProjectPipeline } from "../generator";
 import { processCatalogs } from "../post-process/catalogs";
+import { addAppToAgentsMd, AGENTS_MD_PATH } from "../processors/agents-md";
 import {
   addKnipAppWorkspace,
   KNIP_CONFIG_FILE,
@@ -540,6 +541,8 @@ export async function planWorkspaceApp(
     appDir,
   );
   if (knip !== undefined) projectFileUpdates.set(KNIP_CONFIG_FILE, knip);
+  const guide = addAppToAgentsMd(existingFiles.get(AGENTS_MD_PATH), input.name, input.kind);
+  if (guide !== undefined) projectFileUpdates.set(AGENTS_MD_PATH, guide);
 
   const result: PlanWorkspaceAppResult = {
     files,

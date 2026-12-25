@@ -412,8 +412,8 @@ function DeleteAccountSection({ hasPassword }: { hasPassword: boolean }) {
 }
 
 export default function SettingsScreen() {
-  const { data: session, isPending, refetch } = authClient.useSession();
-  const { accounts, reload } = useLinkedAccounts();
+  const { data: session, isPending{{#if (or (verifiesEmail addons) (includes addons "auth-two-factor"))}}, refetch{{/if}} } = authClient.useSession();
+  const { accounts{{#if (includes addons "auth-social")}}, reload{{/if}} } = useLinkedAccounts();
 
   if (isPending || (session && !accounts)) {
     return (

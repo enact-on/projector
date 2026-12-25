@@ -142,7 +142,8 @@ export function ProjectList() {
           ))}
         </div>
       ) : data.items.length === 0 ? (
-        <Empty className="border">
+        <div className="rounded-lg border">
+        <Empty>
           <EmptyHeader>
             <EmptyTitle>
               {isFiltered ? {{msg "No projects match"}} : {{msg "No projects yet"}} }
@@ -161,6 +162,7 @@ export function ProjectList() {
             </EmptyContent>
           ) : null}
         </Empty>
+        </div>
       ) : (
         <div className="rounded-lg border" aria-busy={isPlaceholderData}>
           <Table>
@@ -175,10 +177,10 @@ export function ProjectList() {
             <TableBody>
               {data.items.map((project) => (
                 <TableRow key={project.id}>
-                  <TableCell className="font-medium">
+                  <TableCell>
                     <Link
                       href={`/projects/${project.id}`}
-                      className="underline-offset-4 hover:underline"
+                      className="font-medium underline-offset-4 hover:underline"
                     >
                       {project.name}
                     </Link>
@@ -186,11 +188,11 @@ export function ProjectList() {
                   <TableCell>
                     <ProjectStatusBadge status={project.status} />
                   </TableCell>
-                  <TableCell className="hidden text-muted-foreground sm:table-cell">
-                    {project.createdBy ?? {{msg "Former member"}} }
+                  <TableCell className="hidden sm:table-cell">
+                    <span className="text-muted-foreground">{project.createdBy ?? {{msg "Former member"}} }</span>
                   </TableCell>
-                  <TableCell className="text-right whitespace-nowrap text-muted-foreground">
-                    { {{~#if (eq i18n "i18next")}}format.date(project.updatedAt){{else}}DATE_FORMAT.format(project.updatedAt){{/if~}} }
+                  <TableCell className="text-right whitespace-nowrap">
+                    <span className="text-muted-foreground">{ {{~#if (eq i18n "i18next")}}format.date(project.updatedAt){{else}}DATE_FORMAT.format(project.updatedAt){{/if~}} }</span>
                   </TableCell>
                 </TableRow>
               ))}

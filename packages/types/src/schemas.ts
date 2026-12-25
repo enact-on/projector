@@ -127,6 +127,7 @@ export const AddonsSchema = z
     "stylelint",
     "bundle-analyzer",
     "example-feature",
+    "github-actions",
     "none",
   ])
   .describe("Additional addons");

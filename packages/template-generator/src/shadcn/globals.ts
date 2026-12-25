@@ -28,6 +28,19 @@ const BASE_LAYER_KEY = "@layer base";
 
 const POINTER_SELECTOR = 'button:not(:disabled), [role="button"]:not(:disabled)';
 
+/** Tokens the generated screens use that shadcn presets do not define; a preset may override them. */
+const STATUS_COLORS = {
+  light: { success: "oklch(0.723 0.192 149.579)", warning: "oklch(0.75 0.183 55.934)" },
+  dark: { success: "oklch(0.792 0.209 151.711)", warning: "oklch(0.828 0.189 84.429)" },
+};
+
+function withStatusColors(
+  colors: Record<string, string> = {},
+  status: Record<string, string>,
+): Record<string, string> {
+  return Object.keys(colors).length === 0 ? colors : { ...colors, ...status, ...colors };
+}
+
 /** The structural rules the generated globals file always carries. */
 const CANONICAL_BASE_RULES: ReadonlyArray<{ selector: string; statements: string[] }> = [
   { selector: "*", statements: ["@apply border-border outline-ring/50;"] },
@@ -211,8 +224,8 @@ function appendBlock(lines: string[], selector: string, body: string[]): void {
  * custom properties so re-composing the same input yields an identical string.
  */
 export function composeGlobalsCss(input: ComposeGlobalsInput): string {
-  const light = input.cssVars.light ?? {};
-  const dark = input.cssVars.dark ?? {};
+  const light = withStatusColors(input.cssVars.light, STATUS_COLORS.light);
+  const dark = withStatusColors(input.cssVars.dark, STATUS_COLORS.dark);
   const theme = input.cssVars.theme ?? {};
 
   const lines: string[] = [];

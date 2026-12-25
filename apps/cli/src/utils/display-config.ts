@@ -117,6 +117,7 @@ const VALUE_LABELS = {
   varlock: "Varlock",
   "bundle-analyzer": "Bundle Analyzer",
   "example-feature": "Example feature",
+  "github-actions": "GitHub Actions CI",
   knip: "knip",
   "anti-slop": "Anti-slop rules",
   stylelint: "Stylelint",

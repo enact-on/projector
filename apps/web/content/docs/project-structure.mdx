@@ -242,6 +242,7 @@ React web apps (`tanstack-router`, `react-router`, `tanstack-start`, and `next`)
 - Change design tokens and global styles in `packages/ui/src/styles/globals.css`
 - Update shared primitives in `packages/ui/src/components/*`
 - Adjust shadcn aliases or style config in `packages/ui/components.json` and `apps/web/components.json`
+- Read the root `AGENTS.md` first when you work with a coding agent, and keep it current: it lists the workspaces, the commands and where new code goes. `generate app` adds new apps to it.
 - Read the design tokens in the root `DESIGN.md`. It is generated from `globals.css` (light and dark colors, radius, and contrast pairs) so agents and designers can see the palette without parsing CSS. `globals.css` stays the source of truth: when you change a token there, update `DESIGN.md` to match. With the `oxlint` or `vite-plus` addon, `design:check` (chained into `check`) validates `DESIGN.md`, checks that every color in `globals.css` has light and dark values and a Tailwind utility, and fails when `DESIGN.md` drifts from `globals.css`; `@shadcn/lint` flags raw palette classes that bypass the tokens. With the `stylelint` addon, `lint:css` runs `design:check` and rejects raw colors and undefined `var(--name)` in stylesheets
 
 ### Add more shared components
@@ -469,7 +470,7 @@ Electrobun adds an `apps/desktop` workspace with its own `package.json`, `electr
   "backend": "<none|hono|express|fastify|elysia|nitro|convex|self>",
   "runtime": "<bun|node|workers|lambda|none>",
   "frontend": ["<tanstack-router|react-router|tanstack-start|next|nuxt|svelte|solid|astro|native-bare|native-uniwind|native-unistyles|none>"] ,
-  "addons": ["<pwa|tauri|electrobun|starlight|fumadocs|biome|lefthook|husky|mcp|turborepo|nx|vite-plus|ultracite|oxlint|eslint|commitlint|boundaries|dependency-cruiser|knip|anti-slop|stylelint|bundle-analyzer|example-feature|vitest|playwright|stryker|opentui|wxt|skills|evlog|axiom|sentry|posthog|onesignal|mastra|assistant-ui|copilotkit|turnstile|recaptcha|auth-organization|auth-emails|auth-social|auth-two-factor|auth-passkey|auth-magic-link|auth-email-otp|auth-admin|varlock|env-check|none>"] ,
+  "addons": ["<pwa|tauri|electrobun|starlight|fumadocs|biome|lefthook|husky|mcp|turborepo|nx|vite-plus|ultracite|oxlint|eslint|commitlint|boundaries|dependency-cruiser|knip|anti-slop|stylelint|bundle-analyzer|example-feature|github-actions|vitest|playwright|stryker|opentui|wxt|skills|evlog|axiom|sentry|posthog|onesignal|mastra|assistant-ui|copilotkit|turnstile|recaptcha|auth-organization|auth-emails|auth-social|auth-two-factor|auth-passkey|auth-magic-link|auth-email-otp|auth-admin|varlock|env-check|none>"] ,
   "auth": <"better-auth"|"clerk"|"none">,
   "packageManager": "<bun|pnpm|npm>",
   "dbSetup": "<turso|neon|prisma-postgres|planetscale|aurora|mongodb-atlas|supabase|d1|docker|none>",

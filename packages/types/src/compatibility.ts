@@ -359,6 +359,7 @@ export const ADDON_COMPATIBILITY = {
   "anti-slop": [],
   stylelint: [],
   "example-feature": ["next"],
+  "github-actions": [],
   "bundle-analyzer": [
     "tanstack-router",
     "react-router",

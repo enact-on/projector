@@ -2374,12 +2374,14 @@ export function enqueueJob(job: string) {
 			"!**/.open-next",
 			"!**/coverage",
 			"!**/playwright-report",
-			"!**/test-results"
+			"!**/test-results",
+			"!**/*.svg"
 		]
 	},
 	"formatter": {
 		"enabled": true,
-		"indentStyle": "tab"
+		"indentStyle": "space",
+		"lineWidth": 100
 	},
 	"assist": { "actions": { "source": { "organizeImports": "on" } } },
 	"linter": {
@@ -2418,10 +2420,24 @@ export function enqueueJob(job: string) {
 		"parser": {
 			"tailwindDirectives": true
 		}
-	}
-	{{#if (or (includes frontend "svelte") (includes frontend "nuxt"))}}
-	,
+	},
 	"overrides": [
+		{
+			"includes": ["packages/ui/src/components/**"],
+			"linter": {
+				"rules": {
+					"a11y": {
+						"noLabelWithoutControl": "off",
+						"useKeyWithClickEvents": "off",
+						"useSemanticElements": "off"
+					}
+				}
+			}
+		}{{#if (or (includes frontend "native-bare") (includes frontend "native-uniwind") (includes frontend "native-unistyles"))}},
+		{
+			"includes": ["apps/native/**"],
+			"linter": { "rules": { "correctness": { "noReactNativeRawText": "off" } } }
+		}{{/if}}{{#if (or (includes frontend "svelte") (includes frontend "nuxt"))}},
 		{
 			"includes": ["**/*.svelte", "**/*.vue"],
 			"linter": {
@@ -2437,8 +2453,8 @@ export function enqueueJob(job: string) {
 				}
 			}
 		}
+		{{/if}}
 	]
-	{{/if}}
 }
 `],
   ["addons/cloudflare-ai-search/apps/server/src/cloudflare/ai-search.ts", `import { ENV } from "../env.server";
@@ -3356,7 +3372,11 @@ export default tseslint.config(
       "@typescript-eslint/ban-ts-comment": ["error", { "ts-nocheck": false, "ts-ignore": false }],
       "@typescript-eslint/no-empty-object-type": ["error", { allowInterfaces: "always" }],
       "@typescript-eslint/no-require-imports": "off",
-      "@typescript-eslint/no-unused-vars": "warn",
+      // A leading underscore marks a name as unused on purpose.
+      "@typescript-eslint/no-unused-vars": [
+        "warn",
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" },
+      ],
     },
   },
   eslintConfigPrettier,
@@ -4651,7 +4671,8 @@ export function ProjectList() {
           ))}
         </div>
       ) : data.items.length === 0 ? (
-        <Empty className="border">
+        <div className="rounded-lg border">
+        <Empty>
           <EmptyHeader>
             <EmptyTitle>
               {isFiltered ? {{msg "No projects match"}} : {{msg "No projects yet"}} }
@@ -4670,6 +4691,7 @@ export function ProjectList() {
             </EmptyContent>
           ) : null}
         </Empty>
+        </div>
       ) : (
         <div className="rounded-lg border" aria-busy={isPlaceholderData}>
           <Table>
@@ -4684,10 +4706,10 @@ export function ProjectList() {
             <TableBody>
               {data.items.map((project) => (
                 <TableRow key={project.id}>
-                  <TableCell className="font-medium">
+                  <TableCell>
                     <Link
                       href={\`/projects/\${project.id}\`}
-                      className="underline-offset-4 hover:underline"
+                      className="font-medium underline-offset-4 hover:underline"
                     >
                       {project.name}
                     </Link>
@@ -4695,11 +4717,11 @@ export function ProjectList() {
                   <TableCell>
                     <ProjectStatusBadge status={project.status} />
                   </TableCell>
-                  <TableCell className="hidden text-muted-foreground sm:table-cell">
-                    {project.createdBy ?? {{msg "Former member"}} }
+                  <TableCell className="hidden sm:table-cell">
+                    <span className="text-muted-foreground">{project.createdBy ?? {{msg "Former member"}} }</span>
                   </TableCell>
-                  <TableCell className="text-right whitespace-nowrap text-muted-foreground">
-                    { {{~#if (eq i18n "i18next")}}format.date(project.updatedAt){{else}}DATE_FORMAT.format(project.updatedAt){{/if~}} }
+                  <TableCell className="text-right whitespace-nowrap">
+                    <span className="text-muted-foreground">{ {{~#if (eq i18n "i18next")}}format.date(project.updatedAt){{else}}DATE_FORMAT.format(project.updatedAt){{/if~}} }</span>
                   </TableCell>
                 </TableRow>
               ))}
@@ -4765,12 +4787,17 @@ function Overview() {
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-3">
         {PROJECT_STATUSES.map((status) => (
-          <Link key={status} href={\`/projects?status=\${status}\`} className="rounded-xl">
-            <Card className="transition-colors hover:bg-muted/50">
+          <Link key={status} href={\`/projects?status=\${status}\`} className="rounded-xl transition-opacity hover:opacity-80"
+          >
+            <Card>
               <CardHeader>
                 <CardDescription>{ {{~#if (eq i18n "i18next")}}statusLabels{{else}}STATUS_LABELS{{/if~}} [status]}</CardDescription>
-                <CardTitle className="text-3xl tabular-nums">
-                  {summary.data ? summary.data[status] : <Skeleton className="h-9 w-12" />}
+                <CardTitle>
+                  {summary.data ? (
+                    <span className="text-3xl tabular-nums">{summary.data[status]}</span>
+                  ) : (
+                    <Skeleton className="h-9 w-12" />
+                  )}
                 </CardTitle>
               </CardHeader>
             </Card>
@@ -12509,7 +12536,7 @@ export const Route = createFileRoute("/settings")({
 `],
   ["auth/better-auth/addons/react/verify-email/base/src/components/auth/verify-email.tsx.hbs", `"use client";
 
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { {{#if (verifiesEmailByCode addons)}}type FormEvent, {{/if}}useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@{{projectName}}/ui/components/button";
@@ -17605,8 +17632,8 @@ function DeleteAccountSection({ hasPassword }: { hasPassword: boolean }) {
 }
 
 export default function SettingsScreen() {
-  const { data: session, isPending, refetch } = authClient.useSession();
-  const { accounts, reload } = useLinkedAccounts();
+  const { data: session, isPending{{#if (or (verifiesEmail addons) (includes addons "auth-two-factor"))}}, refetch{{/if}} } = authClient.useSession();
+  const { accounts{{#if (includes addons "auth-social")}}, reload{{/if}} } = useLinkedAccounts();
 
   if (isPending || (session && !accounts)) {
     return (
@@ -20453,7 +20480,6 @@ const handlePolarPortal = async () => {
 const mutedColor = useThemeColor("muted");
 const successColor = useThemeColor("success");
 const dangerColor = useThemeColor("danger");
-const foregroundColor = useThemeColor("foreground");
 
 return (
 <Container className="p-6">
@@ -36134,11 +36160,17 @@ console.log(\`\\nReady. Start the apps with: \${PACKAGE_MANAGER} run dev\`);
 `],
   ["env/env.server.ts.hbs", `{{#if (and (eq serverDeploy "cloudflare") (or (ne backend "self") (ne webDeploy "cloudflare")))}}
 /// <reference types="@cloudflare/workers-types" />
+{{#if (or (includes addons "eslint") (includes addons "oxlint") (includes addons "vite-plus"))}}
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference
+{{/if}}
 /// <reference path="../cloudflare-env.d.ts" />
 // For Cloudflare Workers, env is accessed via cloudflare:workers module
 // Types are defined in env.d.ts based on your alchemy.run.ts bindings
 export { env as ENV } from "cloudflare:workers";
 {{else if (and (eq backend "self") (eq webDeploy "cloudflare") (includes frontend "next"))}}
+{{#if (or (includes addons "eslint") (includes addons "oxlint") (includes addons "vite-plus"))}}
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference
+{{/if}}
 /// <reference path="../cloudflare-env.d.ts" />
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
@@ -36199,6 +36231,9 @@ export async function getEnvAsync() {
 
 export const ENV = createEnvProxy(resolveEnvValue);
 {{else if (and (eq backend "self") (eq webDeploy "cloudflare") (includes frontend "svelte"))}}
+{{#if (or (includes addons "eslint") (includes addons "oxlint") (includes addons "vite-plus"))}}
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference
+{{/if}}
 /// <reference path="../cloudflare-env.d.ts" />
 export type { CloudflareEnv } from "../cloudflare-env.d.ts";
 export { env as ENV } from "cloudflare:workers";
@@ -36220,6 +36255,9 @@ export const ENV = new Proxy({} as CloudflareEnv, {
 });
 {{else if (and (eq backend "self") (eq webDeploy "cloudflare"))}}
 /// <reference types="@cloudflare/workers-types" />
+{{#if (or (includes addons "eslint") (includes addons "oxlint") (includes addons "vite-plus"))}}
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference
+{{/if}}
 /// <reference path="../cloudflare-env.d.ts" />
 // For Cloudflare Workers, env is accessed via cloudflare:workers module
 // Types are defined in env.d.ts based on your alchemy.run.ts bindings
@@ -36322,6 +36360,7 @@ const EXEC = "{{#if (eq packageManager "pnpm")}}pnpm exec{{else if (eq packageMa
 // Root scripts that check the project, in the order they run.
 const CHECKS = [
   "check-types",
+  "check:ci",
   "lint",
   "lint:unused",
   "lint:slop",
@@ -38140,7 +38179,6 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useUnistyles } from "react-native-unistyles";
-import { StatusBar } from "expo-status-bar";
 
 export const unstable_settings = {
   anchor: "(drawer)",
@@ -39845,7 +39883,7 @@ export default function TabLayout() {
 }
 `],
   ["frontend/native/uniwind/app/(drawer)/(tabs)/index.tsx.hbs", `import { Container } from "@/components/container";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { Card } from "heroui-native";
 
 export default function Home() {
@@ -39861,7 +39899,7 @@ export default function Home() {
 }
 `],
   ["frontend/native/uniwind/app/(drawer)/(tabs)/two.tsx.hbs", `import { Container } from "@/components/container";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { Card } from "heroui-native";
 
 export default function TabTwo() {
@@ -62821,7 +62859,8 @@ export function {{resource.pascal}}List() {
           ))}
         </div>
       ) : data.items.length === 0 ? (
-        <Empty className="border">
+        <div className="rounded-lg border">
+        <Empty>
           <EmptyHeader>
             <EmptyTitle>
               {search ? {{msg resource.text.noMatch}} : {{msg resource.text.none}} }
@@ -62840,6 +62879,7 @@ export function {{resource.pascal}}List() {
             </EmptyContent>
           ) : null}
         </Empty>
+        </div>
       ) : (
         <div className="rounded-lg border" aria-busy={isPlaceholderData}>
           <Table>
@@ -62854,20 +62894,20 @@ export function {{resource.pascal}}List() {
             <TableBody>
               {data.items.map(({ row, createdBy }) => (
                 <TableRow key={row.id}>
-                  <TableCell className="font-medium">
+                  <TableCell>
                     <Link
                       href={\`/{{resource.many}}/\${row.id}\`}
-                      className="underline-offset-4 hover:underline"
+                      className="font-medium underline-offset-4 hover:underline"
                     >
                       {row.{{resource.code.title~}} }
                     </Link>
                   </TableCell>
                   {{{resource.code.cells}}}
-                  <TableCell className="hidden text-muted-foreground md:table-cell">
-                    {createdBy ?? {{msg "Former member"}} }
+                  <TableCell className="hidden md:table-cell">
+                    <span className="text-muted-foreground">{createdBy ?? {{msg "Former member"}} }</span>
                   </TableCell>
-                  <TableCell className="text-right whitespace-nowrap text-muted-foreground">
-                    { {{~#if (eq i18n "i18next")}}format.date(row.updatedAt){{else}}DATE_FORMAT.format(row.updatedAt){{/if~}} }
+                  <TableCell className="text-right whitespace-nowrap">
+                    <span className="text-muted-foreground">{ {{~#if (eq i18n "i18next")}}format.date(row.updatedAt){{else}}DATE_FORMAT.format(row.updatedAt){{/if~}} }</span>
                   </TableCell>
                 </TableRow>
               ))}

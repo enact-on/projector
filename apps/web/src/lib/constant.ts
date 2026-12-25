@@ -1044,6 +1044,14 @@ export const TECH_OPTIONS: TechOptions = {
       default: false,
     },
     {
+      id: "github-actions",
+      name: "GitHub Actions",
+      description: "A CI workflow that runs every check of the project on pull requests",
+      icon: "",
+      color: "from-slate-500 to-slate-700",
+      default: false,
+    },
+    {
       id: "example-feature",
       name: "Example Feature",
       description:

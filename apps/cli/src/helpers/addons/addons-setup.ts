@@ -2,11 +2,13 @@ import path from "node:path";
 
 import { buildWorkspaceAppConfig, EMBEDDED_TEMPLATES } from "@better-t-stack/template-generator";
 import { Result } from "better-result";
+import { $ } from "execa";
 import fs from "fs-extra";
 
-import { desktopWebFrontends, type ProjectConfig } from "../../types";
+import { desktopWebFrontends, type PackageManager, type ProjectConfig } from "../../types";
 import { addPackageDependency } from "../../utils/add-package-deps";
 import { AddonSetupError, UserCancelledError } from "../../utils/errors";
+import { shouldSkipExternalCommands } from "../../utils/external-commands";
 import { runOptionalStep } from "../../utils/optional-step";
 import { setupEslint } from "./eslint-setup";
 import { setupEvlog } from "./evlog-setup";
@@ -155,10 +157,27 @@ export async function setupBiome(projectDir: string) {
     packageJson.scripts = {
       ...packageJson.scripts,
       check: "biome check --write .",
+      "check:ci": "biome ci .",
     };
 
     await fs.writeJson(packageJsonPath, packageJson, { spaces: 2 });
   }
+}
+
+/** Applies Biome's safe fixes once it is installed, so a new project passes `check:ci`. */
+export async function runBiomeFix(
+  projectDir: string,
+  packageManager: PackageManager,
+): Promise<Result<void, AddonSetupError>> {
+  if (shouldSkipExternalCommands()) return Result.ok(undefined);
+  return Result.tryPromise({
+    // Exits non-zero while findings it cannot fix remain; that is not a failure here.
+    try: async () => {
+      await $({ cwd: projectDir, reject: false })`${packageManager} run check`;
+    },
+    catch: (cause) =>
+      new AddonSetupError({ addon: "biome", message: "Could not run Biome's fixes", cause }),
+  });
 }
 
 /** lint-staged task for the stylelint addon: lint staged stylesheets without rewriting them. */

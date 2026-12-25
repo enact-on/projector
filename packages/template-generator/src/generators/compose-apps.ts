@@ -1,6 +1,7 @@
 import type { Backend, Frontend, ProjectConfig, Runtime } from "@better-t-stack/types";
 
 import type { VirtualFileSystem } from "../core/virtual-fs";
+import { AGENTS_MD_PATH } from "../processors/agents-md";
 import { KNIP_CONFIG_FILE } from "../processors/knip-config";
 import { BOOTSTRAP_FILE } from "../utils/bootstrap-defaults";
 import {
@@ -52,6 +53,7 @@ export function appPlanningFilePaths(
     TURBO_CONFIG_FILE,
     BOOTSTRAP_FILE,
     KNIP_CONFIG_FILE,
+    AGENTS_MD_PATH,
   ]) {
     paths.add(file);
   }

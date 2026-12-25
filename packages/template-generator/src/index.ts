@@ -65,6 +65,7 @@ export { processTurboConfig } from "./processors/turbo-generator";
 export { addSentryToSvelteKitHooks, removeSentryFromSvelteKitHooks } from "./processors/telemetry";
 export { processVitePlusConfig } from "./processors/vite-plus-generator";
 export { patchTestingTaskRunnerConfig, processTestingAddons } from "./processors/testing";
+export { CI_WORKFLOW_PATH, processGithubActions } from "./processors/github-actions";
 export { processMutationTesting } from "./processors/mutation-testing";
 export { processPackageConfigs, processVercelConfig } from "./post-process";
 export { writeBtsConfigToVfs } from "./bts-config";

@@ -22,6 +22,7 @@ const EXEC = "{{#if (eq packageManager "pnpm")}}pnpm exec{{else if (eq packageMa
 // Root scripts that check the project, in the order they run.
 const CHECKS = [
   "check-types",
+  "check:ci",
   "lint",
   "lint:unused",
   "lint:slop",
