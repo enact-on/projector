@@ -1,0 +1,48 @@
+---
+title: Update
+description: Bring template improvements into a project you created earlier
+---
+
+`update` generates your project again with the current templates, compares that with what was generated before, and merges the difference into your code.
+
+```bash
+# See what would change
+create-better-t-stack update --dry-run
+
+# Merge it
+create-better-t-stack update
+```
+
+It works on projects in a git repository, with no uncommitted changes. Nothing is committed for you: review the changes with `git diff HEAD`, install, run your checks and commit. `git merge --abort` undoes the whole update.
+
+## What happens to your changes
+
+- **Files you did not touch** get the new version.
+- **Files you changed** are merged line by line, also when you renamed or moved them. Where you and the templates changed the same lines, git leaves conflict markers.
+- **JSON files** such as `package.json` and message catalogs are merged by key, so your scripts and dependencies sit next to the new ones. Where both changed the same value, yours stays and the update lists it.
+- **Files and apps you deleted** stay deleted.
+- **Files the templates no longer have** stay in your project. The update lists them, so you can delete them.
+
+Your choices in `bts.jsonc` decide what is generated, addons and extra apps included. The update does not run the setup of other tools again (Tauri, Starlight, Fumadocs, WXT, OpenTUI, Ultracite, skills and MCP).
+
+## Merge, don't squash
+
+Merge the update into your main branch with a merge commit. The next update builds on it. A squash drops that history: updates still work, but conflicts you already resolved can come back.
+
+## Finding the generated version
+
+`create` commits the new project before you change anything, and `update` starts from that commit. If you created the project with `--no-git`, pass a commit that holds it exactly as it was generated:
+
+```bash
+create-better-t-stack update --base <commit>
+```
+
+Do not pass a commit that already has your own edits. The update would take them for generated code and remove them. A clone with a shallow history needs `git fetch --unshallow` first.
+
+## Options
+
+- `--dry-run`: List the changes and conflicts without touching the project (needs git 2.38 or later)
+- `--base`: Commit that holds the project as it was generated
+- `--project-dir`: Project directory (default: the current one)
+
+Scripts and agents can pass the same options as JSON to `update-json`. The result lists `changedFiles`, `conflicts`, `keptValues`, `staleFiles` and the `nextCommands` to run.

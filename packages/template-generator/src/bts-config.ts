@@ -55,7 +55,7 @@ export function writeBtsConfigToVfs(
 
   const finalContent = `// Projector project metadata
 //
-// Keep this file to use the \`add\` command.
+// Keep this file to use the \`add\`, \`generate\` and \`update\` commands.
 // Add addons: ${projectorCommand("add")}
 //
 // Projector: https://github.com/enact-on/projector

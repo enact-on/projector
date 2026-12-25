@@ -130,6 +130,10 @@ npx create-better-t-stack generate package --name analytics --env-validation
 
 # Addons on an existing project
 npx create-better-t-stack add --addons pwa
+
+# Template improvements since the project was created, merged with your changes through git
+npx create-better-t-stack update --dry-run
+npx create-better-t-stack update
 ```
 
 A generated app is wired like the same app in a freshly created project: auth, API client, env and dependencies follow the project's stack, and it imports the shared workspace packages (`@<scope>/api`, `@<scope>/ui`, ...) instead of copies. Shared packages it needs but the project lacks (for example `packages/ui` when adding a React app to a Svelte project) are added too, and dependency versions follow the ones the project already pins.

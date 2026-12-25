@@ -1021,6 +1021,19 @@ export const GenerateInputSchema = z.discriminatedUnion("target", [
   ScaffoldResourceInputSchema.extend({ target: z.literal("resource") }),
 ]);
 
+export const UpdateInputSchema = z
+  .strictObject({
+    projectDir: z.string().optional(),
+    base: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("Commit that holds the project exactly as it was generated (default: found)"),
+    dryRun: z.boolean().optional().describe("Show what would change without changing it"),
+    disableAnalytics: z.boolean().optional(),
+  })
+  .describe("Input for updating a project to the current templates");
+
 export const CLIInputSchema = CreateInputSchema.safeExtend({
   projectDirectory: z.string().optional(),
 }).strict();

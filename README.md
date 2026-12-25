@@ -14,6 +14,7 @@ On top of upstream Better-T-Stack, Projector generates:
 - **Several apps per kind** in one project (for example two web apps and an admin app), plus `generate app` and `generate package` to add them later.
 - **An example feature** (`example-feature` addon): one complete Projects feature with a table, forms, permissions, translations, seed data and tests, inside a dashboard layout. Copy it to start your own.
 - **`generate resource`**: the same shape for your own data. `generate resource --name invoice --fields title:string amount:decimal status:draft/sent/paid` writes the table, API, permissions, screens and tests, and links them into the project.
+- **Updates for existing projects.** `update` brings template improvements into a project you created earlier and merges them with your changes through git.
 - **CI and agent guidance.** The `github-actions` addon runs every check of the project on pull requests. Every project gets an `AGENTS.md` that tells coding agents its layout, commands and conventions.
 - **More addons**: Sentry, PostHog, OneSignal, Turnstile, reCAPTCHA, and more provider integrations.
 - **Weekly mutation testing** (`stryker` addon): a scheduled GitHub workflow runs Stryker on the API package and keeps one pull request open listing the code changes no test caught.
@@ -59,6 +60,12 @@ node /path/to/projector/apps/cli/dist/cli.mjs generate app --kind frontend --nam
 ```bash
 # A new workspace package
 node /path/to/projector/apps/cli/dist/cli.mjs generate package --name analytics --env-validation
+```
+
+Update a project you created earlier to the current templates (preview it first with `--dry-run`):
+
+```bash
+node /path/to/projector/apps/cli/dist/cli.mjs update
 ```
 
 ## Stack options

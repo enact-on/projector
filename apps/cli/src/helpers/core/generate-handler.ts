@@ -219,7 +219,8 @@ export async function writePlannedTree(
 }
 
 async function reportGenerateOutcome<T>(
-  input: ScaffoldPackageInput | ScaffoldAppInput | ScaffoldResourceInput,
+  command: "generate" | "update",
+  input: RunGenerateInput<T>["input"],
   result: Result<T, UserCancelledError | CLIError>,
 ): Promise<void> {
   if (result.isOk()) return;
@@ -228,7 +229,7 @@ async function reportGenerateOutcome<T>(
   if (UserCancelledError.is(error)) return;
 
   await reportDiagnostic("cli_failed", {
-    command: "generate",
+    command,
     mode: resolveInvocationMode(false),
     stage: failureStage(error),
     error: errorClass(error),
@@ -238,13 +239,15 @@ async function reportGenerateOutcome<T>(
 }
 
 interface RunGenerateInput<T> {
-  input: ScaffoldPackageInput | ScaffoldAppInput | ScaffoldResourceInput;
+  command?: "generate" | "update";
+  input: Pick<ScaffoldPackageInput, "disableAnalytics" | "packageManager">;
   options: GenerateHandlerOptions;
   internal: () => Promise<Result<T, UserCancelledError | CLIError>>;
   failure: (message: string) => T;
 }
 
 export async function runGenerate<T>({
+  command = "generate",
   input,
   options,
   internal,
@@ -261,7 +264,7 @@ export async function runGenerate<T>({
       } finally {
         endInterruptibleScope();
       }
-      await reportGenerateOutcome(input, result);
+      await reportGenerateOutcome(command, input, result);
 
       if (result.isOk()) {
         return result.value;

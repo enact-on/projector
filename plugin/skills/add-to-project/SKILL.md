@@ -63,6 +63,16 @@ Addons: `pwa`, `tauri`, `electrobun`, `starlight`, `fumadocs`, `biome`, `oxlint`
 
   Do the `manualSteps` it returns, then run its `nextCommands`.
 
+## Update to the current templates
+
+`update-json` brings in what changed in the templates since the project was created and merges it with the project's own changes. It needs a clean git working tree. Preview first, then run it without `dryRun`:
+
+```bash
+npx create-better-t-stack@latest update-json --json '{ "projectDir": "./my-app", "dryRun": true }'
+```
+
+Nothing is committed. Resolve the files in `conflicts`, show the user `keptValues` and `staleFiles`, then run `nextCommands`. `git merge --abort` undoes it.
+
 ## Rules
 
 - Plan before every apply.

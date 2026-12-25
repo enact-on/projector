@@ -19,6 +19,7 @@ import {
   generateResourceHandler,
   type GenerateResourceResult,
 } from "./helpers/core/generate-resource-handler";
+import { updateHandler, type UpdateResult } from "./helpers/core/update-handler";
 import { promptGenerateSelection, promptPackageName, promptResource } from "./prompts/generate";
 import {
   type AddInput,
@@ -77,6 +78,8 @@ import {
   type ScaffoldResourceInput,
   ScaffoldPackageInputSchema,
   ScaffoldResourceInputSchema,
+  type UpdateInput,
+  UpdateInputSchema,
   type Template,
   TemplateSchema,
   RlsSchema,
@@ -132,6 +135,7 @@ export const SchemaNameSchema = z
     "scaffoldPackageInput",
     "scaffoldResourceInput",
     "generateInput",
+    "updateInput",
     "projectConfig",
     "betterTStackConfig",
     "betterTStackConfigFile",
@@ -585,6 +589,26 @@ export const router = os.router({
           message: result.error || "Unknown error occurred",
         });
       }
+      return result;
+    }),
+  update: command
+    .meta({
+      description:
+        "Update a project to the current templates, merging them with your changes through git",
+    })
+    .input(UpdateInputSchema)
+    .handler(async ({ input }) => {
+      await updateHandler(input);
+    }),
+  updateJson: command
+    .meta({
+      description: "Update a project from a raw JSON payload (agent-friendly)",
+      jsonInput: "always",
+    })
+    .input(UpdateInputSchema)
+    .handler(async ({ input }) => {
+      const result = await updateHandler(input, { silent: true, mode: "json" });
+      if (!result?.success) throw new CLIError({ message: result?.error ?? "Update failed" });
       return result;
     }),
   history: command
@@ -1069,6 +1093,34 @@ export async function generateResource(
   if (!parsed.success) return failed(formatInputValidationError("generate resource", parsed.error));
 
   const result = await generateResourceHandler(parsed.data, {
+    silent: true,
+    mode: getProcessMode() ?? "api",
+  });
+  return result ?? failed("Operation cancelled");
+}
+
+/**
+ * Programmatic API to update a project to the current templates. It merges them with the
+ * project's own changes through git and leaves the merge uncommitted for review.
+ *
+ * @example
+ * ```typescript
+ * import { update } from "create-better-t-stack";
+ *
+ * const preview = await update({ projectDir: "./my-app", dryRun: true });
+ * console.log(preview.changedFiles, preview.conflicts);
+ * ```
+ */
+export async function update(options: UpdateInput = {}): Promise<UpdateResult> {
+  const failed = (error: string): UpdateResult => ({
+    success: false,
+    projectDir: options.projectDir ?? "",
+    error,
+  });
+  const parsed = UpdateInputSchema.safeParse(options);
+  if (!parsed.success) return failed(formatInputValidationError("update", parsed.error));
+
+  const result = await updateHandler(parsed.data, {
     silent: true,
     mode: getProcessMode() ?? "api",
   });

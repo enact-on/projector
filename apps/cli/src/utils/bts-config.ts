@@ -37,6 +37,7 @@ export async function updateBtsConfig(
       | "serverDeploy"
       | "shadcn"
       | "extraApps"
+      | "version"
     >
   >,
 ): Promise<Result<void, CLIError>> {
