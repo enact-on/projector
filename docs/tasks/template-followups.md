@@ -47,11 +47,12 @@ Paths under `packages/{auth,db,api}` are in a generated project; their templates
 2. **Where does staff sign-in run?** The reference app mounts it in the admin app (`/api/admin-auth`), which works with every API server. `--separate-sessions` mounts instances on the Hono server.
 3. **What does the first version include?** Credits and credit adjustments come from the reference product and have no counterpart in Projector (A3 below). Suggested first version: staff sign-in with 2FA, users, organizations, staff and the audit log, with impersonation as a second step.
 4. **Which stacks?** Suggested: the example feature's stack (Next.js, oRPC, Drizzle, Postgres, organizations). `getOrganizationFeatureIssue` in `packages/types/src/compatibility.ts` already checks it.
+5. **Fixed or editable staff roles?** Suggested: editable, stored in tables from the start (T4).
 
 #### What the staff console has
 
 - A separate Better Auth instance for staff: `admin_*` tables, its own secret (`ADMIN_AUTH_SECRET`) and cookie prefix, no sign-up, mounted at `/api/admin-auth` in the admin app; a browser-safe constants module.
-- Admin roles and permissions (`super_admin`, `admin`, `support`) with an access-control statement for users, workspaces, credits, billing, staff and audit.
+- Admin roles and permissions (`super_admin`, `admin`, `support`; as starting rows if roles are editable, see T4) with an access-control statement for users, workspaces, credits, billing, staff and audit.
 - Login, TOTP or backup-code challenge, mandatory 2FA enrolment, password reset.
 - `requireStaff(permissions)` guard used by every page and server action.
 - Operations module: each operation re-checks permission and writes the audit log in the same transaction. Users (search, suspend/lift, impersonate), workspaces (members, credit history, adjustments), staff (create, role change, disable; protect the last super admin), audit log.
@@ -73,6 +74,74 @@ Paths under `packages/{auth,db,api}` are in a generated project; their templates
 6. A build sample that signs in to the console in a browser, docs, and a line in the generated `AGENTS.md`.
 
 Each step can be merged on its own. Done means: a new project passes `verify:fresh` with the console, a customer account cannot reach any admin page or operation, and the customer app's output is unchanged apart from impersonation.
+
+### T4 [ ] Roles and permissions managed in the app
+
+Requested by the user: roles stored in the database and edited on a screen. Studied on 2026-12-25 against Better Auth 1.7.30, by reading its source and running a script against it. No code yet.
+
+#### Three kinds of people
+
+| Who                                                      | Works for                         | Role is stored in                          | Can do today                                                                      |
+| -------------------------------------------------------- | --------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------- |
+| Organization roles: `owner`, `admin`, `member`           | The customer                      | `member.role`, per organization            | Manage their own organization: members, billing, projects                         |
+| Platform `admin` (`auth-admin` addon)                    | The company that runs the product | `user.role`                                | List, ban, delete and impersonate any user, set roles, on `/admin` in the web app |
+| Staff: `super_admin`, `admin`, `support` (T2, not built) | The company that runs the product | `admin_*` tables, if accounts are separate | The admin app: users, organizations, staff and the audit log, each by permission  |
+
+An organization `admin` and a platform `admin` are unrelated. Staff would replace the platform `admin` in projects with an admin app.
+
+#### What can be dynamic
+
+Roles, the permissions each one grants, and who holds them can live in the database. The list of possible permissions stays in code: `invoice: ["delete"]` means something only because a procedure checks it. The screen shows that list as checkboxes. A resource from `generate resource` declares its permissions in `packages/auth/src/permissions.ts`, so it would appear there by itself.
+
+#### Organization roles: Better Auth has most of it
+
+`organization({ ac, dynamicAccessControl: { enabled: true } })` adds an `organizationRole` table (organization, role name, permissions as JSON) and endpoints to create, list, update and delete roles. Confirmed by running it:
+
+- A role cannot get a resource that is not declared, or a permission its creator lacks.
+- A role that members hold cannot be deleted.
+- A permission removed from a role stops working on the next check.
+
+Problems the generated code has to solve:
+
+1. **Assigning a role does not check its permissions.** A member whose custom role grants only `member: ["update"]` made themselves `admin`. One with `invitation: ["create"]` invited someone as `admin`. Only `owner` is protected. Check that the person assigning holds every permission of the new role, for both paths. `beforeUpdateMemberRole` is not told who is making the change, so this needs a request-level `hooks.before` on the endpoints, or our own procedure with the endpoints closed.
+2. **Renaming a role takes it away from its members.** Only the role's row changes; `member.role` keeps the old name, which then grants nothing. From the source, invitations keep it too. Keep the name fixed and put an editable label in an additional field.
+3. **Roles passed in `roles` cannot be edited or replaced.** With only `owner` passed, `admin` and `member` can be rows that customers edit (confirmed). Until those rows exist, a `member` can do nothing, so create them with the organization, and in a migration for existing ones.
+4. **Nothing in the table stops duplicate names.** The library checks first and inserts afterwards. Add a unique index on organization and role.
+5. **No limit on roles** unless `maximumRolesPerOrganization` is set.
+
+Our own code assumes fixed roles in these places:
+
+- `hasOrganizationPermission` in the generated `permissions.ts` looks only at roles in code and ignores any other name. It feeds `orgPermissionProcedure` and the `canCreate`, `canUpdate` and `canDelete` flags in the example feature and `generate resource`.
+- `findMembership` in `packages/api/src/access.ts` reads the role name on each request. It can load the role's permissions in the same query, so changes apply at once without a cache.
+- `ORGANIZATION_MANAGER_ROLES` checks names. Replace it with a permission.
+- The role picker and invitation form in `organization-settings.tsx`, and the native organization screen.
+- The auth schema, per ORM and database.
+
+#### Platform and staff roles: we would build it
+
+The admin plugin takes its roles as an option and rejects any other name, so it has no version of this. For the staff console, own tables fit better: `admin_role` and `admin_role_permission`, with staff linked to a role by id. Epic Stack uses this shape (`Role` and `Permission` tables, permissions as action, entity and `own` or `any`). `requireStaff(permissions)` reads them, so T2's operations do not depend on where roles come from.
+
+#### Rules for both
+
+- One role is fixed in code and always has every permission: `owner` for organizations, `super_admin` for staff. Otherwise a wrong click locks everyone out. The last holder cannot be removed.
+- Nobody can grant, assign, edit or remove a role that has permissions they lack.
+- Every change to a role or an assignment goes in the audit log, in the same transaction.
+- The server decides. The screen hides buttons from the flags the API returns, never from role names.
+- A new permission reaches the fixed role by itself. Other roles get it when someone ticks it; the screen marks it as new.
+
+#### Suggested order
+
+1. Staff roles in tables from the start, as part of T2 steps 2 and 4. Moving them later would mean a migration.
+2. Organization roles as an option on `auth-organization`, off by default: most products do well with three fixed roles, and this adds a table, a screen and a query. Start with Drizzle and Next.js.
+3. Have `generate resource` cover projects with the option on.
+
+Tests: each problem above as a failing case first (self-promotion, inviting above oneself, renaming, duplicate names), removing a permission during a session, two organizations with a role of the same name, and that a project without the option is unchanged.
+
+#### To decide with the user
+
+- Do customers edit roles in their own organization, staff in the console, or both? The two are separate pieces of work.
+- One role per person, or several? Better Auth allows several, comma-separated. One is easier to explain and to show.
+- Are limits to a person's own records needed ("edit own projects")? Better Auth's permissions have no such notion; Epic Stack's do. Suggested: leave it out of the first version.
 
 ### T3 [ ] Port the remaining reference-app learnings into the central templates
 

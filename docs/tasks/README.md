@@ -1,10 +1,12 @@
 # Open work
 
-Start here in a new session. Last updated 2026-12-25, at `b1ff668` on `claude/pensive-pascal-050gme` (not yet merged to `main`).
+Start here in a new session. Last updated 2026-12-25.
 
 ## Next: the staff admin app
 
 T1 and T2 in [template-followups.md](./template-followups.md#t1--mark-one-app-as-the-admin-app). Today an admin app is a copy of the customer app. The brief there has what to build on, the order to build it in and the questions to settle first.
+
+T4 in the same file is the study for roles and permissions edited in the app and stored in the database. Read it before designing staff roles: it lists two ways Better Auth's own version lets someone raise their rights.
 
 ## Recently finished
 
