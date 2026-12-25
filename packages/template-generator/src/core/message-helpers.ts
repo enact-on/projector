@@ -18,7 +18,8 @@ export function translatesByText(config: Pick<ProjectConfig, "i18n">): boolean {
   return config.i18n === "i18next";
 }
 
-function messageExpression(text: string, config: Pick<ProjectConfig, "i18n">): string {
+/** A message as an expression: `t("Text")` or `"Text"`. */
+export function messageExpression(text: string, config: Pick<ProjectConfig, "i18n">): string {
   const names = [...text.matchAll(PLACEHOLDER)].map((match) => match[1]!);
   if (translatesByText(config)) {
     const values = names.length > 0 ? `, { ${names.join(", ")} }` : "";
@@ -28,7 +29,8 @@ function messageExpression(text: string, config: Pick<ProjectConfig, "i18n">): s
   return `\`${text.replace(PLACEHOLDER, (_match, name: string) => `\${${name}}`)}\``;
 }
 
-function messageText(text: string, config: Pick<ProjectConfig, "i18n">): string {
+/** A message as JSX children: `{t("Text")}` or `Text`. */
+export function messageText(text: string, config: Pick<ProjectConfig, "i18n">): string {
   const isPlain = !translatesByText(config) && !text.includes("{{");
   return isPlain ? text : `{${messageExpression(text, config)}}`;
 }

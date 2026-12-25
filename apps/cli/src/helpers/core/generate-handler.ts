@@ -23,6 +23,7 @@ import type {
   ProjectConfig,
   ScaffoldAppInput,
   ScaffoldPackageInput,
+  ScaffoldResourceInput,
 } from "../../types";
 import { readBtsConfig, updateBtsConfig } from "../../utils/bts-config";
 import { getCliSubcommandCommand } from "../../utils/cli-invocation";
@@ -93,7 +94,7 @@ function isFileExistsError(cause: unknown): boolean {
   return fileExistsErrorSchema.safeParse(cause).success;
 }
 
-function buildProjectConfig(
+export function buildProjectConfig(
   detected: DetectedProject,
   projectDir: string,
   packageManager: PackageManager,
@@ -151,7 +152,9 @@ interface WritePlannedTreeInput {
   modifiedFiles?: readonly string[];
 }
 
-async function writePlannedTree(input: WritePlannedTreeInput): Promise<Result<number, CLIError>> {
+export async function writePlannedTree(
+  input: WritePlannedTreeInput,
+): Promise<Result<number, CLIError>> {
   const { vfs, projectDir, config, reserveDir, reserveErrorMessage } = input;
   const rootPackagePath = path.join(projectDir, "package.json");
   const rootSnapshot = await snapshotFile(rootPackagePath);
@@ -216,7 +219,7 @@ async function writePlannedTree(input: WritePlannedTreeInput): Promise<Result<nu
 }
 
 async function reportGenerateOutcome<T>(
-  input: ScaffoldPackageInput | ScaffoldAppInput,
+  input: ScaffoldPackageInput | ScaffoldAppInput | ScaffoldResourceInput,
   result: Result<T, UserCancelledError | CLIError>,
 ): Promise<void> {
   if (result.isOk()) return;
@@ -235,13 +238,13 @@ async function reportGenerateOutcome<T>(
 }
 
 interface RunGenerateInput<T> {
-  input: ScaffoldPackageInput | ScaffoldAppInput;
+  input: ScaffoldPackageInput | ScaffoldAppInput | ScaffoldResourceInput;
   options: GenerateHandlerOptions;
   internal: () => Promise<Result<T, UserCancelledError | CLIError>>;
   failure: (message: string) => T;
 }
 
-async function runGenerate<T>({
+export async function runGenerate<T>({
   input,
   options,
   internal,

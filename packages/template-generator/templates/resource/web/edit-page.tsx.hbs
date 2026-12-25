@@ -1,0 +1,11 @@
+import { Edit{{resource.pascal}} } from "@/components/{{resource.many}}/edit-{{resource.one}}";
+import { RequireOrganization } from "@/components/require-organization";
+
+export default async function {{resource.pascal}}Page({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return (
+    <RequireOrganization>
+      <Edit{{resource.pascal}} id={id} />
+    </RequireOrganization>
+  );
+}

@@ -608,26 +608,20 @@ export function validateBetterAuthPluginDatabase(
   return { isCompatible: true };
 }
 
-/**
- * The example feature is written for one stack: Next.js, oRPC, Drizzle, Postgres and
- * organizations. Options that are not chosen yet pass; the frontend is checked with every
- * other addon's.
- */
-export function validateExampleFeatureCompatibility(config: {
+type OrganizationFeatureConfig = {
   addons?: readonly Addons[];
   auth?: Auth;
   api?: API;
   orm?: ORM;
   database?: Database;
-  dbSetup?: DatabaseSetup;
-}): AddonCompatibility {
-  if (config.addons?.some((addon) => addon === "tauri" || addon === "electrobun")) {
-    return {
-      isCompatible: false,
-      reason:
-        "The example-feature addon does not work with Tauri or Electrobun: desktop builds export Next.js statically, and the project pages have dynamic URLs.",
-    };
-  }
+};
+
+/**
+ * What the project lacks for the example feature and generated resources, which are written
+ * for one stack: Next.js, oRPC, Drizzle, Postgres and organizations. Options that are not
+ * chosen yet pass; callers check the frontend.
+ */
+export function getOrganizationFeatureIssue(config: OrganizationFeatureConfig): string | undefined {
   const isOther = <T>(value: T | undefined, needed: T) => value !== undefined && value !== needed;
   const missing: string[] = [];
   if (isOther(config.auth, "better-auth") || !config.addons?.includes("auth-organization")) {
@@ -637,11 +631,25 @@ export function validateExampleFeatureCompatibility(config: {
   if (isOther(config.orm, "drizzle") || isOther(config.database, "postgres")) {
     missing.push("Drizzle with Postgres");
   }
+  if (config.addons?.some((addon) => addon === "tauri" || addon === "electrobun")) {
+    missing.push(
+      "a project without Tauri or Electrobun (desktop builds export Next.js statically, and these pages have dynamic URLs)",
+    );
+  }
+  return missing.length > 0 ? missing.join(", ") : undefined;
+}
+
+/** The example feature's stack; its frontend is checked with every other addon's. */
+export function validateExampleFeatureCompatibility(
+  config: OrganizationFeatureConfig & { dbSetup?: DatabaseSetup },
+): AddonCompatibility {
   // The Aurora Data API has no connection string for the seed.
-  if (config.dbSetup === "aurora") missing.push("a Postgres setup other than aurora");
-  return missing.length === 0
+  const issue =
+    getOrganizationFeatureIssue(config) ??
+    (config.dbSetup === "aurora" ? "a Postgres setup other than aurora" : undefined);
+  return issue === undefined
     ? { isCompatible: true }
-    : { isCompatible: false, reason: `The example-feature addon needs ${missing.join(", ")}.` };
+    : { isCompatible: false, reason: `The example-feature addon needs ${issue}.` };
 }
 
 export function validateTurnstileCompatibility(config: {

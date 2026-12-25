@@ -26,6 +26,7 @@ import {
   AddInputSchema,
   ScaffoldAppInputSchema,
   ScaffoldPackageInputSchema,
+  ScaffoldResourceInputSchema,
   GenerateInputSchema,
   ProjectConfigSchema,
   BetterTStackConfigSchema,
@@ -135,6 +136,10 @@ export function getScaffoldPackageInputJsonSchema() {
   return z.toJSONSchema(ScaffoldPackageInputSchema);
 }
 
+export function getScaffoldResourceInputJsonSchema() {
+  return z.toJSONSchema(ScaffoldResourceInputSchema);
+}
+
 export function getGenerateInputJsonSchema() {
   return z.toJSONSchema(GenerateInputSchema);
 }
@@ -187,6 +192,7 @@ export function getAllJsonSchemas() {
     addInput: getAddInputJsonSchema(),
     scaffoldAppInput: getScaffoldAppInputJsonSchema(),
     scaffoldPackageInput: getScaffoldPackageInputJsonSchema(),
+    scaffoldResourceInput: getScaffoldResourceInputJsonSchema(),
     generateInput: getGenerateInputJsonSchema(),
     projectConfig: getProjectConfigJsonSchema(),
     betterTStackConfig: getBetterTStackConfigJsonSchema(),

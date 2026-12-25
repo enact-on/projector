@@ -51,14 +51,21 @@ export function processExampleFeatureDeps(vfs: VirtualFileSystem, config: Projec
   }
 }
 
-/** The English messages the feature's screens translate. */
-export function exampleFeatureMessages(vfs: VirtualFileSystem): string[] {
+/** The English messages these files translate. */
+export function translatedMessages(sources: readonly string[]): string[] {
   const messages = new Set<string>();
-  for (const file of vfs.getAllFiles().sort()) {
-    if (!SCREENS.test(file)) continue;
-    for (const match of (vfs.readFile(file) ?? "").matchAll(TRANSLATED_TEXT)) {
+  for (const source of sources) {
+    for (const match of source.matchAll(TRANSLATED_TEXT)) {
       messages.add(JSON.parse(match[1]!) as string);
     }
   }
   return [...messages];
+}
+
+export function exampleFeatureMessages(vfs: VirtualFileSystem): string[] {
+  const screens = vfs
+    .getAllFiles()
+    .filter((file) => SCREENS.test(file))
+    .sort();
+  return translatedMessages(screens.map((file) => vfs.readFile(file) ?? ""));
 }

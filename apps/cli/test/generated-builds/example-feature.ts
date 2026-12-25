@@ -5,6 +5,7 @@ import { parseEnv } from "node:util";
 import { SQL } from "bun";
 import fs from "fs-extra";
 
+import { generateResource } from "../../src/index";
 import { BROWSER_PROBE_END, BROWSER_PROBE_START, probeInBrowser } from "./browser";
 import { dropDatabaseLogin, runCommand } from "./harness";
 import type { SelectedBuildSample } from "./samples";
@@ -57,6 +58,32 @@ const PROJECTS_PROBE = `${BROWSER_PROBE_START}
   await owner.waitForURL("**/projects");
   await owner.getByRole("link", { name: "Launch party" }).waitFor({ state: "detached" });
 ${BROWSER_PROBE_END}`;
+
+/**
+ * Adds resources with every field type to a new project, so its type checks, lints, tests and
+ * build cover what `generate resource` writes.
+ */
+export async function generateResources(sample: SelectedBuildSample, projectDir: string) {
+  if (!sample.checks.includes("example-feature")) return;
+  const invoice = await generateResource({
+    projectDir,
+    name: "invoice",
+    fields: [
+      "title:string",
+      "notes:text:optional",
+      "amount:decimal",
+      "discount:decimal:optional",
+      "quantity:integer",
+      "paid:boolean",
+      "issued:date",
+      "dueDate:date:optional",
+      "status:draft/sent/past-due",
+    ],
+  });
+  expect(invoice).toMatchObject({ success: true, manualSteps: [] });
+  const teamNote = await generateResource({ projectDir, name: "team-note" });
+  expect(teamNote).toMatchObject({ success: true, manualSteps: [] });
+}
 
 /**
  * Runs the feature's generated tests, which need no database server. With BTS_POSTGRES_URL it

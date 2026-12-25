@@ -1,0 +1,84 @@
+import { hasOrganizationPermission } from "@{{projectName}}/auth/permissions";
+import {
+  create{{resource.pascal}},
+  delete{{resource.pascal}},
+  find{{resource.pascal}},
+  list{{resource.pascalMany}},
+  update{{resource.pascal}},
+} from "@{{projectName}}/db/queries/{{resource.many}}";
+import { ORPCError } from "@orpc/server";
+
+import { orgPermissionProcedure, orgProcedure } from "../index";
+import {
+  {{resource.camel}}FormSchema,
+  {{resource.camel}}IdSchema,
+  {{resource.camel}}ListSchema,
+  {{resource.camel}}UpdateSchema,
+} from "../schemas/{{resource.many}}";
+
+const PAGE_SIZE = 10;
+
+/*
+ * {{resource.labelMany}} of the active organization. Any member may read. Writing needs a permission
+ * from packages/auth/src/permissions.ts.
+ */
+
+/** What the member may do, so screens can hide what the API would refuse. */
+function memberPermissions(role: string) {
+  return {
+    canCreate: hasOrganizationPermission(role, { {{resource.camel}}: ["create"] }),
+    canUpdate: hasOrganizationPermission(role, { {{resource.camel}}: ["update"] }),
+    canDelete: hasOrganizationPermission(role, { {{resource.camel}}: ["delete"] }),
+  };
+}
+
+function notFound() {
+  return new ORPCError("NOT_FOUND", { message: "{{resource.label}} not found" });
+}
+
+export const {{resource.camelMany}}Router = {
+  list: orgProcedure.input({{resource.camel}}ListSchema).handler(async ({ context, input }) => {
+    const { organization } = context;
+    const { items, total } = await {{#if resource.rls}}context.withTenant((tx) =>
+      list{{resource.pascalMany}}(tx, organization.id, { ...input, pageSize: PAGE_SIZE }),
+    ){{else}}list{{resource.pascalMany}}(context.db, organization.id, { ...input, pageSize: PAGE_SIZE }){{/if}};
+    return {
+      items,
+      total,
+      pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+      ...memberPermissions(organization.role),
+    };
+  }),
+
+  get: orgProcedure.input({{resource.camel}}IdSchema).handler(async ({ context, input }) => {
+    const { organization } = context;
+    const row = await {{#if resource.rls}}context.withTenant((tx) => find{{resource.pascal}}(tx, organization.id, input.id)){{else}}find{{resource.pascal}}(context.db, organization.id, input.id){{/if}};
+    if (!row) throw notFound();
+    return { row, ...memberPermissions(organization.role) };
+  }),
+
+  create: orgPermissionProcedure({ {{resource.camel}}: ["create"] })
+    .input({{resource.camel}}FormSchema)
+    .handler(({ context, input }) => {
+      const values = { ...input, createdById: context.session.user.id };
+      return {{#if resource.rls}}context.withTenant((tx) => create{{resource.pascal}}(tx, context.organization.id, values)){{else}}create{{resource.pascal}}(context.db, context.organization.id, values){{/if}};
+    }),
+
+  update: orgPermissionProcedure({ {{resource.camel}}: ["update"] })
+    .input({{resource.camel}}UpdateSchema)
+    .handler(async ({ context, input: { id, ...values } }) => {
+      const { organization } = context;
+      const row = await {{#if resource.rls}}context.withTenant((tx) => update{{resource.pascal}}(tx, organization.id, id, values)){{else}}update{{resource.pascal}}(context.db, organization.id, id, values){{/if}};
+      if (!row) throw notFound();
+      return row;
+    }),
+
+  delete: orgPermissionProcedure({ {{resource.camel}}: ["delete"] })
+    .input({{resource.camel}}IdSchema)
+    .handler(async ({ context, input }) => {
+      const { organization } = context;
+      const row = await {{#if resource.rls}}context.withTenant((tx) => delete{{resource.pascal}}(tx, organization.id, input.id)){{else}}delete{{resource.pascal}}(context.db, organization.id, input.id){{/if}};
+      if (!row) throw notFound();
+      return row;
+    }),
+};

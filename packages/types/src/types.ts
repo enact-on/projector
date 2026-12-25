@@ -29,6 +29,7 @@ import type {
   AppKindSchema,
   ScaffoldAppInputSchema,
   ScaffoldPackageInputSchema,
+  ScaffoldResourceInputSchema,
   GenerateInputSchema,
   CLIInputSchema,
   ProjectConfigSchema,
@@ -72,6 +73,7 @@ export type AddInput = z.infer<typeof AddInputSchema>;
 export type AppKind = z.infer<typeof AppKindSchema>;
 export type ScaffoldAppInput = z.infer<typeof ScaffoldAppInputSchema>;
 export type ScaffoldPackageInput = z.infer<typeof ScaffoldPackageInputSchema>;
+export type ScaffoldResourceInput = z.infer<typeof ScaffoldResourceInputSchema>;
 export type GenerateInput = z.infer<typeof GenerateInputSchema>;
 export type CLIInput = z.infer<typeof CLIInputSchema>;
 export type ProjectConfig = z.infer<typeof ProjectConfigSchema>;

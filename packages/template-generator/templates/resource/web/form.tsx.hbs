@@ -1,0 +1,93 @@
+"use client";
+
+import {
+  {{#each resource.code.choices}}
+  {{constant}},
+  type {{type}},
+  {{/each}}
+  type {{resource.pascal}}FormValues,
+  {{resource.camel}}FormSchema,
+} from "@{{projectName}}/api/schemas/{{resource.many}}";
+import { Button, buttonVariants } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+{{#if resource.code.hasTextarea}}
+import { Textarea } from "@{{projectName}}/ui/components/textarea";
+{{/if}}
+import { cn } from "@{{projectName}}/ui/lib/utils";
+import { useForm } from "@tanstack/react-form";
+import Link from "next/link";
+import { useId } from "react";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+{{/if}}
+
+import { useHydrated } from "@/lib/use-hydrated";
+{{#if resource.code.choices}}
+
+import { {{#if (eq i18n "i18next")}}useLabels{{else}}{{#each resource.code.choices}}{{labels}}, {{/each}}{{/if}} } from "./{{resource.one}}-labels";
+{{/if}}
+
+{{#if resource.code.hasEmptyNumber}}
+/** An empty number input is NaN, which the schema refuses. */
+{{/if}}
+const EMPTY: {{resource.pascal}}FormValues = { {{{resource.code.emptyValues}}} };
+
+/** The create and edit form. It validates with the same schema the API checks. */
+export function {{resource.pascal}}Form({
+  values = EMPTY,
+  submitLabel,
+  readOnly = false,
+  onSubmit,
+}: {
+  values?: {{resource.pascal}}FormValues;
+  submitLabel: string;
+  readOnly?: boolean;
+  onSubmit: (values: {{resource.pascal}}FormValues) => Promise<unknown>;
+}) {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  {{#if resource.code.choices}}
+  const labels = useLabels();
+  {{/if}}
+  {{/if}}
+  const hydrated = useHydrated();
+  const id = useId();
+  const form = useForm({
+    defaultValues: { {{{resource.code.initialValues}}} },
+    validators: { onSubmit: {{resource.camel}}FormSchema },
+    onSubmit: ({ value }) => onSubmit({{resource.camel}}FormSchema.parse(value)),
+  });
+
+  return (
+    <form
+      method="post"
+      // The schema reports problems in the form's own words.
+      noValidate
+      className="space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
+      <fieldset disabled={readOnly} className="space-y-4">
+        {{{resource.code.formFields}}}
+      </fieldset>
+
+      <div className="flex gap-2">
+        {readOnly ? null : (
+          <form.Subscribe selector={(state) => state.isSubmitting}>
+            {(isSubmitting) => (
+              <Button type="submit" disabled={!hydrated || isSubmitting}>
+                {isSubmitting ? {{msg "Saving..."}} : submitLabel}
+              </Button>
+            )}
+          </form.Subscribe>
+        )}
+        <Link href="/{{resource.many}}" className={cn(buttonVariants({ variant: "outline" }))}>
+          {readOnly ? {{msg "Back"}} : {{msg "Cancel"}} }
+        </Link>
+      </div>
+    </form>
+  );
+}

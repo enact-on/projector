@@ -16,6 +16,11 @@ export type {
   PlanWorkspacePackageInput,
   PlanWorkspacePackageResult,
 } from "./generators/workspace-package";
+export {
+  planResource,
+  type PlanResourceInput,
+  type PlanResourceResult,
+} from "./generators/resource";
 export { buildWorkspaceAppConfig, planWorkspaceApp } from "./generators/workspace-app";
 export {
   appPlanningFilePaths,

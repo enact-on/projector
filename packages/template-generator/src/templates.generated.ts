@@ -4897,7 +4897,7 @@ export function RequireOrganization({ children }: { children: React.ReactNode })
       <EmptyHeader>
         <EmptyTitle>{{msgText "Create an organization to get started"}}</EmptyTitle>
         <EmptyDescription>
-          {{msgText "Projects belong to an organization, so your team can work on them together."}}
+          {{msgText "Your work belongs to an organization, so your team can share it."}}
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
@@ -41074,7 +41074,7 @@ initOpenNextCloudflareForDev();
   "scripts": {
     "dev": "next dev{{#unless portless}} --port 3001{{/unless}}",
     "build": "{{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}tsc -b ../../packages/api && {{/if}}next build",
-    "check-types": "{{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}tsc -b ../../packages/api && {{/if}}tsc --noEmit",
+    "check-types": "{{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}tsc -b ../../packages/api && {{/if}}{{#unless (and (includes addons "varlock") (eq webDeploy "prisma"))}}next typegen && {{/unless}}tsc --noEmit",
     "start": "next start"
   },
   "dependencies": {
@@ -61988,7 +61988,932 @@ export function usePayment(): UsePaymentResult {
   ensureLoaded();
   return { state, isLoading, checkout, portal };
 }
+`],
+  ["resource/api/router.test.ts.hbs", `import type { Database } from "@{{projectName}}/db";
+import { member, organization, session, user } from "@{{projectName}}/db/schema/auth";
+import { {{resource.camel}} } from "@{{projectName}}/db/schema/{{resource.many}}";
+{{#if resource.rls}}
+import { withTenant } from "@{{projectName}}/db/tenant";
+{{/if}}
+import { createRouterClient } from "@orpc/server";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { createTestDatabase } from "../../test/database";
+import { {{resource.camelMany}}Router } from "./{{resource.many}}";
+
+const ACME = "org-acme";
+const RIVAL = "org-rival";
+
+let db: Database;
+let close: () => Promise<void>;
+
+/** A session for \`userId\` with \`organizationId\` selected, as signing in leaves it. */
+async function signIn(userId: string, organizationId: string) {
+  const [signedIn] = await db
+    .insert(session)
+    .values({
+      id: crypto.randomUUID(),
+      token: crypto.randomUUID(),
+      userId,
+      activeOrganizationId: organizationId,
+      expiresAt: new Date(Date.now() + 60_000),
+      updatedAt: new Date(),
+    })
+    .returning();
+  const [person] = await db.select().from(user).where(eq(user.id, userId));
+  if (!signedIn || !person) throw new Error(\`No user \${userId}\`);
+  return { session: signedIn, user: person };
+}
+
+/** The router as \`userId\` calls it. */
+async function clientFor(userId: string | null, organizationId = ACME) {
+  const current = userId === null ? null : await signIn(userId, organizationId);
+  return createRouterClient({{resource.camelMany}}Router, { context: { session: current, db } });
+}
+
+const draft = { {{{resource.code.sampleValues}}} } as const;
+
+beforeAll(async () => {
+  ({ db, close } = await createTestDatabase());
+  const createdAt = new Date();
+  await db.insert(user).values(
+    ["owner", "member", "rival", "outsider"].map((id) => ({
+      id,
+      name: id,
+      email: \`\${id}@example.com\`,
+    })),
+  );
+  await db.insert(organization).values([
+    { id: ACME, name: "Acme", slug: "acme", createdAt },
+    { id: RIVAL, name: "Rival", slug: "rival", createdAt },
+  ]);
+  await db.insert(member).values([
+    { id: "1", organizationId: ACME, userId: "owner", role: "owner", createdAt },
+    { id: "2", organizationId: ACME, userId: "member", role: "member", createdAt },
+    { id: "3", organizationId: RIVAL, userId: "rival", role: "owner", createdAt },
+  ]);
+}, 60_000);
+
+afterAll(() => close());
+
+beforeEach(async () => {
+  await db.delete({{resource.camel}});
+});
+
+describe("{{resource.lowerMany}}", () => {
+  it("creates, reads, updates and deletes", async () => {
+    const owner = await clientFor("owner");
+    const { id } = await owner.create(draft);
+    await expect(owner.get({ id })).resolves.toMatchObject({
+      row: { ...draft, organizationId: ACME, createdById: "owner" },
+    });
+
+    await owner.update({ ...draft, id, {{resource.code.title}}: "Renamed" });
+    await expect(owner.list({ search: "renamed" })).resolves.toMatchObject({ total: 1 });
+    await expect(owner.list({ search: "something else" })).resolves.toMatchObject({ total: 0 });
+
+    await owner.delete({ id });
+    await expect(owner.get({ id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("refuses an empty {{resource.titleLabel}}", async () => {
+    const owner = await clientFor("owner");
+    await expect(owner.create({ ...draft, {{resource.code.title}}: "   " })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
+  });
+
+  it("lets members create and update, and only owners and admins delete", async () => {
+    const teammate = await clientFor("member");
+    const { id } = await teammate.create(draft);
+    await teammate.update({ ...draft, id });
+    await expect(teammate.delete({ id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    const owner = await clientFor("owner");
+    await expect(owner.delete({ id })).resolves.toEqual({ id });
+  });
+
+  it("refuses visitors who are signed out or not in the organization", async () => {
+    const visitor = await clientFor(null);
+    await expect(visitor.list({})).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    const outsider = await clientFor("outsider");
+    await expect(outsider.list({})).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("hides one organization's {{resource.lowerMany}} from another", async () => {
+    const owner = await clientFor("owner");
+    const { id } = await owner.create(draft);
+    const rival = await clientFor("rival", RIVAL);
+
+    await expect(rival.list({})).resolves.toMatchObject({ total: 0 });
+    await expect(rival.get({ id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(rival.update({ ...draft, id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(rival.delete({ id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+{{#if resource.rls}}
+
+  it("stays hidden in Postgres when a query forgets the filter", async () => {
+    const owner = await clientFor("owner");
+    await owner.create(draft);
+    const seen = await withTenant(db, RIVAL, (tx) => tx.select().from({{resource.camel}}));
+    expect(seen).toEqual([]);
+  });
+{{/if}}
+});
+`],
+  ["resource/api/router.ts.hbs", `import { hasOrganizationPermission } from "@{{projectName}}/auth/permissions";
+import {
+  create{{resource.pascal}},
+  delete{{resource.pascal}},
+  find{{resource.pascal}},
+  list{{resource.pascalMany}},
+  update{{resource.pascal}},
+} from "@{{projectName}}/db/queries/{{resource.many}}";
+import { ORPCError } from "@orpc/server";
+
+import { orgPermissionProcedure, orgProcedure } from "../index";
+import {
+  {{resource.camel}}FormSchema,
+  {{resource.camel}}IdSchema,
+  {{resource.camel}}ListSchema,
+  {{resource.camel}}UpdateSchema,
+} from "../schemas/{{resource.many}}";
+
+const PAGE_SIZE = 10;
+
+/*
+ * {{resource.labelMany}} of the active organization. Any member may read. Writing needs a permission
+ * from packages/auth/src/permissions.ts.
+ */
+
+/** What the member may do, so screens can hide what the API would refuse. */
+function memberPermissions(role: string) {
+  return {
+    canCreate: hasOrganizationPermission(role, { {{resource.camel}}: ["create"] }),
+    canUpdate: hasOrganizationPermission(role, { {{resource.camel}}: ["update"] }),
+    canDelete: hasOrganizationPermission(role, { {{resource.camel}}: ["delete"] }),
+  };
+}
+
+function notFound() {
+  return new ORPCError("NOT_FOUND", { message: "{{resource.label}} not found" });
+}
+
+export const {{resource.camelMany}}Router = {
+  list: orgProcedure.input({{resource.camel}}ListSchema).handler(async ({ context, input }) => {
+    const { organization } = context;
+    const { items, total } = await {{#if resource.rls}}context.withTenant((tx) =>
+      list{{resource.pascalMany}}(tx, organization.id, { ...input, pageSize: PAGE_SIZE }),
+    ){{else}}list{{resource.pascalMany}}(context.db, organization.id, { ...input, pageSize: PAGE_SIZE }){{/if}};
+    return {
+      items,
+      total,
+      pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+      ...memberPermissions(organization.role),
+    };
+  }),
+
+  get: orgProcedure.input({{resource.camel}}IdSchema).handler(async ({ context, input }) => {
+    const { organization } = context;
+    const row = await {{#if resource.rls}}context.withTenant((tx) => find{{resource.pascal}}(tx, organization.id, input.id)){{else}}find{{resource.pascal}}(context.db, organization.id, input.id){{/if}};
+    if (!row) throw notFound();
+    return { row, ...memberPermissions(organization.role) };
+  }),
+
+  create: orgPermissionProcedure({ {{resource.camel}}: ["create"] })
+    .input({{resource.camel}}FormSchema)
+    .handler(({ context, input }) => {
+      const values = { ...input, createdById: context.session.user.id };
+      return {{#if resource.rls}}context.withTenant((tx) => create{{resource.pascal}}(tx, context.organization.id, values)){{else}}create{{resource.pascal}}(context.db, context.organization.id, values){{/if}};
+    }),
+
+  update: orgPermissionProcedure({ {{resource.camel}}: ["update"] })
+    .input({{resource.camel}}UpdateSchema)
+    .handler(async ({ context, input: { id, ...values } }) => {
+      const { organization } = context;
+      const row = await {{#if resource.rls}}context.withTenant((tx) => update{{resource.pascal}}(tx, organization.id, id, values)){{else}}update{{resource.pascal}}(context.db, organization.id, id, values){{/if}};
+      if (!row) throw notFound();
+      return row;
+    }),
+
+  delete: orgPermissionProcedure({ {{resource.camel}}: ["delete"] })
+    .input({{resource.camel}}IdSchema)
+    .handler(async ({ context, input }) => {
+      const { organization } = context;
+      const row = await {{#if resource.rls}}context.withTenant((tx) => delete{{resource.pascal}}(tx, organization.id, input.id)){{else}}delete{{resource.pascal}}(context.db, organization.id, input.id){{/if}};
+      if (!row) throw notFound();
+      return row;
+    }),
+};
+`],
+  ["resource/api/schema.ts.hbs", `{{#if resource.code.choices}}
+import { {{#each resource.code.choices}}{{constant}}, {{/each}} } from "@{{projectName}}/db/{{resource.one}}-options";
+{{/if}}
+import z from "zod";
+
+/*
+ * Input schemas the API and the web forms share. Files in this folder are the one part of
+ * packages/api that browser code may import, so keep them free of server modules.
+ */
+
+{{#if resource.code.choices}}
+export { {{#each resource.code.choices}}{{constant}}, {{/each}} };
+export type { {{#each resource.code.choices}}{{type}}, {{/each}} } from "@{{projectName}}/db/{{resource.one}}-options";
+
+{{/if}}
+export const {{resource.camel}}FormSchema = z.object({
+  {{{resource.code.zodFields}}}
+});
+export type {{resource.pascal}}FormValues = z.infer<typeof {{resource.camel}}FormSchema>;
+
+const {{resource.camel}}Id = z.string().min(1);
+
+export const {{resource.camel}}IdSchema = z.object({ id: {{resource.camel}}Id });
+export const {{resource.camel}}UpdateSchema = {{resource.camel}}FormSchema.extend({ id: {{resource.camel}}Id });
+
+export const {{resource.camel}}ListSchema = z.object({
+  search: z.string().trim().max(200).optional(),
+  page: z.number().int().min(1).default(1),
+});
+`],
+  ["resource/db/options.ts.hbs", `{{#each resource.code.choices}}
+export const {{constant}} = {{{values}}} as const;
+export type {{type}} = (typeof {{constant}})[number];
+
+{{/each}}
+`],
+  ["resource/db/queries.ts.hbs", `import { and, count, desc, eq, ilike, or } from "drizzle-orm";
+
+import type { Database } from "../index";
+import { user } from "../schema/auth";
+import { {{resource.camel}} } from "../schema/{{resource.many}}";
+
+/** What these queries run on: the database, or a transaction on it. */
+type Store = Pick<Database, "select" | "insert" | "update" | "delete">;
+
+/*
+ * Every function takes the organization's id and filters by it, so a caller cannot reach
+ * another organization's rows by guessing an id.{{#if resource.rls}} Row-level security (../tenant.ts) enforces the
+ * same rule in Postgres, for the day someone forgets.{{/if}}
+ */
+
+/** The columns a person fills in. */
+export type {{resource.pascal}}Values = Omit<
+  typeof {{resource.camel}}.$inferInsert,
+  "id" | "organizationId" | "createdById" | "createdAt" | "updatedAt"
+>;
+
+/** \`%\` and \`_\` are wildcards in LIKE; a search for "50%" should match them literally. */
+function containsPattern(search: string): string {
+  return \`%\${search.replace(/[\\\\%_]/gu, "\\\\$&")}%\`;
+}
+
+export async function list{{resource.pascalMany}}(
+  db: Store,
+  organizationId: string,
+  { search, page, pageSize }: { search?: string; page: number; pageSize: number },
+) {
+  const where = and(
+    eq({{resource.camel}}.organizationId, organizationId),
+    search
+      ? or(
+          {{#each resource.code.searched}}
+          {{{this}}},
+          {{/each}}
+        )
+      : undefined,
+  );
+  const items = await db
+    .select({ row: {{resource.camel}}, createdBy: user.name })
+    .from({{resource.camel}})
+    .leftJoin(user, eq({{resource.camel}}.createdById, user.id))
+    .where(where)
+    // The id breaks ties, so a row never appears on two pages.
+    .orderBy(desc({{resource.camel}}.updatedAt), desc({{resource.camel}}.id))
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
+  const [totals] = await db.select({ total: count() }).from({{resource.camel}}).where(where);
+  return { items, total: totals?.total ?? 0 };
+}
+
+export async function find{{resource.pascal}}(db: Store, organizationId: string, id: string) {
+  const [row] = await db
+    .select()
+    .from({{resource.camel}})
+    .where(and(eq({{resource.camel}}.organizationId, organizationId), eq({{resource.camel}}.id, id)));
+  return row;
+}
+
+export async function create{{resource.pascal}}(
+  db: Store,
+  organizationId: string,
+  values: {{resource.pascal}}Values & { createdById: string },
+) {
+  const [row] = await db
+    .insert({{resource.camel}})
+    .values({ ...values, organizationId })
+    .returning();
+  if (!row) throw new Error("The {{resource.lower}} was not created");
+  return row;
+}
+
+/** Returns undefined when the organization has no such row. */
+export async function update{{resource.pascal}}(
+  db: Store,
+  organizationId: string,
+  id: string,
+  values: {{resource.pascal}}Values,
+) {
+  const [row] = await db
+    .update({{resource.camel}})
+    .set(values)
+    .where(and(eq({{resource.camel}}.organizationId, organizationId), eq({{resource.camel}}.id, id)))
+    .returning();
+  return row;
+}
+
+/** Returns undefined when the organization has no such row. */
+export async function delete{{resource.pascal}}(db: Store, organizationId: string, id: string) {
+  const [row] = await db
+    .delete({{resource.camel}})
+    .where(and(eq({{resource.camel}}.organizationId, organizationId), eq({{resource.camel}}.id, id)))
+    .returning({ id: {{resource.camel}}.id });
+  return row;
+}
+`],
+  ["resource/db/schema.ts.hbs", `{{#if resource.rls}}
+import { {{resource.code.columnImports}} } from "drizzle-orm/pg-core";
+
+{{#if resource.code.choices}}
+import { {{#each resource.code.choices}}{{constant}}, {{/each}} } from "../{{resource.one}}-options";
+{{/if}}
+import { tenantTable } from "../tenant";
+import { user } from "./auth";
+
+/** \`tenantTable\` adds the organization, its index and the row-level security policies. */
+export const {{resource.camel}} = tenantTable("{{resource.snake}}", {
+{{else}}
+import { index, pgTable, {{resource.code.columnImports}} } from "drizzle-orm/pg-core";
+
+{{#if resource.code.choices}}
+import { {{#each resource.code.choices}}{{constant}}, {{/each}} } from "../{{resource.one}}-options";
+{{/if}}
+import { organization, user } from "./auth";
+
+/** Rows belong to one organization: every query in ../queries/{{resource.many}}.ts filters by it. */
+export const {{resource.camel}} = pgTable(
+  "{{resource.snake}}",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+{{/if}}
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  {{{resource.code.columns}}}
+  // Rows outlive the people who created them.
+  createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at")
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+{{#if resource.rls}}
+});
+{{else}}
+  },
+  (table) => [index("{{resource.snake}}_organization_id_idx").on(table.organizationId)],
+);
+{{/if}}
+`],
+  ["resource/web/create.tsx.hbs", `"use client";
+
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+{{/if}}
+import { toast } from "sonner";
+
+import { orpc } from "@/utils/orpc";
+
+import { {{resource.pascal}}Form } from "./{{resource.one}}-form";
+
+export function Create{{resource.pascal}}() {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  {{/if}}
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const create = useMutation(
+    orpc.{{resource.camelMany}}.create.mutationOptions({
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({ queryKey: orpc.{{resource.camelMany}}.key() });
+        toast.success({{msg resource.text.created}});
+        router.push("/{{resource.many}}");
+      },
+      onError: () => toast.error({{msg resource.text.notSaved}}),
+    }),
+  );
+
+  return (
+    <div className="mx-auto w-full max-w-2xl space-y-6 p-6">
+      <h1 className="text-2xl font-semibold tracking-tight">{{msgText resource.text.new}}</h1>
+      <{{resource.pascal}}Form
+        submitLabel={ {{~msg resource.text.create~}} }
+        // The form keeps its values on failure; onError has told the user.
+        onSubmit={(values) => create.mutateAsync(values).catch(() => undefined)}
+      />
+    </div>
+  );
+}
+`],
+  ["resource/web/edit-page.tsx.hbs", `import { Edit{{resource.pascal}} } from "@/components/{{resource.many}}/edit-{{resource.one}}";
+import { RequireOrganization } from "@/components/require-organization";
+
+export default async function {{resource.pascal}}Page({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return (
+    <RequireOrganization>
+      <Edit{{resource.pascal}} id={id} />
+    </RequireOrganization>
+  );
+}
+`],
+  ["resource/web/edit.tsx.hbs", `"use client";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { ORPCError } from "@orpc/client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+{{/if}}
+import { toast } from "sonner";
+
+import Loader from "@/components/loader";
+import { orpc } from "@/utils/orpc";
+
+import { {{resource.pascal}}Form } from "./{{resource.one}}-form";
+
+/** Asks once more before deleting, in place, so it works with a keyboard and a screen reader. */
+function Delete{{resource.pascal}}({ id, name }: { id: string; name: string }) {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  {{/if}}
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const remove = useMutation(
+    orpc.{{resource.camelMany}}.delete.mutationOptions({
+      onSuccess: () => {
+        toast.success({{msg resource.text.deleted}});
+        // Leave first: refetching the open page would only report that it is gone.
+        router.push("/{{resource.many}}");
+        queryClient.removeQueries({ queryKey: orpc.{{resource.camelMany}}.get.key({ input: { id } }) });
+        void queryClient.invalidateQueries({ queryKey: orpc.{{resource.camelMany}}.list.key() });
+      },
+      onError: () => toast.error({{msg resource.text.notDeleted}}),
+    }),
+  );
+
+  return (
+    <section className="space-y-2 rounded-lg border border-destructive/40 p-4">
+      <h2 className="font-medium">{{msgText resource.text.delete}}</h2>
+      {confirming ? (
+        <div role="alert" className="flex flex-wrap items-center gap-2">
+          <p className="text-sm">{{msgText "Delete {{name}}? This cannot be undone."}}</p>
+          <Button
+            variant="destructive"
+            disabled={remove.isPending}
+            onClick={() => remove.mutate({ id })}
+          >
+            {{msgText "Yes, delete"}}
+          </Button>
+          <Button variant="outline" onClick={() => setConfirming(false)}>
+            {{msgText "Cancel"}}
+          </Button>
+        </div>
+      ) : (
+        <Button variant="destructive" onClick={() => setConfirming(true)}>
+          {{msgText "Delete"}}
+        </Button>
+      )}
+    </section>
+  );
+}
+
+export function Edit{{resource.pascal}}({ id }: { id: string }) {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  {{/if}}
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const { data, error } = useQuery(
+    orpc.{{resource.camelMany}}.get.queryOptions({
+      input: { id },
+      // Asking again does not bring back something that is gone.
+      retry: (failures, cause) =>
+        failures < 3 && !(cause instanceof ORPCError && cause.code === "NOT_FOUND"),
+    }),
+  );
+  const update = useMutation(
+    orpc.{{resource.camelMany}}.update.mutationOptions({
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({ queryKey: orpc.{{resource.camelMany}}.key() });
+        toast.success({{msg resource.text.saved}});
+        router.push("/{{resource.many}}");
+      },
+      onError: () => toast.error({{msg resource.text.notSaved}}),
+    }),
+  );
+
+  if (error) {
+    return (
+      <div className="mx-auto w-full max-w-2xl space-y-2 p-6">
+        <p role="alert">{{msgText resource.text.missing}}</p>
+        <Link href="/{{resource.many}}" className="underline underline-offset-4">
+          {{msgText resource.text.back}}
+        </Link>
+      </div>
+    );
+  }
+  if (!data) return <Loader />;
+
+  return (
+    <div className="mx-auto w-full max-w-2xl space-y-6 p-6">
+      <h1 className="text-2xl font-semibold tracking-tight">{data.row.{{resource.code.title~}} }</h1>
+      <{{resource.pascal}}Form
+        values={data.row}
+        submitLabel={ {{~msg "Save changes"~}} }
+        readOnly={!data.canUpdate}
+        onSubmit={(values) => update.mutateAsync({ ...values, id }).catch(() => undefined)}
+      />
+      {data.canDelete ? <Delete{{resource.pascal}} id={id} name={data.row.{{resource.code.title~}} } /> : null}
+    </div>
+  );
+}
+`],
+  ["resource/web/form.tsx.hbs", `"use client";
+
+import {
+  {{#each resource.code.choices}}
+  {{constant}},
+  type {{type}},
+  {{/each}}
+  type {{resource.pascal}}FormValues,
+  {{resource.camel}}FormSchema,
+} from "@{{projectName}}/api/schemas/{{resource.many}}";
+import { Button, buttonVariants } from "@{{projectName}}/ui/components/button";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Label } from "@{{projectName}}/ui/components/label";
+{{#if resource.code.hasTextarea}}
+import { Textarea } from "@{{projectName}}/ui/components/textarea";
+{{/if}}
+import { cn } from "@{{projectName}}/ui/lib/utils";
+import { useForm } from "@tanstack/react-form";
+import Link from "next/link";
+import { useId } from "react";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+{{/if}}
+
+import { useHydrated } from "@/lib/use-hydrated";
+{{#if resource.code.choices}}
+
+import { {{#if (eq i18n "i18next")}}useLabels{{else}}{{#each resource.code.choices}}{{labels}}, {{/each}}{{/if}} } from "./{{resource.one}}-labels";
+{{/if}}
+
+{{#if resource.code.hasEmptyNumber}}
+/** An empty number input is NaN, which the schema refuses. */
+{{/if}}
+const EMPTY: {{resource.pascal}}FormValues = { {{{resource.code.emptyValues}}} };
+
+/** The create and edit form. It validates with the same schema the API checks. */
+export function {{resource.pascal}}Form({
+  values = EMPTY,
+  submitLabel,
+  readOnly = false,
+  onSubmit,
+}: {
+  values?: {{resource.pascal}}FormValues;
+  submitLabel: string;
+  readOnly?: boolean;
+  onSubmit: (values: {{resource.pascal}}FormValues) => Promise<unknown>;
+}) {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  {{#if resource.code.choices}}
+  const labels = useLabels();
+  {{/if}}
+  {{/if}}
+  const hydrated = useHydrated();
+  const id = useId();
+  const form = useForm({
+    defaultValues: { {{{resource.code.initialValues}}} },
+    validators: { onSubmit: {{resource.camel}}FormSchema },
+    onSubmit: ({ value }) => onSubmit({{resource.camel}}FormSchema.parse(value)),
+  });
+
+  return (
+    <form
+      method="post"
+      // The schema reports problems in the form's own words.
+      noValidate
+      className="space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
+      <fieldset disabled={readOnly} className="space-y-4">
+        {{{resource.code.formFields}}}
+      </fieldset>
+
+      <div className="flex gap-2">
+        {readOnly ? null : (
+          <form.Subscribe selector={(state) => state.isSubmitting}>
+            {(isSubmitting) => (
+              <Button type="submit" disabled={!hydrated || isSubmitting}>
+                {isSubmitting ? {{msg "Saving..."}} : submitLabel}
+              </Button>
+            )}
+          </form.Subscribe>
+        )}
+        <Link href="/{{resource.many}}" className={cn(buttonVariants({ variant: "outline" }))}>
+          {readOnly ? {{msg "Back"}} : {{msg "Cancel"}} }
+        </Link>
+      </div>
+    </form>
+  );
+}
+`],
+  ["resource/web/labels.ts.hbs", `import type { {{#each resource.code.choices}}{{type}}, {{/each}} } from "@{{projectName}}/api/schemas/{{resource.many}}";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+
+export function useLabels() {
+  const { t } = useTranslation();
+  return {
+    {{#each resource.code.choices}}
+    {{field}}: { {{{record}}} } satisfies Record<{{type}}, string>,
+    {{/each}}
+  };
+}
+{{else}}
+{{#each resource.code.choices}}
+
+export const {{labels}} = { {{{record}}} } as const satisfies Record<{{type}}, string>;
+{{/each}}
+{{/if}}
+`],
+  ["resource/web/list-page.tsx.hbs", `import { Suspense } from "react";
+
+import { {{resource.pascal}}List } from "@/components/{{resource.many}}/{{resource.one}}-list";
+import { RequireOrganization } from "@/components/require-organization";
+
+export default function {{resource.pascalMany}}Page() {
+  return (
+    <RequireOrganization>
+      {/* The list reads the URL's search parameters, which are unknown while prerendering. */}
+      <Suspense>
+        <{{resource.pascal}}List />
+      </Suspense>
+    </RequireOrganization>
+  );
+}
+`],
+  ["resource/web/list.tsx.hbs", `"use client";
+
+import { Button, buttonVariants } from "@{{projectName}}/ui/components/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@{{projectName}}/ui/components/empty";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Skeleton } from "@{{projectName}}/ui/components/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@{{projectName}}/ui/components/table";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useRef } from "react";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+
+import { useFormat } from "@/i18n";
+{{/if}}
+import { orpc } from "@/utils/orpc";
+
+{{#if resource.code.listsChoices}}
+import { {{#if (eq i18n "i18next")}}useLabels{{else}}{{#each resource.code.listedLabels}}{{this}}, {{/each}}{{/if}} } from "./{{resource.one}}-labels";
+
+{{/if}}
+{{#unless (eq i18n "i18next")}}
+const DATE_FORMAT = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
+{{#if resource.code.listsIntegers}}
+const NUMBER_FORMAT = new Intl.NumberFormat("en");
+{{/if}}
+{{#if resource.code.listsDecimals}}
+const DECIMAL_FORMAT = new Intl.NumberFormat("en", { minimumFractionDigits: 2 });
+{{/if}}
+{{/unless}}
+const LOADING_ROWS = ["first", "second", "third", "fourth", "fifth"];
+
+/** Search and page live in the URL, so a filtered list can be shared and reloaded. */
+function useListFilters() {
+  const router = useRouter();
+  const params = useSearchParams();
+
+  const setFilters = (changes: { search?: string; page?: number }) => {
+    const next = new URLSearchParams(params);
+    // A new search starts at the first page again.
+    if (changes.page === undefined) next.delete("page");
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, String(value));
+      else next.delete(key);
+    }
+    const query = next.toString();
+    router.push(query ? \`/{{resource.many}}?\${query}\` : "/{{resource.many}}", { scroll: false });
+  };
+
+  return {
+    search: params.get("search") ?? "",
+    page: Math.max(1, Math.trunc(Number(params.get("page"))) || 1),
+    setFilters,
+  };
+}
+
+export function {{resource.pascal}}List() {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  const format = useFormat();
+  {{#if resource.code.listsChoices}}
+  const labels = useLabels();
+  {{/if}}
+  {{/if}}
+  const { search, page, setFilters } = useListFilters();
+  const searchInput = useRef<HTMLInputElement>(null);
+  const { data, isPending, isError, isPlaceholderData } = useQuery(
+    orpc.{{resource.camelMany}}.list.queryOptions({
+      input: { search: search || undefined, page },
+      // Keep the current rows on screen while the next page loads.
+      placeholderData: keepPreviousData,
+    }),
+  );
+  const pageCount = data?.pageCount ?? 1;
+
+  return (
+    <div className="mx-auto w-full max-w-5xl space-y-4 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight">{{msgText resource.text.many}}</h1>
+        {data?.canCreate ? (
+          <Link href="/{{resource.many}}/new" className={buttonVariants()}>
+            {{msgText resource.text.new}}
+          </Link>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <form
+          // Remounts when the URL changes elsewhere, such as the back button.
+          key={search}
+          className="flex flex-1 gap-2 sm:max-w-sm"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setFilters({ search: searchInput.current?.value.trim() });
+          }}
+        >
+          <Input
+            ref={searchInput}
+            type="search"
+            aria-label={ {{~msg resource.text.search~}} }
+            placeholder={ {{~msg resource.text.search~}} }
+            defaultValue={search}
+          />
+          <Button type="submit" variant="outline">
+            {{msgText "Search"}}
+          </Button>
+        </form>
+      </div>
+
+      {isError ? (
+        <p role="alert" className="text-destructive">
+          {{msgText resource.text.notLoaded}}
+        </p>
+      ) : isPending ? (
+        <div className="space-y-2" aria-busy>
+          {LOADING_ROWS.map((row) => (
+            <Skeleton key={row} className="h-10 w-full" />
+          ))}
+        </div>
+      ) : data.items.length === 0 ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyTitle>
+              {search ? {{msg resource.text.noMatch}} : {{msg resource.text.none}} }
+            </EmptyTitle>
+            <EmptyDescription>
+              {search
+                ? {{msg "Try another search."}}
+                : {{msg resource.text.noneHint}} }
+            </EmptyDescription>
+          </EmptyHeader>
+          {search ? (
+            <EmptyContent>
+              <Button variant="outline" onClick={() => setFilters({ search: "" })}>
+                {{msgText "Clear search"}}
+              </Button>
+            </EmptyContent>
+          ) : null}
+        </Empty>
+      ) : (
+        <div className="rounded-lg border" aria-busy={isPlaceholderData}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{{msgText resource.titleLabel}}</TableHead>
+                {{{resource.code.headers}}}
+                <TableHead className="hidden md:table-cell">{{msgText "Created by"}}</TableHead>
+                <TableHead className="text-right">{{msgText "Updated"}}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.items.map(({ row, createdBy }) => (
+                <TableRow key={row.id}>
+                  <TableCell className="font-medium">
+                    <Link
+                      href={\`/{{resource.many}}/\${row.id}\`}
+                      className="underline-offset-4 hover:underline"
+                    >
+                      {row.{{resource.code.title~}} }
+                    </Link>
+                  </TableCell>
+                  {{{resource.code.cells}}}
+                  <TableCell className="hidden text-muted-foreground md:table-cell">
+                    {createdBy ?? {{msg "Former member"}} }
+                  </TableCell>
+                  <TableCell className="text-right whitespace-nowrap text-muted-foreground">
+                    { {{~#if (eq i18n "i18next")}}format.date(row.updatedAt){{else}}DATE_FORMAT.format(row.updatedAt){{/if~}} }
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      {pageCount > 1 || page > 1 ? (
+        <nav aria-label={ {{~msg "Pages"~}} } className="flex items-center justify-end gap-2 text-sm">
+          <span className="text-muted-foreground">
+            {{msgText "Page {{page}} of {{pageCount}}"}}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => setFilters({ page: page - 1 })}
+          >
+            {{msgText "Previous"}}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page >= pageCount}
+            onClick={() => setFilters({ page: page + 1 })}
+          >
+            {{msgText "Next"}}
+          </Button>
+        </nav>
+      ) : null}
+    </div>
+  );
+}
+`],
+  ["resource/web/new-page.tsx.hbs", `import { Create{{resource.pascal}} } from "@/components/{{resource.many}}/create-{{resource.one}}";
+import { RequireOrganization } from "@/components/require-organization";
+
+export default function New{{resource.pascal}}Page() {
+  return (
+    <RequireOrganization>
+      <Create{{resource.pascal}} />
+    </RequireOrganization>
+  );
+}
 `]
 ]);
 
-export const TEMPLATE_COUNT = 1023;
+export const TEMPLATE_COUNT = 1037;

@@ -1,0 +1,45 @@
+{{#if resource.rls}}
+import { {{resource.code.columnImports}} } from "drizzle-orm/pg-core";
+
+{{#if resource.code.choices}}
+import { {{#each resource.code.choices}}{{constant}}, {{/each}} } from "../{{resource.one}}-options";
+{{/if}}
+import { tenantTable } from "../tenant";
+import { user } from "./auth";
+
+/** `tenantTable` adds the organization, its index and the row-level security policies. */
+export const {{resource.camel}} = tenantTable("{{resource.snake}}", {
+{{else}}
+import { index, pgTable, {{resource.code.columnImports}} } from "drizzle-orm/pg-core";
+
+{{#if resource.code.choices}}
+import { {{#each resource.code.choices}}{{constant}}, {{/each}} } from "../{{resource.one}}-options";
+{{/if}}
+import { organization, user } from "./auth";
+
+/** Rows belong to one organization: every query in ../queries/{{resource.many}}.ts filters by it. */
+export const {{resource.camel}} = pgTable(
+  "{{resource.snake}}",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+{{/if}}
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  {{{resource.code.columns}}}
+  // Rows outlive the people who created them.
+  createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at")
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+{{#if resource.rls}}
+});
+{{else}}
+  },
+  (table) => [index("{{resource.snake}}_organization_id_idx").on(table.organizationId)],
+);
+{{/if}}

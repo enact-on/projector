@@ -185,7 +185,9 @@ Factory adds to each Next.js `next.config.ts` a `headers()` with `Content-Securi
 
 Today `playwright.config.ts` is per app, and only `apps/web` has `test:e2e` at the root.
 
-### G12 [ ] Next.js `check-types` regenerates route types first
+### G12 [x] Next.js `check-types` regenerates route types first
+
+Status: done. Every Next.js app's `check-types` runs `next typegen` first, except with Varlock on Prisma Compute: there, reading `next.config.ts` needs the deployment's encryption key.
 
 `check-types` is `tsc -b ../../packages/api && tsc --noEmit`, which checks whatever the git-ignored `.next/types` holds. After a switch from a branch with more routes, it fails on `.next/types/validator.ts`. Factory prefixes `next typegen && ` for every Next.js app. The admin task T2 in `template-followups.md` mentions this for the admin app only.
 

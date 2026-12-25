@@ -8,7 +8,7 @@ import { bootAndValidateAccessRuntime, writeAccessFixture } from "./generated-bu
 import { bootAndValidateAppSessionsRuntime } from "./generated-builds/app-sessions";
 import { bootAndValidateBootstrap, validateVerifyFresh } from "./generated-builds/bootstrap";
 import { validateE2ePorts } from "./generated-builds/e2e-ports";
-import { validateExampleFeature } from "./generated-builds/example-feature";
+import { generateResources, validateExampleFeature } from "./generated-builds/example-feature";
 import { validateFirstRun } from "./generated-builds/first-run";
 import {
   getPackageManagerCommand,
@@ -94,6 +94,7 @@ describe.skipIf(!shouldRunBuildSamples)("Generated project install/build samples
           await writeSyntheticBuildConfig(projectDir);
           await generateAdditionalWebApp(sample, projectDir);
           await generateWorkspaceApps(sample, projectDir);
+          await generateResources(sample, projectDir);
           await writeStartCsrfProbe(sample, projectDir);
           await writeAccessFixture(sample, projectDir);
 

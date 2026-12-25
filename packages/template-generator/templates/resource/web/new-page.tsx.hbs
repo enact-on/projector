@@ -1,0 +1,10 @@
+import { Create{{resource.pascal}} } from "@/components/{{resource.many}}/create-{{resource.one}}";
+import { RequireOrganization } from "@/components/require-organization";
+
+export default function New{{resource.pascal}}Page() {
+  return (
+    <RequireOrganization>
+      <Create{{resource.pascal}} />
+    </RequireOrganization>
+  );
+}

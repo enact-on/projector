@@ -1,0 +1,18 @@
+import type { {{#each resource.code.choices}}{{type}}, {{/each}} } from "@{{projectName}}/api/schemas/{{resource.many}}";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+
+export function useLabels() {
+  const { t } = useTranslation();
+  return {
+    {{#each resource.code.choices}}
+    {{field}}: { {{{record}}} } satisfies Record<{{type}}, string>,
+    {{/each}}
+  };
+}
+{{else}}
+{{#each resource.code.choices}}
+
+export const {{labels}} = { {{{record}}} } as const satisfies Record<{{type}}, string>;
+{{/each}}
+{{/if}}

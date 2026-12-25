@@ -130,6 +130,27 @@ export async function promptPackageName(): Promise<string> {
   return WorkspacePackageNameSchema.parse(String(response).trim());
 }
 
+/** Asks for a resource's name, and its fields unless they were passed. */
+export async function promptResource(
+  fields?: string[],
+): Promise<{ name: string; fields?: string[] }> {
+  const name = await text({
+    message: "What is one of them called?",
+    placeholder: "invoice",
+    validate: (value) => (String(value ?? "").trim() ? undefined : "Enter a singular name"),
+  });
+  if (isCancel(name)) throw new UserCancelledError({ message: "Operation cancelled" });
+  if (fields !== undefined) return { name: String(name).trim(), fields };
+
+  const answer = await text({
+    message: "Which fields does it have?",
+    placeholder: "title:string amount:decimal dueDate:date:optional status:draft/sent/paid",
+    defaultValue: "",
+  });
+  if (isCancel(answer)) throw new UserCancelledError({ message: "Operation cancelled" });
+  return { name: String(name).trim(), fields: String(answer).split(/\s+/u).filter(Boolean) };
+}
+
 export async function promptGenerateSelection(): Promise<
   ResolvedGenerateSelection & { name: string }
 > {

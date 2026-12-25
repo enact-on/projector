@@ -1,0 +1,29 @@
+{{#if resource.code.choices}}
+import { {{#each resource.code.choices}}{{constant}}, {{/each}} } from "@{{projectName}}/db/{{resource.one}}-options";
+{{/if}}
+import z from "zod";
+
+/*
+ * Input schemas the API and the web forms share. Files in this folder are the one part of
+ * packages/api that browser code may import, so keep them free of server modules.
+ */
+
+{{#if resource.code.choices}}
+export { {{#each resource.code.choices}}{{constant}}, {{/each}} };
+export type { {{#each resource.code.choices}}{{type}}, {{/each}} } from "@{{projectName}}/db/{{resource.one}}-options";
+
+{{/if}}
+export const {{resource.camel}}FormSchema = z.object({
+  {{{resource.code.zodFields}}}
+});
+export type {{resource.pascal}}FormValues = z.infer<typeof {{resource.camel}}FormSchema>;
+
+const {{resource.camel}}Id = z.string().min(1);
+
+export const {{resource.camel}}IdSchema = z.object({ id: {{resource.camel}}Id });
+export const {{resource.camel}}UpdateSchema = {{resource.camel}}FormSchema.extend({ id: {{resource.camel}}Id });
+
+export const {{resource.camel}}ListSchema = z.object({
+  search: z.string().trim().max(200).optional(),
+  page: z.number().int().min(1).default(1),
+});

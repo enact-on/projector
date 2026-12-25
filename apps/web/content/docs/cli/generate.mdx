@@ -1,0 +1,82 @@
+---
+title: Generate
+description: Add a resource, an app or a package to an existing project
+---
+
+`generate` extends a project that has a `bts.jsonc` file. Run it from the project's root, or pass `--project-dir`.
+
+## Resource
+
+`generate resource` writes a complete feature for one kind of record: the table, its queries, the API router, permissions, list, create and edit screens, and tests.
+
+```bash
+create-better-t-stack generate resource --name invoice \
+  --fields title:string amount:decimal dueDate:date:optional status:draft/sent/paid
+```
+
+Then apply the schema with `db:push` and open `/invoices`.
+
+It needs Next.js, oRPC, Drizzle, Postgres and Better Auth with the `auth-organization` addon. It does not work with `tauri` or `electrobun`.
+
+### Fields
+
+Write each field as `name:type`. Add `:optional` when it may be empty. Without `--fields`, a resource has a `name` and an optional `description`.
+
+| Type              | Column                   | Input                                  |
+| ----------------- | ------------------------ | -------------------------------------- |
+| `string`          | `text`                   | One line, up to 200 characters         |
+| `text`            | `text`                   | Several lines, up to 5000 characters   |
+| `integer`         | `integer`                | Whole number                           |
+| `decimal`         | `numeric(12, 2)`         | Number with up to two decimals         |
+| `boolean`         | `boolean`                | Checkbox                               |
+| `date`            | `date`                   | Date picker                            |
+| `draft/sent/paid` | `text` with these values | Choice; the first value is the default |
+
+The first required `string` field names the record in lists, so a resource needs one.
+
+### What it writes
+
+- **New files** in `packages/db`, `packages/api` and `apps/web`. Records belong to an organization: queries filter by it, and projects with `--rls` also get row-level security.
+- **Permissions** in `packages/auth/src/permissions.ts`: members create and update, owners and admins also delete.
+- **Links** in files you own: the schema index, the API router, the sidebar of the `example-feature` addon and, with `--i18n i18next`, the source catalog. It inserts lines and leaves the rest of each file alone. If you changed a file so much that it cannot find the right place, it tells you what to add by hand.
+- **Tests** with the `vitest` addon. They run the router against an in-memory Postgres, and check permissions and isolation between organizations.
+
+It never overwrites an existing file.
+
+### Options
+
+- `--name`: Singular name, such as `invoice` or `line-item`
+- `--fields`: Fields as `name:type`
+- `--plural`: Plural of an irregular noun, such as `people`
+- `--app`: The Next.js app that gets the screens (default: `web`)
+- `--dry-run`: List the files without writing them
+- `--install`: Install packages when the tests need new ones
+
+## App
+
+`generate app` adds another web, backend or mobile app that shares the project's packages. It needs a task runner (Turborepo, Nx or Vite+).
+
+```bash
+create-better-t-stack generate app --kind frontend --name admin --frontend next
+```
+
+## Package
+
+`generate package` adds an empty workspace package. `--env-validation` sets up Varlock in it.
+
+```bash
+create-better-t-stack generate package --name analytics
+```
+
+## From scripts and agents
+
+Pass every choice as JSON. The result lists the files written, any steps to finish by hand, and the commands to run next.
+
+```bash
+create-better-t-stack generate-json --json '{
+  "target": "resource",
+  "name": "invoice",
+  "fields": ["title:string", "amount:decimal"],
+  "projectDir": "./my-app"
+}'
+```

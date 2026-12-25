@@ -1,0 +1,41 @@
+"use client";
+
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+{{/if}}
+import { toast } from "sonner";
+
+import { orpc } from "@/utils/orpc";
+
+import { {{resource.pascal}}Form } from "./{{resource.one}}-form";
+
+export function Create{{resource.pascal}}() {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  {{/if}}
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const create = useMutation(
+    orpc.{{resource.camelMany}}.create.mutationOptions({
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({ queryKey: orpc.{{resource.camelMany}}.key() });
+        toast.success({{msg resource.text.created}});
+        router.push("/{{resource.many}}");
+      },
+      onError: () => toast.error({{msg resource.text.notSaved}}),
+    }),
+  );
+
+  return (
+    <div className="mx-auto w-full max-w-2xl space-y-6 p-6">
+      <h1 className="text-2xl font-semibold tracking-tight">{{msgText resource.text.new}}</h1>
+      <{{resource.pascal}}Form
+        submitLabel={ {{~msg resource.text.create~}} }
+        // The form keeps its values on failure; onError has told the user.
+        onSubmit={(values) => create.mutateAsync(values).catch(() => undefined)}
+      />
+    </div>
+  );
+}

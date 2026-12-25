@@ -1,0 +1,5 @@
+{{#each resource.code.choices}}
+export const {{constant}} = {{{values}}} as const;
+export type {{type}} = (typeof {{constant}})[number];
+
+{{/each}}

@@ -1,0 +1,115 @@
+"use client";
+
+import { Button } from "@{{projectName}}/ui/components/button";
+import { ORPCError } from "@orpc/client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+{{/if}}
+import { toast } from "sonner";
+
+import Loader from "@/components/loader";
+import { orpc } from "@/utils/orpc";
+
+import { {{resource.pascal}}Form } from "./{{resource.one}}-form";
+
+/** Asks once more before deleting, in place, so it works with a keyboard and a screen reader. */
+function Delete{{resource.pascal}}({ id, name }: { id: string; name: string }) {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  {{/if}}
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const remove = useMutation(
+    orpc.{{resource.camelMany}}.delete.mutationOptions({
+      onSuccess: () => {
+        toast.success({{msg resource.text.deleted}});
+        // Leave first: refetching the open page would only report that it is gone.
+        router.push("/{{resource.many}}");
+        queryClient.removeQueries({ queryKey: orpc.{{resource.camelMany}}.get.key({ input: { id } }) });
+        void queryClient.invalidateQueries({ queryKey: orpc.{{resource.camelMany}}.list.key() });
+      },
+      onError: () => toast.error({{msg resource.text.notDeleted}}),
+    }),
+  );
+
+  return (
+    <section className="space-y-2 rounded-lg border border-destructive/40 p-4">
+      <h2 className="font-medium">{{msgText resource.text.delete}}</h2>
+      {confirming ? (
+        <div role="alert" className="flex flex-wrap items-center gap-2">
+          <p className="text-sm">{{msgText "Delete {{name}}? This cannot be undone."}}</p>
+          <Button
+            variant="destructive"
+            disabled={remove.isPending}
+            onClick={() => remove.mutate({ id })}
+          >
+            {{msgText "Yes, delete"}}
+          </Button>
+          <Button variant="outline" onClick={() => setConfirming(false)}>
+            {{msgText "Cancel"}}
+          </Button>
+        </div>
+      ) : (
+        <Button variant="destructive" onClick={() => setConfirming(true)}>
+          {{msgText "Delete"}}
+        </Button>
+      )}
+    </section>
+  );
+}
+
+export function Edit{{resource.pascal}}({ id }: { id: string }) {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  {{/if}}
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const { data, error } = useQuery(
+    orpc.{{resource.camelMany}}.get.queryOptions({
+      input: { id },
+      // Asking again does not bring back something that is gone.
+      retry: (failures, cause) =>
+        failures < 3 && !(cause instanceof ORPCError && cause.code === "NOT_FOUND"),
+    }),
+  );
+  const update = useMutation(
+    orpc.{{resource.camelMany}}.update.mutationOptions({
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({ queryKey: orpc.{{resource.camelMany}}.key() });
+        toast.success({{msg resource.text.saved}});
+        router.push("/{{resource.many}}");
+      },
+      onError: () => toast.error({{msg resource.text.notSaved}}),
+    }),
+  );
+
+  if (error) {
+    return (
+      <div className="mx-auto w-full max-w-2xl space-y-2 p-6">
+        <p role="alert">{{msgText resource.text.missing}}</p>
+        <Link href="/{{resource.many}}" className="underline underline-offset-4">
+          {{msgText resource.text.back}}
+        </Link>
+      </div>
+    );
+  }
+  if (!data) return <Loader />;
+
+  return (
+    <div className="mx-auto w-full max-w-2xl space-y-6 p-6">
+      <h1 className="text-2xl font-semibold tracking-tight">{data.row.{{resource.code.title~}} }</h1>
+      <{{resource.pascal}}Form
+        values={data.row}
+        submitLabel={ {{~msg "Save changes"~}} }
+        readOnly={!data.canUpdate}
+        onSubmit={(values) => update.mutateAsync({ ...values, id }).catch(() => undefined)}
+      />
+      {data.canDelete ? <Delete{{resource.pascal}} id={id} name={data.row.{{resource.code.title~}} } /> : null}
+    </div>
+  );
+}

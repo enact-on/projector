@@ -1,0 +1,15 @@
+import { Suspense } from "react";
+
+import { {{resource.pascal}}List } from "@/components/{{resource.many}}/{{resource.one}}-list";
+import { RequireOrganization } from "@/components/require-organization";
+
+export default function {{resource.pascalMany}}Page() {
+  return (
+    <RequireOrganization>
+      {/* The list reads the URL's search parameters, which are unknown while prerendering. */}
+      <Suspense>
+        <{{resource.pascal}}List />
+      </Suspense>
+    </RequireOrganization>
+  );
+}

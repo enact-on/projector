@@ -1,0 +1,98 @@
+import { and, count, desc, eq, ilike, or } from "drizzle-orm";
+
+import type { Database } from "../index";
+import { user } from "../schema/auth";
+import { {{resource.camel}} } from "../schema/{{resource.many}}";
+
+/** What these queries run on: the database, or a transaction on it. */
+type Store = Pick<Database, "select" | "insert" | "update" | "delete">;
+
+/*
+ * Every function takes the organization's id and filters by it, so a caller cannot reach
+ * another organization's rows by guessing an id.{{#if resource.rls}} Row-level security (../tenant.ts) enforces the
+ * same rule in Postgres, for the day someone forgets.{{/if}}
+ */
+
+/** The columns a person fills in. */
+export type {{resource.pascal}}Values = Omit<
+  typeof {{resource.camel}}.$inferInsert,
+  "id" | "organizationId" | "createdById" | "createdAt" | "updatedAt"
+>;
+
+/** `%` and `_` are wildcards in LIKE; a search for "50%" should match them literally. */
+function containsPattern(search: string): string {
+  return `%${search.replace(/[\\%_]/gu, "\\$&")}%`;
+}
+
+export async function list{{resource.pascalMany}}(
+  db: Store,
+  organizationId: string,
+  { search, page, pageSize }: { search?: string; page: number; pageSize: number },
+) {
+  const where = and(
+    eq({{resource.camel}}.organizationId, organizationId),
+    search
+      ? or(
+          {{#each resource.code.searched}}
+          {{{this}}},
+          {{/each}}
+        )
+      : undefined,
+  );
+  const items = await db
+    .select({ row: {{resource.camel}}, createdBy: user.name })
+    .from({{resource.camel}})
+    .leftJoin(user, eq({{resource.camel}}.createdById, user.id))
+    .where(where)
+    // The id breaks ties, so a row never appears on two pages.
+    .orderBy(desc({{resource.camel}}.updatedAt), desc({{resource.camel}}.id))
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
+  const [totals] = await db.select({ total: count() }).from({{resource.camel}}).where(where);
+  return { items, total: totals?.total ?? 0 };
+}
+
+export async function find{{resource.pascal}}(db: Store, organizationId: string, id: string) {
+  const [row] = await db
+    .select()
+    .from({{resource.camel}})
+    .where(and(eq({{resource.camel}}.organizationId, organizationId), eq({{resource.camel}}.id, id)));
+  return row;
+}
+
+export async function create{{resource.pascal}}(
+  db: Store,
+  organizationId: string,
+  values: {{resource.pascal}}Values & { createdById: string },
+) {
+  const [row] = await db
+    .insert({{resource.camel}})
+    .values({ ...values, organizationId })
+    .returning();
+  if (!row) throw new Error("The {{resource.lower}} was not created");
+  return row;
+}
+
+/** Returns undefined when the organization has no such row. */
+export async function update{{resource.pascal}}(
+  db: Store,
+  organizationId: string,
+  id: string,
+  values: {{resource.pascal}}Values,
+) {
+  const [row] = await db
+    .update({{resource.camel}})
+    .set(values)
+    .where(and(eq({{resource.camel}}.organizationId, organizationId), eq({{resource.camel}}.id, id)))
+    .returning();
+  return row;
+}
+
+/** Returns undefined when the organization has no such row. */
+export async function delete{{resource.pascal}}(db: Store, organizationId: string, id: string) {
+  const [row] = await db
+    .delete({{resource.camel}})
+    .where(and(eq({{resource.camel}}.organizationId, organizationId), eq({{resource.camel}}.id, id)))
+    .returning({ id: {{resource.camel}}.id });
+  return row;
+}

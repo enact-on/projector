@@ -13,6 +13,7 @@ On top of upstream Better-T-Stack, Projector generates:
 - **Expo auth screens** for each styling kit (bare, Uniwind, Unistyles): sign-in, verification, password reset, two-factor, settings, and organizations.
 - **Several apps per kind** in one project (for example two web apps and an admin app), plus `generate app` and `generate package` to add them later.
 - **An example feature** (`example-feature` addon): one complete Projects feature with a table, forms, permissions, translations, seed data and tests, inside a dashboard layout. Copy it to start your own.
+- **`generate resource`**: the same shape for your own data. `generate resource --name invoice --fields title:string amount:decimal status:draft/sent/paid` writes the table, API, permissions, screens and tests, and links them into the project.
 - **More addons**: Sentry, PostHog, OneSignal, Turnstile, reCAPTCHA, and more provider integrations.
 - **Weekly mutation testing** (`stryker` addon): a scheduled GitHub workflow runs Stryker on the API package and keeps one pull request open listing the code changes no test caught.
 - **Hardened templates.** Fixes found by building real apps with the generator: consistent dependency versions across apps, typechecked tests and scripts, lint-clean output, and a `scripts/bootstrap.ts` that creates `.env` files and auth secrets and prepares the database.
@@ -43,6 +44,11 @@ node /path/to/projector/apps/cli/dist/cli.mjs my-app
 The CLI asks for each choice. Run it with `--help` to see every flag, or `--yes` to accept the defaults.
 
 Add to an existing project:
+
+```bash
+# A complete feature: table, API, permissions, screens and tests
+node /path/to/projector/apps/cli/dist/cli.mjs generate resource --name invoice --fields title:string amount:decimal
+```
 
 ```bash
 # Another app sharing the project's API, auth, and UI packages (requires Turborepo, Nx, or Vite+)

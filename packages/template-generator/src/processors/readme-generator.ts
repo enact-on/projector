@@ -19,6 +19,7 @@ import type { VirtualFileSystem } from "../core/virtual-fs";
 import { getDbScriptSupport } from "../utils/db-scripts";
 import { isDatabaseConsumedByDocker } from "../utils/docker-database";
 import { hasI18n } from "../utils/i18n";
+import { projectorCommand } from "../utils/projector-cli";
 import { bootstrapReadmeSection, hasBootstrap, verifyFreshReadmeLine } from "./bootstrap";
 import { hasBundleAnalyzeScript } from "./bundle-analysis";
 import { sharedRegistrableParent } from "./i18n/routing";
@@ -1733,6 +1734,8 @@ Its parts, in the order you would write them:
 - \`packages/api/src/schemas/projects.ts\` and \`packages/api/src/routers/projects.ts\`: the input rules the forms share, and the procedures${tests}
 - \`apps/web/src/app/projects\` and \`apps/web/src/components/projects\`: the list, create and edit screens
 - \`apps/web/src/components/app-shell.tsx\`: the sidebar layout; add your screens to its navigation
+
+\`${projectorCommand("generate resource --name invoice --fields title:string amount:decimal")}\` writes the same parts for your own data.
 
 To remove it, delete these files and \`packages/db/scripts/seed.ts\`, then fix what \`${runCmd} check-types\` reports.
 `;

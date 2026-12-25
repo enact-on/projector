@@ -1,0 +1,215 @@
+"use client";
+
+import { Button, buttonVariants } from "@{{projectName}}/ui/components/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@{{projectName}}/ui/components/empty";
+import { Input } from "@{{projectName}}/ui/components/input";
+import { Skeleton } from "@{{projectName}}/ui/components/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@{{projectName}}/ui/components/table";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useRef } from "react";
+{{#if (eq i18n "i18next")}}
+import { useTranslation } from "react-i18next";
+
+import { useFormat } from "@/i18n";
+{{/if}}
+import { orpc } from "@/utils/orpc";
+
+{{#if resource.code.listsChoices}}
+import { {{#if (eq i18n "i18next")}}useLabels{{else}}{{#each resource.code.listedLabels}}{{this}}, {{/each}}{{/if}} } from "./{{resource.one}}-labels";
+
+{{/if}}
+{{#unless (eq i18n "i18next")}}
+const DATE_FORMAT = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
+{{#if resource.code.listsIntegers}}
+const NUMBER_FORMAT = new Intl.NumberFormat("en");
+{{/if}}
+{{#if resource.code.listsDecimals}}
+const DECIMAL_FORMAT = new Intl.NumberFormat("en", { minimumFractionDigits: 2 });
+{{/if}}
+{{/unless}}
+const LOADING_ROWS = ["first", "second", "third", "fourth", "fifth"];
+
+/** Search and page live in the URL, so a filtered list can be shared and reloaded. */
+function useListFilters() {
+  const router = useRouter();
+  const params = useSearchParams();
+
+  const setFilters = (changes: { search?: string; page?: number }) => {
+    const next = new URLSearchParams(params);
+    // A new search starts at the first page again.
+    if (changes.page === undefined) next.delete("page");
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, String(value));
+      else next.delete(key);
+    }
+    const query = next.toString();
+    router.push(query ? `/{{resource.many}}?${query}` : "/{{resource.many}}", { scroll: false });
+  };
+
+  return {
+    search: params.get("search") ?? "",
+    page: Math.max(1, Math.trunc(Number(params.get("page"))) || 1),
+    setFilters,
+  };
+}
+
+export function {{resource.pascal}}List() {
+  {{#if (eq i18n "i18next")}}
+  const { t } = useTranslation();
+  const format = useFormat();
+  {{#if resource.code.listsChoices}}
+  const labels = useLabels();
+  {{/if}}
+  {{/if}}
+  const { search, page, setFilters } = useListFilters();
+  const searchInput = useRef<HTMLInputElement>(null);
+  const { data, isPending, isError, isPlaceholderData } = useQuery(
+    orpc.{{resource.camelMany}}.list.queryOptions({
+      input: { search: search || undefined, page },
+      // Keep the current rows on screen while the next page loads.
+      placeholderData: keepPreviousData,
+    }),
+  );
+  const pageCount = data?.pageCount ?? 1;
+
+  return (
+    <div className="mx-auto w-full max-w-5xl space-y-4 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight">{{msgText resource.text.many}}</h1>
+        {data?.canCreate ? (
+          <Link href="/{{resource.many}}/new" className={buttonVariants()}>
+            {{msgText resource.text.new}}
+          </Link>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <form
+          // Remounts when the URL changes elsewhere, such as the back button.
+          key={search}
+          className="flex flex-1 gap-2 sm:max-w-sm"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setFilters({ search: searchInput.current?.value.trim() });
+          }}
+        >
+          <Input
+            ref={searchInput}
+            type="search"
+            aria-label={ {{~msg resource.text.search~}} }
+            placeholder={ {{~msg resource.text.search~}} }
+            defaultValue={search}
+          />
+          <Button type="submit" variant="outline">
+            {{msgText "Search"}}
+          </Button>
+        </form>
+      </div>
+
+      {isError ? (
+        <p role="alert" className="text-destructive">
+          {{msgText resource.text.notLoaded}}
+        </p>
+      ) : isPending ? (
+        <div className="space-y-2" aria-busy>
+          {LOADING_ROWS.map((row) => (
+            <Skeleton key={row} className="h-10 w-full" />
+          ))}
+        </div>
+      ) : data.items.length === 0 ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyTitle>
+              {search ? {{msg resource.text.noMatch}} : {{msg resource.text.none}} }
+            </EmptyTitle>
+            <EmptyDescription>
+              {search
+                ? {{msg "Try another search."}}
+                : {{msg resource.text.noneHint}} }
+            </EmptyDescription>
+          </EmptyHeader>
+          {search ? (
+            <EmptyContent>
+              <Button variant="outline" onClick={() => setFilters({ search: "" })}>
+                {{msgText "Clear search"}}
+              </Button>
+            </EmptyContent>
+          ) : null}
+        </Empty>
+      ) : (
+        <div className="rounded-lg border" aria-busy={isPlaceholderData}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{{msgText resource.titleLabel}}</TableHead>
+                {{{resource.code.headers}}}
+                <TableHead className="hidden md:table-cell">{{msgText "Created by"}}</TableHead>
+                <TableHead className="text-right">{{msgText "Updated"}}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.items.map(({ row, createdBy }) => (
+                <TableRow key={row.id}>
+                  <TableCell className="font-medium">
+                    <Link
+                      href={`/{{resource.many}}/${row.id}`}
+                      className="underline-offset-4 hover:underline"
+                    >
+                      {row.{{resource.code.title~}} }
+                    </Link>
+                  </TableCell>
+                  {{{resource.code.cells}}}
+                  <TableCell className="hidden text-muted-foreground md:table-cell">
+                    {createdBy ?? {{msg "Former member"}} }
+                  </TableCell>
+                  <TableCell className="text-right whitespace-nowrap text-muted-foreground">
+                    { {{~#if (eq i18n "i18next")}}format.date(row.updatedAt){{else}}DATE_FORMAT.format(row.updatedAt){{/if~}} }
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      {pageCount > 1 || page > 1 ? (
+        <nav aria-label={ {{~msg "Pages"~}} } className="flex items-center justify-end gap-2 text-sm">
+          <span className="text-muted-foreground">
+            {{msgText "Page {{page}} of {{pageCount}}"}}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => setFilters({ page: page - 1 })}
+          >
+            {{msgText "Previous"}}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page >= pageCount}
+            onClick={() => setFilters({ page: page + 1 })}
+          >
+            {{msgText "Next"}}
+          </Button>
+        </nav>
+      ) : null}
+    </div>
+  );
+}

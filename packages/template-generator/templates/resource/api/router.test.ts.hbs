@@ -1,0 +1,132 @@
+import type { Database } from "@{{projectName}}/db";
+import { member, organization, session, user } from "@{{projectName}}/db/schema/auth";
+import { {{resource.camel}} } from "@{{projectName}}/db/schema/{{resource.many}}";
+{{#if resource.rls}}
+import { withTenant } from "@{{projectName}}/db/tenant";
+{{/if}}
+import { createRouterClient } from "@orpc/server";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { createTestDatabase } from "../../test/database";
+import { {{resource.camelMany}}Router } from "./{{resource.many}}";
+
+const ACME = "org-acme";
+const RIVAL = "org-rival";
+
+let db: Database;
+let close: () => Promise<void>;
+
+/** A session for `userId` with `organizationId` selected, as signing in leaves it. */
+async function signIn(userId: string, organizationId: string) {
+  const [signedIn] = await db
+    .insert(session)
+    .values({
+      id: crypto.randomUUID(),
+      token: crypto.randomUUID(),
+      userId,
+      activeOrganizationId: organizationId,
+      expiresAt: new Date(Date.now() + 60_000),
+      updatedAt: new Date(),
+    })
+    .returning();
+  const [person] = await db.select().from(user).where(eq(user.id, userId));
+  if (!signedIn || !person) throw new Error(`No user ${userId}`);
+  return { session: signedIn, user: person };
+}
+
+/** The router as `userId` calls it. */
+async function clientFor(userId: string | null, organizationId = ACME) {
+  const current = userId === null ? null : await signIn(userId, organizationId);
+  return createRouterClient({{resource.camelMany}}Router, { context: { session: current, db } });
+}
+
+const draft = { {{{resource.code.sampleValues}}} } as const;
+
+beforeAll(async () => {
+  ({ db, close } = await createTestDatabase());
+  const createdAt = new Date();
+  await db.insert(user).values(
+    ["owner", "member", "rival", "outsider"].map((id) => ({
+      id,
+      name: id,
+      email: `${id}@example.com`,
+    })),
+  );
+  await db.insert(organization).values([
+    { id: ACME, name: "Acme", slug: "acme", createdAt },
+    { id: RIVAL, name: "Rival", slug: "rival", createdAt },
+  ]);
+  await db.insert(member).values([
+    { id: "1", organizationId: ACME, userId: "owner", role: "owner", createdAt },
+    { id: "2", organizationId: ACME, userId: "member", role: "member", createdAt },
+    { id: "3", organizationId: RIVAL, userId: "rival", role: "owner", createdAt },
+  ]);
+}, 60_000);
+
+afterAll(() => close());
+
+beforeEach(async () => {
+  await db.delete({{resource.camel}});
+});
+
+describe("{{resource.lowerMany}}", () => {
+  it("creates, reads, updates and deletes", async () => {
+    const owner = await clientFor("owner");
+    const { id } = await owner.create(draft);
+    await expect(owner.get({ id })).resolves.toMatchObject({
+      row: { ...draft, organizationId: ACME, createdById: "owner" },
+    });
+
+    await owner.update({ ...draft, id, {{resource.code.title}}: "Renamed" });
+    await expect(owner.list({ search: "renamed" })).resolves.toMatchObject({ total: 1 });
+    await expect(owner.list({ search: "something else" })).resolves.toMatchObject({ total: 0 });
+
+    await owner.delete({ id });
+    await expect(owner.get({ id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("refuses an empty {{resource.titleLabel}}", async () => {
+    const owner = await clientFor("owner");
+    await expect(owner.create({ ...draft, {{resource.code.title}}: "   " })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
+  });
+
+  it("lets members create and update, and only owners and admins delete", async () => {
+    const teammate = await clientFor("member");
+    const { id } = await teammate.create(draft);
+    await teammate.update({ ...draft, id });
+    await expect(teammate.delete({ id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    const owner = await clientFor("owner");
+    await expect(owner.delete({ id })).resolves.toEqual({ id });
+  });
+
+  it("refuses visitors who are signed out or not in the organization", async () => {
+    const visitor = await clientFor(null);
+    await expect(visitor.list({})).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    const outsider = await clientFor("outsider");
+    await expect(outsider.list({})).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("hides one organization's {{resource.lowerMany}} from another", async () => {
+    const owner = await clientFor("owner");
+    const { id } = await owner.create(draft);
+    const rival = await clientFor("rival", RIVAL);
+
+    await expect(rival.list({})).resolves.toMatchObject({ total: 0 });
+    await expect(rival.get({ id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(rival.update({ ...draft, id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(rival.delete({ id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+{{#if resource.rls}}
+
+  it("stays hidden in Postgres when a query forgets the filter", async () => {
+    const owner = await clientFor("owner");
+    await owner.create(draft);
+    const seen = await withTenant(db, RIVAL, (tx) => tx.select().from({{resource.camel}}));
+    expect(seen).toEqual([]);
+  });
+{{/if}}
+});

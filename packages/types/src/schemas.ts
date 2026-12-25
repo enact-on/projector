@@ -990,9 +990,34 @@ export const ScaffoldAppInputSchema = ScaffoldAppInputBaseSchema.superRefine((in
  */
 export const ScaffoldAppInputPartialSchema = ScaffoldAppInputBaseSchema.partial();
 
+export const ScaffoldResourceInputSchema = z
+  .strictObject({
+    name: z
+      .string()
+      .trim()
+      .min(1, "Resource name cannot be empty")
+      .max(40, "Resource name must not exceed 40 characters")
+      .describe("Singular name of the resource, such as invoice or line-item"),
+    fields: z
+      .array(z.string())
+      .optional()
+      .describe(
+        "Fields as name:type, such as title:string amount:decimal dueDate:date:optional status:draft/sent/paid",
+      ),
+    plural: z.string().trim().min(1).max(45).optional().describe("Plural of an irregular noun"),
+    app: z.string().optional().describe("Next.js app that gets the screens (default: web)"),
+    projectDir: z.string().optional(),
+    install: z.boolean().optional(),
+    dryRun: z.boolean().optional(),
+    packageManager: PackageManagerSchema.optional(),
+    disableAnalytics: z.boolean().optional(),
+  })
+  .describe("Input for generating a resource: table, API, permissions, screens and tests");
+
 export const GenerateInputSchema = z.discriminatedUnion("target", [
   ScaffoldPackageInputSchema.extend({ target: z.literal("package") }),
   ScaffoldAppInputSchema.extend({ target: z.literal("app") }),
+  ScaffoldResourceInputSchema.extend({ target: z.literal("resource") }),
 ]);
 
 export const CLIInputSchema = CreateInputSchema.safeExtend({

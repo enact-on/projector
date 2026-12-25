@@ -15,7 +15,11 @@ import {
   type GenerateAppResult,
   type GeneratePackageResult,
 } from "./helpers/core/generate-handler";
-import { promptGenerateSelection, promptPackageName } from "./prompts/generate";
+import {
+  generateResourceHandler,
+  type GenerateResourceResult,
+} from "./helpers/core/generate-resource-handler";
+import { promptGenerateSelection, promptPackageName, promptResource } from "./prompts/generate";
 import {
   type AddInput,
   type Addons,
@@ -70,7 +74,9 @@ import {
   ScaffoldAppInputSchema,
   ScaffoldAppInputPartialSchema,
   type ScaffoldPackageInput,
+  type ScaffoldResourceInput,
   ScaffoldPackageInputSchema,
+  ScaffoldResourceInputSchema,
   type Template,
   TemplateSchema,
   RlsSchema,
@@ -124,6 +130,7 @@ export const SchemaNameSchema = z
     "addInput",
     "scaffoldAppInput",
     "scaffoldPackageInput",
+    "scaffoldResourceInput",
     "generateInput",
     "projectConfig",
     "betterTStackConfig",
@@ -145,6 +152,9 @@ const command = os.$meta<TrpcCliMeta>({});
 
 const ScaffoldPackageCommandInputSchema = ScaffoldPackageInputSchema.partial();
 
+const ScaffoldResourceCommandInputSchema = ScaffoldResourceInputSchema.partial();
+
+type ScaffoldResourceCommandInput = z.infer<typeof ScaffoldResourceCommandInputSchema>;
 type ScaffoldPackageCommandInput = z.infer<typeof ScaffoldPackageCommandInputSchema>;
 type ScaffoldAppCommandInput = z.infer<typeof ScaffoldAppInputPartialSchema>;
 
@@ -228,6 +238,21 @@ async function resolvePackageInput(
   return parsed.data;
 }
 
+async function resolveResourceInput(
+  input: ScaffoldResourceCommandInput,
+): Promise<ScaffoldResourceInput> {
+  if (input.name === undefined && !isSilent()) exitIfNoTerminal(["--name"]);
+  const asked = input.name === undefined && !isSilent() ? await promptResource(input.fields) : {};
+  const parsed = ScaffoldResourceInputSchema.safeParse({ ...input, ...asked });
+  if (!parsed.success) {
+    throw new CLIError({
+      message: formatInputValidationError("generate resource", parsed.error),
+      cause: parsed.error,
+    });
+  }
+  return parsed.data;
+}
+
 async function runGeneratePackageCommand(input: ScaffoldPackageCommandInput): Promise<void> {
   const resolved = await resolvePackageInput(input);
   await generatePackageHandler(resolved);
@@ -239,8 +264,8 @@ async function runGenerateAppCommand(input: ScaffoldAppCommandInput): Promise<vo
 }
 
 function unwrapGenerateResult(
-  result: GeneratePackageResult | GenerateAppResult | undefined,
-): GeneratePackageResult | GenerateAppResult {
+  result: GeneratePackageResult | GenerateAppResult | GenerateResourceResult | undefined,
+): GeneratePackageResult | GenerateAppResult | GenerateResourceResult {
   if (!result) {
     throw new UserCancelledError({ message: "Operation cancelled" });
   }
@@ -270,6 +295,19 @@ const generate = os.router({
     .input(ScaffoldAppInputPartialSchema)
     .handler(async ({ input }) => {
       await runGenerateAppCommand(input);
+    }),
+  resource: command
+    .meta({
+      description:
+        "Generate a resource in an existing project: table, API, permissions, screens and tests",
+      negateBooleans: true,
+      examples: [
+        "generate resource --name invoice --fields title:string amount:decimal dueDate:date:optional status:draft/sent/paid",
+      ],
+    })
+    .input(ScaffoldResourceCommandInputSchema)
+    .handler(async ({ input }) => {
+      await generateResourceHandler(await resolveResourceInput(input));
     }),
 });
 
@@ -421,7 +459,7 @@ export const router = os.router({
   generate,
   generateJson: command
     .meta({
-      description: "Generate a package or app from a raw JSON payload (agent-friendly)",
+      description: "Generate a package, app or resource from a raw JSON payload (agent-friendly)",
       jsonInput: "always",
     })
     .input(GenerateInputSchema)
@@ -434,6 +472,10 @@ export const router = os.router({
         case "app":
           return unwrapGenerateResult(
             await generateAppHandler(input, { silent: true, mode: "json" }),
+          );
+        case "resource":
+          return unwrapGenerateResult(
+            await generateResourceHandler(input, { silent: true, mode: "json" }),
           );
       }
     }),
@@ -901,6 +943,7 @@ export type {
   GenerateInput,
   GeneratePackageResult,
   GenerateAppResult,
+  GenerateResourceResult,
 };
 
 /**
@@ -994,4 +1037,40 @@ export async function generateApp(options: ScaffoldAppInput): Promise<GenerateAp
       error: "Operation cancelled",
     }
   );
+}
+
+/**
+ * Programmatic API to generate a resource in an existing project: a table that belongs to an
+ * organization, its queries, router, permissions, screens and tests.
+ * Returns a structured result - no console output, no interactive prompts.
+ *
+ * @example
+ * ```typescript
+ * import { generateResource } from "create-better-t-stack";
+ *
+ * const result = await generateResource({
+ *   projectDir: "./my-app",
+ *   name: "invoice",
+ *   fields: ["title:string", "amount:decimal", "status:draft/sent/paid"],
+ * });
+ * ```
+ */
+export async function generateResource(
+  options: ScaffoldResourceInput,
+): Promise<GenerateResourceResult> {
+  const failed = (error: string): GenerateResourceResult => ({
+    success: false,
+    kind: "resource",
+    projectDir: options.projectDir ?? "",
+    name: options.name,
+    error,
+  });
+  const parsed = ScaffoldResourceInputSchema.safeParse(options);
+  if (!parsed.success) return failed(formatInputValidationError("generate resource", parsed.error));
+
+  const result = await generateResourceHandler(parsed.data, {
+    silent: true,
+    mode: getProcessMode() ?? "api",
+  });
+  return result ?? failed("Operation cancelled");
 }
