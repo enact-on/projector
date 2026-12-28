@@ -628,6 +628,8 @@ const buildSamples: BuildSample[] = [
         "knip",
         "env-check",
         "boundaries",
+        "lefthook",
+        "strict-hooks",
       ],
     },
   },

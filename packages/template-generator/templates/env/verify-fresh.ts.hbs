@@ -13,7 +13,7 @@
 // translated). Stops at the first step that fails.
 //
 // CI runs it as two jobs side by side: `--only=tests` for the unit and browser tests, and
-// `--only=checks` for the rest. Each runs all its checks, so one run names every fault, and
+// `--only=checks` for the rest. The browser tests need the build, so it moves to their job. Each runs all its checks, so one run names every fault, and
 // GitHub shows a table with the time of each.
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
@@ -36,7 +36,6 @@ const CHECKS = [
   "test",
   "build",
 ];
-const TESTS = ["test", "test:e2e:install", "test:e2e"];
 // A database started by `db:start` can take a few seconds to accept connections.
 const DATABASE_START_ATTEMPTS = 10;
 const DATABASE_START_DELAY_MS = 3000;
@@ -124,18 +123,29 @@ async function bootstrapWhenReady(attemptsLeft: number): Promise<void> {
 
 if (scripts.bootstrap) await bootstrapWhenReady(startDatabase ? DATABASE_START_ATTEMPTS : 1);
 
+const hasBrowserTests = Boolean(scripts["test:e2e"]);
+
 function runTests(): void {
-  for (const script of TESTS) {
-    if (script === "test:e2e:install") {
-      // Installs the browser from the app that has the tests; the root has no script for it.
-      if (scripts["test:e2e"]) step(runScript(script), join(root, "apps/web"));
-    } else if (scripts[script]) step(runScript(script));
+  if (scripts.test) step(runScript("test"));
+  if (!hasBrowserTests) return;
+  if (scripts.build) {
+    step(runScript("build"));
+    // playwright.config.ts then starts this build instead of making its own.
+    process.env.E2E_SKIP_BUILD = "1";
   }
+  // The app has the script that installs the browser; the root has none.
+  step(runScript("test:e2e:install"), join(root, "apps/web"));
+  step(runScript("test:e2e"));
+}
+
+/** Whether the other half runs this check. */
+function isInTestsJob(check: string): boolean {
+  return only === "checks" && (check === "test" || (check === "build" && hasBrowserTests));
 }
 
 function runChecks(): void {
   for (const check of CHECKS) {
-    if (!scripts[check] || (only === "checks" && check === "test")) continue;
+    if (!scripts[check] || isInTestsJob(check)) continue;
     step(runScript(check));
     // Ultracite lints and checks formatting in one command; it runs where `lint` would.
     if (check === "check-types" && rootPackage.devDependencies?.ultracite) {

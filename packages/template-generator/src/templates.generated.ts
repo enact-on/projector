@@ -2563,12 +2563,16 @@ export default {
   extends: ["@commitlint/config-conventional"],
 };
 `],
-  ["addons/commitlint/husky/.husky/commit-msg.hbs", `{{#if (eq packageManager "bun")}}
+  ["addons/commitlint/husky/.husky/commit-msg.hbs", `{{#if (includes addons "strict-hooks")}}
+{{#if (eq packageManager "bun")}}bun{{else}}node{{/if}} scripts/strict-hooks.ts commit "$1"
+{{else}}
+{{#if (eq packageManager "bun")}}
 bun x commitlint --edit "$1"
 {{else if (eq packageManager "pnpm")}}
 pnpm exec commitlint --edit "$1"
 {{else}}
 npx --no -- commitlint --edit "$1"
+{{/if}}
 {{/if}}
 `],
   ["addons/copilotkit/next/src/app/copilot/page.tsx.hbs", `{{#if (and (eq auth "better-auth") (or (ne backend "self") (includes addons "tauri") (includes addons "electrobun")))}}
@@ -4997,7 +5001,19 @@ pre-commit:
       glob: "*.css"
       run: {{#if (eq packageManager "bun")}}bun x{{else if (eq packageManager "pnpm")}}pnpm exec{{else}}npx --no --{{/if}} stylelint --allow-empty-input {staged_files}
 {{/if}}
-{{#if (includes addons "commitlint")}}
+{{#if (includes addons "strict-hooks")}}
+
+commit-msg:
+  jobs:
+    - name: message-and-types
+      run: {{#if (eq packageManager "bun")}}bun{{else}}node{{/if}} scripts/strict-hooks.ts commit {1}
+
+pre-push:
+  jobs:
+    - name: checks
+      run: {{#if (eq packageManager "bun")}}bun{{else}}node{{/if}} scripts/strict-hooks.ts push
+      use_stdin: true
+{{else if (includes addons "commitlint")}}
 
 commit-msg:
   jobs:
@@ -5937,6 +5953,156 @@ Sentry.init({
   replaysSessionSampleRate: 0.1,
   replaysOnErrorSampleRate: 1.0,
 });
+`],
+  ["addons/strict-hooks/base/scripts/strict-hooks.ts.hbs", `// The checks behind the Git hooks, after the pre-commit hook has formatted and linted:
+//
+//   commit <message-file>   the message and the types, both reported at once
+//   push                    a task branch: what its changes can break
+//                           a shared branch: everything
+//
+// CI runs everything for every branch, so a task branch does not wait for it here. The checks see
+// the files as they are now, not as they were in the commit. \`--no-verify\` skips a hook once.
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+const PACKAGE_MANAGER = "{{packageManager}}";
+const EXEC = "{{#if (eq packageManager "pnpm")}}pnpm exec{{else if (eq packageManager "npm")}}npx --no --{{else}}bun x{{/if}}";
+// Branches others build on. Add your own.
+const SHARED_BRANCH = /^refs\\/heads\\/(?:main|master|develop|development|staging|release\\/.+)$/u;
+// Root scripts that need no environment or database, types first: lint rules read what they build.
+const EVERYTHING = [
+  "check-types",
+  "check:ci",
+  "lint",
+  "lint:unused",
+  "lint:slop",
+  "lint:css",
+  "lint:architecture",
+  "lint:deps",
+  "env:check:examples",
+  "test",
+  "build",
+];
+const NO_COMMIT = /^0+$/u;
+
+const root = resolve(import.meta.dirname, "..");
+interface RootPackage {
+  scripts?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+}
+const rootPackage: RootPackage = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+const scripts = rootPackage.scripts ?? {};
+const runScript = (script: string) => \`\${PACKAGE_MANAGER} run \${script}\`;
+
+// Git points a hook's commands at its own index and folder; the checks need neither.
+const env = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+);
+
+interface CheckResult {
+  command: string;
+  passed: boolean;
+  output: string;
+}
+
+/** Runs a command and keeps what it prints, so commands that run together do not mix. */
+function capture(command: string): Promise<CheckResult> {
+  return new Promise((done) => {
+    const child = spawn(command, { cwd: root, env, shell: true });
+    let output = "";
+    const collect = (chunk: Buffer) => {
+      output += chunk.toString();
+    };
+    child.stdout.on("data", collect);
+    child.stderr.on("data", collect);
+    child.on("close", (code) => done({ command, passed: code === 0, output }));
+  });
+}
+
+function finish(failed: string[]): never {
+  if (failed.length === 0) process.exit(0);
+  console.error(\`\\nStopped by: \${failed.join(", ")}\`);
+  process.exit(1);
+}
+
+async function checkCommit(messageFile: string): Promise<never> {
+  const commands: string[] = [];
+  if (existsSync(join(root, "commitlint.config.js"))) {
+    commands.push(\`\${EXEC} commitlint --edit "\${resolve(messageFile)}"\`);
+  }
+  if (scripts["check-types"]) commands.push(runScript("check-types"));
+  const failed = (await Promise.all(commands.map(capture))).filter(({ passed }) => !passed);
+  for (const { command, output } of failed) console.error(\`\\n$ \${command}\\n\${output}\`);
+  return finish(failed.map(({ command }) => command));
+}
+
+function git(...args: string[]): string | undefined {
+  const { status, stdout } = spawnSync("git", args, { cwd: root, encoding: "utf8", env });
+  return status === 0 ? stdout.trim() : undefined;
+}
+
+/** Where the current branch left the main one. */
+function branchStart(): string | undefined {
+  for (const main of ["origin/HEAD", "origin/main", "origin/master", "main", "master"]) {
+    const commit = git("merge-base", "HEAD", main);
+    if (commit) return commit;
+  }
+  return undefined;
+}
+
+function everything(): string[] {
+  const commands = EVERYTHING.filter((script) => scripts[script]).map(runScript);
+  if (rootPackage.devDependencies?.ultracite) commands.splice(1, 0, \`\${EXEC} ultracite check\`);
+  return commands;
+}
+
+/** Types and tests of the changed workspaces and of those that use them, and the linter. */
+function affectedBy(start: string): string[] {
+  const tasks = ["check-types", "test"].filter((script) => scripts[script]);
+  const lint = rootPackage.devDependencies?.ultracite
+    ? [\`\${EXEC} ultracite check\`]
+    : ["check:ci"].filter((script) => scripts[script]).map(runScript);
+  if (existsSync(join(root, "turbo.json"))) {
+    env.TURBO_SCM_BASE = start;
+    return [\`\${EXEC} turbo run \${tasks.join(" ")} --affected --continue\`, ...lint];
+  }
+  if (existsSync(join(root, "nx.json"))) {
+    return [\`\${EXEC} nx affected -t \${tasks.join(" ")} --base=\${start}\`, ...lint];
+  }
+  return [...tasks.map(runScript), ...lint];
+}
+
+function checkPush(): never {
+  // Git writes one line for each ref: <local ref> <local commit> <remote ref> <remote commit>.
+  const pushed = readFileSync(0, "utf8")
+    .split("\\n")
+    .map((line) => line.trim().split(" "))
+    .filter(([, commit]) => commit && !NO_COMMIT.test(commit));
+  if (pushed.length === 0) process.exit(0);
+
+  const toShared = pushed.some(([, , remote]) => remote && SHARED_BRANCH.test(remote));
+  const start = toShared ? undefined : branchStart();
+  const failed: string[] = [];
+  for (const command of start ? affectedBy(start) : everything()) {
+    console.log(\`\\n$ \${command}\`);
+    const { status } = spawnSync(command, { cwd: root, env, shell: true, stdio: "inherit" });
+    if (status !== 0) failed.push(command);
+  }
+  return finish(failed);
+}
+
+const [, , hook, hookFile] = process.argv;
+if (hook === "commit" && hookFile) await checkCommit(hookFile);
+else if (hook === "push") checkPush();
+else {
+  console.error("Usage: strict-hooks.ts commit <message-file> | push");
+  process.exit(1);
+}
+`],
+  ["addons/strict-hooks/husky/.husky/commit-msg.hbs", `{{#if (eq packageManager "bun")}}bun{{else}}node{{/if}} scripts/strict-hooks.ts commit "$1"
+`],
+  ["addons/strict-hooks/husky/.husky/pre-push.hbs", `{{#if (eq packageManager "bun")}}bun{{else}}node{{/if}} scripts/strict-hooks.ts push
 `],
   ["addons/stylelint/stylelint.config.mjs", `// Stylelint: strict CSS rules that keep styles on the design tokens.
 // Run with \`lint:css\`; \`lint:css --fix\` fixes notation, spacing and property order.
@@ -36594,7 +36760,7 @@ export function authFor(headers: Headers) {
 // translated). Stops at the first step that fails.
 //
 // CI runs it as two jobs side by side: \`--only=tests\` for the unit and browser tests, and
-// \`--only=checks\` for the rest. Each runs all its checks, so one run names every fault, and
+// \`--only=checks\` for the rest. The browser tests need the build, so it moves to their job. Each runs all its checks, so one run names every fault, and
 // GitHub shows a table with the time of each.
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
@@ -36617,7 +36783,6 @@ const CHECKS = [
   "test",
   "build",
 ];
-const TESTS = ["test", "test:e2e:install", "test:e2e"];
 // A database started by \`db:start\` can take a few seconds to accept connections.
 const DATABASE_START_ATTEMPTS = 10;
 const DATABASE_START_DELAY_MS = 3000;
@@ -36705,18 +36870,29 @@ async function bootstrapWhenReady(attemptsLeft: number): Promise<void> {
 
 if (scripts.bootstrap) await bootstrapWhenReady(startDatabase ? DATABASE_START_ATTEMPTS : 1);
 
+const hasBrowserTests = Boolean(scripts["test:e2e"]);
+
 function runTests(): void {
-  for (const script of TESTS) {
-    if (script === "test:e2e:install") {
-      // Installs the browser from the app that has the tests; the root has no script for it.
-      if (scripts["test:e2e"]) step(runScript(script), join(root, "apps/web"));
-    } else if (scripts[script]) step(runScript(script));
+  if (scripts.test) step(runScript("test"));
+  if (!hasBrowserTests) return;
+  if (scripts.build) {
+    step(runScript("build"));
+    // playwright.config.ts then starts this build instead of making its own.
+    process.env.E2E_SKIP_BUILD = "1";
   }
+  // The app has the script that installs the browser; the root has none.
+  step(runScript("test:e2e:install"), join(root, "apps/web"));
+  step(runScript("test:e2e"));
+}
+
+/** Whether the other half runs this check. */
+function isInTestsJob(check: string): boolean {
+  return only === "checks" && (check === "test" || (check === "build" && hasBrowserTests));
 }
 
 function runChecks(): void {
   for (const check of CHECKS) {
-    if (!scripts[check] || (only === "checks" && check === "test")) continue;
+    if (!scripts[check] || isInTestsJob(check)) continue;
     step(runScript(check));
     // Ultracite lints and checks formatting in one command; it runs where \`lint\` would.
     if (check === "check-types" && rootPackage.devDependencies?.ultracite) {
@@ -63272,4 +63448,4 @@ export default function New{{resource.pascal}}Page() {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 1041;
+export const TEMPLATE_COUNT = 1044;

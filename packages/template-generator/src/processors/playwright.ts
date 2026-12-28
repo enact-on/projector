@@ -169,7 +169,7 @@ function serverEntry({ note, devCommand, builtCommand, url, env }: Server): stri
   const lines = [
     ...note.map((line) => `// ${line}`),
     ...(builtCommand
-      ? [`command: isCI`, `  ? \`${builtCommand}\``, `  : \`${devCommand}\`,`]
+      ? ["command: isCI", `  ? \`\${build}${builtCommand}\``, `  : \`${devCommand}\`,`]
       : [`command: \`${devCommand}\`,`]),
     `url: ${url},`,
     "// Locally, a server already on the port is reused. CI starts its own, and a taken port",
@@ -228,7 +228,7 @@ function generatePlaywrightConfig(config: ProjectConfig, devScript?: string): st
         ]
       : ["The app's dev server, pinned to this run's port."],
     devCommand,
-    builtCommand: startCommand && `${packageManager} run build && ${startCommand}`,
+    builtCommand: startCommand,
     url: "baseURL",
     env: [
       ...(startCommand && !startCommand.includes("${port}")
@@ -245,7 +245,7 @@ function generatePlaywrightConfig(config: ProjectConfig, devScript?: string): st
     servers.unshift({
       note: ["The API server the app calls."],
       devCommand: `${packageManager} run dev`,
-      builtCommand: `${packageManager} run build && ${packageManager} run start`,
+      builtCommand: `${packageManager} run start`,
       url: "serverURL",
       env: [
         ["PORT", "String(serverPort)"],
@@ -277,7 +277,13 @@ const serverURL = process.env.PLAYWRIGHT_SERVER_URL ?? \`http://localhost:\${ser
 `
     : ""
 }const isCI = Boolean(process.env.CI);
-
+${
+  servers.some((server) => server.builtCommand)
+    ? `// verify:fresh builds the project first and sets this, so nothing is built twice.
+const build = process.env.E2E_SKIP_BUILD ? "" : "${packageManager} run build && ";
+`
+    : ""
+}
 export default defineConfig${withUsers ? "<E2eOptions>" : ""}({
 ${TEST_OPTIONS}
   use: {

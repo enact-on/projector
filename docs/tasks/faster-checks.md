@@ -11,8 +11,8 @@ below come from that project, on 4 cores.
 about 28 minutes. Build a strict hook profile as in the note below, not as G7 has it. C6 goes with G2 and with item 5 of `real-build-improvements.md`, and
 C13 with its item 10.
 
-**A strict hook profile (G7, changed; not built).** Commit: format and lint the staged files, then check the message and the types, and report every fault at once. Push
-of a task branch: what the change can break. Push to a shared branch and CI: everything.
+**A strict hook profile (G7, changed).** Commit: format and lint the staged files, then check the message and the types, and report every fault at once. Push
+of a task branch: what the change can break. Push to a shared branch and CI: everything. Built as the `strict-hooks` addon, with Husky or Lefthook; tried with real commits and pushes with both.
 
 | #   | Task                                                   | Kind            | Do it    |
 | --- | ------------------------------------------------------ | --------------- | -------- |
@@ -81,7 +81,15 @@ write the route tree. Everybody who checks types, in the hook or in CI, waits fo
 
 ### C5 [-] Incremental type check
 
-**Status:** Part done. `tsc --noEmit` starts from its last run (`node_modules/.cache/tsc`), and `.env` files are inputs of the build and test tasks instead of `globalDependencies`, so changing one keeps the type cache. A fault in `packages/api` or `packages/ui` alone is reported in every app. **Open:** with tRPC, and for `packages/ui`, `email` and `i18n`, the apps still check the package's sources again; only the oRPC packages are read as declarations. **Study:** TypeScript 7.1.2 beside 6.0.3 on one generated project: no difference in the result, 0.66 s instead of 4.4 s for the web app. The study with planted faults and the switch itself are open.
+**Status:** Part done. `tsc --noEmit` starts from its last run (`node_modules/.cache/tsc`), and `.env` files are inputs of the build and test tasks instead of `globalDependencies`, so changing one keeps the type cache. A fault in `packages/api` or `packages/ui` alone is reported in every app.
+
+Studied 2026-12-28 on generated projects, with TypeScript 7.1.2 beside 6.0.3:
+
+- **Declarations instead of sources** gain almost nothing in a new project: the web app's check reads 3,400 lines of project code and 334,000 lines of library types. The oRPC packages are read as declarations already; tRPC, `ui`, `email` and `i18n` are not, and that only pays off in a grown project.
+- **TypeScript 7** checked every workspace about 6 times faster (web app 0.8 s instead of 4.5 s) and found the same faults that were put in on purpose, at the same places. That helps every project, so it is the better next step.
+- **Before switching:** both versions install a command named `tsc`, so with hoisted installs (npm, Bun) it is not defined which one runs. TypeScript 7 also refuses to write the declarations of `packages/db` (TS2883: the type of `createDb` needs a written return type). `vue-tsc`, `svelte-check`, `astro check` and typescript-eslint still need version 6.
+
+**Open, for a decision:** make TypeScript 7 the checker of generated projects.
 
 Each workspace runs `tsc --noEmit` from the start, and checks the sources of the packages it uses again. With 35 packages that took 168 s. One
 incremental run with project references took 27 to 40 s, and 2 to 3 s when nothing had changed.
@@ -103,9 +111,9 @@ fast today. The grown project had added typed rules: about five minutes, and out
 - **Change with G2 (strict preset):** one process for each package, and no plain cache. A typed rule can change its result in a file that did not change.
 - **Done when:** the second run of `check:ci` is clearly faster than the first, and a change in the ESLint config makes it check everything again.
 
-### C9 [-] CI: jobs side by side, with a table of times
+### C9 [x] CI: jobs side by side, with a table of times
 
-**Status:** Two jobs, `checks` and `tests`; the browser tests moved into `tests`, so a project with Playwright installs twice, as before. Measured here on a clean clone of a small Next.js project: the longer job went from 53 s to 48 s, but both jobs together from 65 s to 79 s, because the browser tests now build the app (C7) and are three instead of one. So "not more expensive" is **not met** for a project this small. Not run on GitHub yet.
+**Status:** Two jobs, `checks` and `tests`. The browser tests run in `tests`, and the build moves there with them, so the app is built once (`E2E_SKIP_BUILD`). Measured on a clean clone of a small Next.js project: the wait went from 53 s to 35 s, both jobs together from 65 s to 62 s. A project without Playwright gets a second install that it did not have before. Not run on GitHub yet.
 
 When `verify:fresh` exists, `src/processors/github-actions.ts` puts all checks and the build into one job and one step. A failure means reading one long
 log, and the wait is the sum of all parts.
@@ -185,3 +193,9 @@ Scripts and tests that compare paths with `/` fail on Windows, or worse, stay gr
   before a path is compared.
 - **Watch out:** tests of signals, file permissions and `O_NOFOLLOW` cannot pass on Windows. Mark them as such, and keep them in the Linux job.
 - **Done when:** the sample passes on Windows.
+
+---
+
+## Also found
+
+- [ ] tRPC with `--email-renderer react-email` and `auth-emails`: `check-types` of a new project fails (TS6142 in `packages/api`, TS2875 in `apps/server`), because both read the email templates' sources with their own JSX settings. Not caused by this list.

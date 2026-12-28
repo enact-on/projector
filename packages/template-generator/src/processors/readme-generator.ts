@@ -787,6 +787,7 @@ function generateFeaturesList(
     turnstile: "- **Cloudflare Turnstile** - CAPTCHA on Better Auth sign-in/sign-up",
     sentry: "- **Sentry** - Error monitoring, tracing, and session replay",
     posthog: "- **PostHog** - Product analytics, session recording, and feature flags",
+    "strict-hooks": "- **Strict hooks** - Types checked on commit, affected checks on push",
     commitlint: "- **commitlint** - Conventional Commits checked on every commit message",
     boundaries: "- **JS Boundaries** - Architecture rules between apps, packages and layers",
     "dependency-cruiser":
@@ -1555,7 +1556,9 @@ function generateGitHooksSection(
     addons.includes("eslint") ||
     hasVitePlus;
 
-  if (!hasHusky && !hasLinting && !addons.includes("commitlint")) {
+  const hasStrictHooks = addons.includes("strict-hooks");
+
+  if (!hasHusky && !hasLinting && !addons.includes("commitlint") && !hasStrictHooks) {
     return "";
   }
 
@@ -1579,6 +1582,12 @@ function generateGitHooksSection(
   if (addons.includes("commitlint")) {
     lines.push(
       "- Commit messages must follow [Conventional Commits](https://www.conventionalcommits.org), for example `feat(web): add search`. The rules live in `commitlint.config.js`.",
+    );
+  }
+
+  if (hasStrictHooks) {
+    lines.push(
+      "- A commit also checks the types. A push of a task branch checks what its changes can break; a push to a shared branch (`main`, `develop`, `staging`, `release/*`) checks everything. The branches and the checks are in `scripts/strict-hooks.ts`.",
     );
   }
 

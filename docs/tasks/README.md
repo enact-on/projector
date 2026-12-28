@@ -16,7 +16,7 @@ T4 in the same file is the study for roles and permissions edited in the app and
 | `generate resource`: the same slice for any record                                                                   | `templates/resource`, `src/generators/resource`                         |
 | `github-actions` addon, `AGENTS.md` in every project, read-only `check:ci`                                           | `src/processors/github-actions.ts`, `src/processors/agents-md.ts`       |
 | `update`: merges template changes into an existing project                                                           | `apps/cli/src/helpers/core/template-update.ts`, `update-handler.ts`     |
-| Faster checks: `check:setup`, own test users, CI in two jobs, incremental types                                      | [faster-checks.md](./faster-checks.md), `src/processors/playwright.ts`  |
+| Faster checks: `strict-hooks` addon, `check:setup`, own test users, CI in two jobs, incremental types                | [faster-checks.md](./faster-checks.md), `src/processors/playwright.ts`  |
 
 `templates` and `src` are in `packages/template-generator`. The user documentation is `apps/web/content/docs/cli/{options,generate,update}.mdx`.
 
@@ -38,7 +38,7 @@ T4 in the same file is the study for roles and permissions edited in the app and
 
 ## The other lists
 
-- [faster-checks.md](./faster-checks.md): hooks, type checks, tests and CI that stay fast in a grown project. Open there: the rest of C5, the cost of the second CI job (C9), and the strict hook profile.
+- [faster-checks.md](./faster-checks.md): hooks, type checks, tests and CI that stay fast in a grown project. Open there: TypeScript 7 as the type checker (C5, for a decision), and a type error with tRPC and React Email.
 - [template-followups.md](./template-followups.md): the admin app, fixes from a reference app build, optional addons, and what the upstream merge left out.
 - [factory-gaps.md](./factory-gaps.md): quality gates the factory plugin adds that Projector could generate.
 - [real-build-improvements.md](./real-build-improvements.md): findings from a real build.

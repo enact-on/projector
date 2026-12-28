@@ -120,6 +120,7 @@ export const AddonsSchema = z
     "varlock",
     "env-check",
     "commitlint",
+    "strict-hooks",
     "boundaries",
     "dependency-cruiser",
     "knip",

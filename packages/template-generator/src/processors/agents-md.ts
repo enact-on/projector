@@ -217,6 +217,11 @@ function changesSection(
       `- **Dependency versions** shared by several workspaces live in the catalog in ${file}.`,
     );
   }
+  if (has("strict-hooks")) {
+    lines.push(
+      "- **Git hooks** check the types on commit and the affected workspaces on push. Fix what they report; do not pass `--no-verify`.",
+    );
+  }
   if (has("commitlint")) {
     lines.push(
       "- **Commit messages** follow Conventional Commits, such as `feat(web): add invoices`.",

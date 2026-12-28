@@ -155,6 +155,7 @@ export function generateCiWorkflow(config: ProjectConfig, scripts: Scripts): str
   const jobs: string[] = [];
   if (environment) {
     const { service } = environment;
+    const hasBrowserTests = config.addons.includes("playwright") && scripts["test:e2e"];
     const verify = (only: "tests" | "checks") =>
       `${run("verify:fresh", [service?.url, `--only=${only}`].filter(Boolean).join(" "))}`;
     jobs.push(
@@ -163,11 +164,10 @@ export function generateCiWorkflow(config: ProjectConfig, scripts: Scripts): str
         "Checks",
         service,
         `${setup}
-      # Installs, writes each .env, applies the schema, then runs every check and the build.
+      # Installs, writes each .env, applies the schema, then runs every check${hasBrowserTests ? "" : " and the build"}.
       - run: ${verify("checks")}`,
       ),
     );
-    const hasBrowserTests = config.addons.includes("playwright") && scripts["test:e2e"];
     if (scripts.test || hasBrowserTests) {
       const report = `
       - uses: actions/upload-artifact@v7
@@ -181,7 +181,7 @@ export function generateCiWorkflow(config: ProjectConfig, scripts: Scripts): str
           "tests",
           "Tests",
           service,
-          `${setup}
+          `${setup}${hasBrowserTests ? "\n      # The browser tests need the build, so it is made here." : ""}
       - run: ${verify("tests")}${hasBrowserTests ? report : ""}`,
         ),
       );

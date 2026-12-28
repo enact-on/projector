@@ -123,6 +123,8 @@ describe("e2e ports", () => {
     const config = await loadConfig(files, "apps/web", { CI: "1" });
     expect(appServer(config)?.command).toMatch(/^pnpm run build && .*\bvite preview /);
     expect(config.retries).toBe(0);
+    const built = await loadConfig(files, "apps/web", { CI: "1", E2E_SKIP_BUILD: "1" });
+    expect(appServer(built)?.command).toMatch(/^pnpm exec vite preview /);
   });
 
   it("moves the API server too, and points it and the app at each other", async () => {

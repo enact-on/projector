@@ -123,6 +123,14 @@ export async function processAddonTemplates(
       continue;
     }
 
+    if (addon === "strict-hooks") {
+      processTemplatesFromPrefix(vfs, templates, "addons/strict-hooks/base", "", config);
+      if (config.addons.includes("husky")) {
+        processTemplatesFromPrefix(vfs, templates, "addons/strict-hooks/husky", "", config);
+      }
+      continue;
+    }
+
     // Varlock validates env itself; env-check then only adds `varlock load` scripts.
     if (addon === "env-check" && config.addons.includes("varlock")) continue;
 

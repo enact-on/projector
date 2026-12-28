@@ -176,3 +176,84 @@ describe("check:setup", () => {
     }
   });
 });
+
+describe("strict hooks", () => {
+  const COMMIT = "a".repeat(40);
+  const NONE = "0".repeat(40);
+
+  it("runs from the hooks of either hook manager, and needs one", async () => {
+    const lefthook = await generate({ addons: ["turborepo", "lefthook", "strict-hooks"] });
+    const hooks = parse(file(lefthook, "lefthook.yml")) as Record<
+      string,
+      { jobs: { run: string; use_stdin?: boolean }[] }
+    >;
+    expect(hooks["commit-msg"]?.jobs[0]?.run).toBe("node scripts/strict-hooks.ts commit {1}");
+    // Git names the pushed branches on stdin.
+    expect(hooks["pre-push"]?.jobs[0]).toMatchObject({
+      run: "node scripts/strict-hooks.ts push",
+      use_stdin: true,
+    });
+
+    const husky = await generate({ addons: ["turborepo", "husky", "commitlint", "strict-hooks"] });
+    expect(file(husky, ".husky/commit-msg").trim()).toBe(
+      'node scripts/strict-hooks.ts commit "$1"',
+    );
+    expect(file(husky, ".husky/pre-push").trim()).toBe("node scripts/strict-hooks.ts push");
+
+    const alone = await createVirtual({
+      ...baseConfig,
+      addons: ["turborepo", "strict-hooks"],
+    } as CreateOptions);
+    expect(alone.isErr()).toBe(true);
+  });
+
+  it("checks everything for a shared branch, less for a task branch, and names every fault", async () => {
+    const files = await generate({ addons: ["lefthook", "strict-hooks"] });
+    const dir = join(SMOKE_DIR, "faster-checks-strict");
+    await rm(dir, { recursive: true, force: true });
+    await mkdir(join(dir, "scripts"), { recursive: true });
+    await writeFile(join(dir, "scripts/strict-hooks.ts"), file(files, "scripts/strict-hooks.ts"));
+    const log = (name: string, end = "") => `echo ${name} >> ran.log${end}`;
+    await writeFile(
+      join(dir, "package.json"),
+      JSON.stringify({
+        type: "module",
+        scripts: {
+          "check-types": log("check-types", " && exit 1"),
+          "check:ci": log("check:ci", " && exit 1"),
+          test: log("test"),
+          build: log("build"),
+        },
+      }),
+    );
+    const git = (...args: string[]) =>
+      execa("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: dir });
+    await git("init", "-b", "main");
+    await git("commit", "--allow-empty", "-m", "start");
+
+    const push = async (remote: string, commit = COMMIT) => {
+      await writeFile(join(dir, "ran.log"), "");
+      const result = await execa("node", ["scripts/strict-hooks.ts", "push"], {
+        cwd: dir,
+        all: true,
+        reject: false,
+        input: `refs/heads/x ${commit} ${remote} ${NONE}\n`,
+      });
+      const ran = (await readFile(join(dir, "ran.log"), "utf8")).split("\n").filter(Boolean);
+      return { ...result, ran };
+    };
+
+    const shared = await push("refs/heads/main");
+    expect(shared.exitCode).toBe(1);
+    expect(shared.ran).toEqual(["check-types", "check:ci", "test", "build"]);
+    expect(shared.all).toContain("Stopped by: pnpm run check-types, pnpm run check:ci");
+
+    const task = await push("refs/heads/task/login");
+    expect([...task.ran].sort()).toEqual(["check-types", "check:ci", "test"]);
+
+    // Deleting a branch has nothing to check.
+    const deleted = await push("refs/heads/main", NONE);
+    expect(deleted.exitCode).toBe(0);
+    expect(deleted.ran).toEqual([]);
+  });
+});

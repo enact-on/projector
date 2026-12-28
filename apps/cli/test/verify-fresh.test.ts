@@ -133,15 +133,16 @@ describe("verify:fresh", () => {
 
     const tests = await half("tests");
     expect(tests.exitCode).toBe(0);
-    expect(tests.order.slice(1)).toEqual(["test", "browser", "test:e2e"]);
+    // The browser tests run against the build, so it is made in their half.
+    expect(tests.order.slice(1)).toEqual(["test", "build", "browser", "test:e2e"]);
 
     // A fault does not hide the ones after it.
     const checks = await half("checks", "check-types");
     expect(checks.exitCode).toBe(1);
-    expect(checks.order).toContain("build");
-    expect(checks.order).not.toContain("test");
+    expect(checks.order).toContain("lint:unused");
+    for (const other of ["test", "build"]) expect(checks.order).not.toContain(other);
     expect(checks.summary).toMatch(/check-types` \| \*\*failed\*\* \| \d+ s/);
-    expect(checks.summary).toMatch(/build` \| passed/);
+    expect(checks.summary).toMatch(/lint:unused` \| passed/);
     expect(checks.summary).not.toContain("secret");
   });
 

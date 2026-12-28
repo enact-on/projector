@@ -953,6 +953,14 @@ export const TECH_OPTIONS: TechOptions = {
       default: false,
     },
     {
+      id: "strict-hooks",
+      name: "Strict hooks",
+      description: "Check types on commit and affected workspaces on push",
+      icon: "",
+      color: "from-red-500 to-rose-700",
+      default: false,
+    },
+    {
       id: "boundaries",
       name: "JS Boundaries",
       description: "Enforce monorepo architecture rules with lint:architecture",

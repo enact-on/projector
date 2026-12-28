@@ -791,6 +791,7 @@ type TestingTask = {
   cache?: boolean;
   persistent?: boolean;
   continuous?: boolean;
+  passThroughEnv?: string[];
 };
 
 /**
@@ -813,7 +814,8 @@ const VITEST_TURBO_TASKS = {
 } satisfies Record<string, TestingTask>;
 
 const PLAYWRIGHT_TURBO_TASKS = {
-  "test:e2e": { cache: false },
+  // Turborepo hides variables it does not know, and playwright.config.ts reads these.
+  "test:e2e": { cache: false, passThroughEnv: ["CI", "E2E_*", "PLAYWRIGHT_*"] },
 } satisfies Record<string, TestingTask>;
 
 // Mutation runs are long and write their reports for the weekly pull request; never replay them.

@@ -124,6 +124,7 @@ const VALUE_LABELS = {
   "dependency-cruiser": "dependency-cruiser",
   boundaries: "JS Boundaries",
   commitlint: "commitlint",
+  "strict-hooks": "Strict hooks",
   "env-check": "Env check",
   todo: "Todo app",
   ai: "AI chat",
