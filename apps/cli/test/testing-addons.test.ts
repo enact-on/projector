@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+
+import { execa } from "execa";
 
 import { createVirtual } from "../src/index";
-import { collectFiles } from "./setup";
+import { collectFiles, SMOKE_DIR } from "./setup";
 
 type CreateOptions = Parameters<typeof createVirtual>[0];
 type PackageJson = {
@@ -224,7 +228,93 @@ describe("vitest addon", () => {
   });
 });
 
+/** Test projects the API package's generated Vitest config makes for these test files. */
+async function vitestProjects(name: string, tests: Record<string, string>) {
+  const files = await generate({});
+  const dir = join(SMOKE_DIR, name);
+  await rm(dir, { recursive: true, force: true });
+  const write = async (path: string, content: string) => {
+    await mkdir(dirname(join(dir, path)), { recursive: true });
+    await writeFile(join(dir, path), content);
+  };
+  await write("vitest.config.ts", files.get("packages/api/vitest.config.ts") ?? "");
+  await write(
+    "node_modules/vitest/package.json",
+    JSON.stringify({ name: "vitest", type: "module", exports: { "./config": "./config.js" } }),
+  );
+  await write(
+    "node_modules/vitest/config.js",
+    "export const defineConfig = (config) => config;\nexport const configDefaults = { exclude: [] };\n",
+  );
+  for (const [path, content] of Object.entries(tests)) await write(path, content);
+  await write(
+    "print.ts",
+    'import config from "./vitest.config.ts";\nconsole.log(JSON.stringify(config.test.projects.map(({ test }) => test)));\n',
+  );
+  const { stdout } = await execa("bun", ["print.ts"], { cwd: dir });
+  return JSON.parse(stdout) as {
+    name: string;
+    include: string[];
+    exclude?: string[];
+    isolate?: boolean;
+  }[];
+}
+
+describe("vitest projects", () => {
+  it("shares a process between plain tests and isolates the ones that would leak", async () => {
+    const projects = await vitestProjects("vitest-projects", {
+      "src/plain.test.ts": "expect(add(1, 2)).toBe(3); // window.name === undefined",
+      "src/mocked.test.ts": 'vi.mock("./db");',
+      "src/nested/[id].test.ts": "vi.useFakeTimers();",
+      "src/global.test.ts": "globalThis.fetch = fake;",
+      "src/environment.test.ts": 'process.env.API_KEY = "x";',
+    });
+    const [shared, isolated] = projects;
+    expect(shared).toMatchObject({ name: "shared", isolate: false });
+    expect(isolated?.isolate).toBeUndefined();
+    expect([...(isolated?.include ?? [])].sort()).toEqual([
+      "src/environment.test.ts",
+      "src/global.test.ts",
+      "src/mocked.test.ts",
+      String.raw`src/nested/\[id\].test.ts`,
+    ]);
+    expect(shared?.exclude).toEqual(isolated?.include);
+  });
+
+  it("makes no empty project when nothing needs isolation", async () => {
+    const projects = await vitestProjects("vitest-projects-plain", {
+      "src/plain.test.ts": "expect(1).toBe(1);",
+    });
+    expect(projects.map(({ name }) => name)).toEqual(["shared"]);
+  });
+});
+
 describe("playwright addon", () => {
+  it("gives each test a user of its own where tests can sign one up", async () => {
+    const addons: CreateOptions["addons"] = ["playwright"];
+    const plain = await generate({ addons });
+    expect(plain.has("apps/web/e2e/dashboard.spec.ts")).toBe(true);
+    const fixtures = plain.get("apps/web/e2e/fixtures.ts") ?? "";
+    expect(fixtures).not.toContain("organization");
+    expect(fixtures).not.toContain("verify-email");
+
+    const teams = await generate({ addons: [...addons, "auth-organization", "auth-emails"] });
+    expect(teams.get("apps/web/e2e/fixtures.ts")).toContain("/organization/create");
+    expect(teams.get("apps/web/e2e/fixtures.ts")).toContain("verify-email");
+  });
+
+  for (const [reason, overrides] of [
+    ["there are no accounts", { auth: "none" }],
+    ["a captcha guards sign-up", { addons: ["playwright", "recaptcha"] }],
+    ["the payment provider answers sign-ups", { payments: "polar" }],
+  ] as const) {
+    it(`writes no user fixtures when ${reason}`, async () => {
+      const files = await generate({ addons: ["playwright"], ...overrides } as CreateOptions);
+      expect(files.has("apps/web/playwright.config.ts")).toBe(true);
+      expect(files.has("apps/web/e2e/fixtures.ts")).toBe(false);
+    });
+  }
+
   it("adds an e2e suite to the Next.js app", async () => {
     const files = await generate({ frontend: ["next"], addons: ["turborepo", "playwright"] });
 
@@ -232,7 +322,7 @@ describe("playwright addon", () => {
     const config = files.get("apps/web/playwright.config.ts") ?? "";
     expect(config).toContain('"http://localhost:3001"');
     // The framework's dev command, pinned to the port E2E_PORT_OFFSET moves.
-    expect(config).toContain("command: `bun x next dev --port ${port}`");
+    expect(config).toContain("`bun x next dev --port ${port}`");
 
     const web = readJson(files, "apps/web/package.json");
     expect(web.scripts?.["test:e2e"]).toBe("playwright test");

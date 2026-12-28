@@ -1,0 +1,223 @@
+// Says what this machine still needs to run the project, with the command that repairs it:
+//
+//   {{packageManager}} run check:setup
+//
+// It changes nothing. A fault ends it with exit code 1; a note does not.
+import { spawnSync } from "node:child_process";
+import { accessSync, constants, existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
+{{#if (ne database "sqlite")}}
+import { connect } from "node:net";
+{{/if}}
+import { delimiter, join, resolve } from "node:path";
+import { parseEnv } from "node:util";
+
+const PACKAGE_MANAGER = "{{packageManager}}";
+// Node runs the project's TypeScript scripts itself from this version on.
+const MINIMUM_NODE = "22.18.0";
+{{#if (ne database "sqlite")}}
+const DATABASE_TIMEOUT_MS = 2000;
+{{#if (eq database "postgres")}}
+const DATABASE_PORT = 5432;
+{{else if (eq database "mysql")}}
+const DATABASE_PORT = 3306;
+{{else}}
+const DATABASE_PORT = 27_017;
+{{/if}}
+{{/if}}
+const VERSION = /\d+\.\d+\.\d+/u;
+// Package managers put each project's own tools in front; those are not installed copies.
+const PROJECT_TOOLS = /[\\/]node_modules[\\/]/u;
+const BRACKETS = /[[\]]/gu;
+
+const root = resolve(import.meta.dirname, "..");
+const run = (script: string) => `${PACKAGE_MANAGER} run ${script}`;
+
+interface RootPackage {
+  packageManager?: string;
+  scripts?: Record<string, string>;
+}
+const rootPackage: RootPackage = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+
+const apps = readdirSync(join(root, "apps"), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => `apps/${entry.name}`)
+  .sort();
+
+let faults = 0;
+const ok = (text: string) => console.log(`ok     ${text}`);
+function fault(text: string, repair: string): void {
+  faults += 1;
+  console.log(`FAULT  ${text}\n       Repair: ${repair}`);
+}
+const note = (text: string, advice: string) => console.log(`note   ${text}\n       ${advice}`);
+
+/** Negative when `a` is the older version. */
+function compareVersions(a: string, b: string): number {
+  const left = a.split(".").map(Number);
+  const right = b.split(".").map(Number);
+  const different = left.findIndex((part, index) => part !== right[index]);
+  return different === -1 ? 0 : (left[different] ?? 0) - (right[different] ?? 0);
+}
+
+interface Installed {
+  path: string;
+  version: string;
+}
+
+/** Every copy of a tool in the PATH, the one the shell uses first. */
+function findInstalled(tool: string): Installed[] {
+  const names =
+    process.platform === "win32" ? [`${tool}.exe`, `${tool}.cmd`, `${tool}.bat`] : [tool];
+  const seen = new Set<string>();
+  const found: Installed[] = [];
+  for (const directory of (process.env.PATH ?? "").split(delimiter)) {
+    if (!directory || PROJECT_TOOLS.test(`${directory}/`)) continue;
+    for (const name of names) {
+      const path = join(directory, name);
+      try {
+        accessSync(path, constants.X_OK);
+      } catch {
+        continue;
+      }
+      const target = realpathSync(path);
+      if (seen.has(target)) break;
+      seen.add(target);
+      // Outside the project, so a version manager does not swap in the version it names.
+      const { stdout } = spawnSync(`"${path}" --version`, {
+        cwd: resolve(root, "/"),
+        encoding: "utf8",
+        shell: true,
+      });
+      const version = VERSION.exec(stdout ?? "")?.[0];
+      if (version) found.push({ path, version });
+      break;
+    }
+  }
+  return found;
+}
+
+function checkTool(tool: string, minimum: string | undefined, repair: string): void {
+  const [used, ...others] = findInstalled(tool);
+  if (!used) {
+    fault(`${tool} is not installed`, repair);
+    return;
+  }
+  if (minimum && compareVersions(used.version, minimum) < 0) {
+    fault(`${tool} ${used.version} (${used.path}) is older than ${minimum}`, repair);
+  } else ok(`${tool} ${used.version}`);
+  const newer = others.find((other) => compareVersions(other.version, used.version) > 0);
+  if (newer) {
+    note(
+      `${tool} is installed more than once: ${used.path} (${used.version}) is used, and the newer ${newer.path} (${newer.version}) is behind it`,
+      "Remove the older one, or put the newer one first in the PATH.",
+    );
+  }
+}
+
+/** Reads a dotenv file, or nothing when it does not exist. */
+function readEnv(file: string): NodeJS.Dict<string> {
+  return existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : {};
+}
+
+/** Each app's `.env` against the names its `.env.example` lists. Prints names, never values. */
+function checkEnv(app: string): void {
+  const example = readEnv(join(root, app, ".env.example"));
+  const names = Object.keys(example);
+  if (names.length === 0) return;
+  const file = `${app}/.env`;
+  if (!existsSync(join(root, file))) {
+    fault(`${file} is missing`, run("bootstrap"));
+    return;
+  }
+  const values = readEnv(join(root, file));
+  const missing = names.filter((name) => values[name] === undefined);
+  if (missing.length > 0) fault(`${file} lacks ${missing.join(", ")}`, run("bootstrap"));
+  else ok(file);
+
+  // The shell's value wins over the file's, and it can belong to another project.
+  const fromShell = names.filter(
+    (name) => process.env[name] !== undefined && process.env[name] !== values[name],
+  );
+  if (fromShell.length > 0) {
+    note(
+      `this shell sets ${fromShell.join(", ")} to another value than ${file}`,
+      "The shell's value is the one the app gets. Unset it if it belongs to another project.",
+    );
+  }
+}
+{{#if (ne database "sqlite")}}
+
+function canConnect(host: string, port: number): Promise<boolean> {
+  return new Promise((done) => {
+    const socket = connect({ host, port, timeout: DATABASE_TIMEOUT_MS });
+    const finish = (connected: boolean) => {
+      socket.destroy();
+      done(connected);
+    };
+    socket.once("connect", () => finish(true));
+    socket.once("error", () => finish(false));
+    socket.once("timeout", () => finish(false));
+  });
+}
+
+async function checkDatabase(): Promise<void> {
+  const value = apps.map((app) => readEnv(join(root, app, ".env")).DATABASE_URL).find(Boolean);
+  // A missing URL is reported with its .env; a name that needs a lookup of its own is not local.
+  if (!value || !URL.canParse(value) || value.startsWith("mongodb+srv:")) return;
+  const { hostname, port } = new URL(value);
+  const address = `${hostname}:${port || DATABASE_PORT}`;
+  if (await canConnect(hostname.replaceAll(BRACKETS, ""), Number(port) || DATABASE_PORT)) {
+    ok(`database at ${address}`);
+    return;
+  }
+  const start = rootPackage.scripts?.["db:start"] ? run("db:start") : "start the database server";
+  fault(
+    `no database answers at ${address}`,
+    `${start}, or ${run("bootstrap")}{{#if (eq packageManager "npm")}} --{{/if}} <database-url> for another one`,
+  );
+}
+{{/if}}
+
+/** Only the browser tests need it, so a missing browser is a note. */
+function checkTestBrowser(): void {
+  const web = join(root, "apps/web/package.json");
+  if (!existsSync(join(root, "apps/web/playwright.config.ts"))) return;
+  const requireFromWeb = createRequire(web);
+  const playwright: { chromium: { executablePath: () => string } } =
+    requireFromWeb("@playwright/test");
+  if (existsSync(playwright.chromium.executablePath())) ok("browser for the tests");
+  else {
+    note(
+      "the browser for the end-to-end tests is not installed",
+      `Install it with: cd apps/web && ${run("test:e2e:install")}`,
+    );
+  }
+}
+
+checkTool("node", MINIMUM_NODE, "install a current Node.js from https://nodejs.org");
+checkTool(
+  PACKAGE_MANAGER,
+  rootPackage.packageManager?.split("@")[1]?.split("+")[0],
+{{#if (eq packageManager "pnpm")}}
+  "https://pnpm.io/installation",
+{{else if (eq packageManager "npm")}}
+  "npm install --global npm@latest",
+{{else}}
+  "https://bun.com/docs/installation",
+{{/if}}
+);
+const installed = existsSync(join(root, "node_modules"));
+if (installed) ok("dependencies");
+else fault("the dependencies are not installed", `${PACKAGE_MANAGER} install`);
+for (const app of apps) checkEnv(app);
+{{#if (ne database "sqlite")}}
+await checkDatabase();
+{{/if}}
+if (installed) checkTestBrowser();
+
+if (faults > 0) {
+  console.log(`\n${faults} ${faults === 1 ? "fault" : "faults"} to repair.`);
+  process.exit(1);
+}
+console.log(`\nThis machine is ready. Start the apps with: ${run("dev")}`);

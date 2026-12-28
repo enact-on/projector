@@ -6,6 +6,13 @@ import fs from "fs-extra";
 import { addPackageDependency } from "../../utils/add-package-deps";
 import { AddonSetupError } from "../../utils/errors";
 
+/**
+ * Both tools skip files whose content and configuration did not change. That is only safe while
+ * no rule reads other files: a rule that needs types can change its result in an untouched file.
+ */
+const PRETTIER_CACHE = "--cache --cache-strategy content";
+const ESLINT_CACHE = `${PRETTIER_CACHE} --cache-location node_modules/.cache/eslint/`;
+
 export async function setupEslint(projectDir: string): Promise<Result<void, AddonSetupError>> {
   return Result.tryPromise({
     try: async () => {
@@ -27,8 +34,8 @@ export async function setupEslint(projectDir: string): Promise<Result<void, Addo
 
         packageJson.scripts = {
           ...packageJson.scripts,
-          check: "eslint --fix . && prettier --write .",
-          "check:ci": "eslint . && prettier --check .",
+          check: `eslint --fix ${ESLINT_CACHE} . && prettier --write ${PRETTIER_CACHE} .`,
+          "check:ci": `eslint ${ESLINT_CACHE} . && prettier --check ${PRETTIER_CACHE} .`,
         };
 
         await fs.writeJson(packageJsonPath, packageJson, { spaces: 2 });

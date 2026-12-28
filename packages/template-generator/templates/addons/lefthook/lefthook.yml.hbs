@@ -1,8 +1,10 @@
 # Lefthook configuration
 # https://github.com/evilmartians/lefthook
 
+# Jobs run one after another: the linter and the formatter rewrite the same staged files, so in
+# parallel the last one to write would undo the other. Every job runs, so one commit names
+# every fault.
 pre-commit:
-  parallel: true
   jobs:
 {{#if (and (includes addons "env-check") (not (includes addons "varlock")))}}
     - name: env-check

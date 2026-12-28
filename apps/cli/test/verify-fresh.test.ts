@@ -112,6 +112,39 @@ describe("verify:fresh", () => {
     ]);
   });
 
+  it("runs every test and every other check in two halves for CI, and lists each result", async () => {
+    const files = await generate();
+    const url = "postgresql://user:secret@db.test:5432/app";
+    const half = async (only: string, failing?: string) => {
+      const dir = await stubProject(files, `verify-fresh-${only}`, failing);
+      await mkdir(join(dir, "apps/web"), { recursive: true });
+      await writeFile(
+        join(dir, "apps/web/package.json"),
+        JSON.stringify({ scripts: { "test:e2e:install": "echo browser >> ../../ran.log" } }),
+      );
+      const summary = join(dir, "summary.md");
+      const { exitCode } = await execa("bun", ["scripts/verify-fresh.ts", url, `--only=${only}`], {
+        cwd: dir,
+        reject: false,
+        env: { GITHUB_STEP_SUMMARY: summary },
+      });
+      return { exitCode, order: await ran(dir), summary: await readFile(summary, "utf8") };
+    };
+
+    const tests = await half("tests");
+    expect(tests.exitCode).toBe(0);
+    expect(tests.order.slice(1)).toEqual(["test", "browser", "test:e2e"]);
+
+    // A fault does not hide the ones after it.
+    const checks = await half("checks", "check-types");
+    expect(checks.exitCode).toBe(1);
+    expect(checks.order).toContain("build");
+    expect(checks.order).not.toContain("test");
+    expect(checks.summary).toMatch(/check-types` \| \*\*failed\*\* \| \d+ s/);
+    expect(checks.summary).toMatch(/build` \| passed/);
+    expect(checks.summary).not.toContain("secret");
+  });
+
   it("is left out where bootstrap is", async () => {
     const files = await generate({ addons: ["turborepo", "varlock"] });
     expect(files.has("scripts/verify-fresh.ts")).toBe(false);

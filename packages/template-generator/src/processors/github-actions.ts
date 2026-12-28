@@ -2,9 +2,10 @@
  * GitHub Actions addon: `.github/workflows/ci.yml`, which runs every check the project has on
  * pull requests and on the main branch.
  *
- * Projects with `verify:fresh` run that script, so CI and a developer's fresh clone go through
- * the same steps. The others (their environment or database cannot be set up unattended) run
- * the checks that need neither, one step each.
+ * The tests and everything else are two jobs that start at once. Projects with `verify:fresh`
+ * run that script in both, so CI and a developer's fresh clone go through the same steps. The
+ * others (their environment or database cannot be set up unattended) run the checks that need
+ * neither. Either way the run's summary lists each check with its result and time.
  */
 
 import type { ProjectConfig } from "@better-t-stack/types";
@@ -91,7 +92,6 @@ const STANDALONE_CHECKS = [
   "lint:architecture",
   "lint:deps",
   "env:check:examples",
-  "test",
 ];
 
 function serviceBlock(service: Service): string {
@@ -125,8 +125,21 @@ ${service ? serviceBlock(service) : ""}    steps:
 ${steps}`;
 }
 
-function runSteps(commands: readonly string[]): string {
-  return commands.map((command) => `      - run: ${command}`).join("\n");
+/** One step that runs every command, and writes a table of results and times for the run's page. */
+function summarizedStep(commands: readonly string[]): string {
+  return `      - run: |
+          failed=0
+          check() {
+            start=$SECONDS
+            result=passed
+            echo "::group::$*"
+            "$@" || { result="**failed**"; failed=1; }
+            echo "::endgroup::"
+            echo "| $* | $result | $((SECONDS - start)) s |" >> "$GITHUB_STEP_SUMMARY"
+          }
+          printf '| Check | Result | Time |\\n| --- | --- | ---: |\\n' >> "$GITHUB_STEP_SUMMARY"
+${commands.map((command) => `          check ${command}`).join("\n")}
+          exit "$failed"`;
 }
 
 export function generateCiWorkflow(config: ProjectConfig, scripts: Scripts): string {
@@ -136,59 +149,65 @@ export function generateCiWorkflow(config: ProjectConfig, scripts: Scripts): str
     return `${packageManager} run ${script}${argument ? `${separator} ${argument}` : ""}`;
   };
   const setup = workflowSetupSteps(packageManager);
-  const install = frozenInstall(packageManager);
   const environment = freshEnvironment(config, scripts);
   const exec = { bun: "bunx", pnpm: "pnpm exec", npm: "npx" }[packageManager];
 
   const jobs: string[] = [];
   if (environment) {
     const { service } = environment;
+    const verify = (only: "tests" | "checks") =>
+      `${run("verify:fresh", [service?.url, `--only=${only}`].filter(Boolean).join(" "))}`;
     jobs.push(
       job(
         "checks",
         "Checks",
         service,
         `${setup}
-      # Installs, writes each .env, applies the schema and runs every check and the build.
-      - run: ${run("verify:fresh", service?.url)}`,
+      # Installs, writes each .env, applies the schema, then runs every check and the build.
+      - run: ${verify("checks")}`,
       ),
     );
-    if (config.addons.includes("playwright") && scripts["test:e2e"]) {
-      jobs.push(
-        job(
-          "e2e",
-          "Browser tests",
-          service,
-          `${setup}
-${runSteps([install, run("bootstrap", service?.url)])}
-      - run: ${exec} playwright install --with-deps chromium
-        working-directory: apps/web
-${runSteps([run("test:e2e")])}
+    const hasBrowserTests = config.addons.includes("playwright") && scripts["test:e2e"];
+    if (scripts.test || hasBrowserTests) {
+      const report = `
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report
           path: apps/web/playwright-report/
-          if-no-files-found: ignore`,
+          if-no-files-found: ignore`;
+      jobs.push(
+        job(
+          "tests",
+          "Tests",
+          service,
+          `${setup}
+      - run: ${verify("tests")}${hasBrowserTests ? report : ""}`,
         ),
       );
     }
   } else {
     const checks = STANDALONE_CHECKS.filter((script) => scripts[script] !== undefined);
     if (config.addons.includes("ultracite")) checks.splice(1, 0, "ultracite");
+    const install = `      - run: ${frozenInstall(packageManager)}`;
     jobs.push(
       job(
         "checks",
         "Checks",
         undefined,
         `${setup}
-${runSteps([
-  install,
-  ...checks.map((check) => (check === "ultracite" ? `${exec} ultracite check` : run(check))),
-])}
+${install}
+${summarizedStep(
+  checks.map((check) => (check === "ultracite" ? `${exec} ultracite check` : run(check))),
+)}
       # Add \`${run("build")}\` once the job has the variables the build reads.`,
       ),
     );
+    if (scripts.test !== undefined) {
+      jobs.push(
+        job("tests", "Tests", undefined, `${setup}\n${install}\n${summarizedStep([run("test")])}`),
+      );
+    }
   }
 
   return `# Runs the project's checks on every pull request and on the main branch.

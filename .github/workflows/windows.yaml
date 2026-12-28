@@ -1,0 +1,81 @@
+name: Windows
+
+# Scripts and tests that compare paths with "/" fail on Windows, or stay green and find nothing.
+# Once a week, and on the pull request of a release.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  generated-project:
+    name: Generated Project on Windows
+    if: github.event_name != 'pull_request' || startsWith(github.event.pull_request.title, 'chore(release)')
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      BTS_TELEMETRY: 0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          check-latest: true
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@v2
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+      - run: bun install --frozen-lockfile
+      - run: bun run build:cli
+
+      # These run the scripts a project gets. Tests of signals and file permissions cannot pass
+      # on Windows; keep those in the Linux job.
+      - name: Run the Generated Scripts
+        working-directory: apps/cli
+        run: >-
+          bun test
+          test/bootstrap-script.test.ts
+          test/verify-fresh.test.ts
+          test/env-check-addon.test.ts
+          test/production-default.test.ts
+          test/faster-checks.test.ts
+          test/testing-addons.test.ts
+        env:
+          BTS_SKIP_EXTERNAL_COMMANDS: 1
+          BTS_TEST_MODE: 1
+
+      # SQLite, because Windows runners cannot start a database service.
+      - name: Generate a Project
+        run: |
+          cd "$RUNNER_TEMP"
+          node "$GITHUB_WORKSPACE/apps/cli/dist/cli.mjs" create windows-sample \
+            --frontend tanstack-router --backend hono --runtime node --api orpc \
+            --database sqlite --orm drizzle --db-setup none --auth better-auth --payments none \
+            --web-deploy none --server-deploy none --package-manager pnpm \
+            --addons turborepo eslint vitest env-check --email-renderer none --email-deploy none \
+            --i18n none --shadcn-preset nova --shadcn-base baseui --no-portless --install --no-git
+      - name: Check the Project
+        run: |
+          cd "$RUNNER_TEMP/windows-sample"
+          pnpm run check:setup
+          pnpm run check-types
+          pnpm run check:ci
+          pnpm run env:check:examples
+          pnpm run test
+          pnpm run build

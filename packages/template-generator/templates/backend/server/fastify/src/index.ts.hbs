@@ -236,7 +236,7 @@ fastify.setErrorHandler<FastifyError>((error, request, reply) => {
 	reply.code(statusCode).send({ error: error.message });
 });
 
-const port = {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}};
+const port = {{#if (or portless (includes addons "playwright"))}}Number(process.env.PORT) || 3000{{else}}3000{{/if}};
 {{#if (eq serverDeploy "none")}}
 // Fastify listens on localhost by default; set HOST=0.0.0.0 to accept outside connections.
 const host = process.env.HOST ?? "localhost";

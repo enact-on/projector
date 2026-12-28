@@ -1,6 +1,6 @@
 # Open work
 
-Start here in a new session. Last updated 2026-12-25.
+Start here in a new session. Last updated 2026-12-28.
 
 ## Next: the staff admin app
 
@@ -16,12 +16,14 @@ T4 in the same file is the study for roles and permissions edited in the app and
 | `generate resource`: the same slice for any record                                                                   | `templates/resource`, `src/generators/resource`                         |
 | `github-actions` addon, `AGENTS.md` in every project, read-only `check:ci`                                           | `src/processors/github-actions.ts`, `src/processors/agents-md.ts`       |
 | `update`: merges template changes into an existing project                                                           | `apps/cli/src/helpers/core/template-update.ts`, `update-handler.ts`     |
+| Faster checks: `check:setup`, own test users, CI in two jobs, incremental types                                      | [faster-checks.md](./faster-checks.md), `src/processors/playwright.ts`  |
 
 `templates` and `src` are in `packages/template-generator`. The user documentation is `apps/web/content/docs/cli/{options,generate,update}.mdx`.
 
 ## Not checked yet
 
-- The generated CI workflow has not run on GitHub. It passes `actionlint`, and its main command, `verify:fresh` with a database URL, passes on a clean clone with Postgres.
+- The generated CI workflow has not run on GitHub. It passes `actionlint`, and its command, `verify:fresh` with a database URL, was run locally in both halves.
+- `.github/workflows/windows.yaml` has never run. Start it by hand once (Actions, Windows, Run workflow).
 - `update` was tested on generated projects with typical edits, not on a real team project. Try `update --dry-run` on one.
 - On Cloudflare, the generated infra binds `EMAIL` to the Worker but no `EMAIL_FROM`. Seen in the code, not confirmed with a deploy.
 - Next.js with `tauri` or `electrobun` and `auth-organization`: `accept-invitation/[id]` is a dynamic route in a static export, which Next.js normally refuses. The example feature is blocked on that combination; the invitation page is not.
@@ -36,6 +38,7 @@ T4 in the same file is the study for roles and permissions edited in the app and
 
 ## The other lists
 
+- [faster-checks.md](./faster-checks.md): hooks, type checks, tests and CI that stay fast in a grown project. Open there: the rest of C5, the cost of the second CI job (C9), and the strict hook profile.
 - [template-followups.md](./template-followups.md): the admin app, fixes from a reference app build, optional addons, and what the upstream merge left out.
 - [factory-gaps.md](./factory-gaps.md): quality gates the factory plugin adds that Projector could generate.
 - [real-build-improvements.md](./real-build-improvements.md): findings from a real build.

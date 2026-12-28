@@ -3,7 +3,7 @@
  * files. Packages built with `tsc -b` keep tests out of their emitted declarations, and
  * some only include `src`, so `check-types` never sees them. A workspace that emits gets a
  * `tsconfig.test.json` covering them without emitting, and `check-types` runs it too; one
- * that does not emit has its own include widened.
+ * that does not emit has its own include widened. Both kinds of check are incremental.
  */
 
 import type { JsonValue } from "../core/json-types";
@@ -38,6 +38,28 @@ interface TsConfig {
 interface PackageJson {
   scripts?: Record<string, string>;
   [key: string]: JsonValue | undefined;
+}
+
+/** Where `tsc` keeps what it found, so the next check only looks at what changed since. */
+const BUILD_INFO_DIR = "node_modules/.cache/tsc";
+
+/** `tsc --noEmit` that starts from the last run. Every fault is still reported each time. */
+export const INCREMENTAL_TYPE_CHECK = `tsc --noEmit --incremental --tsBuildInfoFile ${BUILD_INFO_DIR}/tsconfig.tsbuildinfo`;
+
+function processIncrementalTypeCheck(vfs: VirtualFileSystem): void {
+  for (const file of vfs.getAllFiles()) {
+    if (!/^(?:apps|packages)\/[^/]+\/package\.json$/.test(file)) continue;
+    const pkg = vfs.readJson<PackageJson>(file);
+    const checkTypes = pkg?.scripts?.["check-types"];
+    if (!pkg || !checkTypes) continue;
+    const incremental = checkTypes.replace(
+      /(^|&& )tsc --noEmit(?= &&|$)/,
+      (_, before: string) => `${before}${INCREMENTAL_TYPE_CHECK}`,
+    );
+    if (incremental === checkTypes) continue;
+    pkg.scripts = { ...pkg.scripts, "check-types": incremental };
+    vfs.writeJson(file, pkg as JsonValue);
+  }
 }
 
 /** tsconfig include/exclude pattern as a regular expression over workspace-relative paths. */
@@ -77,6 +99,7 @@ function coveringPattern(file: string): string {
 }
 
 export function processTestTypecheck(vfs: VirtualFileSystem): void {
+  processIncrementalTypeCheck(vfs);
   const files = vfs.getAllFiles();
   const workspaces = files
     .filter((file) => /^(?:apps|packages)\/[^/]+\/tsconfig\.json$/.test(file))
@@ -128,6 +151,8 @@ export function processTestTypecheck(vfs: VirtualFileSystem): void {
         declarationMap: false,
         emitDeclarationOnly: false,
         noEmit: true,
+        incremental: true,
+        tsBuildInfoFile: `${BUILD_INFO_DIR}/tsconfig.test.tsbuildinfo`,
       },
       include,
       exclude: [...new Set(["node_modules", "dist", ...keptExclude])],

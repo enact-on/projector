@@ -13,7 +13,7 @@ import {
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { getDbScriptSupport, type DbScriptSupport } from "../utils/db-scripts";
 import { hasI18n, I18N_SCRIPT_NAMES } from "../utils/i18n";
-import { getTestingTurboTasks } from "./testing";
+import { ENV_TASK_INPUTS, getTestingTurboTasks } from "./testing";
 
 interface TurboTask {
   dependsOn?: string[];
@@ -37,7 +37,31 @@ export function processTurboConfig(vfs: VirtualFileSystem, config: ProjectConfig
   if (!config.addons.includes("turborepo")) return;
 
   const turboConfig = generateTurboConfig(config);
+  // Only these write `dist`; an `outputs` on the shared task makes Turborepo warn about the rest.
+  for (const name of declarationPackages(vfs)) {
+    turboConfig.tasks[`${name}#check-types`] = {
+      ...turboConfig.tasks["check-types"],
+      outputs: ["dist/**"],
+    };
+  }
   vfs.writeFile("turbo.json", JSON.stringify(turboConfig, null, "\t"));
+}
+
+/** `tsc -b` without a path: the workspace emits its own declarations. */
+const EMITS_DECLARATIONS = /(?:^|&& )tsc -b(?: &&|$)/;
+
+/** Names of the packages whose `check-types` writes declarations to their own `dist`. */
+function declarationPackages(vfs: VirtualFileSystem): string[] {
+  return vfs
+    .getAllFiles()
+    .filter((file) => /^(?:apps|packages)\/[^/]+\/package\.json$/.test(file))
+    .sort()
+    .flatMap((file) => {
+      const pkg = vfs.readJson<{ name?: string; scripts?: Record<string, string> }>(file);
+      return pkg?.name && EMITS_DECLARATIONS.test(pkg.scripts?.["check-types"] ?? "")
+        ? [pkg.name]
+        : [];
+    });
 }
 
 export function generateTurboConfig(config: ProjectConfig): TurboConfig {
@@ -55,9 +79,6 @@ export function generateTurboConfig(config: ProjectConfig): TurboConfig {
   const hasLocalD1 = getLocalD1Owner(config) === "wrangler";
 
   const tasks: TurboTasks = getBaseTasks(frontend, config.addons, backend);
-  if (config.api === "orpc" && !["convex", "none"].includes(backend)) {
-    tasks["check-types"] = { ...tasks["check-types"], outputs: ["dist/**"] };
-  }
 
   if (config.addons.includes("sentry") && tasks.build) {
     // Sentry's build plugins read these to upload source maps; they must not change the cache key.
@@ -136,7 +157,7 @@ function getBaseTasks(
   return {
     build: {
       dependsOn: ["^build"],
-      inputs: ["$TURBO_DEFAULT$", ".env*"],
+      inputs: ENV_TASK_INPUTS,
       outputs: buildOutputs,
     },
     lint: {
@@ -168,12 +189,12 @@ function getElectrobunTasks(): TurboTasks {
     },
     "build:stable": {
       dependsOn: ["^build"],
-      inputs: ["$TURBO_DEFAULT$", ".env*"],
+      inputs: ENV_TASK_INPUTS,
       outputs: ["artifacts/**", "build/**"],
     },
     "build:canary": {
       dependsOn: ["^build"],
-      inputs: ["$TURBO_DEFAULT$", ".env*"],
+      inputs: ENV_TASK_INPUTS,
       outputs: ["artifacts/**", "build/**"],
     },
   };

@@ -1,0 +1,6 @@
+// Writes src/routeTree.gen.ts, which is not in git, so types can be checked without a build.
+// Loading the Vite config is enough: the router's plugin generates the tree there, with the
+// options `dev` and `build` use, and leaves the file alone when no route changed.
+import { resolveConfig } from "{{#if (includes addons "vite-plus")}}vite-plus{{else}}vite{{/if}}";
+
+await resolveConfig({}, "build");

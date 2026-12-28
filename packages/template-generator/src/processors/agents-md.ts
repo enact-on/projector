@@ -98,6 +98,9 @@ function commandsSection(
       `- Prepare a fresh clone: ${run("bootstrap")}. It never overwrites values in \`.env\`.`,
     );
   }
+  if (scripts["check:setup"]) {
+    lines.push(`- Find what the machine lacks: ${run("check:setup")}. It changes nothing.`);
+  }
   lines.push(`- Develop: ${run("dev")}`);
   if (scripts["db:seed"]) {
     lines.push(`- Demo data: ${run("db:seed")}. It prints the accounts to sign in with.`);

@@ -21,6 +21,7 @@ export default tseslint.config(
       "**/.wrangler/**",
       "**/.alchemy/**",
       "**/.svelte-kit/**",
+      "**/.react-router/**",
       "**/wrangler.jsonc",
       "**/.source/**",
       "**/convex/_generated/**",

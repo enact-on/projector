@@ -2364,6 +2364,7 @@ export function enqueueJob(job: string) {
 			"!**/.wrangler",
 			"!**/.alchemy",
 			"!**/.svelte-kit",
+			"!**/.react-router",
 			"!**/wrangler.jsonc",
 			"!**/.source",
 			"!**/convex/_generated",
@@ -3307,6 +3308,10 @@ console.log(\`env:check passed\${examplesOnly ? " (.env.example and formatting o
 **/.wxt
 **/pnpm-lock.yaml
 **/package-lock.json
+**/.react-router
+**/.astro
+**/.output
+**/.open-next
 `],
   ["addons/eslint/.prettierrc", `{
   "$schema": "https://json.schemastore.org/prettierrc",
@@ -3340,6 +3345,7 @@ export default tseslint.config(
       "**/.wrangler/**",
       "**/.alchemy/**",
       "**/.svelte-kit/**",
+      "**/.react-router/**",
       "**/wrangler.jsonc",
       "**/.source/**",
       "**/convex/_generated/**",
@@ -4944,8 +4950,10 @@ export function RequireOrganization({ children }: { children: React.ReactNode })
   ["addons/lefthook/lefthook.yml.hbs", `# Lefthook configuration
 # https://github.com/evilmartians/lefthook
 
+# Jobs run one after another: the linter and the formatter rewrite the same staged files, so in
+# parallel the last one to write would undo the other. Every job runs, so one commit names
+# every fault.
 pre-commit:
-  parallel: true
   jobs:
 {{#if (and (includes addons "env-check") (not (includes addons "varlock")))}}
     - name: env-check
@@ -31425,7 +31433,7 @@ const apiHandler = new OpenAPIHandler(appRouter, {
 });
 {{/if}}
 
-const port = {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}};
+const port = {{#if (or portless (includes addons "playwright"))}}Number(process.env.PORT) || 3000{{else}}3000{{/if}};
 
 const app = {{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}Sentry.withElysia({{/if}}{{#if (eq runtime "node")}}new Elysia({ adapter: node() }){{else}}new Elysia(){{/if}}{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}){{/if}}
 	.use(
@@ -31751,7 +31759,7 @@ const errorHandler: express.ErrorRequestHandler = (error, _req, res, next) => {
 };
 app.use(errorHandler);
 
-const port = {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}};
+const port = {{#if (or portless (includes addons "playwright"))}}Number(process.env.PORT) || 3000{{else}}3000{{/if}};
 const server = app.listen(port, () => {
 	console.log(\`Server is running on http://localhost:\${port}\`);
 });
@@ -32001,7 +32009,7 @@ fastify.setErrorHandler<FastifyError>((error, request, reply) => {
 	reply.code(statusCode).send({ error: error.message });
 });
 
-const port = {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}};
+const port = {{#if (or portless (includes addons "playwright"))}}Number(process.env.PORT) || 3000{{else}}3000{{/if}};
 {{#if (eq serverDeploy "none")}}
 // Fastify listens on localhost by default; set HOST=0.0.0.0 to accept outside connections.
 const host = process.env.HOST ?? "localhost";
@@ -32292,7 +32300,7 @@ if (!process.env.VERCEL) {
 	const server = serve(
 		{
 			fetch: app.fetch,
-			port: {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}},
+			port: {{#if (or portless (includes addons "playwright"))}}Number(process.env.PORT) || 3000{{else}}3000{{/if}},
 		},
 		(info) => {
 			console.log(\`Server is running on http://localhost:\${info.port}\`);
@@ -32551,6 +32559,17 @@ export default defineHandler((event) =>
     createContext: () => createContext({ request: event.req as Request }),
   }),
 );
+`],
+  ["base/_editorconfig", `# What the editor writes, so a new file already passes the formatter's check. Git keeps LF on
+# every platform too (.gitattributes).
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true
 `],
   ["base/_gitattributes", `# Check out text files with LF on every platform: the formatter and the git hooks expect LF,
 # and Windows' default (CRLF) would fail them.
@@ -36158,6 +36177,230 @@ if (dbScripts["db:push"] && url) {
 
 console.log(\`\\nReady. Start the apps with: \${PACKAGE_MANAGER} run dev\`);
 `],
+  ["env/check-setup.ts.hbs", `// Says what this machine still needs to run the project, with the command that repairs it:
+//
+//   {{packageManager}} run check:setup
+//
+// It changes nothing. A fault ends it with exit code 1; a note does not.
+import { spawnSync } from "node:child_process";
+import { accessSync, constants, existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
+{{#if (ne database "sqlite")}}
+import { connect } from "node:net";
+{{/if}}
+import { delimiter, join, resolve } from "node:path";
+import { parseEnv } from "node:util";
+
+const PACKAGE_MANAGER = "{{packageManager}}";
+// Node runs the project's TypeScript scripts itself from this version on.
+const MINIMUM_NODE = "22.18.0";
+{{#if (ne database "sqlite")}}
+const DATABASE_TIMEOUT_MS = 2000;
+{{#if (eq database "postgres")}}
+const DATABASE_PORT = 5432;
+{{else if (eq database "mysql")}}
+const DATABASE_PORT = 3306;
+{{else}}
+const DATABASE_PORT = 27_017;
+{{/if}}
+{{/if}}
+const VERSION = /\\d+\\.\\d+\\.\\d+/u;
+// Package managers put each project's own tools in front; those are not installed copies.
+const PROJECT_TOOLS = /[\\\\/]node_modules[\\\\/]/u;
+const BRACKETS = /[[\\]]/gu;
+
+const root = resolve(import.meta.dirname, "..");
+const run = (script: string) => \`\${PACKAGE_MANAGER} run \${script}\`;
+
+interface RootPackage {
+  packageManager?: string;
+  scripts?: Record<string, string>;
+}
+const rootPackage: RootPackage = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+
+const apps = readdirSync(join(root, "apps"), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => \`apps/\${entry.name}\`)
+  .sort();
+
+let faults = 0;
+const ok = (text: string) => console.log(\`ok     \${text}\`);
+function fault(text: string, repair: string): void {
+  faults += 1;
+  console.log(\`FAULT  \${text}\\n       Repair: \${repair}\`);
+}
+const note = (text: string, advice: string) => console.log(\`note   \${text}\\n       \${advice}\`);
+
+/** Negative when \`a\` is the older version. */
+function compareVersions(a: string, b: string): number {
+  const left = a.split(".").map(Number);
+  const right = b.split(".").map(Number);
+  const different = left.findIndex((part, index) => part !== right[index]);
+  return different === -1 ? 0 : (left[different] ?? 0) - (right[different] ?? 0);
+}
+
+interface Installed {
+  path: string;
+  version: string;
+}
+
+/** Every copy of a tool in the PATH, the one the shell uses first. */
+function findInstalled(tool: string): Installed[] {
+  const names =
+    process.platform === "win32" ? [\`\${tool}.exe\`, \`\${tool}.cmd\`, \`\${tool}.bat\`] : [tool];
+  const seen = new Set<string>();
+  const found: Installed[] = [];
+  for (const directory of (process.env.PATH ?? "").split(delimiter)) {
+    if (!directory || PROJECT_TOOLS.test(\`\${directory}/\`)) continue;
+    for (const name of names) {
+      const path = join(directory, name);
+      try {
+        accessSync(path, constants.X_OK);
+      } catch {
+        continue;
+      }
+      const target = realpathSync(path);
+      if (seen.has(target)) break;
+      seen.add(target);
+      // Outside the project, so a version manager does not swap in the version it names.
+      const { stdout } = spawnSync(\`"\${path}" --version\`, {
+        cwd: resolve(root, "/"),
+        encoding: "utf8",
+        shell: true,
+      });
+      const version = VERSION.exec(stdout ?? "")?.[0];
+      if (version) found.push({ path, version });
+      break;
+    }
+  }
+  return found;
+}
+
+function checkTool(tool: string, minimum: string | undefined, repair: string): void {
+  const [used, ...others] = findInstalled(tool);
+  if (!used) {
+    fault(\`\${tool} is not installed\`, repair);
+    return;
+  }
+  if (minimum && compareVersions(used.version, minimum) < 0) {
+    fault(\`\${tool} \${used.version} (\${used.path}) is older than \${minimum}\`, repair);
+  } else ok(\`\${tool} \${used.version}\`);
+  const newer = others.find((other) => compareVersions(other.version, used.version) > 0);
+  if (newer) {
+    note(
+      \`\${tool} is installed more than once: \${used.path} (\${used.version}) is used, and the newer \${newer.path} (\${newer.version}) is behind it\`,
+      "Remove the older one, or put the newer one first in the PATH.",
+    );
+  }
+}
+
+/** Reads a dotenv file, or nothing when it does not exist. */
+function readEnv(file: string): NodeJS.Dict<string> {
+  return existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : {};
+}
+
+/** Each app's \`.env\` against the names its \`.env.example\` lists. Prints names, never values. */
+function checkEnv(app: string): void {
+  const example = readEnv(join(root, app, ".env.example"));
+  const names = Object.keys(example);
+  if (names.length === 0) return;
+  const file = \`\${app}/.env\`;
+  if (!existsSync(join(root, file))) {
+    fault(\`\${file} is missing\`, run("bootstrap"));
+    return;
+  }
+  const values = readEnv(join(root, file));
+  const missing = names.filter((name) => values[name] === undefined);
+  if (missing.length > 0) fault(\`\${file} lacks \${missing.join(", ")}\`, run("bootstrap"));
+  else ok(file);
+
+  // The shell's value wins over the file's, and it can belong to another project.
+  const fromShell = names.filter(
+    (name) => process.env[name] !== undefined && process.env[name] !== values[name],
+  );
+  if (fromShell.length > 0) {
+    note(
+      \`this shell sets \${fromShell.join(", ")} to another value than \${file}\`,
+      "The shell's value is the one the app gets. Unset it if it belongs to another project.",
+    );
+  }
+}
+{{#if (ne database "sqlite")}}
+
+function canConnect(host: string, port: number): Promise<boolean> {
+  return new Promise((done) => {
+    const socket = connect({ host, port, timeout: DATABASE_TIMEOUT_MS });
+    const finish = (connected: boolean) => {
+      socket.destroy();
+      done(connected);
+    };
+    socket.once("connect", () => finish(true));
+    socket.once("error", () => finish(false));
+    socket.once("timeout", () => finish(false));
+  });
+}
+
+async function checkDatabase(): Promise<void> {
+  const value = apps.map((app) => readEnv(join(root, app, ".env")).DATABASE_URL).find(Boolean);
+  // A missing URL is reported with its .env; a name that needs a lookup of its own is not local.
+  if (!value || !URL.canParse(value) || value.startsWith("mongodb+srv:")) return;
+  const { hostname, port } = new URL(value);
+  const address = \`\${hostname}:\${port || DATABASE_PORT}\`;
+  if (await canConnect(hostname.replaceAll(BRACKETS, ""), Number(port) || DATABASE_PORT)) {
+    ok(\`database at \${address}\`);
+    return;
+  }
+  const start = rootPackage.scripts?.["db:start"] ? run("db:start") : "start the database server";
+  fault(
+    \`no database answers at \${address}\`,
+    \`\${start}, or \${run("bootstrap")}{{#if (eq packageManager "npm")}} --{{/if}} <database-url> for another one\`,
+  );
+}
+{{/if}}
+
+/** Only the browser tests need it, so a missing browser is a note. */
+function checkTestBrowser(): void {
+  const web = join(root, "apps/web/package.json");
+  if (!existsSync(join(root, "apps/web/playwright.config.ts"))) return;
+  const requireFromWeb = createRequire(web);
+  const playwright: { chromium: { executablePath: () => string } } =
+    requireFromWeb("@playwright/test");
+  if (existsSync(playwright.chromium.executablePath())) ok("browser for the tests");
+  else {
+    note(
+      "the browser for the end-to-end tests is not installed",
+      \`Install it with: cd apps/web && \${run("test:e2e:install")}\`,
+    );
+  }
+}
+
+checkTool("node", MINIMUM_NODE, "install a current Node.js from https://nodejs.org");
+checkTool(
+  PACKAGE_MANAGER,
+  rootPackage.packageManager?.split("@")[1]?.split("+")[0],
+{{#if (eq packageManager "pnpm")}}
+  "https://pnpm.io/installation",
+{{else if (eq packageManager "npm")}}
+  "npm install --global npm@latest",
+{{else}}
+  "https://bun.com/docs/installation",
+{{/if}}
+);
+const installed = existsSync(join(root, "node_modules"));
+if (installed) ok("dependencies");
+else fault("the dependencies are not installed", \`\${PACKAGE_MANAGER} install\`);
+for (const app of apps) checkEnv(app);
+{{#if (ne database "sqlite")}}
+await checkDatabase();
+{{/if}}
+if (installed) checkTestBrowser();
+
+if (faults > 0) {
+  console.log(\`\\n\${faults} \${faults === 1 ? "fault" : "faults"} to repair.\`);
+  process.exit(1);
+}
+console.log(\`\\nThis machine is ready. Start the apps with: \${run("dev")}\`);
+`],
   ["env/env.server.ts.hbs", `{{#if (and (eq serverDeploy "cloudflare") (or (ne backend "self") (ne webDeploy "cloudflare")))}}
 /// <reference types="@cloudflare/workers-types" />
 {{#if (or (includes addons "eslint") (includes addons "oxlint") (includes addons "vite-plus"))}}
@@ -36338,7 +36581,7 @@ export function authFor(headers: Headers) {
 `],
   ["env/verify-fresh.ts.hbs", `// Checks a fresh clone the way CI should, in the order each step depends on the one before:
 //
-//   {{packageManager}} run verify:fresh{{#if (eq packageManager "npm")}} --{{/if}} [database-url]
+//   {{packageManager}} run verify:fresh{{#if (eq packageManager "npm")}} --{{/if}} [database-url] [--only=tests|checks]
 //
 // 1. Installs dependencies from the lockfile.
 // 2. Starts the local database (\`db:start\` or \`db:local\`), unless a database URL is given.
@@ -36349,8 +36592,12 @@ export function authFor(headers: Headers) {
 // It needs nothing installed to start, so it can be the first command on a new machine.
 // Left out: \`test:e2e\` (needs a browser) and \`i18n:check\` (fails until the other locales are
 // translated). Stops at the first step that fails.
+//
+// CI runs it as two jobs side by side: \`--only=tests\` for the unit and browser tests, and
+// \`--only=checks\` for the rest. Each runs all its checks, so one run names every fault, and
+// GitHub shows a table with the time of each.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const PACKAGE_MANAGER = "{{packageManager}}";
@@ -36370,12 +36617,19 @@ const CHECKS = [
   "test",
   "build",
 ];
+const TESTS = ["test", "test:e2e:install", "test:e2e"];
 // A database started by \`db:start\` can take a few seconds to accept connections.
 const DATABASE_START_ATTEMPTS = 10;
 const DATABASE_START_DELAY_MS = 3000;
 
 const root = resolve(import.meta.dirname, "..");
-const [, , databaseUrl] = process.argv;
+const args = process.argv.slice(2);
+const databaseUrl = args.find((arg) => !arg.startsWith("--"));
+const only = args.find((arg) => arg.startsWith("--only="))?.slice("--only=".length);
+if (only !== undefined && only !== "tests" && only !== "checks") {
+  console.error("--only takes \`tests\` or \`checks\`.");
+  process.exit(1);
+}
 
 interface RootPackage {
   scripts?: Record<string, string>;
@@ -36384,12 +36638,43 @@ interface RootPackage {
 const rootPackage: RootPackage = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const scripts = rootPackage.scripts ?? {};
 
-function run(command: string): boolean {
-  console.log(\`\\n$ \${command}\`);
-  return spawnSync(command, { cwd: root, shell: true, stdio: "inherit" }).status === 0;
+interface StepResult {
+  command: string;
+  passed: boolean;
+  seconds: number;
+}
+const results: StepResult[] = [];
+
+function run(command: string, cwd = root): boolean {
+  // GitHub folds each group, so the log opens as a list of commands.
+  console.log(process.env.GITHUB_ACTIONS ? \`::group::\${command}\` : \`\\n$ \${command}\`);
+  const startedAt = performance.now();
+  const passed = spawnSync(command, { cwd, shell: true, stdio: "inherit" }).status === 0;
+  const seconds = Math.round((performance.now() - startedAt) / 1000);
+  if (process.env.GITHUB_ACTIONS) console.log("::endgroup::");
+  results.push({ command: databaseUrl ? command.replace(databaseUrl, "<database-url>") : command, passed, seconds });
+  return passed;
 }
 
-function step(command: string): void {
+/** GitHub shows this file on the run's page, above the logs. */
+function writeSummary(): void {
+  const file = process.env.GITHUB_STEP_SUMMARY;
+  if (!file) return;
+  const rows = results.map(
+    ({ command, passed, seconds }) => \`| \\\`\${command}\\\` | \${passed ? "passed" : "**failed**"} | \${seconds} s |\`,
+  );
+  appendFileSync(file, \`| Step | Result | Time |\\n| --- | --- | ---: |\\n\${rows.join("\\n")}\\n\`);
+}
+process.on("exit", writeSummary);
+
+function step(command: string, cwd?: string): void {
+  if (run(command, cwd) || only) return;
+  console.error(\`\\nverify:fresh stopped: \\\`\${command}\\\` failed.\`);
+  process.exit(1);
+}
+
+/** What everything after it depends on, so a failure always stops here. */
+function setupStep(command: string): void {
   if (run(command)) return;
   console.error(\`\\nverify:fresh stopped: \\\`\${command}\\\` failed.\`);
   process.exit(1);
@@ -36400,10 +36685,10 @@ const bootstrap = databaseUrl
   ? \`\${runScript("bootstrap")}\${PACKAGE_MANAGER === "npm" ? " --" : ""} \${databaseUrl}\`
   : runScript("bootstrap");
 
-step(existsSync(join(root, LOCKFILE)) ? FROZEN_INSTALL : \`\${PACKAGE_MANAGER} install\`);
+setupStep(existsSync(join(root, LOCKFILE)) ? FROZEN_INSTALL : \`\${PACKAGE_MANAGER} install\`);
 
 const startDatabase = databaseUrl ? undefined : ["db:start", "db:local"].find((s) => scripts[s]);
-if (startDatabase) step(runScript(startDatabase));
+if (startDatabase) setupStep(runScript(startDatabase));
 
 /** Runs bootstrap, trying again while a database it just started may still be starting. */
 async function bootstrapWhenReady(attemptsLeft: number): Promise<void> {
@@ -36413,25 +36698,42 @@ async function bootstrapWhenReady(attemptsLeft: number): Promise<void> {
     process.exit(1);
   }
   console.log("\\nThe database may still be starting; trying bootstrap again.");
+  results.pop();
   await new Promise((done) => setTimeout(done, DATABASE_START_DELAY_MS));
   await bootstrapWhenReady(attemptsLeft - 1);
 }
 
 if (scripts.bootstrap) await bootstrapWhenReady(startDatabase ? DATABASE_START_ATTEMPTS : 1);
 
-const ran: string[] = [];
-for (const check of CHECKS) {
-  if (!scripts[check]) continue;
-  step(runScript(check));
-  ran.push(check);
-  // Ultracite lints and checks formatting in one command; it runs where \`lint\` would.
-  if (check === "check-types" && rootPackage.devDependencies?.ultracite) {
-    step(\`\${EXEC} ultracite check\`);
-    ran.push("ultracite check");
+function runTests(): void {
+  for (const script of TESTS) {
+    if (script === "test:e2e:install") {
+      // Installs the browser from the app that has the tests; the root has no script for it.
+      if (scripts["test:e2e"]) step(runScript(script), join(root, "apps/web"));
+    } else if (scripts[script]) step(runScript(script));
   }
 }
 
-console.log(\`\\nverify:fresh passed: install, \${startDatabase ? \`\${startDatabase}, \` : ""}bootstrap, \${ran.join(", ")}.\`);
+function runChecks(): void {
+  for (const check of CHECKS) {
+    if (!scripts[check] || (only === "checks" && check === "test")) continue;
+    step(runScript(check));
+    // Ultracite lints and checks formatting in one command; it runs where \`lint\` would.
+    if (check === "check-types" && rootPackage.devDependencies?.ultracite) {
+      step(\`\${EXEC} ultracite check\`);
+    }
+  }
+}
+
+if (only === "tests") runTests();
+else runChecks();
+
+const failed = results.filter(({ passed }) => !passed);
+if (only && failed.length > 0) {
+  console.error(\`\\nverify:fresh failed: \${failed.map(({ command }) => command).join(", ")}.\`);
+  process.exit(1);
+}
+console.log(\`\\nverify:fresh passed: \${results.map(({ command }) => command).join(", ")}.\`);
 `],
   ["extras/_npmrc.hbs", `node-linker=isolated
 {{#if (includes frontend "nuxt")}}
@@ -42226,7 +42528,7 @@ export default defineConfig({{#if (and (or (eq webDeploy "vercel") (eq webDeploy
 		"build": "{{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}tsc -b ../../packages/api && {{/if}}vite build",
 		"serve": "vite preview",
 		"start": "vite",
-		"check-types": "{{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}tsc -b ../../packages/api && {{/if}}vite build && tsc --noEmit"
+		"check-types": "{{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}tsc -b ../../packages/api && {{/if}}node scripts/generate-routes.mjs && tsc --noEmit"
 	},
 	"dependencies": {
         "@{{projectName}}/ui": "{{#if (eq packageManager "npm")}}*{{else}}workspace:*{{/if}}",
@@ -42252,6 +42554,13 @@ export default defineConfig({{#if (and (or (eq webDeploy "vercel") (eq webDeploy
 }
 `],
   ["frontend/react/tanstack-router/public/favicon.ico", `[Binary file]`],
+  ["frontend/react/tanstack-router/scripts/generate-routes.mjs.hbs", `// Writes src/routeTree.gen.ts, which is not in git, so types can be checked without a build.
+// Loading the Vite config is enough: the router's plugin generates the tree there, with the
+// options \`dev\` and \`build\` use, and leaves the file alone when no route changed.
+import { resolveConfig } from "{{#if (includes addons "vite-plus")}}vite-plus{{else}}vite{{/if}}";
+
+await resolveConfig({}, "build");
+`],
   ["frontend/react/tanstack-router/src/components/mode-toggle.tsx.hbs", `import { Moon, Sun } from "lucide-react";
 
 import { Button } from "@{{projectName}}/ui/components/button";
@@ -42745,7 +43054,7 @@ export default defineConfig({
     "build": "{{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}tsc -b ../../packages/api && {{/if}}vite build",
     "serve": "vite preview",
     "dev": "vite dev",
-    "check-types": "{{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}tsc -b ../../packages/api && {{/if}}vite build && tsc --noEmit"
+    "check-types": "{{#if (and (eq api "orpc") (ne backend "convex") (ne backend "none"))}}tsc -b ../../packages/api && {{/if}}node scripts/generate-routes.mjs && tsc --noEmit"
   },
   "dependencies": {
     "@{{projectName}}/ui": "{{#if (eq packageManager "npm")}}*{{else}}workspace:*{{/if}}",
@@ -42777,6 +43086,13 @@ export default defineConfig({
   ["frontend/react/tanstack-start/public/robots.txt", `# https://www.robotstxt.org/robotstxt.html
 User-agent: *
 Disallow:
+`],
+  ["frontend/react/tanstack-start/scripts/generate-routes.mjs.hbs", `// Writes src/routeTree.gen.ts, which is not in git, so types can be checked without a build.
+// Loading the Vite config is enough: the router's plugin generates the tree there, with the
+// options \`dev\` and \`build\` use, and leaves the file alone when no route changed.
+import { resolveConfig } from "{{#if (includes addons "vite-plus")}}vite-plus{{else}}vite{{/if}}";
+
+await resolveConfig({}, "build");
 `],
   ["frontend/react/tanstack-start/src/components/mode-toggle.tsx.hbs", `import { Moon, Sun } from "lucide-react";
 
@@ -62956,4 +63272,4 @@ export default function New{{resource.pascal}}Page() {
 `]
 ]);
 
-export const TEMPLATE_COUNT = 1037;
+export const TEMPLATE_COUNT = 1041;

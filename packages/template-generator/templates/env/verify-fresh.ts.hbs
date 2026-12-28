@@ -1,6 +1,6 @@
 // Checks a fresh clone the way CI should, in the order each step depends on the one before:
 //
-//   {{packageManager}} run verify:fresh{{#if (eq packageManager "npm")}} --{{/if}} [database-url]
+//   {{packageManager}} run verify:fresh{{#if (eq packageManager "npm")}} --{{/if}} [database-url] [--only=tests|checks]
 //
 // 1. Installs dependencies from the lockfile.
 // 2. Starts the local database (`db:start` or `db:local`), unless a database URL is given.
@@ -11,8 +11,12 @@
 // It needs nothing installed to start, so it can be the first command on a new machine.
 // Left out: `test:e2e` (needs a browser) and `i18n:check` (fails until the other locales are
 // translated). Stops at the first step that fails.
+//
+// CI runs it as two jobs side by side: `--only=tests` for the unit and browser tests, and
+// `--only=checks` for the rest. Each runs all its checks, so one run names every fault, and
+// GitHub shows a table with the time of each.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const PACKAGE_MANAGER = "{{packageManager}}";
@@ -32,12 +36,19 @@ const CHECKS = [
   "test",
   "build",
 ];
+const TESTS = ["test", "test:e2e:install", "test:e2e"];
 // A database started by `db:start` can take a few seconds to accept connections.
 const DATABASE_START_ATTEMPTS = 10;
 const DATABASE_START_DELAY_MS = 3000;
 
 const root = resolve(import.meta.dirname, "..");
-const [, , databaseUrl] = process.argv;
+const args = process.argv.slice(2);
+const databaseUrl = args.find((arg) => !arg.startsWith("--"));
+const only = args.find((arg) => arg.startsWith("--only="))?.slice("--only=".length);
+if (only !== undefined && only !== "tests" && only !== "checks") {
+  console.error("--only takes `tests` or `checks`.");
+  process.exit(1);
+}
 
 interface RootPackage {
   scripts?: Record<string, string>;
@@ -46,12 +57,43 @@ interface RootPackage {
 const rootPackage: RootPackage = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const scripts = rootPackage.scripts ?? {};
 
-function run(command: string): boolean {
-  console.log(`\n$ ${command}`);
-  return spawnSync(command, { cwd: root, shell: true, stdio: "inherit" }).status === 0;
+interface StepResult {
+  command: string;
+  passed: boolean;
+  seconds: number;
+}
+const results: StepResult[] = [];
+
+function run(command: string, cwd = root): boolean {
+  // GitHub folds each group, so the log opens as a list of commands.
+  console.log(process.env.GITHUB_ACTIONS ? `::group::${command}` : `\n$ ${command}`);
+  const startedAt = performance.now();
+  const passed = spawnSync(command, { cwd, shell: true, stdio: "inherit" }).status === 0;
+  const seconds = Math.round((performance.now() - startedAt) / 1000);
+  if (process.env.GITHUB_ACTIONS) console.log("::endgroup::");
+  results.push({ command: databaseUrl ? command.replace(databaseUrl, "<database-url>") : command, passed, seconds });
+  return passed;
 }
 
-function step(command: string): void {
+/** GitHub shows this file on the run's page, above the logs. */
+function writeSummary(): void {
+  const file = process.env.GITHUB_STEP_SUMMARY;
+  if (!file) return;
+  const rows = results.map(
+    ({ command, passed, seconds }) => `| \`${command}\` | ${passed ? "passed" : "**failed**"} | ${seconds} s |`,
+  );
+  appendFileSync(file, `| Step | Result | Time |\n| --- | --- | ---: |\n${rows.join("\n")}\n`);
+}
+process.on("exit", writeSummary);
+
+function step(command: string, cwd?: string): void {
+  if (run(command, cwd) || only) return;
+  console.error(`\nverify:fresh stopped: \`${command}\` failed.`);
+  process.exit(1);
+}
+
+/** What everything after it depends on, so a failure always stops here. */
+function setupStep(command: string): void {
   if (run(command)) return;
   console.error(`\nverify:fresh stopped: \`${command}\` failed.`);
   process.exit(1);
@@ -62,10 +104,10 @@ const bootstrap = databaseUrl
   ? `${runScript("bootstrap")}${PACKAGE_MANAGER === "npm" ? " --" : ""} ${databaseUrl}`
   : runScript("bootstrap");
 
-step(existsSync(join(root, LOCKFILE)) ? FROZEN_INSTALL : `${PACKAGE_MANAGER} install`);
+setupStep(existsSync(join(root, LOCKFILE)) ? FROZEN_INSTALL : `${PACKAGE_MANAGER} install`);
 
 const startDatabase = databaseUrl ? undefined : ["db:start", "db:local"].find((s) => scripts[s]);
-if (startDatabase) step(runScript(startDatabase));
+if (startDatabase) setupStep(runScript(startDatabase));
 
 /** Runs bootstrap, trying again while a database it just started may still be starting. */
 async function bootstrapWhenReady(attemptsLeft: number): Promise<void> {
@@ -75,22 +117,39 @@ async function bootstrapWhenReady(attemptsLeft: number): Promise<void> {
     process.exit(1);
   }
   console.log("\nThe database may still be starting; trying bootstrap again.");
+  results.pop();
   await new Promise((done) => setTimeout(done, DATABASE_START_DELAY_MS));
   await bootstrapWhenReady(attemptsLeft - 1);
 }
 
 if (scripts.bootstrap) await bootstrapWhenReady(startDatabase ? DATABASE_START_ATTEMPTS : 1);
 
-const ran: string[] = [];
-for (const check of CHECKS) {
-  if (!scripts[check]) continue;
-  step(runScript(check));
-  ran.push(check);
-  // Ultracite lints and checks formatting in one command; it runs where `lint` would.
-  if (check === "check-types" && rootPackage.devDependencies?.ultracite) {
-    step(`${EXEC} ultracite check`);
-    ran.push("ultracite check");
+function runTests(): void {
+  for (const script of TESTS) {
+    if (script === "test:e2e:install") {
+      // Installs the browser from the app that has the tests; the root has no script for it.
+      if (scripts["test:e2e"]) step(runScript(script), join(root, "apps/web"));
+    } else if (scripts[script]) step(runScript(script));
   }
 }
 
-console.log(`\nverify:fresh passed: install, ${startDatabase ? `${startDatabase}, ` : ""}bootstrap, ${ran.join(", ")}.`);
+function runChecks(): void {
+  for (const check of CHECKS) {
+    if (!scripts[check] || (only === "checks" && check === "test")) continue;
+    step(runScript(check));
+    // Ultracite lints and checks formatting in one command; it runs where `lint` would.
+    if (check === "check-types" && rootPackage.devDependencies?.ultracite) {
+      step(`${EXEC} ultracite check`);
+    }
+  }
+}
+
+if (only === "tests") runTests();
+else runChecks();
+
+const failed = results.filter(({ passed }) => !passed);
+if (only && failed.length > 0) {
+  console.error(`\nverify:fresh failed: ${failed.map(({ command }) => command).join(", ")}.`);
+  process.exit(1);
+}
+console.log(`\nverify:fresh passed: ${results.map(({ command }) => command).join(", ")}.`);

@@ -194,12 +194,17 @@ export function generateQualityGatesSection(
   }
   if (lines.length === 0) return "";
   if (freshCloneLine) lines.push(freshCloneLine);
+  const ciNote = config.addons.includes("github-actions")
+    ? `
+GitHub runs them too (\`.github/workflows/ci.yml\`): the tests and the other checks side by side, with a table of results and times on the run's page. A workflow that is switched off checks nothing: GitHub does not run workflows in a new fork until someone enables them under the Actions tab, and anyone who may write to the repository can disable one there.
+`
+    : "";
   return `## Quality Gates
 
 Run these before pushing and in CI; each fails on findings:
 
 ${lines.join("\n")}
-`;
+${ciNote}`;
 }
 
 /** What to change between a local setup and a production deployment, for this stack. */

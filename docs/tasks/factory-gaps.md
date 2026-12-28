@@ -152,6 +152,8 @@ Generate it from the chosen addons: a step for each check the project has. A sec
 
 ### G7 [ ] Git hooks that run the full checks
 
+**Changed:** do not build it as written here. Every check on each push became the longest wait of a grown project; the profile to build is in [faster-checks.md](./faster-checks.md).
+
 `husky` writes only `lint-staged` in pre-commit, and lint-staged runs `eslint --fix` and `prettier --write`, which quietly rewrite staged files. Factory's hooks:
 
 - **pre-commit**: lint-staged with `eslint --max-warnings=0` and `prettier --check`, then `typecheck`.

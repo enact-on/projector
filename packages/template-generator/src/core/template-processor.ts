@@ -346,6 +346,7 @@ export function transformFilename(filename: string): string {
   if (basename === "_gitignore") result = result.replace(/_gitignore$/, ".gitignore");
   else if (basename === "_gitattributes")
     result = result.replace(/_gitattributes$/, ".gitattributes");
+  else if (basename === "_editorconfig") result = result.replace(/_editorconfig$/, ".editorconfig");
   else if (basename === "_npmrc") result = result.replace(/_npmrc$/, ".npmrc");
   else if (basename === "_dockerignore") result = result.replace(/_dockerignore$/, ".dockerignore");
   else if (basename === "_vercelignore") result = result.replace(/_vercelignore$/, ".vercelignore");

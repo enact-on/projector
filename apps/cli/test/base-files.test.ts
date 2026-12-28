@@ -28,6 +28,9 @@ describe("base project files", () => {
 
     expect(files.get(".gitattributes")).toContain("* text=auto eol=lf");
     expect(files.has("_gitattributes")).toBe(false);
+    // The editor writes the same line ends, so a file made on Windows passes the formatter.
+    expect(files.get(".editorconfig")?.split("\n")).toContain("end_of_line = lf");
+    expect(files.has("_editorconfig")).toBe(false);
     // Every TanStack Router app writes its own route tree, not only apps/web.
     expect(files.get(".gitignore")?.split("\n")).toContain("**/src/routeTree.gen.ts");
   });
