@@ -479,17 +479,9 @@ export function processEnvironment(
       },
     });
   }
-  const turbo = vfs.readJson<{ globalEnv?: string[]; globalDependencies?: string[] }>("turbo.json");
+  const turbo = vfs.readJson<{ globalEnv?: string[] }>("turbo.json");
   if (turbo) {
     turbo.globalEnv = [...new Set([...(turbo.globalEnv ?? []), ...allKeys])].sort();
-    turbo.globalDependencies = [
-      ...new Set([
-        ...(turbo.globalDependencies ?? []),
-        ".env*",
-        "apps/*/.env*",
-        "packages/*/.env*",
-      ]),
-    ];
     vfs.writeJson("turbo.json", turbo);
   }
 }

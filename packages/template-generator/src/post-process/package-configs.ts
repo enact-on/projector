@@ -861,7 +861,6 @@ function updateVitePlusPackages(vfs: VirtualFileSystem, config: ProjectConfig): 
     "vite build": "vp build",
     "vite preview": "vp preview",
     "vitest run": "vp test",
-    "vite build && tsc --noEmit": "vp build && tsc --noEmit",
   } satisfies Record<string, string>;
 
   for (const [scriptName, command] of Object.entries(webPkg.scripts)) {

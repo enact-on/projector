@@ -208,7 +208,10 @@ export async function setupHusky(
       };
     } else if (linter === "biome") {
       packageJson["lint-staged"] = {
-        "*.{js,ts,cjs,mjs,d.cts,d.mts,jsx,tsx,json,jsonc}": ["biome check --write ."],
+        // lint-staged appends the staged files; a path here would make Biome rewrite others too.
+        "*.{js,ts,cjs,mjs,d.cts,d.mts,jsx,tsx,json,jsonc}": [
+          "biome check --write --no-errors-on-unmatched",
+        ],
       };
     } else if (linter === "eslint") {
       packageJson["lint-staged"] = {

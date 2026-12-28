@@ -20,3 +20,7 @@
 **/.wxt
 **/pnpm-lock.yaml
 **/package-lock.json
+**/.react-router
+**/.astro
+**/.output
+**/.open-next

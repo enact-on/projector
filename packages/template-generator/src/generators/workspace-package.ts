@@ -3,6 +3,7 @@ import type { PackageManager } from "@better-t-stack/types";
 import type { JsonValue } from "../core/json-types";
 import { VirtualFileSystem } from "../core/virtual-fs";
 import { processCatalogs } from "../post-process/catalogs";
+import { INCREMENTAL_TYPE_CHECK } from "../processors/test-typecheck";
 import { dependencyVersionMap } from "../utils/add-deps";
 
 /** Owner contract for a project root package.json, preserving unknown extra fields as JSON. */
@@ -83,7 +84,7 @@ export function planWorkspacePackage(input: PlanWorkspacePackageInput): PlanWork
 
   const scripts: Record<string, string> = {};
   const devDependencies: Record<string, string> = {};
-  scripts["check-types"] = "tsc --noEmit";
+  scripts["check-types"] = INCREMENTAL_TYPE_CHECK;
   devDependencies[`${packageScope}/config`] = packageManager === "npm" ? "*" : "workspace:*";
   devDependencies.typescript = typescriptVersion;
 

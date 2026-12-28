@@ -41,7 +41,19 @@ async function generate(overrides: Partial<CreateOptions> = {}) {
 
 interface LoadedConfig {
   use?: { baseURL?: string };
-  webServer?: { command: string; url: string; reuseExistingServer: boolean };
+  webServer?: WebServer | WebServer[];
+  retries?: number;
+}
+interface WebServer {
+  command: string;
+  url: string;
+  reuseExistingServer: boolean;
+  env?: Record<string, string>;
+}
+
+/** The entry that serves the app; the API server's comes before it. */
+function appServer({ webServer }: LoadedConfig): WebServer | undefined {
+  return [webServer].flat().at(-1);
 }
 
 /** Loads an app's generated Playwright config the way Playwright does, under `env`. */
@@ -81,8 +93,8 @@ function portOf(url: string | undefined) {
 
 describe("e2e ports", () => {
   for (const [app, port, command] of [
-    ["apps/web", 3001, /\bvite dev --port (\d+) --strictPort$/],
-    ["apps/admin", 3002, /\bnext dev --port (\d+)$/],
+    ["apps/web", 3001, /\bvite (?:dev|preview) --port (\d+) --strictPort$/],
+    ["apps/admin", 3002, /\bnext (?:dev|start) --port (\d+)$/],
   ] as const) {
     it(`moves ${app}'s e2e server by E2E_PORT_OFFSET and pins it there`, async () => {
       const files = await generate();
@@ -93,16 +105,46 @@ describe("e2e ports", () => {
         });
         const expected = port + offset;
         expect(portOf(config.use?.baseURL)).toBe(expected);
-        expect(portOf(config.webServer?.url)).toBe(expected);
-        const pinned = command.exec(config.webServer?.command ?? "");
-        expect(pinned?.[1], config.webServer?.command).toBe(String(expected));
+        expect(portOf(appServer(config)?.url)).toBe(expected);
+        const pinned = command.exec(appServer(config)?.command ?? "");
+        expect(pinned?.[1], appServer(config)?.command).toBe(String(expected));
         // CI never reuses a server it did not start: a taken port fails the run.
-        expect(config.webServer?.reuseExistingServer).toBe(false);
+        expect(appServer(config)?.reuseExistingServer).toBe(false);
       }
       const local = await loadConfig(files, app, {});
       expect(portOf(local.use?.baseURL)).toBe(port);
+      expect(appServer(local)?.command).toMatch(/ dev /);
+      expect(appServer(local)?.reuseExistingServer).toBe(true);
     });
   }
+
+  it("tests the build in CI, and never hides a flaky test behind a retry", async () => {
+    const files = await generate();
+    const config = await loadConfig(files, "apps/web", { CI: "1" });
+    expect(appServer(config)?.command).toMatch(/^pnpm run build && .*\bvite preview /);
+    expect(config.retries).toBe(0);
+    const built = await loadConfig(files, "apps/web", { CI: "1", E2E_SKIP_BUILD: "1" });
+    expect(appServer(built)?.command).toMatch(/^pnpm exec vite preview /);
+  });
+
+  it("moves the API server too, and points it and the app at each other", async () => {
+    const files = await generate({
+      auth: "better-auth",
+      database: "postgres",
+      orm: "drizzle",
+      extraApps: [],
+    });
+    const config = await loadConfig(files, "apps/web", { CI: "1", E2E_PORT_OFFSET: "100" });
+    const [api, web] = [config.webServer].flat();
+    expect(api?.env).toMatchObject({
+      PORT: "3100",
+      BETTER_AUTH_URL: "http://localhost:3100",
+      CORS_ORIGIN: "http://localhost:3101",
+    });
+    expect(web?.env?.VITE_SERVER_URL).toBe("http://localhost:3100");
+    // Without this the server would ignore PORT and answer for another checkout.
+    expect(files.get("apps/server/src/index.ts")).toContain("process.env.PORT");
+  });
 
   it("starts an app whose dev script Alchemy took over on its own port", async () => {
     const files = await generate({
@@ -116,6 +158,6 @@ describe("e2e ports", () => {
     };
     expect(web.scripts?.dev).toBeUndefined();
     const config = await loadConfig(files, "apps/web", { E2E_PORT_OFFSET: "7" });
-    expect(config.webServer?.command).toMatch(/\bvite dev --port 3008 --strictPort$/);
+    expect(appServer(config)?.command).toMatch(/\bvite dev --port 3008 --strictPort$/);
   });
 });

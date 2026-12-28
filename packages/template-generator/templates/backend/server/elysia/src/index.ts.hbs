@@ -52,7 +52,7 @@ const apiHandler = new OpenAPIHandler(appRouter, {
 });
 {{/if}}
 
-const port = {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}};
+const port = {{#if (or portless (includes addons "playwright"))}}Number(process.env.PORT) || 3000{{else}}3000{{/if}};
 
 const app = {{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}Sentry.withElysia({{/if}}{{#if (eq runtime "node")}}new Elysia({ adapter: node() }){{else}}new Elysia(){{/if}}{{#if (eq (sentryServerSetup addons backend runtime serverDeploy) "inline")}}){{/if}}
 	.use(

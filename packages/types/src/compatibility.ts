@@ -353,6 +353,7 @@ export const ADDON_COMPATIBILITY = {
   varlock: [],
   "env-check": [],
   commitlint: [],
+  "strict-hooks": [],
   boundaries: [],
   "dependency-cruiser": [],
   knip: [],

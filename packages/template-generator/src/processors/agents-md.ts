@@ -98,6 +98,9 @@ function commandsSection(
       `- Prepare a fresh clone: ${run("bootstrap")}. It never overwrites values in \`.env\`.`,
     );
   }
+  if (scripts["check:setup"]) {
+    lines.push(`- Find what the machine lacks: ${run("check:setup")}. It changes nothing.`);
+  }
   lines.push(`- Develop: ${run("dev")}`);
   if (scripts["db:seed"]) {
     lines.push(`- Demo data: ${run("db:seed")}. It prints the accounts to sign in with.`);
@@ -212,6 +215,11 @@ function changesSection(
     const file = config.packageManager === "pnpm" ? "pnpm-workspace.yaml" : "the root package.json";
     lines.push(
       `- **Dependency versions** shared by several workspaces live in the catalog in ${file}.`,
+    );
+  }
+  if (has("strict-hooks")) {
+    lines.push(
+      "- **Git hooks** check the types on commit and the affected workspaces on push. Fix what they report; do not pass `--no-verify`.",
     );
   }
   if (has("commitlint")) {

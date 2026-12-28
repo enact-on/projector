@@ -333,7 +333,7 @@ npx create-better-t-stack --frontend none --backend hono --api trpc --database n
 - **Better Auth plugin addons and reCAPTCHA**: `auth-organization`, `auth-admin`, `auth-two-factor`, `auth-passkey`, `auth-magic-link`, `auth-email-otp`, `auth-social`, `auth-emails`, and `recaptcha` require `--auth better-auth`, a React web frontend (Next.js, TanStack Router, TanStack Start, or React Router), and a backend other than Convex. The `auth-*` addons also need a database and an ORM. `turnstile` and `recaptcha` cannot be combined. All are creation-only.
 - **User types and row-level security**: `--user-roles` needs `auth-admin` and must include `admin` plus at least one other type; profile tables need Drizzle. `--rls` needs Drizzle with Postgres, `auth-organization`, and an API (`trpc` or `orpc`).
 - **Testing addons**: `vitest` cannot be combined with `vite-plus`, which already runs Vitest. `playwright` requires a web frontend.
-- **Code quality addons**: `commitlint` requires `husky` or `lefthook`. `bundle-analyzer` requires a web frontend and does not support Astro on `--web-deploy cloudflare` or `prisma`. `env-check` is creation-only.
+- **Code quality addons**: `commitlint` and `strict-hooks` require `husky` or `lefthook`. `bundle-analyzer` requires a web frontend and does not support Astro on `--web-deploy cloudflare` or `prisma`. `env-check` is creation-only.
 - **Turnstile addon**: Requires `better-auth` and Cloudflare deployment (`--web-deploy cloudflare`, plus `--server-deploy cloudflare` or `--backend self`). It is creation-only and cannot be added to an existing project. Set `TURNSTILE_DOMAINS` in `.env` to the production hostname(s) before deploying.
 
 ## Project Structure

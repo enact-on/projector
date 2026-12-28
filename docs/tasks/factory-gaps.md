@@ -150,7 +150,9 @@ Projector generates only `.github/workflows/mutation-testing.yml`. Factory adds 
 
 Generate it from the chosen addons: a step for each check the project has. A secret scan (gitleaks, as this repository's own CI does) would also fit.
 
-### G7 [ ] Git hooks that run the full checks
+### G7 [x] Git hooks that run the full checks
+
+**Done, changed:** built as the `strict-hooks` addon, not as written here. Every check on each push became the longest wait of a grown project; the profile is described in [faster-checks.md](./faster-checks.md).
 
 `husky` writes only `lint-staged` in pre-commit, and lint-staged runs `eslint --fix` and `prettier --write`, which quietly rewrite staged files. Factory's hooks:
 

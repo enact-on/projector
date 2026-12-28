@@ -248,6 +248,7 @@ function shouldRefreshLefthook(addonsToAdd: Addons[], updatedAddons: Addons[]): 
       (addon) =>
         addon === "lefthook" ||
         addon === "commitlint" ||
+        addon === "strict-hooks" ||
         (HOOK_LINTER_ADDONS as readonly Addons[]).includes(addon),
     )
   );
@@ -259,6 +260,14 @@ function writeCommitlintHuskyHook(vfs: VirtualFileSystem, config: ProjectConfig)
   if (!template) return;
 
   vfs.writeFile(".husky/commit-msg", processTemplateString(template, config));
+}
+
+/** Husky's hooks for strict-hooks, when it and Husky end up in the same project. */
+function writeStrictHuskyHooks(vfs: VirtualFileSystem, config: ProjectConfig): void {
+  for (const hook of ["commit-msg", "pre-push"]) {
+    const template = EMBEDDED_TEMPLATES.get(`addons/strict-hooks/husky/.husky/${hook}.hbs`);
+    if (template) vfs.writeFile(`.husky/${hook}`, processTemplateString(template, config));
+  }
 }
 
 function refreshLefthookTemplate(vfs: VirtualFileSystem, config: ProjectConfig): void {
@@ -868,6 +877,14 @@ async function addHandlerInternal(
       (addonsToAdd.includes("commitlint") || addonsToAdd.includes("husky"))
     ) {
       writeCommitlintHuskyHook(vfs, updatedConfig);
+    }
+
+    if (
+      updatedAddons.includes("strict-hooks") &&
+      updatedAddons.includes("husky") &&
+      (addonsToAdd.includes("strict-hooks") || addonsToAdd.includes("husky"))
+    ) {
+      writeStrictHuskyHooks(vfs, updatedConfig);
     }
   }
 

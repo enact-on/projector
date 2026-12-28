@@ -168,7 +168,7 @@ describe("Vitest addon", () => {
     });
     const config = vfs.readFile("apps/server/vitest.config.ts") ?? "";
 
-    expect(config).toContain('include: ["server/**/*.test.ts"]');
+    expect(config).toContain('TEST_FILES = "server/**/*.test.ts"');
   });
 });
 
@@ -179,7 +179,14 @@ describe("lint ignores", () => {
       "eslint.config.js",
     );
 
-    for (const dir of [".output", "build", ".astro", "coverage", "playwright-report"]) {
+    for (const dir of [
+      ".output",
+      ".react-router",
+      "build",
+      ".astro",
+      "coverage",
+      "playwright-report",
+    ]) {
       expect(biome).toContain(`"!**/${dir}"`);
       expect(eslint).toContain(`"**/${dir}/**"`);
     }

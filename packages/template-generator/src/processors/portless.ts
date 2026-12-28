@@ -42,7 +42,8 @@ function hasWebFrontend(frontend: ProjectConfig["frontend"]): boolean {
   return frontend.some((value) => WEB_FRONTENDS.some((candidate) => candidate === value));
 }
 
-function getClientServerEnvVar(frontend: ProjectConfig["frontend"]): string {
+/** The web app's public variable that names the API server. */
+export function getClientServerEnvVar(frontend: ProjectConfig["frontend"]): string {
   if (frontend.includes("next")) return "NEXT_PUBLIC_SERVER_URL";
   if (frontend.includes("nuxt")) return "NUXT_PUBLIC_SERVER_URL";
   if (frontend.includes("svelte") || frontend.includes("astro")) return "PUBLIC_SERVER_URL";

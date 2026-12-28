@@ -1,0 +1,10 @@
+# What the editor writes, so a new file already passes the formatter's check. Git keeps LF on
+# every platform too (.gitattributes).
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true

@@ -140,8 +140,26 @@ describe("processTestTypecheck", () => {
     processTestTypecheck(vfs);
 
     for (const [path, content] of Object.entries(files)) {
-      expect(vfs.readFile(path)).toBe(content);
+      // Their check only becomes incremental.
+      if (!path.endsWith("package.json")) expect(vfs.readFile(path)).toBe(content);
     }
     expect(vfs.getAllFiles().some((file) => file.endsWith("tsconfig.test.json"))).toBe(false);
+  });
+
+  test("makes plain checks incremental and leaves declaration builds as they are", () => {
+    const vfs = vfsWith({
+      "apps/web/package.json": json({
+        scripts: { "check-types": "tsc -b ../../packages/api && next typegen && tsc --noEmit" },
+      }),
+      "packages/api/package.json": json({ scripts: { "check-types": "tsc -b" } }),
+    });
+    processTestTypecheck(vfs);
+    const script = (path: string) =>
+      vfs.readJson<{ scripts: Record<string, string> }>(path)?.scripts["check-types"];
+
+    expect(script("apps/web/package.json")).toMatch(
+      /^tsc -b \S+ && next typegen && tsc --noEmit --incremental --tsBuildInfoFile node_modules\/\.cache\//,
+    );
+    expect(script("packages/api/package.json")).toBe("tsc -b");
   });
 });

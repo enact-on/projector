@@ -472,6 +472,7 @@ Additional features to include:
 - `lefthook`: Git hooks with Lefthook
 - `husky`: Git hooks with Husky
 - `commitlint`: Conventional Commits checked in the commit-msg hook (requires `husky` or `lefthook`)
+- `strict-hooks`: types checked on commit, and what a branch can break on push (requires `husky` or `lefthook`)
 - `boundaries`: JS Boundaries architecture rules for the monorepo, run with `lint:architecture`
 - `dependency-cruiser`: Circular, unresolvable and undeclared imports per workspace, run with `lint:deps`
 - `knip`: Unused files, exports and dependencies, run with `lint:unused`
@@ -484,7 +485,7 @@ Additional features to include:
 - `nx`: Nx monorepo setup
 - `vite-plus`: Vite+ unified toolchain, workspace task runner, linting, formatting, and optional native Git hooks
 - `vitest`: Vitest unit tests with V8 coverage for the API server and API package, plus component tests for the web app (Testing Library for React, Solid and Svelte, `@nuxt/test-utils` for Nuxt, the Container API for Astro) (mutually exclusive with `vite-plus`, which runs tests through `vp test`)
-- `playwright`: Playwright end-to-end tests for the web app, started against its dev server (requires a web frontend). A second git worktree running them at the same time sets `E2E_PORT_OFFSET` (for example `100`), so its e2e servers start on their own ports
+- `playwright`: Playwright end-to-end tests for the web app, started against its dev server, and against a production build when `CI` is set (requires a web frontend). With Better Auth and a database, `e2e/fixtures.ts` gives each test a new signed-in user, and an organization with `auth-organization`; not with a captcha, Varlock, Portless, `--separate-sessions`, `--user-roles`, a payment provider other than Stripe, or a hosted deploy target. A second git worktree running them at the same time sets `E2E_PORT_OFFSET` (for example `100`), so its e2e servers start on their own ports
 - `stryker`: Stryker mutation testing for `packages/api`, run weekly by a GitHub workflow that keeps one pull request open with the mutants no test caught (requires `vitest` and `--api trpc` or `--api orpc`)
 - `ultracite`: Ultracite configuration
 - `oxlint`: Oxlint + Oxfmt (linting & formatting)
@@ -632,9 +633,12 @@ To add your own features in the same shape, use [`generate resource`](/docs/cli/
 
 The `github-actions` addon adds `.github/workflows/ci.yml`. It runs on pull requests and on pushes to `main`.
 
-- Projects with a `verify:fresh` script run it, so CI does the same as a fresh clone on a developer's machine: install, write each `.env`, apply the schema, then every check and the build. Postgres and MySQL run as a service of the job.
-- With `playwright`, a second job runs the browser tests and keeps the report when they fail.
+- Two jobs start at once: `tests` runs the unit and browser tests, `checks` runs everything else. The build runs in `tests` when there are browser tests, because they need it, and in `checks` otherwise. Without `vitest` and `playwright` there is only `checks`.
+- Projects with a `verify:fresh` script run it in both jobs (`--only=tests` and `--only=checks`), so CI does the same as a fresh clone on a developer's machine: install, write each `.env`, apply the schema, then the checks. Postgres and MySQL run as a service of each job.
+- Each job runs all its checks, also after one fails, and the run's page shows a table with their results and times. The Playwright report, with a trace of each failed test, is kept when the tests fail.
 - Projects that cannot be set up unattended (Convex, Varlock, MongoDB, and hosted databases such as Neon) run the checks that need no environment or database. Add the build once the job has its variables.
+
+A workflow that is switched off checks nothing. GitHub does not run workflows in a new fork until someone enables them under the Actions tab.
 
 `i18n:check` is left out, because it fails until the other locales are translated.
 
@@ -662,6 +666,16 @@ Limitations:
 
 - Next.js's analyzer only supports Turbopack. With Paraglide, which builds Next.js with webpack, the project gets the budget but no `analyze` script.
 - Astro deployed to Cloudflare or Prisma is not supported, because Alchemy builds it during deploy and there is no local client build.
+
+### Strict Hooks
+
+The `strict-hooks` addon adds two Git hooks beside the pre-commit hook that formats and lints the staged files. Both run `scripts/strict-hooks.ts`:
+
+- **Commit**: the message (with `commitlint`) and the types of the project, at the same time. Both faults are reported at once.
+- **Push of a task branch**: the types and tests of the changed workspaces and of those that use them (`--affected` in Turborepo and Nx; all of them without a task runner), and the linter.
+- **Push to a shared branch** (`main`, `master`, `develop`, `development`, `staging` or `release/*`): every check that needs no environment or database, and the build.
+
+The checks see your files as they are, also changes you did not commit. The list of shared branches is at the top of the script.
 
 ### commitlint
 

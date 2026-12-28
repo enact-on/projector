@@ -14,6 +14,7 @@ import {
 type Package = { scripts?: Record<string, string> };
 
 const VERIFY_FRESH_FILE = "scripts/verify-fresh.ts";
+const CHECK_SETUP_FILE = "scripts/check-setup.ts";
 
 /** Local values of each app's generated `.env`, for apps that have an `.env.example`. */
 function localDefaults(vfs: VirtualFileSystem): BootstrapDefaults {
@@ -64,6 +65,8 @@ ${startStep}Then prepare the local environment. This ${list}. An existing \`.env
 \`\`\`bash
 ${config.packageManager} run bootstrap${database ? argument : ""}
 \`\`\`
+
+Something does not start? \`${config.packageManager} run check:setup\` lists what this machine lacks (tool versions, \`.env\` files, the database, the test browser) and how to repair each.
 `;
 }
 
@@ -94,8 +97,11 @@ export function processBootstrap(
   const runner = config.packageManager === "bun" ? "bun" : "node";
   // verify:fresh checks a fresh clone in the order bootstrap belongs in; it needs no install.
   processSingleTemplate(vfs, templates, "env/verify-fresh.ts", VERIFY_FRESH_FILE, config);
+  // check:setup names what a machine lacks; after bootstrap it finds nothing.
+  processSingleTemplate(vfs, templates, "env/check-setup.ts", CHECK_SETUP_FILE, config);
   root.scripts = {
     ...root.scripts,
+    "check:setup": `${runner} ${CHECK_SETUP_FILE}`,
     bootstrap: `${runner} ${BOOTSTRAP_FILE}`,
     "verify:fresh": `${runner} ${VERIFY_FRESH_FILE}`,
   };

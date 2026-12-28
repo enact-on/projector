@@ -177,6 +177,14 @@ function getAddonIssue(stack: StackState, addon: StackState["addons"][number]) {
     return "commitlint runs from a commit-msg hook: select Husky or Lefthook first";
   }
 
+  if (
+    addon === "strict-hooks" &&
+    !stack.addons.includes("husky") &&
+    !stack.addons.includes("lefthook")
+  ) {
+    return "Strict hooks run from Git hooks: select Husky or Lefthook first";
+  }
+
   if (addon === "stryker") {
     const strykerResult = validateStrykerCompatibility({ addons: stack.addons, api: stack.api });
     if (!strykerResult.isCompatible) return strykerResult.reason ?? "Incompatible addon";

@@ -6,8 +6,7 @@
  *   Nuxt, the Container API for Astro), the API server and the shared API package. Plain Vite + Vitest, each
  *   workspace owning its own `vitest.config.ts` (Vitest 5 no longer searches
  *   parent directories for a config).
- * - `playwright`: browser end-to-end tests for the web app, booting its dev
- *   server through Playwright's `webServer`.
+ * - `playwright`: browser end-to-end tests for the web app (see `playwright.ts`).
  *
  * Files are generated here rather than from Handlebars templates because their
  * content depends on what the rest of the pipeline already wrote (which
@@ -19,7 +18,7 @@ import type { ProjectConfig } from "@better-t-stack/types";
 import type { JsonValue } from "../core/json-types";
 import type { VirtualFileSystem } from "../core/virtual-fs";
 import { addPackageDependency, type AvailableDependencies } from "../utils/add-deps";
-import { getPortlessNames } from "./portless";
+import { processPlaywright } from "./playwright";
 
 type PackageJson = {
   scripts?: Record<string, string>;
@@ -187,6 +186,8 @@ function setupWebVitest(vfs: VirtualFileSystem, kind: WebTestKind): void {
   const devDependencies: AvailableDependencies[] = [
     "vitest",
     "@vitest/coverage-v8",
+    // The config finds the tests that need isolation with Node's own modules.
+    "@types/node",
     ...WEB_TEST_DEPENDENCIES[kind],
   ];
   if (kind === "react" && !hasDependency(vfs, `${WEB_DIR}/package.json`, "@vitejs/plugin-react")) {
@@ -216,12 +217,69 @@ function setupWebVitest(vfs: VirtualFileSystem, kind: WebTestKind): void {
   vfs.writeFile(exampleTestPath, EXAMPLE_UNIT_TEST);
 }
 
-export function generateWebVitestConfig(kind: WebTestKind): string {
+/**
+ * Parts of a Vitest config that split its test files into two projects. A file that mocks a
+ * module, fakes timers or changes a global keeps a process of its own; the others share one,
+ * which saves setting up each file from nothing.
+ */
+function testProjects(testFiles: string) {
+  return {
+    imports: `import { globSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+`,
+    helpers: `const TEST_FILES = "${testFiles}";
+
+// Test files share a process, so none pays for a clean start. A file that mocks modules, fakes
+// timers or changes globals would leak into the next one and gets its own. It is found by its
+// text: there is no list to keep.
+const LEAKS = [
+  /\\bvi\\.(?:mock|doMock|hoisted|spyOn|useFakeTimers|setSystemTime|stubGlobal|stubEnv)\\b/u,
+  // A global or an environment variable that is written to.
+  /\\b(?:globalThis|window|document|process\\.env)(?:\\.\\w+|\\[[^\\]]+\\])+\\s*=[^=]/u,
+  /\\b(?:defineProperty|assign)\\((?:globalThis|window|process\\.env)\\b/u,
+];
+const PATTERN_CHARACTERS = /[()[\\]{}!*?]/gu;
+const isolated = globSync(TEST_FILES, { cwd: import.meta.dirname })
+  .filter((file) => {
+    const source = readFileSync(join(import.meta.dirname, file), "utf8");
+    return LEAKS.some((leak) => leak.test(source));
+  })
+  // Vitest reads these as patterns: forward slashes, and no special meaning for [id].
+  .map((file) => file.replaceAll("\\\\", "/").replaceAll(PATTERN_CHARACTERS, "\\\\$&"));
+// Two logical cores of an x64 processor share one real core. A worker on each makes tests slow
+// enough to miss their time limits.
+const maxWorkers = process.arch === "x64" ? "50%" : "100%";
+`,
+    /** The two projects, indented for a config's `test.projects`; `environment` for each. */
+    entries: (environment?: string) => {
+      const env = environment ? `, environment: "${environment}"` : "";
+      const base = environment ? "" : "extends: true, ";
+      return `      {
+        ${base}test: {
+          name: "shared"${env},
+          include: [TEST_FILES],
+          exclude: [...configDefaults.exclude, ...isolated],
+          isolate: false,
+        },
+      },
+      ...(isolated.length > 0
+        ? [{ ${base}test: { name: "isolated"${env}, include: isolated } }]
+        : []),`;
+    },
+  };
+}
+
+function generateWebVitestConfig(kind: WebTestKind): string {
+  const tsx = testProjects("src/**/*.test.{ts,tsx}");
+  const ts = testProjects("src/**/*.test.ts");
+  const nuxtUnit = testProjects("test/unit/**/*.test.ts");
   switch (kind) {
     case "react":
-      return `import react from "@vitejs/plugin-react";
-import { defineConfig } from "vitest/config";
+      return `${tsx.imports}
+import react from "@vitejs/plugin-react";
+import { configDefaults, defineConfig } from "vitest/config";
 
+${tsx.helpers}
 // Standalone test config: the app's framework plugins (router codegen, SSR,
 // deploy adapters) are not needed to unit test components.
 export default defineConfig({
@@ -231,15 +289,20 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    include: ["src/**/*.test.{ts,tsx}"],
+    maxWorkers,
+    projects: [
+${tsx.entries()}
+    ],
 ${coverageBlock(["src/**/*.{ts,tsx}"])}
   },
 });
 `;
     case "solid":
-      return `import solid from "@solidjs/vite-plugin";
-import { defineConfig } from "vitest/config";
+      return `${tsx.imports}
+import solid from "@solidjs/vite-plugin";
+import { configDefaults, defineConfig } from "vitest/config";
 
+${tsx.helpers}
 // Standalone test config: Solid's compiler for JSX, without the app's router
 // codegen and server plugins. Browser builds of Solid render into jsdom.
 export default defineConfig({
@@ -250,42 +313,47 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    include: ["src/**/*.test.{ts,tsx}"],
+    maxWorkers,
+    projects: [
+${tsx.entries()}
+    ],
 ${coverageBlock(["src/**/*.{ts,tsx}"])}
   },
 });
 `;
     case "svelte":
-      return `import { sveltekit } from "@sveltejs/kit/vite";
+      return `${ts.imports}
+import { sveltekit } from "@sveltejs/kit/vite";
 import { svelteTesting } from "@testing-library/svelte/vite";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
+${ts.helpers}
 // svelteTesting() resolves Svelte's browser build and cleans up after each test.
 export default defineConfig({
   plugins: [sveltekit(), svelteTesting()],
   test: {
     environment: "jsdom",
-    include: ["src/**/*.test.ts"],
+    maxWorkers,
+    projects: [
+${ts.entries()}
+    ],
 ${coverageBlock(["src/**/*.{ts,svelte}"])}
   },
 });
 `;
     case "nuxt":
-      return `import { defineVitestProject } from "@nuxt/test-utils/config";
-import { defineConfig } from "vitest/config";
+      return `${nuxtUnit.imports}
+import { defineVitestProject } from "@nuxt/test-utils/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
+${nuxtUnit.helpers}
 // Plain unit tests run in Node; component tests under test/nuxt run inside a
 // Nuxt runtime (auto-imports, plugins, Nuxt UI) through @nuxt/test-utils.
 export default defineConfig({
   test: {
+    maxWorkers,
     projects: [
-      {
-        test: {
-          name: "unit",
-          include: ["test/unit/**/*.test.ts"],
-          environment: "node",
-        },
-      },
+${nuxtUnit.entries("node")}
       await defineVitestProject({
         test: {
           name: "nuxt",
@@ -299,15 +367,20 @@ ${coverageBlock(["app/**/*.{ts,vue}"])}
 });
 `;
     case "astro":
-      return `/// <reference types="vitest/config" />
+      return `${ts.imports}
 import { getViteConfig } from "astro/config";
+import { configDefaults } from "vitest/config";
 
+${ts.helpers}
 // getViteConfig() applies the project's Astro config, so tests can render
 // .astro components through the Container API.
 export default getViteConfig({
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    maxWorkers,
+    projects: [
+${ts.entries()}
+    ],
 ${coverageBlock(["src/**/*.ts"])}
   },
 });
@@ -319,7 +392,7 @@ function setupServerVitest(vfs: VirtualFileSystem, config: ProjectConfig): void 
   addPackageDependency({
     vfs,
     packagePath: `${SERVER_DIR}/package.json`,
-    devDependencies: ["vitest", "@vitest/coverage-v8"],
+    devDependencies: ["vitest", "@vitest/coverage-v8", "@types/node"],
   });
 
   const indexContent = vfs.readFile(`${SERVER_DIR}/src/index.ts`) ?? "";
@@ -328,14 +401,20 @@ function setupServerVitest(vfs: VirtualFileSystem, config: ProjectConfig): void 
   const sourceDir = config.backend === "nitro" ? "server" : "src";
 
   addVitestScripts(vfs, `${SERVER_DIR}/package.json`, !canTestApp);
+  const tests = testProjects(`${sourceDir}/**/*.test.ts`);
   vfs.writeFile(
     `${SERVER_DIR}/vitest.config.ts`,
-    `import { defineConfig } from "vitest/config";
+    `${tests.imports}
+import { configDefaults, defineConfig } from "vitest/config";
 
+${tests.helpers}
 export default defineConfig({
   test: {
     environment: "node",
-    include: ["${sourceDir}/**/*.test.ts"],
+    maxWorkers,
+    projects: [
+${tests.entries()}
+    ],
 ${coverageBlock([`${sourceDir}/**/*.ts`])}
   },
 });
@@ -366,18 +445,24 @@ function setupApiVitest(vfs: VirtualFileSystem, config: ProjectConfig): void {
   addPackageDependency({
     vfs,
     packagePath: `${API_DIR}/package.json`,
-    devDependencies: ["vitest", "@vitest/coverage-v8"],
+    devDependencies: ["vitest", "@vitest/coverage-v8", "@types/node"],
   });
   addVitestScripts(vfs, `${API_DIR}/package.json`);
 
+  const ts = testProjects("src/**/*.test.ts");
   vfs.writeFile(
     `${API_DIR}/vitest.config.ts`,
-    `import { defineConfig } from "vitest/config";
+    `${ts.imports}
+import { configDefaults, defineConfig } from "vitest/config";
 
+${ts.helpers}
 export default defineConfig({
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    maxWorkers,
+    projects: [
+${ts.entries()}
+    ],
 ${coverageBlock(["src/**/*.ts"])}
   },
 });
@@ -623,172 +708,6 @@ describe("server", () => {
 `;
 
 // ---------------------------------------------------------------------------
-// Playwright
-// ---------------------------------------------------------------------------
-
-function processPlaywright(vfs: VirtualFileSystem, config: ProjectConfig): void {
-  const webPkgPath = `${WEB_DIR}/package.json`;
-  if (!getWebTestKind(config.frontend) || !vfs.exists(webPkgPath)) return;
-
-  addPackageDependency({ vfs, packagePath: webPkgPath, devDependencies: ["@playwright/test"] });
-
-  const pkg = vfs.readJson<PackageJson>(webPkgPath);
-  if (pkg) {
-    pkg.scripts = {
-      ...pkg.scripts,
-      "test:e2e": "playwright test",
-      "test:e2e:ui": "playwright test --ui",
-      "test:e2e:install": "playwright install --with-deps chromium",
-    };
-    vfs.writeJson(webPkgPath, pkg);
-  }
-
-  const scripts = pkg?.scripts ?? {};
-  // An app Alchemy runs in dev keeps its own dev command as `dev:bare`.
-  const devScript = scripts.dev ?? scripts["dev:bare"];
-  vfs.writeFile(`${WEB_DIR}/playwright.config.ts`, generatePlaywrightConfig(config, devScript));
-  vfs.writeFile(`${WEB_DIR}/e2e/home.spec.ts`, PLAYWRIGHT_HOME_SPEC);
-  // Playwright runs inside each app, so the paths are not anchored to the repository root.
-  appendGitignoreEntries(vfs, ".gitignore", [
-    "# Playwright",
-    "test-results",
-    "playwright-report",
-    "blob-report",
-    "**/playwright/.cache/",
-    "# Saved sign-in state from e2e setup (session cookies and tokens)",
-    "**/playwright/.auth/",
-    "**/e2e/.auth/",
-  ]);
-}
-
-/** Framework dev CLIs that take `--port`; the Vite-based ones also refuse to move off it. */
-const E2E_DEV_COMMAND = /^(vite|vp|next|nuxt|astro|react-router)\b/;
-const STRICT_PORT_CLIS = new Set(["vite", "vp", "react-router"]);
-
-function execCommand(packageManager: ProjectConfig["packageManager"]): string {
-  if (packageManager === "pnpm") return "pnpm exec";
-  if (packageManager === "bun") return "bun x";
-  return "npx --no --";
-}
-
-/**
- * The app's dev command without its port, run through the package manager so the e2e server
- * starts on the port the config picks. Undefined when the dev script is not one framework CLI.
- */
-export function getE2eDevCommand(
-  devScript: string | undefined,
-  packageManager: ProjectConfig["packageManager"],
-): string | undefined {
-  const command = devScript?.replace(/\s+(?:--port|-p)[ =]\d+\b/g, "").trim();
-  const cli = command === undefined ? undefined : E2E_DEV_COMMAND.exec(command)?.[1];
-  if (command === undefined || cli === undefined || /[;&|]/.test(command)) return undefined;
-  const strictPort = STRICT_PORT_CLIS.has(cli) ? " --strictPort" : "";
-  return `${execCommand(packageManager)} ${command} --port \${port}${strictPort}`;
-}
-
-export function generatePlaywrightConfig(config: ProjectConfig, devScript?: string): string {
-  const e2eCommand = config.portless
-    ? undefined
-    : getE2eDevCommand(devScript, config.packageManager);
-  if (!e2eCommand) return generateFixedPlaywrightConfig(config);
-
-  return `import { defineConfig, devices } from "@playwright/test";
-
-// This app's dev server. Another checkout of the project (a git worktree) that runs e2e at the
-// same time sets E2E_PORT_OFFSET, for example to 100: its e2e servers then start on their usual
-// ports plus the offset, so neither run tests the other checkout's code.
-const devURL = new URL("http://localhost:${getWebDevPort(config.frontend)}");
-const port = Number(devURL.port) + Number(process.env.E2E_PORT_OFFSET ?? 0);
-// Point PLAYWRIGHT_BASE_URL at a deployed app to test it instead of a local dev server.
-const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? \`http://localhost:\${port}\`;
-const isCI = Boolean(process.env.CI);
-
-export default defineConfig({
-  testDir: "./e2e",
-  fullyParallel: true,
-  forbidOnly: isCI,
-  retries: isCI ? 2 : 0,
-  workers: isCI ? 1 : undefined,
-  reporter: isCI ? "github" : "html",
-  use: {
-    baseURL,
-    trace: "on-first-retry",
-  },
-  projects: [
-    {
-      name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
-    },
-  ],
-  webServer: process.env.PLAYWRIGHT_BASE_URL
-    ? undefined
-    : {
-        // The app's dev server, pinned to this run's port.
-        command: \`${e2eCommand}\`,
-        url: baseURL,
-        // Locally, a server already on the port is reused. CI starts its own, and a taken port
-        // fails the run instead of testing whatever listens there.
-        reuseExistingServer: !isCI,
-        timeout: 120_000,
-      },
-});
-`;
-}
-
-/** Portless (and unrecognised dev scripts): the dev server keeps the address it always has. */
-function generateFixedPlaywrightConfig(config: ProjectConfig): string {
-  const devCommand = `${config.packageManager} run dev`;
-  const defaultBaseUrl = config.portless
-    ? `https://${getPortlessNames(config.projectName).web}.localhost`
-    : `http://localhost:${getWebDevPort(config.frontend)}`;
-
-  return `import { defineConfig, devices } from "@playwright/test";
-
-// Point PLAYWRIGHT_BASE_URL at a deployed app to test it instead of a local
-// dev server.
-const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? ${JSON.stringify(defaultBaseUrl)};
-const isCI = Boolean(process.env.CI);
-
-export default defineConfig({
-  testDir: "./e2e",
-  fullyParallel: true,
-  forbidOnly: isCI,
-  retries: isCI ? 2 : 0,
-  workers: isCI ? 1 : undefined,
-  reporter: isCI ? "github" : "html",
-  use: {
-    baseURL,
-    trace: "on-first-retry",${config.portless ? "\n    ignoreHTTPSErrors: true," : ""}
-  },
-  projects: [
-    {
-      name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
-    },
-  ],
-  webServer: process.env.PLAYWRIGHT_BASE_URL
-    ? undefined
-    : {
-        command: ${JSON.stringify(devCommand)},
-        url: baseURL,
-        reuseExistingServer: !isCI,
-        timeout: 120_000,${config.portless ? "\n        ignoreHTTPSErrors: true," : ""}
-      },
-});
-`;
-}
-
-const PLAYWRIGHT_HOME_SPEC = `import { expect, test } from "@playwright/test";
-
-test("home page renders", async ({ page }) => {
-  const response = await page.goto("/");
-
-  expect(response?.ok()).toBe(true);
-  await expect(page.locator("body")).toBeVisible();
-});
-`;
-
-// ---------------------------------------------------------------------------
 // Root scripts
 // ---------------------------------------------------------------------------
 
@@ -872,16 +791,31 @@ type TestingTask = {
   cache?: boolean;
   persistent?: boolean;
   continuous?: boolean;
+  passThroughEnv?: string[];
 };
 
+/**
+ * Inputs of the Turborepo tasks that read `.env` files: the workspace's own sources and every
+ * `.env` of the project. Listed per task, because `globalDependencies` would empty the cache of
+ * the type check too, which reads none of them.
+ */
+export const ENV_TASK_INPUTS = [
+  "$TURBO_DEFAULT$",
+  ".env*",
+  "$TURBO_ROOT$/.env*",
+  "$TURBO_ROOT$/apps/*/.env*",
+  "$TURBO_ROOT$/packages/*/.env*",
+];
+
 const VITEST_TURBO_TASKS = {
-  test: { inputs: ["$TURBO_DEFAULT$", ".env*"], outputs: [] },
-  "test:coverage": { inputs: ["$TURBO_DEFAULT$", ".env*"], outputs: ["coverage/**"] },
+  test: { inputs: ENV_TASK_INPUTS, outputs: [] },
+  "test:coverage": { inputs: ENV_TASK_INPUTS, outputs: ["coverage/**"] },
   "test:watch": { cache: false, persistent: true },
 } satisfies Record<string, TestingTask>;
 
 const PLAYWRIGHT_TURBO_TASKS = {
-  "test:e2e": { cache: false },
+  // Turborepo hides variables it does not know, and playwright.config.ts reads these.
+  "test:e2e": { cache: false, passThroughEnv: ["CI", "E2E_*", "PLAYWRIGHT_*"] },
 } satisfies Record<string, TestingTask>;
 
 // Mutation runs are long and write their reports for the weekly pull request; never replay them.

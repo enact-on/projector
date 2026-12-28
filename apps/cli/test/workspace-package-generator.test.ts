@@ -41,7 +41,7 @@ type PackageJson = {
 
 describe("planWorkspacePackage", () => {
   describe("base files", () => {
-    it("emits exactly the legacy package.json, tsconfig.json, and index.ts", () => {
+    it("emits exactly a package.json, tsconfig.json, and index.ts", () => {
       const result = planWorkspacePackage(baseInput);
 
       expect([...result.files.keys()]).toEqual([packageJsonPath, tsconfigPath, indexPath]);
@@ -51,7 +51,7 @@ describe("planWorkspacePackage", () => {
         private: true,
         type: "module",
         exports: { ".": "./src/index.ts" },
-        scripts: { "check-types": "tsc --noEmit" },
+        scripts: { "check-types": expect.stringMatching(/^tsc --noEmit --incremental /) },
         devDependencies: {
           "@acme/config": "workspace:*",
           typescript: "^6.0.3",
@@ -129,7 +129,7 @@ describe("planWorkspacePackage", () => {
       // catalog step dedupes it into a root catalog reference.
       expect(pkg.devDependencies.varlock).toBe("catalog:");
       expect(pkg.scripts["env:generate"]).toBe("varlock codegen");
-      expect(pkg.scripts["check-types"]).toBe("tsc --noEmit");
+      expect(pkg.scripts["check-types"]).toMatch(/^tsc --noEmit\b/);
 
       const root = JSON.parse(readRootFile(result, "package.json")) as PackageJson;
       expect(root.workspaces?.catalog?.varlock).toBe(dependencyVersionMap.varlock);

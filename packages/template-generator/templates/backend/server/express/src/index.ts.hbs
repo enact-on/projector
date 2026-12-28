@@ -179,7 +179,7 @@ const errorHandler: express.ErrorRequestHandler = (error, _req, res, next) => {
 };
 app.use(errorHandler);
 
-const port = {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}};
+const port = {{#if (or portless (includes addons "playwright"))}}Number(process.env.PORT) || 3000{{else}}3000{{/if}};
 const server = app.listen(port, () => {
 	console.log(`Server is running on http://localhost:${port}`);
 });

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { ProjectConfig } from "@better-t-stack/types";
+import { parse } from "yaml";
 
 import { VirtualFileSystem } from "../src/core/virtual-fs";
 import { addAppToAgentsMd, processAgentsMd } from "../src/processors/agents-md";
@@ -53,7 +54,22 @@ describe("github-actions addon", () => {
     const yaml = workflow();
     expect(yaml).toContain("image: postgres:18");
     expect(yaml).toContain("pnpm run verify:fresh postgresql://");
-    expect(yaml).toContain("pnpm run test:e2e");
+  });
+
+  test("runs the tests beside the other checks, with no more than two installs", () => {
+    const { jobs } = parse(workflow() ?? "") as {
+      jobs: Record<string, { needs?: string; steps: { run?: string }[] }>;
+    };
+    expect(Object.keys(jobs)).toEqual(["checks", "tests"]);
+    for (const [name, { needs, steps }] of Object.entries(jobs)) {
+      expect(needs).toBeUndefined();
+      expect(steps.some(({ run }) => run?.endsWith(`--only=${name}`))).toBe(true);
+    }
+  });
+
+  test("has no test job without tests", () => {
+    const yaml = workflow({ addons: ["github-actions"] }, { "verify:fresh": "run", build: "run" });
+    expect(yaml).not.toContain("--only=tests");
   });
 
   test("passes the database URL through npm", () => {
@@ -71,8 +87,8 @@ describe("github-actions addon", () => {
     expect(yaml).not.toContain("verify:fresh");
     expect(yaml).not.toContain("test:e2e");
     expect(yaml).toContain("- run: pnpm install --frozen-lockfile");
-    expect(yaml).toContain("- run: pnpm run check:ci");
-    expect(yaml).toContain("- run: pnpm run test\n");
+    expect(yaml).toContain("check pnpm run check:ci\n");
+    expect(yaml).toContain("check pnpm run test\n");
   });
 
   test("is written only when chosen", () => {

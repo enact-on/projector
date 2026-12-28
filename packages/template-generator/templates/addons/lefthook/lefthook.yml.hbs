@@ -1,8 +1,10 @@
 # Lefthook configuration
 # https://github.com/evilmartians/lefthook
 
+# Jobs run one after another: the linter and the formatter rewrite the same staged files, so in
+# parallel the last one to write would undo the other. Every job runs, so one commit names
+# every fault.
 pre-commit:
-  parallel: true
   jobs:
 {{#if (and (includes addons "env-check") (not (includes addons "varlock")))}}
     - name: env-check
@@ -46,7 +48,19 @@ pre-commit:
       glob: "*.css"
       run: {{#if (eq packageManager "bun")}}bun x{{else if (eq packageManager "pnpm")}}pnpm exec{{else}}npx --no --{{/if}} stylelint --allow-empty-input {staged_files}
 {{/if}}
-{{#if (includes addons "commitlint")}}
+{{#if (includes addons "strict-hooks")}}
+
+commit-msg:
+  jobs:
+    - name: message-and-types
+      run: {{#if (eq packageManager "bun")}}bun{{else}}node{{/if}} scripts/strict-hooks.ts commit {1}
+
+pre-push:
+  jobs:
+    - name: checks
+      run: {{#if (eq packageManager "bun")}}bun{{else}}node{{/if}} scripts/strict-hooks.ts push
+      use_stdin: true
+{{else if (includes addons "commitlint")}}
 
 commit-msg:
   jobs:

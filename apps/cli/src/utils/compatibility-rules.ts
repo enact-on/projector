@@ -656,6 +656,16 @@ export function validateAddonsAgainstFrontends(
     );
   }
 
+  if (
+    addons.includes("strict-hooks") &&
+    !addons.includes("husky") &&
+    !addons.includes("lefthook")
+  ) {
+    return validationErr(
+      "The 'strict-hooks' addon runs from Git hooks. Add 'husky' or 'lefthook' as well.",
+    );
+  }
+
   if (ROOT_SERVICE_WORKER_ADDONS.every((addon) => addons.includes(addon))) {
     return validationErr(
       "Cannot combine 'pwa' and 'onesignal' addons. Both register a service worker at the site root.",

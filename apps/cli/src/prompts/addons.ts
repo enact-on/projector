@@ -182,6 +182,10 @@ function getAddonDisplay(addon: Addons): AddonDisplay {
       label = "commitlint";
       hint = "Enforce Conventional Commits on every commit message";
       break;
+    case "strict-hooks":
+      label = "Strict hooks";
+      hint = "Check types on commit and affected workspaces on push";
+      break;
     case "boundaries":
       label = "JS Boundaries";
       hint = "Enforce monorepo architecture rules with lint:architecture";
@@ -276,6 +280,7 @@ const ADDON_GROUPS = {
     "husky",
     "lefthook",
     "commitlint",
+    "strict-hooks",
     "boundaries",
     "dependency-cruiser",
     "knip",

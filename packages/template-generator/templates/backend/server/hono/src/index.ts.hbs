@@ -266,7 +266,7 @@ if (!process.env.VERCEL) {
 	const server = serve(
 		{
 			fetch: app.fetch,
-			port: {{#if portless}}Number(process.env.PORT) || 3000{{else}}3000{{/if}},
+			port: {{#if (or portless (includes addons "playwright"))}}Number(process.env.PORT) || 3000{{else}}3000{{/if}},
 		},
 		(info) => {
 			console.log(`Server is running on http://localhost:${info.port}`);
